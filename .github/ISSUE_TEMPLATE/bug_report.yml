@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as the wiki says it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening one, check [Troubleshooting](https://github.com/subenoeva/OpenSAB/wiki/Troubleshooting).
+        Please leave out names, phone numbers and message text.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw on the cluster and on the phone.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Turn the key with the app closed
+        2. ...
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often
+      options:
+        - Every time
+        - Sometimes
+        - Once
+    validations:
+      required: true
+  - type: input
+    id: bike
+    attributes:
+      label: Bike model and year
+      placeholder: CB650R 2024
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 7, Android 16
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenSAB version
+      placeholder: 1.0.2
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: If your build can record one, attach it. How to get it and clean it is on Contributing Traces in the wiki.

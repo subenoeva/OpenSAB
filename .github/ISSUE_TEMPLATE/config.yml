@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installing and pairing guide
+    url: https://github.com/subenoeva/OpenSAB/wiki/Installing
+    about: Step by step, from the APK to the first connection.
+  - name: Troubleshooting
+    url: https://github.com/subenoeva/OpenSAB/wiki/Troubleshooting
+    about: Common problems and what to do about them.

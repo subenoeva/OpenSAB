@@ -147,6 +147,9 @@ Design choices worth knowing:
 Signed APKs are attached to each [release](../../releases), with their SHA-256 checksum. There is no
 store listing. Android 8.0 or newer with Bluetooth Low Energy; no Google account, no Play Services.
 
+**Coming from Honda's app?** Uninstall it and forget the bike in Android's Bluetooth settings before
+pairing with OpenSAB.
+
 To get updates without checking by hand, add it to [Obtainium](https://github.com/ImranR98/Obtainium),
 which installs straight from these releases:
 
@@ -154,6 +157,9 @@ which installs straight from these releases:
 
 Step by step, including the first launch and pairing, on the *Installing* page of the
 [wiki](../../wiki).
+
+Tried it on your bike? A [compatibility report](../../issues/new/choose) helps a lot, even if it
+just works.
 
 ## Documentation
 

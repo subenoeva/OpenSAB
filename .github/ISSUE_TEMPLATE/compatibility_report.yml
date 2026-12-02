@@ -1,0 +1,79 @@
+name: Compatibility report
+description: Tell us how OpenSAB went on your bike, even if it just works.
+title: "[Compatibility] <bike model> <year>"
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every report helps, including "it just works". Reports go into the table on the
+        [Compatible Bikes](https://github.com/subenoeva/OpenSAB/wiki/Compatible-Bikes) page of the wiki.
+
+        Please leave out names, phone numbers and message text.
+  - type: input
+    id: bike
+    attributes:
+      label: Bike model
+      placeholder: CB650R, CBR650R, CB750 Hornet, XL750 Transalp...
+    validations:
+      required: true
+  - type: input
+    id: year
+    attributes:
+      label: Model year
+      placeholder: "2024"
+    validations:
+      required: true
+  - type: dropdown
+    id: cluster
+    attributes:
+      label: Cluster
+      options:
+        - Colour TFT
+        - Segment LCD
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 7, Android 16
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenSAB version
+      description: Shown in Settings, or in the name of the APK you installed.
+      placeholder: 1.0.2
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Works with problems
+        - Does not pair
+        - Pairs, but the cluster shows nothing
+    validations:
+      required: true
+  - type: checkboxes
+    id: features
+    attributes:
+      label: What did you try that worked?
+      options:
+        - label: Music
+        - label: Calls
+        - label: Messages
+        - label: Google Maps navigation
+        - label: Weather
+        - label: Voice and sounds through the headset
+        - label: Auto-connect when turning the key
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: What went wrong, what looked odd, photos of the cluster. A log is very welcome on a bike nobody has tested; see Contributing Traces in the wiki.

@@ -1104,6 +1104,18 @@
     <string name="settings_safety_cancel_countdown">Cancel simulated alert (%ds)</string>
     <string name="settings_safety_sending_sos">Sending emergency SOS</string>
     <string name="settings_safety_cancel_real_countdown">Cancel emergency SOS (%ds)</string>
+    <string name="crash_alert_channel_name">Crash alerts</string>
+    <string name="crash_alert_channel_desc">The countdown before the emergency SMS, with a button to cancel it</string>
+    <string name="crash_alert_title">Crash detected</string>
+    <string name="crash_alert_title_test">Crash alert test</string>
+    <string name="crash_alert_countdown">Emergency SMS in %ds. Cancel if you are OK.</string>
+    <string name="crash_alert_countdown_test">Test: ends in %ds and sends no SMS.</string>
+    <string name="crash_alert_cancel">Cancel</string>
+    <string name="crash_alert_sending">Sending the emergency SMS…</string>
+    <string name="crash_alert_sent">Emergency SMS sent.</string>
+    <string name="crash_alert_sent_test">Test finished. No SMS was sent.</string>
+    <string name="crash_alert_failed">The emergency SMS may not have been sent. Call for help.</string>
+    <string name="notification_crash_alert_text">Crash alert in progress</string>
 
     <string name="settings_hub_garage_title">Garage &amp; webhooks</string>
     <string name="settings_hub_garage_off">Off</string>

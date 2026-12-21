@@ -142,6 +142,9 @@ class BaseStateManager(
      */
     private var interruptingPage: PageProvider? = null
 
+    /** Presses older than the claim were not meant for it. Compared with the press sequence. */
+    private var claimGeneration = 0L
+
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
 
@@ -178,8 +181,10 @@ class BaseStateManager(
         eventJob = scope.launch {
             inputDispatcher.events.collect { event ->
                 when (event) {
-                    is HandlebarEvent.ButtonPressed ->
-                        if (isForMountedPage(event.sequence, event.renderToken)) onButtonPressed(event.functionId)
+                    is HandlebarEvent.ButtonPressed -> when {
+                        suspended || grant == ScreenGrant.NONE -> onOffScreenPress(event)
+                        isForMountedPage(event.sequence, event.renderToken) -> onButtonPressed(event.functionId)
+                    }
 
                     is HandlebarEvent.ItemSelected ->
                         if (isForMountedPage(event.sequence, event.renderToken)) onItemSelected(event.index)
@@ -264,6 +269,7 @@ class BaseStateManager(
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
                 interruptingPage = page
+                claimGeneration = HandlebarEvent.ButtonPressed.nextSequence()
                 stack.interrupt(page)
                 projectActivePage()
             }
@@ -366,11 +372,15 @@ class BaseStateManager(
         apply(page.onItemSelected(index))
     }
 
+    /** Only the claiming page hears a press off screen, and only if it asked to. Mirror presses never do. */
+    private fun onOffScreenPress(event: HandlebarEvent.ButtonPressed) {
+        val claim = interruptingPage as? OffScreenPressTarget ?: return
+        if (event.renderToken != null || event.sequence <= claimGeneration) return
+        Log.i("Press %s taken off screen by the claiming page", event.functionId)
+        claim.onOffScreenPress(event.functionId)
+    }
+
     private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
-        if (suspended) return
-        if (grant == ScreenGrant.NONE) {
-            return
-        }
         if (popupManager.onInput(functionId)) {
             return
         }

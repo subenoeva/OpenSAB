@@ -735,6 +735,7 @@ class SettingsViewModelTest {
             override suspend fun resolveLatest() = com.opensab.domain.ai.AiModelCatalog.ASSIST_MODEL
         },
         crashAlertController: com.opensab.cluster.safety.CrashAlertController = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : com.opensab.domain.message.SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -886,6 +887,7 @@ class SettingsViewModelTest {
     fun simulateAndCancelCrashAlertUpdatesUiStateWithoutSendingSms() = runTest {
         var smsSent = 0
         val controller = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : com.opensab.domain.message.SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     smsSent++
@@ -1196,6 +1198,7 @@ class SettingsViewModelTest {
     @Test
     fun cancelSimulatedCrashAlertDoesNotCancelRealCrashAlert() = runTest {
         val controller = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : com.opensab.domain.message.SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -1203,7 +1206,6 @@ class SettingsViewModelTest {
             clockMillis = { testScheduler.currentTime },
             currentSettings = { com.opensab.domain.safety.CrashAlertSettings(countdownSeconds = 15) },
         )
-        controller.attach(backgroundScope)
         val viewModel = createViewModel(crashAlertController = controller)
 
         controller.startCountdown(isSimulation = false)

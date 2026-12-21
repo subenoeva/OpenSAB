@@ -6,6 +6,7 @@ import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.EmergencySmsFormatter
 import com.opensab.logging.Log
+import com.opensab.sab.session.coroutines.isCancellationOfTheCaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,13 +45,16 @@ sealed interface CrashAlertState {
 /**
  * Single owner of the crash-alert countdown and emergency SMS dispatch.
  *
- * **Owner:** [CrashDetectionParticipant] attaches/detaches the session [CoroutineScope].
- * Any handlebar press cancels immediately via [cancel]; if the countdown reaches zero without
- * cancellation, dispatches the SOS SMS (unless [isSimulation] is true).
+ * A real alert runs on [alertScope], which outlives the Bluetooth session: losing the motorcycle is
+ * what a crash looks like, and neither a lost link nor a requested disconnect may silence an alert
+ * that already started. Only [cancel] stops one. A simulation may run on the scope of the screen
+ * that asked for it.
  *
- * All transitions of [scope], [countdownJob], [activeRunId], [lastRealSos] and [_state]
- * are serialized under [lock] because UI simulations run on the main thread while session
- * monitoring runs on the session dispatcher.
+ * Any handlebar press or the phone's Cancel stops it immediately via [cancel]; if the countdown
+ * reaches zero without cancellation, dispatches the SOS SMS (unless it is a simulation).
+ *
+ * All transitions of [countdownJob], [activeRunId], [lastRealSos] and [_state] are serialized under
+ * [lock] because UI simulations run on the main thread while monitoring runs on [alertScope].
  *
  * Each real countdown job owns its own bounded wake lease through SMS dispatch.
  *
@@ -61,16 +65,16 @@ sealed interface CrashAlertState {
  * **Post-SOS cooldown:** once a real SOS SMS is committed, further real countdowns are ignored
  * for [postSosCooldownMillis], measured with [clockMillis], a monotonic clock that includes
  * deep sleep. This prevents repeated impacts from flooding the emergency contact. Simulations
- * bypass the cooldown. The controller retains it across [detach] and Bluetooth reconnects,
- * and clears it only when the sender reports a definitive rejection of that commitment.
+ * bypass the cooldown. The controller retains it across Bluetooth reconnects, and clears it only
+ * when the sender reports a definitive rejection of that commitment.
  */
 class CrashAlertController(
+    private val alertScope: CoroutineScope,
     private val smsSender: SmsSender,
     private val cuePlayer: CuePlayer,
     private val currentSettings: () -> CrashAlertSettings,
     private val clockMillis: () -> Long,
     private val lastKnownPosition: suspend () -> Pair<Double, Double>? = { null },
-    private val currentVehicleName: () -> String? = { null },
     private val resultDisplayMillis: Long = DEFAULT_RESULT_DISPLAY_MILLIS,
     private val postSosCooldownMillis: Long = DEFAULT_POST_SOS_COOLDOWN_MILLIS,
     private val holdAwake: (timeoutMillis: Long) -> AutoCloseable? = { null },
@@ -82,36 +86,25 @@ class CrashAlertController(
 
     private val lock = Any()
     private var activeRunId: Long = 0L
-    private var scope: CoroutineScope? = null
     private var countdownJob: Job? = null
     private var lastRealSos: SosCommit? = null
 
-    fun attach(sessionScope: CoroutineScope) {
-        synchronized(lock) {
-            scope = sessionScope
-        }
-    }
-
-    fun detach() {
-        val jobToCancel = synchronized(lock) {
-            ++activeRunId
-            val job = countdownJob
-            countdownJob = null
-            _state.value = CrashAlertState.Idle
-            scope = null
-            job
-        }
-        jobToCancel?.cancel()
-    }
-
-    fun startCountdown(isSimulation: Boolean = false, overrideScope: CoroutineScope? = null) {
+    /**
+     * [overrideScope] applies to simulations only. [vehicleName] is taken now and not when the SMS
+     * leaves, because by then the session that knows it may be gone.
+     */
+    fun startCountdown(
+        isSimulation: Boolean = false,
+        overrideScope: CoroutineScope? = null,
+        vehicleName: String? = null,
+    ) {
         val settings = currentSettings()
         val totalSeconds = settings.normalizedCountdownSeconds()
 
         var jobToCancel: Job? = null
         var jobToStart: Job? = null
         synchronized(lock) {
-            val targetScope = overrideScope ?: scope ?: return
+            val targetScope = if (isSimulation) overrideScope ?: alertScope else alertScope
             if (!targetScope.isActive) return
             val currentState = _state.value
             val canStart = currentState is CrashAlertState.Idle ||
@@ -143,7 +136,7 @@ class CrashAlertController(
                                     )
                                 ) return@launch
                                 if (lastTick == null || secondsRemaining % 5 == 0 || secondsRemaining <= 3) {
-                                    cuePlayer.play(Cue.FAILURE)
+                                    sound(Cue.FAILURE)
                                 }
                                 lastTick = secondsRemaining
                             }
@@ -157,7 +150,7 @@ class CrashAlertController(
                             if (!updateStateIfCurrent(runId, CrashAlertState.SosSent(isSimulation = true))) {
                                 return@launch
                             }
-                            cuePlayer.play(Cue.SUCCESS)
+                            sound(Cue.SUCCESS)
                         } else {
                             val phone = settings.emergencyContactPhone.trim()
                             if (phone.isEmpty()) {
@@ -165,28 +158,23 @@ class CrashAlertController(
                                 if (!updateStateIfCurrent(runId, CrashAlertState.SosFailed)) {
                                     return@launch
                                 }
-                                cuePlayer.play(Cue.FAILURE)
+                                sound(Cue.FAILURE)
                             } else {
                                 val pos = resolvePositionBestEffort()
                                 val sms = EmergencySmsFormatter.format(
                                     latitude = pos?.first,
                                     longitude = pos?.second,
-                                    vehicleName = currentVehicleName(),
+                                    vehicleName = vehicleName,
                                 )
-                                val sent = smsSender.send(
-                                    phone,
-                                    sms,
-                                    tryCommit = { tryCommitSos(runId) },
-                                    onDispatchRejected = { rollbackSosCommit(runId) },
-                                )
+                                val sent = dispatch(runId, phone, sms)
                                 if (sent) {
                                     if (!updateStateIfCurrent(runId, CrashAlertState.SosSent())) return@launch
                                     Log.w("Emergency SOS SMS dispatched")
-                                    cuePlayer.play(Cue.SUCCESS)
+                                    sound(Cue.SUCCESS)
                                 } else {
                                     if (!updateStateIfCurrent(runId, CrashAlertState.SosFailed)) return@launch
                                     Log.e("Emergency SOS SMS failed")
-                                    cuePlayer.play(Cue.FAILURE)
+                                    sound(Cue.FAILURE)
                                 }
                             }
                         }
@@ -223,9 +211,32 @@ class CrashAlertController(
         jobToCancel?.cancel()
         if (wasCountdown) {
             Log.i("Crash alert cancelled by rider")
-            if (playCue) cuePlayer.play(Cue.LEAVE)
+            if (playCue) sound(Cue.LEAVE)
         }
         return true
+    }
+
+    /** [alertScope] has no parent to report to: a sender that throws is a failed send, not a crash. */
+    private suspend fun dispatch(runId: Long, phone: String, sms: String): Boolean = try {
+        smsSender.send(
+            phone,
+            sms,
+            tryCommit = { tryCommitSos(runId) },
+            onDispatchRejected = { rollbackSosCommit(runId) },
+        )
+    } catch (failure: Exception) {
+        if (failure.isCancellationOfTheCaller()) throw failure
+        Log.e(failure, "Emergency SOS SMS sender failed")
+        false
+    }
+
+    /** A tone that fails must never take the countdown with it. */
+    private fun sound(cue: Cue) {
+        try {
+            cuePlayer.play(cue)
+        } catch (failure: RuntimeException) {
+            Log.w(failure, "Could not play the %s cue of the crash alert", cue)
+        }
     }
 
     private fun tryCommitSos(runId: Long): Boolean = synchronized(lock) {
@@ -274,9 +285,8 @@ class CrashAlertController(
         withTimeoutOrNull(LOCATION_LOOKUP_TIMEOUT_MILLIS) {
             lastKnownPosition()
         }
-    } catch (ce: CancellationException) {
-        throw ce
     } catch (e: Exception) {
+        if (e.isCancellationOfTheCaller()) throw e
         Log.w(e, "Crash SOS location lookup failed; dispatching without coordinates")
         null
     }

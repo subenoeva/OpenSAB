@@ -1111,6 +1111,18 @@
     <string name="settings_safety_cancel_countdown">Cancelar alerta simulada (%ds)</string>
     <string name="settings_safety_sending_sos">Enviando SOS de emergencia</string>
     <string name="settings_safety_cancel_real_countdown">Cancelar SOS de emergencia (%ds)</string>
+    <string name="crash_alert_channel_name">Alertas de caída</string>
+    <string name="crash_alert_channel_desc">La cuenta atrás previa al SMS de emergencia, con un botón para cancelarla</string>
+    <string name="crash_alert_title">Caída detectada</string>
+    <string name="crash_alert_title_test">Prueba de alerta de caída</string>
+    <string name="crash_alert_countdown">SMS de emergencia en %ds. Cancela si estás bien.</string>
+    <string name="crash_alert_countdown_test">Prueba: termina en %ds y no envía ningún SMS.</string>
+    <string name="crash_alert_cancel">Cancelar</string>
+    <string name="crash_alert_sending">Enviando el SMS de emergencia…</string>
+    <string name="crash_alert_sent">SMS de emergencia enviado.</string>
+    <string name="crash_alert_sent_test">Prueba terminada. No se ha enviado ningún SMS.</string>
+    <string name="crash_alert_failed">Es posible que el SMS de emergencia no se haya enviado. Pide ayuda.</string>
+    <string name="notification_crash_alert_text">Alerta de caída en curso</string>
 
     <string name="settings_hub_garage_title">Garaje y webhooks</string>
     <string name="settings_hub_garage_off">Desactivado</string>

@@ -177,13 +177,14 @@ class BaseStateManager(
 
         eventJob = scope.launch {
             inputDispatcher.events.collect { event ->
-                if (event is HandlebarEvent.ButtonPressed) {
-                    val target = (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
-                    if (event.sequence > mountGeneration && renderedPage === stack.peek() &&
-                        (event.renderToken == null || event.renderToken == target)
-                    ) {
-                        onButtonPressed(event.functionId)
-                    }
+                when (event) {
+                    is HandlebarEvent.ButtonPressed ->
+                        if (isForMountedPage(event.sequence, event.renderToken)) onButtonPressed(event.functionId)
+
+                    is HandlebarEvent.ItemSelected ->
+                        if (isForMountedPage(event.sequence, event.renderToken)) onItemSelected(event.index)
+
+                    is HandlebarEvent.ModeChanged -> Unit
                 }
             }
         }
@@ -343,6 +344,26 @@ class BaseStateManager(
             stack.installRoot(rootPageFactory())
         }
         projectActivePage()
+    }
+
+    /**
+     * Whether an input was aimed at what is mounted now. [renderToken] is the frame a touch on the
+     * mirror was made on, and is null for the handlebar.
+     */
+    private fun isForMountedPage(sequence: Long, renderToken: Long?): Boolean {
+        val shown = (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
+        return sequence > mountGeneration && renderedPage === stack.peek() &&
+            (renderToken == null || renderToken == shown)
+    }
+
+    private suspend fun onItemSelected(index: Int) {
+        if (suspended || grant == ScreenGrant.NONE) return
+        if (popupManager.ownsInput) {
+            Log.d("Selection %d swallowed by the active modal", index)
+            return
+        }
+        val page = stack.peek() ?: return
+        apply(page.onItemSelected(index))
     }
 
     private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {

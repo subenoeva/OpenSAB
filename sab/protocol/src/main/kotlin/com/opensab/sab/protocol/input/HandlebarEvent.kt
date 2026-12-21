@@ -41,6 +41,21 @@ sealed interface HandlebarEvent {
         }
     }
 
+    /**
+     * The rider touched entry [index] of the list the in-app mirror was showing. The handlebar never
+     * emits it: it only knows previous and next.
+     *
+     * [renderToken] is not optional as it is on a press. An index means nothing without the list it
+     * was read from, and the token names the frame that carried that list.
+     */
+    data class ItemSelected(
+        val index: Int,
+        val renderToken: Long,
+        override val timestamp: Long = System.currentTimeMillis()
+    ) : HandlebarEvent {
+        val sequence = ButtonPressed.nextSequence()
+    }
+
     /** The cluster switched display mode (codes 9 and 10). */
     data class ModeChanged(
         val mode: DashboardMode,

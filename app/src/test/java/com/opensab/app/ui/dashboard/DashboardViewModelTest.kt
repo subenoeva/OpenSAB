@@ -363,6 +363,9 @@ class DashboardViewModelTest {
                 Result.success(Unit)
             }
         }
+
+        override suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit> =
+            Result.success(Unit)
     }
 
     private class FakeMusicManager : MusicManager {

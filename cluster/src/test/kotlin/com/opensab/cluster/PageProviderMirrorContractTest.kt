@@ -10,6 +10,7 @@ import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.music.MusicErrorPageProvider
@@ -84,7 +85,7 @@ data class MirrorScenario(
 )
 
 /**
- * The four invariants of `PageProvider.mirror()`, checked over the canonical scenarios of all seven
+ * The invariants of `PageProvider.mirror()`, checked over the canonical scenarios of all seven
  * providers.
  *
  * There is no `Parameterized` runner in this project, so each invariant is a single test that walks
@@ -641,6 +642,83 @@ class PageProviderMirrorContractTest {
         }
 
         assertNoFailures("text drift(s)", failures)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Invariant 5: a mirrored list can be selected directly, and selecting only moves the cursor
+    // ---------------------------------------------------------------------------------------
+
+    @Test
+    fun `every mirrored entry can be selected and selecting it only moves the cursor`() {
+        val failures = mutableListOf<String>()
+        var lists = 0
+
+        for (scenario in scenarios) {
+            val items = scenario.probe().provider.mirror().content as? MirrorContent.Items ?: continue
+            lists++
+            for (index in items.entries.indices) {
+                val probe = scenario.probe()
+                val action = probe.provider.onItemSelected(index)
+                if (action != NavigationAction.None && action != NavigationAction.Invalidate) {
+                    failures += "${scenario.label}: selecting $index navigated with $action"
+                }
+                if (probe.doubles.totalCalls > 0) {
+                    failures += "${scenario.label}: selecting $index reached a source"
+                }
+                val shown = probe.provider.mirror().content as? MirrorContent.Items
+                if (shown?.selectedIndex != index) {
+                    failures += "${scenario.label}: selecting $index left the cursor on ${shown?.selectedIndex}"
+                }
+            }
+        }
+
+        assertNoFailures("broken direct selection(s)", failures)
+        if (lists < 3) fail("only $lists scenarios mirror a list, so this invariant checks next to nothing")
+    }
+
+    @Test
+    fun `a page without a list ignores a selection`() {
+        val failures = mutableListOf<String>()
+
+        for (scenario in scenarios) {
+            val probe = scenario.probe()
+            if (probe.provider.mirror().content is MirrorContent.Items) continue
+            val action = probe.provider.onItemSelected(0)
+            if (action != NavigationAction.None || probe.doubles.totalCalls > 0) {
+                failures += "${scenario.label}: answered a selection with $action"
+            }
+        }
+
+        assertNoFailures("unexpected selection(s)", failures)
+    }
+
+    /** The list and the frame are two readings of one cursor: the active entry is what the cluster shows. */
+    @Test
+    fun `the selected entry says what the frame says`() {
+        val failures = mutableListOf<String>()
+
+        for (scenario in scenarios) {
+            val provider = scenario.probe().provider
+            val count = (provider.mirror().content as? MirrorContent.Items)?.entries?.size ?: continue
+            for (index in 0 until count) {
+                provider.onItemSelected(index)
+                val page = provider.mirror()
+                val items = page.content as MirrorContent.Items
+                val entry = items.entries[items.selectedIndex]
+                if (entry.title != page.title && entry.title !in page.lines) {
+                    failures += "${scenario.label}: entry ${quote(entry.title)} is nowhere in the frame"
+                }
+                if (entry.accent != page.accent) {
+                    failures += "${scenario.label}: entry ${quote(entry.title)} is ${entry.accent}, the frame ${page.accent}"
+                }
+                val open = page.actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
+                if (open != null && open.enabled != entry.enabled) {
+                    failures += "${scenario.label}: entry ${quote(entry.title)} and its action disagree on being open"
+                }
+            }
+        }
+
+        assertNoFailures("list drift(s)", failures)
     }
 
     // ---------------------------------------------------------------------------------------

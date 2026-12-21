@@ -11,6 +11,7 @@ import com.opensab.cluster.ai.NoOpMessageSummaryLookup
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -171,7 +172,10 @@ class MessagePageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = currentMessage.value
+            ?.let { MirrorContent.Message(it.sender, it.appName, it.body) }
+            ?: MirrorContent.Lines
     )
 
     override val invalidations: Flow<Unit> = redrawOn(currentMessage, canReply)

@@ -1,0 +1,83 @@
+package com.opensab.cluster.mirror
+
+import com.opensab.domain.call.CallStatus
+import com.opensab.domain.nav.ManeuverType
+import com.opensab.domain.weather.WeatherConditionType
+import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.protocol.projection.IconId
+
+/**
+ * What a page knows and the cluster has no room for, handed to the phone next to the frame's twin.
+ *
+ * Built inside `PageProvider.mirror()`, so it is read at the same instant and from the same state as
+ * the frame. It never feeds back into the frame: a richer template on the phone cannot change a
+ * byte of what is written to the motorcycle.
+ *
+ * Text here is the source's own, not the shortened line the cluster received. It can carry names,
+ * numbers and message bodies, so nothing may log it.
+ */
+sealed interface MirrorContent {
+
+    /** The title and the lines of the page already say everything. */
+    data object Lines : MirrorContent
+
+    /** The microphone is open and the page is waiting for the rider to speak. */
+    data object Listening : MirrorContent
+
+    /** Something is on its way and there is nothing to press for it. */
+    data object Busy : MirrorContent
+
+    /**
+     * A list with a cursor. The position of an entry in [entries] is what
+     * `PageProvider.onItemSelected` takes, so every entry here can be selected directly.
+     */
+    data class Items(val entries: List<MirrorItem>, val selectedIndex: Int) : MirrorContent
+
+    data class Music(
+        val title: String,
+        val artist: String,
+        val album: String?,
+        val playing: Boolean
+    ) : MirrorContent
+
+    data class Volume(val percent: Int, val muted: Boolean) : MirrorContent
+
+    data class Navigation(
+        val maneuver: ManeuverType,
+        val distance: String,
+        val instruction: String,
+        val street: String,
+        val eta: String?
+    ) : MirrorContent
+
+    data class Weather(
+        val location: String,
+        val temperature: Int,
+        val unit: String,
+        val caption: String,
+        val type: WeatherConditionType,
+        val hours: List<MirrorForecastHour>
+    ) : MirrorContent
+
+    data class Call(val name: String, val number: String, val status: CallStatus) : MirrorContent
+
+    /** [body] is null while the page is still asking whether to read it. */
+    data class Message(val sender: String, val appName: String?, val body: String?) : MirrorContent
+}
+
+/** One entry of [MirrorContent.Items]. [enabled] is false when opening it leads nowhere right now. */
+data class MirrorItem(
+    val title: String,
+    val lines: List<String> = emptyList(),
+    val icon: IconId = IconId.IC_NONE,
+    val accent: ColorId,
+    val enabled: Boolean = true
+)
+
+/** [timestamp] is epoch millis: the clock format belongs to the phone, not to the engine. */
+data class MirrorForecastHour(
+    val timestamp: Long,
+    val temperature: Int,
+    val caption: String,
+    val type: WeatherConditionType
+)

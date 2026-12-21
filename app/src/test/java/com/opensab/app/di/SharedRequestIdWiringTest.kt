@@ -179,6 +179,9 @@ class SharedRequestIdWiringTest {
             functionId: com.opensab.sab.protocol.assignment.FunctionId,
             renderToken: Long?
         ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit> =
+            Result.success(Unit)
     }
 
     private class FakeSecuritySessionManager : SecuritySessionManager {

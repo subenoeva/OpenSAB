@@ -896,7 +896,11 @@ class SettingsViewModelTest {
             clockMillis = { testScheduler.currentTime },
             currentSettings = { com.opensab.domain.safety.CrashAlertSettings(countdownSeconds = 15) },
         )
-        val viewModel = createViewModel(crashAlertController = controller)
+        val viewModel = createViewModel(
+            crashAlertController = controller,
+            settingsRepository = FakeSettingsRepository(settingsWithContact),
+            permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED),
+        )
 
         viewModel.sendIntent(SettingsUiIntent.SimulateCrashAlert)
         runCurrent()
@@ -912,6 +916,64 @@ class SettingsViewModelTest {
             viewModel.uiState.value.crashAlertState,
         )
         assertEquals(0, smsSent)
+    }
+
+    private val settingsWithContact = AppSettings(
+        safety = com.opensab.domain.safety.CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222")
+    )
+
+    @Test
+    fun theSafeTestRefusesToPassWhatARealAlertCouldNotDo() = runTest {
+        val controller = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
+            smsSender = com.opensab.domain.message.MockSmsSender(),
+            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            clockMillis = { testScheduler.currentTime },
+            currentSettings = { com.opensab.domain.safety.CrashAlertSettings(countdownSeconds = 15) },
+        )
+        val permissions = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)
+        val settings = FakeSettingsRepository(AppSettings())
+        val viewModel = createViewModel(
+            crashAlertController = controller,
+            settingsRepository = settings,
+            permissionStatusReader = permissions,
+        )
+        val events = mutableListOf<SettingsUiEvent>()
+        backgroundScope.launch { viewModel.uiEvents.collect { events += it } }
+        runCurrent()
+
+        viewModel.sendIntent(SettingsUiIntent.SimulateCrashAlert)
+        runCurrent()
+        assertEquals(com.opensab.cluster.safety.CrashAlertState.Idle, controller.state.value)
+
+        settings.updateSettings { settingsWithContact }
+        // Revoked behind the screen's back: the test reads it again.
+        permissions.fallback = PermissionStatus.DENIED
+        viewModel.sendIntent(SettingsUiIntent.SimulateCrashAlert)
+        runCurrent()
+        assertEquals(com.opensab.cluster.safety.CrashAlertState.Idle, controller.state.value)
+
+        assertEquals(
+            listOf<SettingsUiEvent>(
+                SettingsUiEvent.ShowToast(R.string.settings_safety_test_no_contact),
+                SettingsUiEvent.ShowToast(R.string.settings_safety_test_no_sms),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun theSmsPermissionIsReadWithTheRest() = runTest {
+        val permissions = FakePermissionStatusReader(
+            statuses = mapOf(PermissionId.SEND_SMS to PermissionStatus.GRANTED),
+        )
+        val viewModel = createViewModel(permissionStatusReader = permissions)
+        assertTrue(viewModel.uiState.value.smsAllowed)
+
+        permissions.statuses = emptyMap()
+        viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.smsAllowed)
     }
 
     @Test

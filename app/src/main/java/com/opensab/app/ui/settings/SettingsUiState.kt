@@ -10,6 +10,8 @@ import com.opensab.domain.ai.DeviceAiHardware
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaLibraryNode
+import com.opensab.domain.safety.SosProblem
+import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.update.AppUpdateState
 import com.opensab.sab.session.vehicle.KnownVehicle
@@ -74,10 +76,15 @@ data class SettingsUiState(
     val aiInstalledDisplayName: String? = null,
     val aiInstalledSizeBytes: Long? = null,
     val crashAlertState: CrashAlertState = CrashAlertState.Idle,
+
+    /** `SEND_SMS`, read with the rest of the permissions. */
+    val smsAllowed: Boolean = false,
     val garageTestingActionId: String? = null,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
     val appVersionTag: String = "",
-)
+) {
+    val sosProblems: List<SosProblem> get() = settings.safety.sosProblems(smsAllowed)
+}
 
 sealed interface SettingsUiIntent {
     data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : SettingsUiIntent

@@ -1,8 +1,8 @@
 package com.opensab.cluster.safety
 
 import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.PageProvider
 import com.opensab.cluster.ResumeBehavior
-import com.opensab.cluster.UrgentPage
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -29,7 +29,7 @@ class CrashCountdownPageProvider(
     private val cancelPromptLabel: String = "Crash? Cancel",
     private val sosSentLabel: String = "SOS Sent",
     private val sosFailedLabel: String = "SOS Failed",
-) : UrgentPage {
+) : PageProvider {
 
     override val name: String = "CrashCountdownPage"
 

@@ -4,7 +4,6 @@ import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
-import com.opensab.cluster.UrgentPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
@@ -37,7 +36,7 @@ class CallPageProvider(
     private val copy: ClusterTextResolver,
     private val telecomAdapter: TelecomAdapter?,
     private val volumeSource: VolumeSource?
-) : SpeakingPage, WorkingPage, UrgentPage {
+) : SpeakingPage, WorkingPage {
 
     private var seenLive: Boolean = isLive
 

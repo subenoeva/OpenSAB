@@ -74,4 +74,7 @@ class FakeInputDispatcher : InputDispatcher {
     ) {
         _events.emit(HandlebarEvent.ButtonPressed(functionId, source))
     }
+
+    /** Hands over a [press] made earlier: one that waited in the queue behind something slower. */
+    suspend fun deliver(press: HandlebarEvent.ButtonPressed) = _events.emit(press)
 }

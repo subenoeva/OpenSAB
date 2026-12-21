@@ -1,6 +1,9 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallPageProvider
+import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
@@ -8,7 +11,9 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.ScreenGrant
@@ -129,6 +134,18 @@ class BaseStateManager(
      */
     private var interruptingPage: PageProvider? = null
 
+    /** Content the cluster took for [page]. [since] orders it against presses, like [mountGeneration]. */
+    private class AcceptedFrame(val page: PageProvider, val content: ProjectionFrame, val since: Long)
+
+    /**
+     * What the rider can be reading, or null while the last frame waits for its Receipt or did not
+     * get one. It is what a committing press is held against; see [MirrorAction.commits].
+     */
+    private var accepted: AcceptedFrame? = null
+
+    /** Token of the last frame written, so an older one answered late cannot pass for it. */
+    private var lastRender = 0L
+
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
 
@@ -169,7 +186,7 @@ class BaseStateManager(
                     if (event.sequence > mountGeneration && renderedPage === stack.peek() &&
                         (event.renderToken == null || event.renderToken == target)
                     ) {
-                        onButtonPressed(event.functionId)
+                        onButtonPressed(event)
                     }
                 }
             }
@@ -287,6 +304,7 @@ class BaseStateManager(
         workJob = null
         mount = Any()
         renderedPage = null
+        accepted = null
     }
 
     /** Re-projects the active page without touching the stack. */
@@ -328,7 +346,8 @@ class BaseStateManager(
         projectActivePage()
     }
 
-    private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
+    private suspend fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
+        val functionId = press.functionId
         if (suspended) return
         if (grant == ScreenGrant.NONE) {
             return
@@ -338,8 +357,27 @@ class BaseStateManager(
         }
 
         val page = stack.peek() ?: return
+        if (page.commitsOn(functionId) && !wasReading(page, press)) {
+            Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
+            // A lost frame would leave the key dead until the page changed. Not waited for: the next
+            // press may be the one that cancels.
+            if (!isWaitingForReceipt) scope?.launch { projectActivePage() }
+            return
+        }
         apply(page.onInput(functionId))
     }
+
+    private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
+        mirror().actions.any { it.commits && (it.functionId == functionId || functionId in it.aliases) }
+
+    /** Whether [press] was made with the cluster already showing what [page] holds now. */
+    private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
+        accepted?.let {
+            it.page === page && press.sequence > it.since && page.render(MIRROR_REQUEST_ID) == it.content
+        } ?: false
+
+    private val isWaitingForReceipt: Boolean
+        get() = (projectionMirror.state.value as? MirrorState.Projecting)?.delivery == MirrorDelivery.InFlight
 
     /**
      * The one place a [NavigationAction] moves the stack, whether it came from a press or from the
@@ -454,8 +492,23 @@ class BaseStateManager(
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
         val token = projectionMirror.publishPage(page.mirror(), stack.snapshot().map { it.name })
+        val before = accepted
+        accepted = null
+        lastRender = token
         val result = screenProjector.updateBaseScreen(frame)
             .onFailure { Log.w(it, "Could not project page %s", page.name) }
+        if (result.isSuccess && token == lastRender) {
+            val content = frame.withoutRequestId()
+            // The same content painted again has been readable all along.
+            accepted = before?.takeIf { it.page === page && it.content == content }
+                ?: AcceptedFrame(page, content, HandlebarEvent.ButtonPressed.nextSequence())
+        }
         projectionMirror.publishDelivery(token, mirrorDeliveryOf(result, handoverConfirmed = projectingOn == ScreenGrant.CONFIRMED))
     }
+}
+
+private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
+    is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)
+    is ProjectionFrame.MenuScreen -> copy(requestId = MIRROR_REQUEST_ID)
+    else -> this
 }

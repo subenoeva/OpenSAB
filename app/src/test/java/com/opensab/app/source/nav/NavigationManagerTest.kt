@@ -7,6 +7,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationManager
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.OwnRouteGuidance
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -64,7 +65,7 @@ class NavigationManagerTest {
     @Test
     fun anInstructionPostedBeforeStartIsNotReplayed() = runTest {
         val bus = NotificationModule.provideNavigationNotificationBus()
-        val navManager: NavigationManager = OrchestratorModule.provideNavManager(bus)
+        val navManager: NavigationManager = OrchestratorModule.provideNavManager(bus, OwnRouteGuidance.None)
 
         bus.post(
             NavInstruction(

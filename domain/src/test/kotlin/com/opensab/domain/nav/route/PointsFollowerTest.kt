@@ -1,0 +1,52 @@
+package com.opensab.domain.nav.route
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PointsFollowerTest {
+
+    private fun route(vararg points: Pair<M, String?>) =
+        GpxRoute(null, RouteKind.POINTS, points.map { (at, name) -> RoutePoint(at.position, name) })
+
+    @Test
+    fun `it visits the points in order and finishes on the last`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 0) to "B", M(2000, 2000) to "C")))
+        assertEquals(RouteStatus.APPROACHING, rider.fix(M(-500, 0)).status)
+        assertEquals("B", rider.ride(M(-480, 0), M(500, 0)).pointName)
+        // No road is known between two points, so nothing is ever off route.
+        val detour = rider.ride(M(500, 0), M(500, 900), M(2000, 900), M(2000, 0), M(2000, 300))
+        assertEquals("C", detour.pointName)
+        assertEquals(1700.0, detour.distanceMeters, 20.0)
+        assertEquals(RouteStatus.FINISHED, rider.ride(M(2000, 320), M(2000, 2000)).status)
+        assertTrue(rider.seen.none { it.status == RouteStatus.OFF_ROUTE || it.status == RouteStatus.WRONG_WAY })
+    }
+
+    @Test
+    fun `a point passed at a distance counts once the rider moves away`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 150) to "B", M(5000, 0) to "C")))
+        assertEquals("B", rider.ride(M(0, 0), M(1900, 0)).pointName)
+        assertEquals("C", rider.ride(M(1920, 0), M(2400, 0)).pointName)
+    }
+
+    @Test
+    fun `reaching the next point skips the one left out`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 2000) to "B", M(4000, 0) to "C", M(6000, 0) to "D")))
+        assertEquals("D", rider.ride(M(0, 0), M(4000, 0)).pointName)
+    }
+
+    @Test
+    fun `a round trip does not finish where it starts`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "Home", M(2000, 0) to "Pass", M(0, 0) to "Home")))
+        assertEquals("Pass", rider.ride(M(0, 0), M(100, 0)).pointName)
+        assertEquals("Home", rider.ride(M(120, 0), M(2000, 0), M(1000, 0)).pointName)
+        assertEquals(RouteStatus.FINISHED, rider.ride(M(980, 0), M(0, 0)).status)
+    }
+
+    @Test
+    fun `a single point is reached and done`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "Hut")))
+        assertEquals(RouteStatus.ON_ROUTE, rider.fix(M(-1000, 0)).status)
+        assertEquals(RouteStatus.FINISHED, rider.ride(M(-980, 0), M(0, 0)).status)
+    }
+}

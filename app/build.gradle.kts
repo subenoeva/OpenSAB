@@ -36,10 +36,15 @@ android {
         }
     }
 
+    // `dev` only: tells one integration build from another. Must stay valid SemVer, the updater parses it.
+    val devBuild = providers.exec {
+        commandLine("git", "show", "-s", "--abbrev=8", "--date=format:%Y%m%d", "--format=dev%cd.g%h", "HEAD")
+    }.standardOutput.asText.map { it.trim() }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            versionNameSuffix = "-debug.${devBuild.get()}"
         }
 
         release {

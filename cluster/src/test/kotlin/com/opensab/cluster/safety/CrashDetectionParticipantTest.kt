@@ -56,6 +56,7 @@ class CrashDetectionParticipantTest {
             )
         )
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -67,6 +68,7 @@ class CrashDetectionParticipantTest {
             controller = controller,
             settings = settings,
             accelerometerSource = AccelerometerSource { samples },
+            monitorScope = backgroundScope,
             detector = CrashDetector(settleMillis = 1_500L, stillnessWindowMillis = 5_000L),
         )
         val session = newSession()
@@ -117,6 +119,7 @@ class CrashDetectionParticipantTest {
             CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222")
         )
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -128,6 +131,7 @@ class CrashDetectionParticipantTest {
             controller = controller,
             settings = settings,
             accelerometerSource = source,
+            monitorScope = backgroundScope,
         )
         val session = newSession()
 
@@ -161,6 +165,7 @@ class CrashDetectionParticipantTest {
             )
         )
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -172,6 +177,7 @@ class CrashDetectionParticipantTest {
             controller = controller,
             settings = settings,
             accelerometerSource = AccelerometerSource { samples },
+            monitorScope = backgroundScope,
             detector = CrashDetector(settleMillis = 1_500L, stillnessWindowMillis = 5_000L),
         )
         val session = newSession()

@@ -36,6 +36,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"
         tools:targetApi="tiramisu" />
 
+    <!-- The crash countdown over the lock screen. Without it, or where the system reserves it to
+         calls and alarms, the same notification stays as a heads-up one with its Cancel button. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
     <!-- Telephony. The incoming call arrives as a Notification$CallStyle over the listener that
          already exists for media, so none of this needs a dialer role, a call log or a contact
          book: the dialer resolved the name before publishing.
@@ -213,6 +217,24 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.OpenSAB.Bootstrap" />
+
+        <!-- The crash countdown and its Cancel button, over the lock screen. In a task of its own so
+             it never brings the rest of the app forward over the keyguard. -->
+        <activity
+            android:name=".ui.safety.CrashAlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenSAB"
+            android:turnScreenOn="true"
+            tools:targetApi="o_mr1" />
+
+        <!-- Cancel on the crash notification. Reached only by the app's own PendingIntent. -->
+        <receiver
+            android:name=".source.safety.CrashAlertCancelReceiver"
+            android:exported="false" />
 
         <!-- Empty listener: it exists so the user can grant media access, which is what
              MediaSessionManager.getActiveSessions requires. -->

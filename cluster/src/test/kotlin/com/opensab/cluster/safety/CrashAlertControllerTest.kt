@@ -44,6 +44,7 @@ class CrashAlertControllerTest {
         }
         val cues = mutableListOf<Cue>()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = smsSender,
             cuePlayer = recordingCues(cues),
             clockMillis = { testScheduler.currentTime },
@@ -55,12 +56,10 @@ class CrashAlertControllerTest {
                 )
             },
             lastKnownPosition = { 42.2328 to -8.7226 },
-            currentVehicleName = { "Forza 750" },
             resultDisplayMillis = 2_000L,
         )
-        controller.attach(backgroundScope)
 
-        controller.startCountdown(isSimulation = false)
+        controller.startCountdown(isSimulation = false, vehicleName = "Forza 750")
         runCurrent()
         assertEquals(CrashAlertState.Countdown(15, isSimulation = false), controller.state.value)
 
@@ -89,13 +88,13 @@ class CrashAlertControllerTest {
             }
         }
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = smsSender,
             cuePlayer = recordingCues(mutableListOf()),
             clockMillis = { testScheduler.currentTime },
             currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
             resultDisplayMillis = 1_000L,
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = true)
         advanceTimeBy(15_000L)
@@ -115,12 +114,12 @@ class CrashAlertControllerTest {
             }
         }
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = smsSender,
             cuePlayer = recordingCues(mutableListOf()),
             clockMillis = { testScheduler.currentTime },
             currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
         )
-        controller.attach(backgroundScope)
         val page = CrashCountdownPageProvider(controller)
 
         controller.startCountdown(isSimulation = false)
@@ -143,6 +142,7 @@ class CrashAlertControllerTest {
     @Test
     fun cancellingOverrideScopeResetsStateToIdleSoSubsequentAlertsCanStart() = runTest {
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -161,15 +161,15 @@ class CrashAlertControllerTest {
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         // A real session countdown must still be able to start afterwards.
-        controller.attach(backgroundScope)
         controller.startCountdown(isSimulation = false)
         runCurrent()
         assertEquals(CrashAlertState.Countdown(15, isSimulation = false), controller.state.value)
     }
 
     @Test
-    fun startCountdownOnAlreadyCancelledScopeLeavesStateIdle() = runTest {
+    fun aCancelledScreenScopeStopsASimulationButNeverARealAlert() = runTest {
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -182,17 +182,17 @@ class CrashAlertControllerTest {
         runCurrent()
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
-        val cancelledSession = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)).apply { cancel() }
-        controller.attach(cancelledSession)
-        controller.startCountdown(isSimulation = false)
+        // The scope of a screen never decides where a real alert runs.
+        controller.startCountdown(isSimulation = false, overrideScope = cancelledOverride)
         runCurrent()
-        assertEquals(CrashAlertState.Idle, controller.state.value)
+        assertEquals(CrashAlertState.Countdown(15), controller.state.value)
     }
 
     @Test
     fun locationLookupErrorDoesNotAbortEmergencySms() = runTest {
         val sent = mutableListOf<Pair<String, String>>()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     sent += recipientNumber to text
@@ -205,7 +205,6 @@ class CrashAlertControllerTest {
             lastKnownPosition = { throw IllegalStateException("Location provider unavailable") },
             resultDisplayMillis = 1_000L,
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(15_000L)
@@ -220,6 +219,7 @@ class CrashAlertControllerTest {
     fun slowLocationLookupTimesOutAndStillDispatchesEmergencySms() = runTest {
         val sent = mutableListOf<Pair<String, String>>()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     sent += recipientNumber to text
@@ -235,7 +235,6 @@ class CrashAlertControllerTest {
             },
             resultDisplayMillis = 1_000L,
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(15_000L + CrashAlertController.LOCATION_LOOKUP_TIMEOUT_MILLIS + 100L)
@@ -253,6 +252,7 @@ class CrashAlertControllerTest {
         Log.install(sink)
         try {
             val controller = CrashAlertController(
+                alertScope = backgroundScope,
                 smsSender = object : SmsSender {
                     override suspend fun send(recipientNumber: String, text: String) = true
                 },
@@ -260,7 +260,6 @@ class CrashAlertControllerTest {
                 clockMillis = { testScheduler.currentTime },
                 currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
             )
-            controller.attach(backgroundScope)
             controller.startCountdown(isSimulation = true)
             runCurrent()
             controller.cancel()
@@ -277,6 +276,7 @@ class CrashAlertControllerTest {
     fun realCrashPreemptsActiveSimulationCountdownAndDispatchesRealSms() = runTest {
         val sent = mutableListOf<Pair<String, String>>()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     sent += recipientNumber to text
@@ -294,7 +294,6 @@ class CrashAlertControllerTest {
             },
             resultDisplayMillis = 1_000L,
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = true)
         runCurrent()
@@ -323,6 +322,7 @@ class CrashAlertControllerTest {
     @Test
     fun simulationDoesNotPreemptRealCrashCountdown() = runTest {
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -336,7 +336,6 @@ class CrashAlertControllerTest {
                 )
             },
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         runCurrent()
@@ -352,6 +351,7 @@ class CrashAlertControllerTest {
     @Test
     fun cancelSimulationOnlyCancelsSimulationButLeavesRealCountdownActive() = runTest {
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -365,7 +365,6 @@ class CrashAlertControllerTest {
                 )
             },
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = true)
         runCurrent()

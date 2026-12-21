@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.opensab.app.MainActivity
 import com.opensab.app.R
+import com.opensab.cluster.safety.CrashEmergency
 import com.opensab.logging.Log
 import com.opensab.sab.session.SabSessionController
 import com.opensab.sab.session.SabSessionState
@@ -41,6 +42,10 @@ class SabConnectionService : Service() {
 
     @Inject
     lateinit var visibility: AppVisibility
+
+    /** What postpones the stop after the session is gone. */
+    @Inject
+    lateinit var emergency: CrashEmergency
 
     /**
      * Mounted once in [onCreate], not once per `START`: a per-`START` collector of `sessionState`
@@ -89,8 +94,7 @@ class SabConnectionService : Service() {
                 }
             }
 
-            controller.idle.collect { startId ->
-                if (!foreground.canStop(startId)) return@collect
+            stopWhenIdle(controller.idle, emergency, foreground, onHeld = ::showCrashAlertText) { startId ->
                 when (val state = controller.state.value) {
                     is SabSessionState.Error ->
                         Log.w("Session encountered Error: %s, stopping SabConnectionService", state.cause.message)
@@ -114,6 +118,7 @@ class SabConnectionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         Log.d("SabConnectionService onStartCommand with action: $action")
+        foreground.delivered(startId)
 
         if (intent == null || action == null) {
             Log.d("SabConnectionService started with null intent or action, stopping self")
@@ -128,7 +133,11 @@ class SabConnectionService : Service() {
                     stopSelf(startId)
                 }
                 is PromotionRequest.EnterForeground -> enterForeground(
-                    if (request.connected) R.string.notification_connected_text else R.string.notification_connecting_text
+                    when {
+                        request.connected -> R.string.notification_connected_text
+                        emergency.isOngoing() -> R.string.notification_crash_alert_text
+                        else -> R.string.notification_connecting_text
+                    }
                 )
             }
             return START_NOT_STICKY
@@ -167,6 +176,13 @@ class SabConnectionService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** The motorcycle is gone and the service stays for the alert: say so instead of "connected". */
+    private fun showCrashAlertText() {
+        Log.w("No session left, but a crash alert is ongoing: SabConnectionService stays until it ends")
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(NOTIFICATION_ID, buildOngoingNotification(getString(R.string.notification_crash_alert_text)))
+    }
 
     /**
      * `startForeground` with every type the permissions allow, falling back to `connectedDevice`

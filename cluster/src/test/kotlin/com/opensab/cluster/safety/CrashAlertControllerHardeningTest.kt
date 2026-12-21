@@ -50,6 +50,7 @@ class CrashAlertControllerHardeningTest {
         val sms = RecordingSmsSender()
         val lookupStarted = CompletableDeferred<Unit>()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime },
@@ -61,7 +62,6 @@ class CrashAlertControllerHardeningTest {
             },
             resultDisplayMillis = 1_000L,
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(15_000L)
@@ -81,20 +81,19 @@ class CrashAlertControllerHardeningTest {
         val sms = RecordingSmsSender()
         lateinit var controller: CrashAlertController
         controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime },
             currentSettings = { settings },
-            lastKnownPosition = { 42.0 to -8.0 },
-            // The rider's press lands on another thread right after the lookup returned and
-            // before the message is handed to the SMS sender.
-            currentVehicleName = {
+            // The rider's press lands on another thread as the lookup returns, before the message
+            // is handed to the SMS sender.
+            lastKnownPosition = {
                 controller.cancel(playCue = false)
-                "Forza 750"
+                42.0 to -8.0
             },
             resultDisplayMillis = 1_000L,
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(15_000L)
@@ -109,6 +108,7 @@ class CrashAlertControllerHardeningTest {
         val sms = RecordingSmsSender()
         var nowMillis = 1_000_000L
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             currentSettings = { settings },
@@ -116,7 +116,6 @@ class CrashAlertControllerHardeningTest {
             postSosCooldownMillis = 60_000L,
             clockMillis = { testScheduler.currentTime + nowMillis },
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(15_000L)
@@ -147,6 +146,7 @@ class CrashAlertControllerHardeningTest {
     fun failureBeforeCommitDoesNotStartCooldown() = runTest {
         var nowMillis = 0L
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = false
 
@@ -163,7 +163,6 @@ class CrashAlertControllerHardeningTest {
             postSosCooldownMillis = 60_000L,
             clockMillis = { testScheduler.currentTime + nowMillis },
         )
-        controller.attach(backgroundScope)
 
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(16_000L)
@@ -180,6 +179,7 @@ class CrashAlertControllerHardeningTest {
     fun synchronousDispatchRejectionAllowsAnotherSosWithinCooldown() = runTest {
         var dispatchAttempts = 0
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = error("Expected guarded send")
 
@@ -204,7 +204,6 @@ class CrashAlertControllerHardeningTest {
             resultDisplayMillis = 1_000L,
             clockMillis = { testScheduler.currentTime },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -226,6 +225,7 @@ class CrashAlertControllerHardeningTest {
         val result = CompletableDeferred<Boolean>()
         val cues = mutableListOf<Cue>()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     dispatched.complete(Unit)
@@ -239,7 +239,6 @@ class CrashAlertControllerHardeningTest {
             resultDisplayMillis = 1_000L,
             clockMillis = { testScheduler.currentTime },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -267,47 +266,12 @@ class CrashAlertControllerHardeningTest {
     }
 
     @Test
-    fun committedSosKeepsCooldownAfterBleReconnect() = runTest {
-        var dispatches = 0
-        val result = CompletableDeferred<Boolean>()
-        val controller = CrashAlertController(
-            smsSender = object : SmsSender {
-                override suspend fun send(recipientNumber: String, text: String): Boolean {
-                    dispatches++
-                    return result.await()
-                }
-            },
-            cuePlayer = silentCues,
-            currentSettings = { settings },
-            clockMillis = { testScheduler.currentTime },
-        )
-        controller.attach(backgroundScope)
-        controller.startCountdown()
-        advanceTimeBy(15_000L)
-        runCurrent()
-        assertEquals(CrashAlertState.SosSending, controller.state.value)
-        assertEquals(1, dispatches)
-
-        controller.detach()
-        controller.attach(backgroundScope)
-        advanceTimeBy(30_000L)
-        controller.startCountdown()
-        advanceTimeBy(15_000L)
-        runCurrent()
-        assertEquals(1, dispatches)
-        assertEquals(CrashAlertState.Idle, controller.state.value)
-
-        advanceTimeBy(15_000L)
-        controller.startCountdown()
-        assertEquals(CrashAlertState.Countdown(15), controller.state.value)
-    }
-
-    @Test
     fun cancellationDuringSenderPreparationDeniesCommit() = runTest {
         val preparationStarted = CompletableDeferred<Unit>()
         val finishPreparation = CompletableDeferred<Unit>()
         var dispatched = false
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = error("Expected guarded send")
 
@@ -328,7 +292,6 @@ class CrashAlertControllerHardeningTest {
             clockMillis = { testScheduler.currentTime },
             currentSettings = { settings },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -345,41 +308,16 @@ class CrashAlertControllerHardeningTest {
     }
 
     @Test
-    fun detachKeepsCooldownAfterSuccessfulSend() = runTest {
-        val sms = RecordingSmsSender()
-        val nowMillis = 0L
-        val controller = CrashAlertController(
-            smsSender = sms,
-            cuePlayer = silentCues,
-            currentSettings = { settings },
-            resultDisplayMillis = 1_000L,
-            postSosCooldownMillis = 60_000L,
-            clockMillis = { testScheduler.currentTime + nowMillis },
-        )
-        controller.attach(backgroundScope)
-        controller.startCountdown(isSimulation = false)
-        advanceTimeBy(16_000L)
-        runCurrent()
-        assertEquals(1, sms.sent.size)
-
-        controller.detach()
-        controller.attach(backgroundScope)
-        controller.startCountdown(isSimulation = false)
-        runCurrent()
-        assertEquals(CrashAlertState.Idle, controller.state.value)
-    }
-
-    @Test
     fun expiresOnTheFirstTickAfterSleepingPastTheDeadline() = runTest {
         val sms = RecordingSmsSender()
         var sleepMillis = 0L
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime + sleepMillis },
             currentSettings = { settings },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(4_000)
         runCurrent()
@@ -398,6 +336,7 @@ class CrashAlertControllerHardeningTest {
         var sleepMillis = 0L
         var held = false
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime + sleepMillis },
@@ -408,7 +347,6 @@ class CrashAlertControllerHardeningTest {
                 AutoCloseable { held = false }
             },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(4_000)
         runCurrent()
@@ -427,6 +365,7 @@ class CrashAlertControllerHardeningTest {
         var held = false
         var heldDuringSend = false
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     heldDuringSend = held
@@ -441,7 +380,6 @@ class CrashAlertControllerHardeningTest {
                 AutoCloseable { held = false }
             },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -452,12 +390,17 @@ class CrashAlertControllerHardeningTest {
     }
 
     @Test
-    fun wakeLockIsReleasedWhenDispatchThrows() = runTest {
+    fun aSenderThatThrowsIsAFailedSosAndReleasesTheWakeLock() = runTest {
         var held = false
         var heldDuringSend = false
         val failure = IllegalStateException("SMS stack crashed")
         var uncaught: Throwable? = null
+        val processScope = CoroutineScope(
+            StandardTestDispatcher(testScheduler) + SupervisorJob() +
+                CoroutineExceptionHandler { _, error -> uncaught = error }
+        )
         val controller = CrashAlertController(
+            alertScope = processScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String): Boolean {
                     heldDuringSend = held
@@ -472,25 +415,21 @@ class CrashAlertControllerHardeningTest {
                 AutoCloseable { held = false }
             },
         )
-        val sessionScope = CoroutineScope(
-            StandardTestDispatcher(testScheduler) + SupervisorJob() +
-                CoroutineExceptionHandler { _, error -> uncaught = error }
-        )
-        controller.attach(sessionScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
 
         assertTrue(heldDuringSend)
-        assertEquals(failure.message, uncaught?.message)
+        assertEquals("The process scope has nobody to report to", null, uncaught)
         assertFalse(held)
-        assertEquals(CrashAlertState.Idle, controller.state.value)
+        assertEquals(CrashAlertState.SosFailed, controller.state.value)
     }
 
     @Test
     fun simulationNeverTakesTheWakeLock() = runTest {
         var acquisitions = 0
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = RecordingSmsSender(),
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime },
@@ -500,7 +439,6 @@ class CrashAlertControllerHardeningTest {
                 null
             },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown(isSimulation = true)
         advanceTimeBy(15_000L)
         runCurrent()
@@ -513,36 +451,32 @@ class CrashAlertControllerHardeningTest {
     fun wakeLockFailureStillDispatchesSos() = runTest {
         val sms = RecordingSmsSender()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime },
             currentSettings = { settings },
             holdAwake = { throw SecurityException("WAKE_LOCK denied") },
         )
-        val sessionScope = CoroutineScope(
-            StandardTestDispatcher(testScheduler) + SupervisorJob() + CoroutineExceptionHandler { _, _ -> }
-        )
-        controller.attach(sessionScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
 
         assertEquals(listOf(settings.emergencyContactPhone), sms.sent)
         assertEquals(CrashAlertState.SosSent(), controller.state.value)
-        controller.detach()
     }
 
     @Test
     fun cancellationWhileTakingTheWakeLockStopsTheCountdown() = runTest {
         val sms = RecordingSmsSender()
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime },
             currentSettings = { settings },
             holdAwake = { throw CancellationException("Session closed") },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -552,33 +486,31 @@ class CrashAlertControllerHardeningTest {
     }
 
     @Test
-    fun deepSleepCountsTowardSosCooldownAcrossReconnect() = runTest {
+    fun deepSleepCountsTowardSosCooldown() = runTest {
         val sms = RecordingSmsSender()
         var sleepMillis = 0L
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = sms,
             cuePlayer = silentCues,
             clockMillis = { testScheduler.currentTime + sleepMillis },
             currentSettings = { settings },
         )
-        controller.attach(backgroundScope)
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
         assertEquals(1, sms.sent.size)
 
-        controller.detach()
-        val awakeTimeAtDisconnect = testScheduler.currentTime
-        sleepMillis += 59_999L
-        controller.attach(backgroundScope)
+        advanceTimeBy(CrashAlertController.DEFAULT_RESULT_DISPLAY_MILLIS)
+        runCurrent()
+        val awakeTime = testScheduler.currentTime
+        sleepMillis += 59_999L - CrashAlertController.DEFAULT_RESULT_DISPLAY_MILLIS
         controller.startCountdown()
         assertEquals(CrashAlertState.Idle, controller.state.value)
         assertEquals(1, sms.sent.size)
 
-        controller.detach()
         sleepMillis += 1L
-        controller.attach(backgroundScope)
-        assertEquals(awakeTimeAtDisconnect, testScheduler.currentTime)
+        assertEquals(awakeTime, testScheduler.currentTime)
         controller.startCountdown()
         assertEquals(CrashAlertState.Countdown(15), controller.state.value)
         advanceTimeBy(15_000L)

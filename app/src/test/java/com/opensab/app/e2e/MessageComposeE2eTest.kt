@@ -8,6 +8,7 @@ import com.opensab.domain.contacts.PhoneNumber
 import com.opensab.domain.message.MessageMenuGates
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.CommandId
+import com.opensab.sab.protocol.projection.ReceiptStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -366,6 +367,51 @@ class MessageComposeE2eTest {
         press(harness, FunctionId.SELECT)
         assertEquals(listOf(elena.number to "Running late"), harness.smsSender.sentMessages)
         assertEquals(0, harness.recognizer.listenCalls)
+    }
+
+    private val luis = CallTarget("Luis", "+34600333444", PhoneKind.MOBILE)
+
+    /** On the confirmation of "Leaving now" to Elena, the first contact and the first phrase. */
+    private suspend fun TestScope.confirmingAQuickMessage(beforeConfirming: (SessionHarness) -> Unit = {}): SessionHarness {
+        val harness = onTheMessageEntry(open(elena, luis))
+        harness.quickMessages.value = listOf("Leaving now", "Running late")
+        press(harness, FunctionId.SELECT)
+        repeat(2) { press(harness, FunctionId.NEXT) }
+        repeat(2) { press(harness, FunctionId.SELECT) }
+        beforeConfirming(harness)
+        press(harness, FunctionId.SELECT)
+        assertEquals("QuickMessagePage", harness.engine.stack.peek()?.name)
+        assertTrue(harness.painted().payload.containsAscii("Elena"))
+        assertTrue(harness.painted().payload.containsAscii("Leaving now"))
+        assertTrue(harness.smsSender.sentMessages.isEmpty())
+        return harness
+    }
+
+    /** The cluster still shows Elena's confirmation while the presses walk to another one behind it. */
+    @Test
+    fun `presses faster than the cluster repaints never send a quick message it has not shown`() = testScope.runTest {
+        val harness = confirmingAQuickMessage()
+        harness.btu.projectionReceiptDelayMs = 500
+
+        listOf(
+            FunctionId.BACK, FunctionId.BACK, FunctionId.NEXT, FunctionId.SELECT,
+            FunctionId.NEXT, FunctionId.SELECT, FunctionId.SELECT
+        ).forEach { press(harness, it) }
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        assertEquals(emptyList<Pair<String, String>>(), harness.smsSender.sentMessages)
+    }
+
+    @Test
+    fun `a quick message confirmation the cluster rejected cannot be accepted`() = testScope.runTest {
+        val harness = confirmingAQuickMessage {
+            it.btu.receiptStatusFor = { ReceiptStatus.INVALID_PARAMETERS.code }
+        }
+
+        press(harness, FunctionId.SELECT)
+
+        assertEquals(emptyList<Pair<String, String>>(), harness.smsSender.sentMessages)
     }
 
     private fun wire(expected: String, frame: WireFrame): ByteArray =

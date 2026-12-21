@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -482,6 +483,13 @@ private fun SettingsHubContent(
                     title = stringResource(R.string.settings_rides_title),
                     subtitle = rideLogSummary,
                     onClick = { onIntent(SettingsUiIntent.OpenRideLog) },
+                )
+                SettingsHubDivider()
+                SettingsHubRow(
+                    icon = Icons.Default.Build,
+                    title = stringResource(R.string.maintenance_title),
+                    subtitle = stringResource(R.string.maintenance_hub_desc),
+                    onClick = { onIntent(SettingsUiIntent.OpenMaintenance) },
                 )
             }
         }

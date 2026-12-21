@@ -1012,6 +1012,7 @@
     <string name="settings_garage_deleted_toast">Webhook action deleted</string>
     <string name="settings_garage_test_success">Webhook triggered successfully</string>
     <string name="settings_garage_test_failed">Webhook request failed</string>
+    <string name="settings_garage_local_network_denied">Allow nearby devices for OpenSAB in Android settings to reach your local network</string>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">App updates</string>

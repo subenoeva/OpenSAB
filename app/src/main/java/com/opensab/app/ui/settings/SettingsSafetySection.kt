@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -19,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.safety.CrashSensitivity
+import com.opensab.domain.safety.SosProblem
 
 @Composable
 internal fun SafetySection(
@@ -41,6 +44,8 @@ internal fun SafetySection(
     val safety = state.settings.safety
     var contactName by remember(safety.emergencyContactName) { mutableStateOf(safety.emergencyContactName) }
     var contactPhone by remember(safety.emergencyContactPhone) { mutableStateOf(safety.emergencyContactPhone) }
+
+    val requestSms = rememberSmsPermissionRequest(onAnswered = { onIntent(SettingsUiIntent.RefreshPermissions) })
 
     SettingsCategory(
         title = stringResource(R.string.settings_hub_safety_title),
@@ -52,8 +57,13 @@ internal fun SafetySection(
             checked = safety.enabled,
             onCheckedChange = { enabled ->
                 onIntent(SettingsUiIntent.UpdateSettings { it.copy(safety = it.safety.copy(enabled = enabled)) })
+                if (enabled && !state.smsAllowed) requestSms()
             },
         )
+        if (safety.enabled && state.sosProblems.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SosProblemsCard(state.sosProblems, onAllowSms = requestSms)
+        }
     }
 
     Spacer(Modifier.height(12.dp))
@@ -171,6 +181,19 @@ internal fun SafetySection(
                     Text(stringResource(labelRes, alert.secondsRemaining))
                 }
             }
+            CrashAlertState.SosRetryPending -> {
+                Button(
+                    onClick = { onIntent(SettingsUiIntent.CancelCrashAlert) },
+                    shape = OpenSabShapes.Control,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.settings_safety_cancel_retry))
+                }
+            }
             CrashAlertState.SosSending -> Text(stringResource(R.string.settings_safety_sending_sos))
             else -> {
                 OutlinedButton(
@@ -182,6 +205,27 @@ internal fun SafetySection(
                     Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.settings_safety_simulate_button))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SosProblemsCard(problems: List<SosProblem>, onAllowSms: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = OpenSabShapes.Control,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            problems.forEach { problem ->
+                Text(text = stringResource(problem.descriptionRes()), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (SosProblem.SMS_NOT_ALLOWED in problems) {
+                Button(onClick = onAllowSms, shape = OpenSabShapes.Control) {
+                    Text(stringResource(R.string.settings_safety_allow_sms))
                 }
             }
         }

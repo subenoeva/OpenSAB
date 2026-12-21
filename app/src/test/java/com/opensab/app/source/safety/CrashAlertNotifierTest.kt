@@ -86,6 +86,18 @@ class CrashAlertNotifierTest {
     }
 
     @Test
+    fun theRetriesAreShownAndAnUnconfirmedSosIsAResult() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        assertEquals("With its Cancel", CrashAlertState.SosRetryPending, poster.alert)
+
+        state.value = CrashAlertState.SosUnconfirmed
+        assertNull(poster.alert)
+        assertEquals(listOf<CrashAlertState>(CrashAlertState.SosUnconfirmed), poster.results)
+    }
+
+    @Test
     fun theResultOfATestGoesAwayWithIt() = runTest(UnconfinedTestDispatcher()) {
         start()
         state.value = CrashAlertState.SosSent(isSimulation = true)

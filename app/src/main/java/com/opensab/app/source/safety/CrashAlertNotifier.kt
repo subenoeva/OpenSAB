@@ -57,9 +57,9 @@ class CrashAlertNotifier(
                 openScreenIfNotificationsAreBlocked()
                 poster.showAlert(state)
             }
-            CrashAlertState.SosSending -> poster.showAlert(state)
+            CrashAlertState.SosSending, CrashAlertState.SosRetryPending -> poster.showAlert(state)
             is CrashAlertState.SosSent -> if (state.isSimulation) poster.showAlert(state) else finish(state)
-            CrashAlertState.SosFailed -> finish(state)
+            CrashAlertState.SosFailed, CrashAlertState.SosUnconfirmed -> finish(state)
         }
     }
 

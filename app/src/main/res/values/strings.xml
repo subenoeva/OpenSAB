@@ -63,7 +63,7 @@
     <string name="permission_answer_calls_desc">A spare, for dialers that publish a call without the intents to act on it. Nothing on the cluster depends on it today.</string>
     <string name="permission_answer_calls_unsupported_desc">Incoming calls arrive as a CallStyle notification, which Android added in version 12. This phone is older, so the cluster cannot be told about a call at all.</string>
     <string name="permission_send_sms_title">Send SMS</string>
-    <string name="permission_send_sms_desc">To compose and send text messages from the handlebar. Without it the messages compose menu stays closed.</string>
+    <string name="permission_send_sms_desc">To send the crash SOS and to compose text messages from the handlebar. Without it nobody is alerted after a crash and the compose menu stays closed.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Permissions</string>
@@ -1086,7 +1086,16 @@
 
     <string name="settings_hub_safety_title">Crash detection (eCall)</string>
     <string name="settings_hub_safety_off">Off</string>
-    <string name="settings_hub_safety_no_contact">On · No emergency contact</string>
+    <string name="settings_hub_safety_no_contact">Not protected · No emergency contact</string>
+    <string name="settings_hub_safety_no_sms">Not protected · SMS not allowed</string>
+    <string name="settings_safety_problem_contact">There is no emergency phone number. Nobody would be alerted.</string>
+    <string name="settings_safety_problem_sms">OpenSAB is not allowed to send SMS. Nobody would be alerted.</string>
+    <string name="settings_safety_allow_sms">Allow SMS</string>
+    <string name="settings_safety_test_no_contact">Test not started: add an emergency phone number first.</string>
+    <string name="settings_safety_test_no_sms">Test not started: allow OpenSAB to send SMS first.</string>
+    <string name="settings_safety_cancel_retry">The SMS failed. Stop trying</string>
+    <string name="crash_alert_retrying">The emergency SMS could not be sent. Trying again. Cancel if you are OK.</string>
+    <string name="crash_alert_unconfirmed">The phone could not confirm the emergency SMS. It may not have arrived. Call for help.</string>
     <string name="settings_hub_safety_on">On · %s</string>
     <string name="settings_safety_enable_title">Detect motorcycle crashes</string>
     <string name="settings_safety_enable_desc">Watches the accelerometer while riding and starts a cancellable SOS countdown after a heavy impact</string>
@@ -1114,7 +1123,7 @@
     <string name="crash_alert_sending">Sending the emergency SMS…</string>
     <string name="crash_alert_sent">Emergency SMS sent.</string>
     <string name="crash_alert_sent_test">Test finished. No SMS was sent.</string>
-    <string name="crash_alert_failed">The emergency SMS may not have been sent. Call for help.</string>
+    <string name="crash_alert_failed">The emergency SMS could not be sent. Call for help.</string>
     <string name="notification_crash_alert_text">Crash alert in progress</string>
 
     <string name="settings_hub_garage_title">Garage &amp; webhooks</string>

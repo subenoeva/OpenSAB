@@ -65,7 +65,7 @@ class CrashAlertActivity : ComponentActivity() {
             val state by controller.state.collectAsStateWithLifecycle()
             LaunchedEffect(state) { if (state is CrashAlertState.Idle) finish() }
             OpenSABTheme {
-                CrashAlertScreen(state) { shown -> controller.cancel(simulationOnly = shown.isSimulation) }
+                CrashAlertScreen(state) { shown -> controller.cancel(simulationOnly = shown.isSimulationState()) }
             }
         }
     }
@@ -77,7 +77,7 @@ class CrashAlertActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CrashAlertScreen(state: CrashAlertState, onCancel: (CrashAlertState.Countdown) -> Unit) {
+private fun CrashAlertScreen(state: CrashAlertState, onCancel: (CrashAlertState) -> Unit) {
     val context = LocalContext.current
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -100,7 +100,7 @@ private fun CrashAlertScreen(state: CrashAlertState, onCancel: (CrashAlertState.
                     textAlign = TextAlign.Center,
                 )
             }
-            if (state is CrashAlertState.Countdown) {
+            if (state.isCancellable) {
                 Button(
                     onClick = { onCancel(state) },
                     colors = ButtonDefaults.buttonColors(

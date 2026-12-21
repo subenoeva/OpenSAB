@@ -21,6 +21,8 @@ object CrashAlertText {
             if (state.isSimulation) R.string.crash_alert_sent_test else R.string.crash_alert_sent
         )
         CrashAlertState.SosFailed -> context.getString(R.string.crash_alert_failed)
+        CrashAlertState.SosRetryPending -> context.getString(R.string.crash_alert_retrying)
+        CrashAlertState.SosUnconfirmed -> context.getString(R.string.crash_alert_unconfirmed)
         CrashAlertState.Idle -> ""
     }
 }

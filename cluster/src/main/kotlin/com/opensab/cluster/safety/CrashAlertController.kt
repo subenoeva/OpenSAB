@@ -2,6 +2,7 @@ package com.opensab.cluster.safety
 
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
+import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.EmergencySmsFormatter
@@ -28,16 +29,25 @@ sealed interface CrashAlertState {
     data class SosSent(val isSimulation: Boolean = false) : CrashAlertState
     data object SosFailed : CrashAlertState
 
+    /** The SMS did not leave and another attempt is on its way. It can still be cancelled. */
+    data object SosRetryPending : CrashAlertState
+
+    /** Nobody can say whether the SMS left, so it is not sent again. */
+    data object SosUnconfirmed : CrashAlertState
+
+    /** Whether [CrashAlertController.cancel] can still prevent an SMS, or a test from going on. */
+    val isCancellable: Boolean get() = this is Countdown || this is SosRetryPending
+
     fun isSimulationState(): Boolean = when (this) {
         is Countdown -> isSimulation
         is SosSent -> isSimulation
-        Idle, SosSending, SosFailed -> false
+        Idle, SosSending, SosFailed, SosRetryPending, SosUnconfirmed -> false
     }
 
     fun isRealAlertActive(): Boolean = when (this) {
         is Countdown -> !isSimulation
         is SosSent -> !isSimulation
-        SosSending, SosFailed -> true
+        SosSending, SosFailed, SosRetryPending, SosUnconfirmed -> true
         Idle -> false
     }
 }
@@ -61,6 +71,12 @@ sealed interface CrashAlertState {
  * [CrashAlertController] owns both acceptance of [cancel] and the SMS commitment decision.
  * The sender requests commitment immediately before dispatch. Under [lock] the current run
  * commits the cooldown and enters [CrashAlertState.SosSending], which a rider press cannot cancel.
+ *
+ * **Retries:** an SMS that definitely did not leave is tried again after each of
+ * [SOS_RETRY_WAITS_MILLIS], as the same run and still cancellable between attempts. One whose result
+ * is uncertain is not: the contact may have it already, and the alert ends as
+ * [CrashAlertState.SosUnconfirmed]. A fall can only be announced twice if the phone reports as failed
+ * a message that the network did take.
  *
  * **Post-SOS cooldown:** once a real SOS SMS is committed, further real countdowns are ignored
  * for [postSosCooldownMillis], measured with [clockMillis], a monotonic clock that includes
@@ -153,30 +169,15 @@ class CrashAlertController(
                             sound(Cue.SUCCESS)
                         } else {
                             val phone = settings.emergencyContactPhone.trim()
-                            if (phone.isEmpty()) {
+                            val outcome = if (phone.isEmpty()) {
                                 Log.w("Crash countdown expired with no emergency phone configured")
-                                if (!updateStateIfCurrent(runId, CrashAlertState.SosFailed)) {
-                                    return@launch
-                                }
-                                sound(Cue.FAILURE)
+                                CrashAlertState.SosFailed
                             } else {
-                                val pos = resolvePositionBestEffort()
-                                val sms = EmergencySmsFormatter.format(
-                                    latitude = pos?.first,
-                                    longitude = pos?.second,
-                                    vehicleName = vehicleName,
-                                )
-                                val sent = dispatch(runId, phone, sms)
-                                if (sent) {
-                                    if (!updateStateIfCurrent(runId, CrashAlertState.SosSent())) return@launch
-                                    Log.w("Emergency SOS SMS dispatched")
-                                    sound(Cue.SUCCESS)
-                                } else {
-                                    if (!updateStateIfCurrent(runId, CrashAlertState.SosFailed)) return@launch
-                                    Log.e("Emergency SOS SMS failed")
-                                    sound(Cue.FAILURE)
-                                }
+                                sendUntilSettled(runId, phone, vehicleName) ?: return@launch
                             }
+                            if (!updateStateIfCurrent(runId, outcome)) return@launch
+                            Log.w("Emergency SOS finished: %s", outcome)
+                            sound(if (outcome is CrashAlertState.SosSent) Cue.SUCCESS else Cue.FAILURE)
                         }
                     }
 
@@ -198,7 +199,7 @@ class CrashAlertController(
     }
 
     fun cancel(playCue: Boolean = true, simulationOnly: Boolean = false): Boolean {
-        val (jobToCancel, wasCountdown) = synchronized(lock) {
+        val (jobToCancel, preventedSos) = synchronized(lock) {
             val current = _state.value
             if (current is CrashAlertState.Idle || current is CrashAlertState.SosSending) return false
             if (simulationOnly && !current.isSimulationState()) return false
@@ -206,18 +207,59 @@ class CrashAlertController(
             val job = countdownJob
             countdownJob = null
             _state.value = CrashAlertState.Idle
-            job to (current is CrashAlertState.Countdown)
+            job to current.isCancellable
         }
         jobToCancel?.cancel()
-        if (wasCountdown) {
+        if (preventedSos) {
             Log.i("Crash alert cancelled by rider")
             if (playCue) sound(Cue.LEAVE)
         }
         return true
     }
 
-    /** [alertScope] has no parent to report to: a sender that throws is a failed send, not a crash. */
-    private suspend fun dispatch(runId: Long, phone: String, sms: String): Boolean = try {
+    /**
+     * Sends the SOS, and sends it again only while every attempt definitely failed. Returns the final
+     * state, or null when the run was cancelled meanwhile.
+     *
+     * The CPU is held awake for the whole wait: `delay` does not count deep sleep, and a phone lying
+     * next to a crash has nothing else to wake it up.
+     */
+    private suspend fun sendUntilSettled(runId: Long, phone: String, vehicleName: String?): CrashAlertState? {
+        attempt(runId, phone, vehicleName)?.let { return it }
+        val giveUpAt = clockMillis() + SOS_RETRY_WINDOW_MILLIS
+        return holdAwakeBestEffort(SOS_RETRY_WINDOW_MILLIS + SOS_DISPATCH_WAKE_BUDGET_MILLIS).use {
+            for (wait in SOS_RETRY_WAITS_MILLIS) {
+                if (!updateStateIfCurrent(runId, CrashAlertState.SosRetryPending)) return@use null
+                Log.w("Emergency SOS SMS failed; trying again in %d ms", wait)
+                sound(Cue.FAILURE)
+                delay(wait)
+                if (clockMillis() >= giveUpAt) break
+                attempt(runId, phone, vehicleName)?.let { return@use it }
+            }
+            CrashAlertState.SosFailed
+        }
+    }
+
+    /** One send with a fresh position. Null when nothing left the phone, so it is safe to repeat. */
+    private suspend fun attempt(runId: Long, phone: String, vehicleName: String?): CrashAlertState? {
+        val pos = resolvePositionBestEffort()
+        val sms = EmergencySmsFormatter.format(
+            latitude = pos?.first,
+            longitude = pos?.second,
+            vehicleName = vehicleName,
+        )
+        return when (dispatch(runId, phone, sms)) {
+            SmsSendResult.SENT -> CrashAlertState.SosSent()
+            SmsSendResult.UNCERTAIN -> CrashAlertState.SosUnconfirmed
+            SmsSendResult.FAILED -> null
+        }
+    }
+
+    /**
+     * [alertScope] has no parent to report to, so a sender that throws is a result and not a crash.
+     * After the commitment nobody knows how far it got.
+     */
+    private suspend fun dispatch(runId: Long, phone: String, sms: String): SmsSendResult = try {
         smsSender.send(
             phone,
             sms,
@@ -227,7 +269,7 @@ class CrashAlertController(
     } catch (failure: Exception) {
         if (failure.isCancellationOfTheCaller()) throw failure
         Log.e(failure, "Emergency SOS SMS sender failed")
-        false
+        if (isCommitted(runId)) SmsSendResult.UNCERTAIN else SmsSendResult.FAILED
     }
 
     /** A tone that fails must never take the countdown with it. */
@@ -240,10 +282,15 @@ class CrashAlertController(
     }
 
     private fun tryCommitSos(runId: Long): Boolean = synchronized(lock) {
-        if (activeRunId != runId || _state.value !is CrashAlertState.Countdown) return false
+        if (activeRunId != runId || !_state.value.isCancellable) return false
         lastRealSos = SosCommit(runId, clockMillis())
         _state.value = CrashAlertState.SosSending
         true
+    }
+
+    /** Whether the attempt in progress was committed and not rejected since. */
+    private fun isCommitted(runId: Long): Boolean = synchronized(lock) {
+        _state.value is CrashAlertState.SosSending && lastRealSos?.runId == runId
     }
 
     private fun rollbackSosCommit(runId: Long) {
@@ -292,10 +339,16 @@ class CrashAlertController(
     }
 
     companion object {
-        // Covers the 3 s position lookup, 10 s SMS result wait and dispatch overhead.
-        private const val SOS_DISPATCH_WAKE_BUDGET_MILLIS = 15_000L
+        // Covers the 3 s position lookup, the wait for the SMS result and dispatch overhead.
+        private const val SOS_DISPATCH_WAKE_BUDGET_MILLIS = SmsSender.GUARDED_RESULT_TIMEOUT_MILLIS + 5_000L
         const val DEFAULT_RESULT_DISPLAY_MILLIS = 5_000L
         const val LOCATION_LOOKUP_TIMEOUT_MILLIS = 3_000L
         const val DEFAULT_POST_SOS_COOLDOWN_MILLIS = 60_000L
+
+        /** No attempt starts later than this after the first failure, however long each one took. */
+        const val SOS_RETRY_WINDOW_MILLIS = 15 * 60_000L
+
+        /** The wait before each retry: close together at first, and just under twelve minutes in all. */
+        val SOS_RETRY_WAITS_MILLIS = listOf(15_000L, 30_000L, 60_000L, 120_000L, 240_000L, 240_000L)
     }
 }

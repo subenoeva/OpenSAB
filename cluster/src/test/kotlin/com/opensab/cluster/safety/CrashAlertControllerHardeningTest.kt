@@ -3,6 +3,7 @@ package com.opensab.cluster.safety
 import com.opensab.cluster.NavigationAction
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
+import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -155,7 +156,7 @@ class CrashAlertControllerHardeningTest {
                     text: String,
                     tryCommit: () -> Boolean,
                     onDispatchRejected: () -> Unit,
-                ) = false
+                ) = SmsSendResult.FAILED
             },
             cuePlayer = silentCues,
             currentSettings = { settings },
@@ -167,7 +168,8 @@ class CrashAlertControllerHardeningTest {
         controller.startCountdown(isSimulation = false)
         advanceTimeBy(16_000L)
         runCurrent()
-        assertEquals(CrashAlertState.Idle, controller.state.value)
+        assertEquals(CrashAlertState.SosRetryPending, controller.state.value)
+        assertTrue(controller.cancel())
 
         nowMillis += 1_000L
         controller.startCountdown(isSimulation = false)
@@ -188,14 +190,14 @@ class CrashAlertControllerHardeningTest {
                     text: String,
                     tryCommit: () -> Boolean,
                     onDispatchRejected: () -> Unit,
-                ): Boolean {
-                    if (!tryCommit()) return false
-                    if (++dispatchAttempts > 1) return true
+                ): SmsSendResult {
+                    if (!tryCommit()) return SmsSendResult.FAILED
+                    if (++dispatchAttempts > 1) return SmsSendResult.SENT
                     return try {
                         throw SecurityException("SEND_SMS permission revoked")
                     } catch (_: SecurityException) {
                         onDispatchRejected()
-                        false
+                        SmsSendResult.FAILED
                     }
                 }
             },
@@ -208,10 +210,9 @@ class CrashAlertControllerHardeningTest {
         advanceTimeBy(15_000L)
         runCurrent()
         assertEquals(1, dispatchAttempts)
-        assertEquals(CrashAlertState.SosFailed, controller.state.value)
+        assertEquals(CrashAlertState.SosRetryPending, controller.state.value)
 
-        advanceTimeBy(1_000L)
-        runCurrent()
+        assertTrue(controller.cancel())
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -254,7 +255,7 @@ class CrashAlertControllerHardeningTest {
         advanceTimeBy(10_000L)
         result.complete(false)
         runCurrent()
-        assertEquals(CrashAlertState.SosFailed, controller.state.value)
+        assertEquals(CrashAlertState.SosUnconfirmed, controller.state.value)
         advanceTimeBy(49_999L)
         runCurrent()
         controller.startCountdown()
@@ -280,12 +281,12 @@ class CrashAlertControllerHardeningTest {
                     text: String,
                     tryCommit: () -> Boolean,
                     onDispatchRejected: () -> Unit,
-                ): Boolean =
+                ): SmsSendResult =
                     withContext(NonCancellable) {
                         preparationStarted.complete(Unit)
                         finishPreparation.await()
                         dispatched = tryCommit()
-                        dispatched
+                        if (dispatched) SmsSendResult.SENT else SmsSendResult.FAILED
                     }
             },
             cuePlayer = silentCues,
@@ -342,7 +343,7 @@ class CrashAlertControllerHardeningTest {
             clockMillis = { testScheduler.currentTime + sleepMillis },
             currentSettings = { settings },
             holdAwake = { timeout ->
-                assertEquals(30_000L, timeout)
+                assertEquals(15_000L + SmsSender.GUARDED_RESULT_TIMEOUT_MILLIS + 5_000L, timeout)
                 held = true
                 AutoCloseable { held = false }
             },
@@ -390,7 +391,7 @@ class CrashAlertControllerHardeningTest {
     }
 
     @Test
-    fun aSenderThatThrowsIsAFailedSosAndReleasesTheWakeLock() = runTest {
+    fun aSenderThatThrowsIsNotAnUncaughtErrorAndReleasesTheWakeLock() = runTest {
         var held = false
         var heldDuringSend = false
         val failure = IllegalStateException("SMS stack crashed")
@@ -422,7 +423,7 @@ class CrashAlertControllerHardeningTest {
         assertTrue(heldDuringSend)
         assertEquals("The process scope has nobody to report to", null, uncaught)
         assertFalse(held)
-        assertEquals(CrashAlertState.SosFailed, controller.state.value)
+        assertEquals(CrashAlertState.SosUnconfirmed, controller.state.value)
     }
 
     @Test

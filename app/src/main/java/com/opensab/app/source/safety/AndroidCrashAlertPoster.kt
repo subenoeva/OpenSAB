@@ -45,11 +45,11 @@ class AndroidCrashAlertPoster(context: Context) : CrashAlertNotifier.Poster {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-        if (state is CrashAlertState.Countdown) {
+        if (state.isCancellable) {
             builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 context.getString(R.string.crash_alert_cancel),
-                cancelIntent(state.isSimulation),
+                cancelIntent(state.isSimulationState()),
             )
         }
         post(ALERT_ID, builder)
@@ -71,6 +71,7 @@ class AndroidCrashAlertPoster(context: Context) : CrashAlertNotifier.Poster {
         .setSmallIcon(android.R.drawable.stat_notify_error)
         .setContentTitle(CrashAlertText.title(context, state))
         .setContentText(CrashAlertText.body(context, state))
+        .setStyle(NotificationCompat.BigTextStyle().bigText(CrashAlertText.body(context, state)))
         .setPriority(NotificationCompat.PRIORITY_MAX)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 

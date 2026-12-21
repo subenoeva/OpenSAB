@@ -30,6 +30,8 @@ class CrashCountdownPageProvider(
     private val cancelPromptLabel: String = "Crash? Cancel",
     private val sosSentLabel: String = "SOS Sent",
     private val sosFailedLabel: String = "SOS Failed",
+    private val sosRetryLabel: String = "Retrying",
+    private val sosUnconfirmedLabel: String = "SOS Sent?",
 ) : PageProvider, OffScreenPressTarget {
 
     override val name: String = "CrashCountdownPage"
@@ -46,6 +48,8 @@ class CrashCountdownPageProvider(
             CrashAlertState.SosSending -> "Sending SOS" to ""
             is CrashAlertState.SosSent -> sosSentLabel to if (current.isSimulation) "Test" else "OK"
             CrashAlertState.SosFailed -> sosFailedLabel to ""
+            CrashAlertState.SosRetryPending -> sosFailedLabel to sosRetryLabel
+            CrashAlertState.SosUnconfirmed -> sosUnconfirmedLabel to ""
             CrashAlertState.Idle -> cancelPromptLabel to ""
         }
 

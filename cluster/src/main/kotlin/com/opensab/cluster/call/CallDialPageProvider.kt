@@ -5,6 +5,7 @@ import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
+import com.opensab.cluster.UrgentPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
@@ -84,7 +85,7 @@ class CallDialPageProvider(
     private val volumeSource: VolumeSource?,
     /** The session's call, watched only to hand over once the placed call is live. */
     private val activeCall: StateFlow<CallInfo?>
-) : SpeakingPage, WorkingPage, CuingPage {
+) : SpeakingPage, WorkingPage, CuingPage, UrgentPage {
 
     init {
         require(seed !is DialSeed.Favorites || seed.targets.isNotEmpty()) {

@@ -11,6 +11,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -355,8 +357,23 @@ class MessageReplyPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        ReplyState.Listening -> MirrorContent.Listening
+        is ReplyState.Sending -> MirrorContent.Busy
+        is ReplyState.Choosing -> MirrorContent.Items(
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE) },
+            selectedIndex = face.index
+        )
+        is ReplyState.Confirming,
+        ReplyState.NothingUnderstood,
+        is ReplyState.Failed,
+        ReplyState.Sent,
+        is ReplyState.NotSent -> MirrorContent.Lines
+    }
 
     /**
      * The two vertical keys, which are the volume on seven faces and the cursor on the eighth.
@@ -434,6 +451,13 @@ class MessageReplyPageProvider(
                 MirrorAction(MirrorActionToken.QUICK_REPLIES, FunctionId.SELECT, MirrorSlot.PRIMARY)
             )
         }
+
+    /** Moves the cursor and nothing more: sending stays a press of its own, as on the handlebar. */
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? ReplyState.Choosing ?: return NavigationAction.None
+        if (index !in face.replies.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
+    }
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> onBack()

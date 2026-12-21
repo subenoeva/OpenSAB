@@ -11,6 +11,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -309,8 +311,23 @@ internal class MessageComposePageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        MessageComposeState.Listening -> MirrorContent.Listening
+        is MessageComposeState.Sending -> MirrorContent.Busy
+        is MessageComposeState.Choosing -> MirrorContent.Items(
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE) },
+            selectedIndex = face.index
+        )
+        is MessageComposeState.Confirming,
+        MessageComposeState.NothingUnderstood,
+        is MessageComposeState.Failed,
+        MessageComposeState.Sent,
+        is MessageComposeState.NotSent -> MirrorContent.Lines
+    }
 
     private fun verticalActions(): List<MirrorAction> =
         if (_state.value is MessageComposeState.Choosing) {
@@ -383,6 +400,13 @@ internal class MessageComposePageProvider(
                 MirrorAction(MirrorActionToken.QUICK_REPLIES, FunctionId.SELECT, MirrorSlot.PRIMARY)
             )
         }
+
+    /** Moves the cursor and nothing more: sending stays a press of its own, as on the handlebar. */
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? MessageComposeState.Choosing ?: return NavigationAction.None
+        if (index !in face.replies.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
+    }
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> onBack()

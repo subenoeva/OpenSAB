@@ -73,6 +73,13 @@ interface InputDispatcher {
      * impossible by construction rather than by discipline.
      */
     suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long? = null): Result<Unit>
+
+    /**
+     * Emits a direct selection from the in-app mirror: entry [index] of the list painted by the
+     * frame [renderToken] names. Refused, like [injectMirrorPress], while [screenGrant] is
+     * [ScreenGrant.NONE].
+     */
+    suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit>
 }
 
 class DefaultInputDispatcher(
@@ -221,17 +228,23 @@ class DefaultInputDispatcher(
      * because the failure it prevents — a frame written while the cluster paints the native
      * tachometer — is not observable from the app.
      */
-    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> {
+    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> =
+        injectFromMirror("press $functionId") {
+            HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken)
+        }
+
+    override suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit> =
+        injectFromMirror("selection $index") { HandlebarEvent.ItemSelected(index, renderToken) }
+
+    private suspend inline fun injectFromMirror(what: String, event: () -> HandlebarEvent): Result<Unit> {
         if (_screenGrant.value == ScreenGrant.NONE) {
-            Log.w("Refusing mirror press %s: the cluster has not granted SAB_MODE", functionId)
+            Log.w("Refusing mirror %s: the cluster has not granted SAB_MODE", what)
             return Result.failure(
-                IllegalStateException(
-                    "Cannot inject $functionId: the cluster has not granted SAB_MODE"
-                )
+                IllegalStateException("Cannot inject $what: the cluster has not granted SAB_MODE")
             )
         }
-        Log.d("Injecting mirror press %s", functionId)
-        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken))
+        Log.d("Injecting mirror %s", what)
+        _events.emit(event())
         return Result.success(Unit)
     }
 }

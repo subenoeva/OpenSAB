@@ -10,6 +10,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -144,13 +146,15 @@ class CallMenuPageProvider(
      * the carousel.
      */
     private val canEnter: Boolean
-        get() {
-            val currentGates = _gates.value ?: CallMenuGates.CLOSED
-            return when (items[selectionIndex]) {
-                CallMenuItem.VOICE -> currentGates.voice
-                CallMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
-            }
+        get() = canEnter(items[selectionIndex])
+
+    private fun canEnter(item: CallMenuItem): Boolean {
+        val currentGates = _gates.value ?: CallMenuGates.CLOSED
+        return when (item) {
+            CallMenuItem.VOICE -> currentGates.voice
+            CallMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
         }
+    }
 
     override fun render(requestId: Int): ProjectionFrame {
         val item = items[selectionIndex]
@@ -196,6 +200,17 @@ class CallMenuPageProvider(
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        ),
+        content = MirrorContent.Items(
+            entries = items.map { item ->
+                MirrorItem(
+                    title = copy.resolve(item.title),
+                    icon = item.iconId,
+                    accent = ColorId.PURPLE,
+                    enabled = canEnter(item)
+                )
+            },
+            selectedIndex = selectionIndex
         )
     )
 
@@ -219,6 +234,12 @@ class CallMenuPageProvider(
         FunctionId.MENU -> NavigationAction.Reset
 
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        if (index !in items.indices || index == selectionIndex) return NavigationAction.None
+        moveCursor(index - selectionIndex)
+        return NavigationAction.Invalidate
     }
 
     private fun moveCursor(step: Int) {

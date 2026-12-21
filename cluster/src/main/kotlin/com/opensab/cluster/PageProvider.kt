@@ -33,6 +33,20 @@ interface PageProvider {
     fun onInput(functionId: FunctionId): NavigationAction
 
     /**
+     * The rider touched entry [index] of the [com.opensab.cluster.mirror.MirrorContent.Items] this
+     * page last mirrored. It puts the cursor there and nothing else: opening, calling or sending
+     * still takes the press of its own that it takes on the handlebar, so one clumsy touch cannot
+     * do any of them.
+     *
+     * One touch is at most one frame. A page that redraws by itself when its cursor moves returns
+     * [NavigationAction.None], exactly as its [onInput] does.
+     *
+     * Only a page that mirrors a list has anything to resolve, hence the default. The contract
+     * harness holds every page that does mirror one to answering here.
+     */
+    fun onItemSelected(index: Int): NavigationAction = NavigationAction.None
+
+    /**
      * Semantic twin of [render] for the in-app mirror. Built from the same state, at the same
      * instant, by the same instance: the mirror and the projected frame can never disagree.
      *

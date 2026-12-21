@@ -12,6 +12,7 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -294,7 +295,12 @@ internal class NavVoiceSearchPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = when (_state.value) {
+            NavVoiceState.Listening -> MirrorContent.Listening
+            is NavVoiceState.Launching -> MirrorContent.Busy
+            else -> MirrorContent.Lines
+        }
     )
 
     private fun verticalActions(): List<MirrorAction> = listOf(

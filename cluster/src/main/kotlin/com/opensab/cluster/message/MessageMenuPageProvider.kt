@@ -11,6 +11,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -117,13 +119,15 @@ class MessageMenuPageProvider(
      * The arrow, the press and the OPEN zone of the mirror all read this one property.
      */
     private val canEnter: Boolean
-        get() {
-            val currentGates = _gates.value ?: MessageMenuGates.CLOSED
-            return when (items[selectionIndex]) {
-                MessageMenuItem.VOICE -> currentGates.voice
-                MessageMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
-            }
+        get() = canEnter(items[selectionIndex])
+
+    private fun canEnter(item: MessageMenuItem): Boolean {
+        val currentGates = _gates.value ?: MessageMenuGates.CLOSED
+        return when (item) {
+            MessageMenuItem.VOICE -> currentGates.voice
+            MessageMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
         }
+    }
 
     override fun render(requestId: Int): ProjectionFrame {
         val item = items[selectionIndex]
@@ -169,6 +173,17 @@ class MessageMenuPageProvider(
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        ),
+        content = MirrorContent.Items(
+            entries = items.map { item ->
+                MirrorItem(
+                    title = copy.resolve(item.title),
+                    icon = item.iconId,
+                    accent = ColorId.BLUE,
+                    enabled = canEnter(item)
+                )
+            },
+            selectedIndex = selectionIndex
         )
     )
 
@@ -192,6 +207,12 @@ class MessageMenuPageProvider(
         FunctionId.MENU -> NavigationAction.Reset
 
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        if (index !in items.indices || index == selectionIndex) return NavigationAction.None
+        moveCursor(index - selectionIndex)
+        return NavigationAction.Invalidate
     }
 
     private fun moveCursor(step: Int) {

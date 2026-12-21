@@ -53,6 +53,10 @@ class PopupManager(
     private var generation = 0L
     private var inFlight = 0
 
+    /** While true every input belongs to the modal and the page underneath hears nothing. */
+    val ownsInput: Boolean
+        get() = !suspended && activePopUp != null
+
     val hasActiveOrPendingWork: Boolean
         get() = activePopUp != null || queue.size > 0 || inFlight > 0 || degradedExpiryJobs.values.any { it.isActive }
 
@@ -142,7 +146,7 @@ class PopupManager(
     }
 
     suspend fun onInput(functionId: FunctionId): Boolean {
-        if (suspended || activePopUp == null) {
+        if (!ownsInput) {
             return false
         }
         when (functionId) {

@@ -62,13 +62,16 @@ data class MirrorAction(
  *
  * [title] and [lines] are the very strings the cluster received, shown verbatim: they are the
  * rider's context, not app copy. Everything the app words itself travels as a token.
+ *
+ * [content] is what the source knows beyond those strings; see [MirrorContent].
  */
 data class MirrorPage(
     val pageName: String,
     val title: String?,
     val lines: List<String>,
     val accent: ColorId,
-    val actions: List<MirrorAction>
+    val actions: List<MirrorAction>,
+    val content: MirrorContent = MirrorContent.Lines
 )
 
 /**
@@ -105,14 +108,16 @@ const val MIRROR_REQUEST_ID: Int = 0
 fun mirrorPageOf(
     pageName: String,
     frame: ProjectionFrame,
-    actions: List<MirrorAction>
+    actions: List<MirrorAction>,
+    content: MirrorContent = MirrorContent.Lines
 ): MirrorPage = when (frame) {
     is ProjectionFrame.LiveScreen -> MirrorPage(
         pageName = pageName,
         title = frame.headerText,
         lines = contentLines(frame.contentTextLine1, frame.contentTextLine2),
         accent = frame.headerBgColorId,
-        actions = actions
+        actions = actions,
+        content = content
     )
 
     is ProjectionFrame.MenuScreen -> MirrorPage(
@@ -120,7 +125,8 @@ fun mirrorPageOf(
         title = frame.headerText,
         lines = contentLines(frame.contentTextLine1, frame.contentTextLine2),
         accent = frame.headerBgColorId,
-        actions = actions
+        actions = actions,
+        content = content
     )
 
     else -> error(

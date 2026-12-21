@@ -1,0 +1,158 @@
+package com.opensab.cluster.garage
+
+import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.text.englishClusterText
+import com.opensab.domain.audio.Cue
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.speech.SpeechToken
+import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.projection.IconId
+import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GarageMenuPageProviderTest {
+
+    private val door = GarageAction(id = "door", name = "Door", url = "https://ha.local/door")
+    private val gate = GarageAction(id = "gate", name = "Gate", url = "https://ha.local/gate")
+
+    private val actions = MutableStateFlow(listOf(door, gate))
+    private val run = MutableStateFlow<GarageRun?>(null)
+    private val fired = mutableListOf<GarageAction>()
+    private val page = GarageMenuPageProvider(actions, run, { fired += it }, englishClusterText)
+
+    private fun frame() = page.render(1) as ProjectionFrame.MenuScreen
+
+    @Test
+    fun `the arrows walk the actions in the rider's order and stop at the ends`() {
+        assertEquals("Garage", frame().headerText)
+        assertEquals("Door", frame().contentTextLine1)
+        assertEquals(IconId.IC_NONE, frame().upActionIconId)
+        assertEquals(IconId.MENU_ARROW_DOWN, frame().downActionIconId)
+
+        repeat(3) { page.onInput(FunctionId.NEXT) }
+        assertEquals("Gate", frame().contentTextLine1)
+        assertEquals(IconId.IC_NONE, frame().downActionIconId)
+
+        page.onInput(FunctionId.PREVIOUS)
+        assertEquals("Door", frame().contentTextLine1)
+    }
+
+    @Test
+    fun `moving fires nothing and select fires the one on screen`() {
+        page.onInput(FunctionId.NEXT)
+        assertTrue(fired.isEmpty())
+
+        assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
+
+        assertEquals(listOf(gate), fired)
+    }
+
+    @Test
+    fun `the state of the run is on the second line and never next to an icon`() {
+        for ((status, text) in listOf(
+            GarageRunStatus.SENDING to "Sending...",
+            GarageRunStatus.DONE to "Done",
+            GarageRunStatus.FAILED to "Failed"
+        )) {
+            run.value = GarageRun(gate, status)
+
+            assertEquals("Gate", frame().contentTextLine1)
+            assertEquals(text, frame().contentTextLine2)
+            assertEquals(IconId.IC_NONE, frame().contentIconId)
+        }
+    }
+
+    /** The result belongs to one action: the page cannot wander off it while it is up. */
+    @Test
+    fun `while a run is up the cursor is held and select is dead`() {
+        run.value = GarageRun(door, GarageRunStatus.SENDING)
+
+        page.onInput(FunctionId.NEXT)
+        page.onInput(FunctionId.SELECT)
+
+        assertTrue(fired.isEmpty())
+        assertEquals(IconId.IC_NONE, frame().rightActionIconId)
+        assertEquals(IconId.IC_NONE, frame().downActionIconId)
+        assertFalse(page.mirror().actions.single { it.functionId == FunctionId.SELECT }.enabled)
+
+        run.value = null
+        assertEquals("Door", frame().contentTextLine1)
+    }
+
+    @Test
+    fun `leaving is always possible`() {
+        run.value = GarageRun(door, GarageRunStatus.SENDING)
+
+        assertEquals(NavigationAction.Pop, page.onInput(FunctionId.BACK))
+        assertEquals(NavigationAction.Reset, page.onInput(FunctionId.MENU))
+    }
+
+    @Test
+    fun `the cursor follows its action when the list changes under it`() {
+        page.onInput(FunctionId.NEXT)
+
+        actions.value = listOf(gate, door)
+        assertEquals("Gate", frame().contentTextLine1)
+
+        actions.value = listOf(door)
+        assertEquals("Door", frame().contentTextLine1)
+    }
+
+    @Test
+    fun `with every action gone the page says so and fires nothing`() {
+        actions.value = emptyList()
+
+        page.onInput(FunctionId.NEXT)
+        page.onInput(FunctionId.SELECT)
+
+        assertEquals("No Data", frame().contentTextLine1)
+        assertEquals(IconId.IC_NONE, frame().rightActionIconId)
+        assertTrue(fired.isEmpty())
+    }
+
+    @Test
+    fun `an unnamed action still has a line`() {
+        actions.value = listOf(door.copy(name = " "))
+
+        assertEquals("Garage", frame().contentTextLine1)
+    }
+
+    @Test
+    fun `it speaks the action in focus and cues the edge`() = runTest(UnconfinedTestDispatcher()) {
+        val spoken = mutableListOf<List<SpeechRequest>>()
+        val cues = mutableListOf<Cue>()
+        backgroundScope.launch { page.speech.collect { spoken += it } }
+        backgroundScope.launch { page.cues.collect { cues += it } }
+
+        page.onInput(FunctionId.NEXT)
+        page.onInput(FunctionId.NEXT)
+
+        assertEquals(
+            listOf("Door", "Gate").map { listOf(SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text(it))) },
+            spoken
+        )
+        assertEquals(listOf(Cue.MOVE, Cue.EDGE), cues)
+    }
+
+    @Test
+    fun `a change of state or of list redraws the page`() = runTest(UnconfinedTestDispatcher()) {
+        var redraws = 0
+        backgroundScope.launch { page.invalidations.collect { redraws++ } }
+
+        run.value = GarageRun(door, GarageRunStatus.SENDING)
+        actions.value = listOf(gate)
+
+        assertEquals(2, redraws)
+    }
+}

@@ -1,0 +1,187 @@
+package com.opensab.cluster.garage
+
+import com.opensab.cluster.CuingPage
+import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.ResumeBehavior
+import com.opensab.cluster.SpeakingPage
+import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorSlot
+import com.opensab.cluster.mirror.mirrorPageOf
+import com.opensab.cluster.redrawOn
+import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ClusterToken
+import com.opensab.domain.audio.Cue
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.speech.SpeechToken
+import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.projection.IconId
+import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+
+/**
+ * The rider's webhooks as a menu: ▲/▼ choose one, ▶ fires it.
+ *
+ * While [run] holds something the page shows that action and its state, the cursor is held and
+ * SELECT is closed, so what is on screen is always what the last press did.
+ */
+class GarageMenuPageProvider(
+    private val actions: StateFlow<List<GarageAction>>,
+    private val run: StateFlow<GarageRun?>,
+    private val fire: (GarageAction) -> Unit,
+    private val copy: ClusterTextResolver
+) : CuingPage, SpeakingPage {
+
+    /** The focus follows the action; [index] is where it was, for when that action is deleted. */
+    private data class Focus(val id: String?, val index: Int) {
+        fun indexIn(list: List<GarageAction>): Int {
+            val at = list.indexOfFirst { it.id == id }
+            return if (at >= 0) at else index.coerceIn(0, list.lastIndex.coerceAtLeast(0))
+        }
+    }
+
+    override val name: String = "GarageMenu"
+
+    override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
+
+    private val _cues = cueEmitter()
+    override val cues: Flow<Cue> = _cues.asSharedFlow()
+
+    private val focus = MutableStateFlow(Focus(id = null, index = 0))
+
+    private val focused: GarageAction?
+        get() = actions.value.let { it.getOrNull(focus.value.indexIn(it)) }
+
+    private val canFire: Boolean
+        get() = run.value == null && focused != null
+
+    override val speech: Flow<List<SpeechRequest>> =
+        combine(focus, actions) { focus, list -> list.getOrNull(focus.indexIn(list))?.let(::labelOf) }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .map { listOf(SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text(it))) }
+
+    override val invalidations: Flow<Unit> = redrawOn(actions, run)
+
+    private fun labelOf(action: GarageAction): String =
+        action.name.ifBlank { copy.resolve(ClusterToken.HEADER_GARAGE) }
+
+    override fun render(requestId: Int): ProjectionFrame {
+        val list = actions.value
+        val index = focus.value.indexIn(list)
+        val running = run.value
+        val shown = running?.action ?: focused
+
+        val upIcon = if (running == null && index > 0) IconId.MENU_ARROW_UP else IconId.IC_NONE
+        val downIcon =
+            if (running == null && index < list.lastIndex) IconId.MENU_ARROW_DOWN else IconId.IC_NONE
+        val rightIcon = if (canFire) IconId.MENU_ARROW_RIGHT else IconId.IC_NONE
+
+        val state = when (running?.status) {
+            GarageRunStatus.SENDING -> copy.resolve(ClusterToken.GARAGE_SENDING)
+            GarageRunStatus.DONE -> copy.resolve(ClusterToken.GARAGE_DONE)
+            GarageRunStatus.FAILED -> copy.resolve(ClusterToken.GARAGE_FAILED)
+            null -> ""
+        }
+
+        return ProjectionFrame.MenuScreen(
+            requestId = requestId,
+            headerBgColorId = ColorId.BLUE,
+            headerText = copy.resolve(ClusterToken.HEADER_GARAGE),
+            headerTextColorId = ColorId.PURE_WHITE,
+            bodyBgColorId = ColorId.BLUE_LIGHT,
+            upActionIconId = upIcon,
+            upActionIconTintColorId = ARROW_TINT.takeIf { upIcon != IconId.IC_NONE },
+            downActionIconId = downIcon,
+            downActionIconTintColorId = ARROW_TINT.takeIf { downIcon != IconId.IC_NONE },
+            leftActionIconId = IconId.MENU_ARROW_LEFT,
+            leftActionIconTintColorId = ARROW_TINT,
+            rightActionIconId = rightIcon,
+            rightActionIconTintColorId = ARROW_TINT.takeIf { rightIcon != IconId.IC_NONE },
+            // Never an icon: the cluster rejects one next to a second line, and that line is the state.
+            contentIconId = IconId.IC_NONE,
+            contentIconTintColorId = null,
+            contentTextLine1 = shown?.let(::labelOf) ?: copy.resolve(ClusterToken.EMPTY_DATA),
+            contentTextColorIdLine1 = ColorId.PURE_WHITE,
+            contentTextLine2 = state,
+            contentTextColorIdLine2 = ColorId.PURE_WHITE.takeIf { state.isNotEmpty() }
+        )
+    }
+
+    override fun mirror(): MirrorPage = mirrorPageOf(
+        name,
+        render(MIRROR_REQUEST_ID),
+        actions = listOf(
+            MirrorAction(
+                token = MirrorActionToken.CAROUSEL_PREVIOUS,
+                functionId = FunctionId.PREVIOUS,
+                slot = MirrorSlot.UP,
+                aliases = setOf(FunctionId.VOLUME_UP)
+            ),
+            MirrorAction(
+                token = MirrorActionToken.CAROUSEL_NEXT,
+                functionId = FunctionId.NEXT,
+                slot = MirrorSlot.DOWN,
+                aliases = setOf(FunctionId.VOLUME_DOWN)
+            ),
+            MirrorAction(
+                token = MirrorActionToken.OPEN,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                enabled = canFire
+            ),
+            MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
+            MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        )
+    )
+
+    override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
+        FunctionId.PREVIOUS, FunctionId.VOLUME_UP -> {
+            moveCursor(-1)
+            NavigationAction.Invalidate
+        }
+
+        FunctionId.NEXT, FunctionId.VOLUME_DOWN -> {
+            moveCursor(+1)
+            NavigationAction.Invalidate
+        }
+
+        FunctionId.SELECT -> {
+            // The state it sets redraws the page through [invalidations].
+            if (canFire) focused?.let(fire)
+            NavigationAction.None
+        }
+
+        FunctionId.BACK -> NavigationAction.Pop
+
+        FunctionId.MENU -> NavigationAction.Reset
+
+        else -> NavigationAction.None
+    }
+
+    private fun moveCursor(step: Int) {
+        val list = actions.value
+        val before = focus.value.indexIn(list)
+        val after = if (run.value != null) before else (before + step).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+        // Written at the edge too, which anchors a focus still on "the first one" to the action itself.
+        list.getOrNull(after)?.let { focus.value = Focus(it.id, after) }
+        _cues.tryEmit(if (after == before) Cue.EDGE else Cue.MOVE)
+    }
+
+    private companion object {
+        val ARROW_TINT = ColorId.PURE_BLACK
+    }
+}

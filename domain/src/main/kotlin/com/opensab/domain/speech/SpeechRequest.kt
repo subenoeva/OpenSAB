@@ -90,6 +90,7 @@ enum class SpeechToken(val arity: Int) {
     ROOT_MUSIC_PLAYING(1),
     ROOT_MUSIC(0),
     ROOT_VOLUME(0),
+    ROOT_GARAGE(0),
 
     // Submenu narration
     MENU_TITLE(1),
@@ -102,6 +103,9 @@ enum class SpeechToken(val arity: Int) {
     MESSAGE_MENU_FAVORITES(0),
     MESSAGE_MENU_FAVORITES_EMPTY(0),
     NAV_MENU_VOICE(0),
+
+    /** {action} — the name the rider gave it, on the garage page. */
+    GARAGE_ACTION(1),
 
     // Music & volume
     MUSIC_LIVE(0),

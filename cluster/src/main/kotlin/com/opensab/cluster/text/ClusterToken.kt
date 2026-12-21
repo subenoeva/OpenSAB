@@ -80,6 +80,14 @@ enum class ClusterToken(val budget: TextBudget) {
     // ── Volume ──────────────────────────────────────────────────────────────
     VOLUME_MUTE(TextBudget.LINE),
 
+    // ── Garage ──────────────────────────────────────────────────────────────
+    HEADER_GARAGE(TextBudget.LINE),
+    GARAGE_SENDING(TextBudget.LINE),
+
+    /** The server accepted the request, which is all a webhook can tell: it is not "the door is open". */
+    GARAGE_DONE(TextBudget.LINE),
+    GARAGE_FAILED(TextBudget.LINE),
+
     // ── Navigation voice search ─────────────────────────────────────────────
     NAV_MENU_VOICE_SEARCH(TextBudget.LINE),
     NAV_VOICE_LISTENING(TextBudget.LINE),

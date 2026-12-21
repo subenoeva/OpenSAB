@@ -59,7 +59,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 - **Local ride log** — records every ride automatically while connected to the bike, with dark 3D terrain relief and satellite maps, elevation, curves, estimated max lean angle, per-kilometre splits, **3D route replay**, shareable route postcards, privacy zones (to hide home/work) and **GPX / GeoJSON / CSV** export. Everything stays on your phone unless you export it.
 - **Optional offline AI (OpenSAB Assist)** — a compact 0.5B model that runs 100% locally on supported `arm64` phones to summarize long incoming messages in your helmet, suggest contextual quick replies on the dash and write ride summaries. Unloads from RAM when the bike disconnects.
 - **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts a cancellable SOS countdown on the dash after a heavy impact and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
-- **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore.
+- **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore. They can also be picked and triggered on demand from the cluster menu, or opened by holding ▼ (both off by default).
 - **Built-in app updater** — checks official GitHub Releases inside the app (never while riding), verifies the downloaded APK against SHA-256 and launches the Android installer directly.
 
 <p align="center">

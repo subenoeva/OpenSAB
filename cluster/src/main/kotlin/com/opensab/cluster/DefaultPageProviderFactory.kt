@@ -6,6 +6,8 @@ import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.call.callEntryPage
+import com.opensab.cluster.garage.GarageActionRunner
+import com.opensab.cluster.garage.GarageMenuPageProvider
 import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessageMenuPageProvider
@@ -13,10 +15,12 @@ import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.message.messageEntryPage
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.music.MusicErrorPageProvider
 import com.opensab.cluster.music.MusicLoadingPageProvider
 import com.opensab.cluster.music.MusicPageProvider
 import com.opensab.cluster.music.VolumePageProvider
+import com.opensab.cluster.music.musicEntryPage
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
@@ -31,6 +35,7 @@ import com.opensab.domain.call.TelecomAdapter
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.ContactDirectory
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.message.MessageMenuAccess
 import com.opensab.domain.message.MessageSource
 import com.opensab.domain.message.SmsSender
@@ -39,6 +44,7 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.NavigationLauncher
 import com.opensab.domain.nav.NavigationManager
+import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.RootMenuEntry
@@ -82,6 +88,11 @@ class DefaultPageProviderFactory(
     private val handlebarVolumeControl: StateFlow<Boolean>,
     /** "Return to menu automatically" on the music page, null for never; the graph owns it. */
     private val musicAutoReturnTimeout: StateFlow<Duration?>,
+    /** Every configured webhook action, whether or not the carousel shows them; the graph owns it. */
+    private val garageActions: StateFlow<List<GarageAction>>,
+    private val garageRunner: GarageActionRunner,
+    /** What holding ▼ does; the graph owns it. */
+    private val holdDownAction: StateFlow<HoldDownAction>,
     private val inboundCallMode: Flow<InboundCallMode>,
     private val inboundMessageMode: Flow<InboundMessageMode>,
     override val presentation: ClusterPresentation,
@@ -183,11 +194,7 @@ class DefaultPageProviderFactory(
                 when (item) {
                     RootMenuItem.MUSIC -> createMusicPage()
                     RootMenuItem.VOLUME -> createVolumePage()
-                    RootMenuItem.NAVIGATION -> navEntryPage(
-                        navInstruction = navManager.currentInstruction.value,
-                        livePage = { liveNavPage() },
-                        menuPage = { navMenuPage() }
-                    )
+                    RootMenuItem.NAVIGATION -> navigationEntry()
                     RootMenuItem.CALL -> callEntryPage(
                         activeCall = callManager.activeCall.value,
                         livePage = { callPage() },
@@ -199,9 +206,52 @@ class DefaultPageProviderFactory(
                         readPage = { messagePage() },
                         menuPage = { createMessageMenuPage() }
                     )
+                    RootMenuItem.GARAGE -> garagePageInstance
                 }
             }
         )
+
+    private fun navigationEntry(): PageProvider = navEntryPage(
+        navInstruction = navManager.currentInstruction.value,
+        livePage = { liveNavPage() },
+        menuPage = { navMenuPage() }
+    )
+
+    private fun musicEntry(): PageProvider = musicEntryPage(
+        state = musicManager.currentState.value,
+        livePage = { createMusicPage() },
+        loadingPage = { createMusicLoadingPage() }
+    )
+
+    /** One instance, so coming back finds the cursor on the action just fired. */
+    private val garagePageInstance: GarageMenuPageProvider by lazy {
+        GarageMenuPageProvider(
+            actions = garageActions,
+            run = garageRunner.run,
+            fire = { garageRunner.fire(it) },
+            copy = presentation.text
+        )
+    }
+
+    override val holdDownShortcut: HoldDownShortcut = object : HoldDownShortcut {
+        override val label: MirrorActionToken?
+            get() = when (holdDownAction.value) {
+                HoldDownAction.MUTE -> null
+                HoldDownAction.GARAGE -> MirrorActionToken.OPEN_GARAGE.takeIf { garageActions.value.isNotEmpty() }
+                HoldDownAction.SWITCH_MUSIC_NAVIGATION -> MirrorActionToken.SWITCH_MUSIC_NAVIGATION
+            }
+
+        override fun pageFrom(mounted: PageProvider): PageProvider = when (holdDownAction.value) {
+            HoldDownAction.MUTE -> mounted
+            HoldDownAction.GARAGE -> garagePageInstance
+            HoldDownAction.SWITCH_MUSIC_NAVIGATION -> when (mounted) {
+                is MusicPageProvider, is MusicLoadingPageProvider, is MusicErrorPageProvider -> navigationEntry()
+                is NavigationPageProvider, is NavMenuPageProvider, is NavVoiceSearchPageProvider -> musicEntry()
+                // Coming from anywhere else, the route being guided is the more urgent of the two.
+                else -> if (navManager.currentInstruction.value != null) navigationEntry() else musicEntry()
+            }
+        }
+    }
 
     override fun createInterruptSource(): InterruptSource =
         PriorityInterruptSource(

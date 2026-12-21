@@ -29,6 +29,9 @@ enum class MirrorActionToken {
     // Replying to a message
     REPLY_MESSAGE, SEND_MESSAGE, RETRY_DICTATION, CANCEL_DICTATION, QUICK_REPLIES,
 
+    // What holding ▼ does when it is not the mute
+    OPEN_GARAGE, SWITCH_MUSIC_NAVIGATION,
+
     // Modal layer
     DISMISS
 }

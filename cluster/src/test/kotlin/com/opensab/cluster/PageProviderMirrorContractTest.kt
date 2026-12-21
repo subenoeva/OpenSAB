@@ -3,6 +3,9 @@ import com.opensab.cluster.call.CallDialPageProvider
 import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
+import com.opensab.cluster.garage.GarageMenuPageProvider
+import com.opensab.cluster.garage.GarageRun
+import com.opensab.cluster.garage.GarageRunStatus
 import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessageMenuPageProvider
@@ -32,6 +35,7 @@ import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.contacts.PhoneKind
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MockMessageMenuAccess
 import com.opensab.domain.message.MockMessageSource
@@ -420,6 +424,23 @@ class PageProviderMirrorContractTest {
             )
         },
 
+        MirrorScenario("GarageMenuPageProvider / choosing") {
+            // Any counted double does as the witness that SELECT fired.
+            val fired = RecordingVolumeSource()
+            MirrorProbe(
+                provider = garageMenu(run = null) { fired.raise() },
+                doubles = RecordingDoubles(volume = fired)
+            )
+        },
+
+        MirrorScenario("GarageMenuPageProvider / sending") {
+            val fired = RecordingVolumeSource()
+            MirrorProbe(
+                provider = garageMenu(run = GarageRunStatus.SENDING) { fired.raise() },
+                doubles = RecordingDoubles(volume = fired)
+            )
+        },
+
         MirrorScenario("NavMenuPageProvider / voice search") {
             MirrorProbe(
                 provider = NavMenuPageProvider({ stubPage() }, englishClusterText),
@@ -704,6 +725,16 @@ class PageProviderMirrorContractTest {
             playing = false
         )
     )
+
+    private fun garageMenu(run: GarageRunStatus?, fire: () -> Unit): GarageMenuPageProvider {
+        val door = GarageAction("door", "Door", "https://ha.local/door")
+        return GarageMenuPageProvider(
+            actions = MutableStateFlow(listOf(door)),
+            run = MutableStateFlow(run?.let { GarageRun(door, it) }),
+            fire = { fire() },
+            copy = englishClusterText
+        )
+    }
 
     private fun incomingCall(): CallInfo = CallInfo(
         callerName = "Ana",

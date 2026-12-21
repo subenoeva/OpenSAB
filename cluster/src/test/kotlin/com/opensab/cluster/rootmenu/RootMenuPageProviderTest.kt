@@ -89,6 +89,7 @@ class RootMenuPageProviderTest {
                 RootMenuItem.CALL -> callPage
                 RootMenuItem.WEATHER -> weatherPage
                 RootMenuItem.MESSAGE -> messagePage
+                RootMenuItem.GARAGE -> null
             }
             // Every entry opens something; a test only names the page whose identity it asserts.
             wired ?: StubPageProvider(item.title.name, ProjectionFrame.RequestSabMode(1))
@@ -260,7 +261,8 @@ class RootMenuPageProviderTest {
                 RootMenuItem.CALL,
                 RootMenuItem.MESSAGE,
                 RootMenuItem.MUSIC,
-                RootMenuItem.VOLUME
+                RootMenuItem.VOLUME,
+                RootMenuItem.GARAGE
             ),
             RootMenuItem.entries
         )
@@ -690,7 +692,8 @@ class RootMenuPageProviderTest {
             RootMenuItem.CALL to (ColorId.PURPLE to ColorId.PURPLE_LIGHT),
             RootMenuItem.MESSAGE to (ColorId.BLUE to ColorId.BLUE_LIGHT),
             RootMenuItem.MUSIC to (ColorId.ORANGE to ColorId.ORANGE_LIGHT),
-            RootMenuItem.VOLUME to (ColorId.GREY to ColorId.GREY_LIGHT)
+            RootMenuItem.VOLUME to (ColorId.GREY to ColorId.GREY_LIGHT),
+            RootMenuItem.GARAGE to (ColorId.BLUE to ColorId.BLUE_LIGHT)
         )
         val page = provider()
 
@@ -986,7 +989,7 @@ class RootMenuPageProviderTest {
     @Test
     fun `should take every carousel header from the resolver`() {
         val page = RootMenuPageProvider(
-            entries = allRootMenuEntries(),
+            entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
             copy = ClusterTextResolver { "[${it.name}]" },
             musicState = null,
@@ -1008,7 +1011,7 @@ class RootMenuPageProviderTest {
         assertEquals(
             listOf(
                 "[HEADER_WEATHER]", "[HEADER_NAVIGATION]", "[HEADER_PHONE]",
-                "[HEADER_MESSAGES]", "[HEADER_MUSIC]", "[HEADER_VOLUME]"
+                "[HEADER_MESSAGES]", "[HEADER_MUSIC]", "[HEADER_VOLUME]", "[HEADER_GARAGE]"
             ),
             headers
         )

@@ -3,10 +3,12 @@ package com.opensab.app.di
 import android.content.Context
 import com.opensab.app.source.garage.KeystoreGarageSecretStore
 import com.opensab.app.source.garage.OkHttpGarageWebhookClient
+import com.opensab.cluster.garage.GarageActionRunner
 import com.opensab.cluster.garage.GarageGeofenceParticipant
 import com.opensab.cluster.garage.GarageInterruptSource
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.domain.audio.CuePlayer
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageWebhookClient
 import com.opensab.domain.ride.DeviceConditions
@@ -17,9 +19,19 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** Every configured webhook action, whether or not the carousel shows them. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class GarageActions
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -49,6 +61,31 @@ object GarageModule {
             val garage = settingsRepository.getSettings().garage
             garage.enabled && garage.actions.any { it == prompted }
         },
+    )
+
+    @Provides
+    @Singleton
+    @GarageActions
+    fun provideGarageActions(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope,
+    ): StateFlow<List<GarageAction>> = settingsRepository.settingsFlow
+        .map { it.garage.actions }
+        .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
+
+    /** Its own switch and not `garage.enabled`, which governs only the proximity prompts. */
+    @Provides
+    @Singleton
+    fun provideGarageActionRunner(
+        webhookClient: GarageWebhookClient,
+        secretStore: GarageSecretStore,
+        cuePlayer: CuePlayer,
+        settingsRepository: SettingsRepository,
+    ): GarageActionRunner = GarageActionRunner(
+        webhookClient = webhookClient,
+        secretStore = secretStore,
+        cuePlayer = cuePlayer,
+        isActionStillValid = { action -> action in settingsRepository.getSettings().garage.actions },
     )
 
     @Provides

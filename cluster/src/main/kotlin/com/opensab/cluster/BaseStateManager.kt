@@ -1,6 +1,8 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallPageProvider
+import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
@@ -8,6 +10,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.InputDispatcher
@@ -49,6 +52,8 @@ class BaseStateManager(
      * the decorator that reads the setting, so nothing here knows the setting exists.
      */
     private val cuePlayer: CuePlayer,
+    /** What holding ▼ opens when the rider gave that press a job of its own. */
+    private val holdDownShortcut: HoldDownShortcut = HoldDownShortcut.None,
     popUpQueue: PopUpQueue = PopUpQueue()
 ) {
 
@@ -328,7 +333,7 @@ class BaseStateManager(
         projectActivePage()
     }
 
-    private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
+    private suspend fun onButtonPressed(functionId: FunctionId) {
         if (suspended) return
         if (grant == ScreenGrant.NONE) {
             return
@@ -338,7 +343,42 @@ class BaseStateManager(
         }
 
         val page = stack.peek() ?: return
-        apply(page.onInput(functionId))
+        if (functionId == FunctionId.VOLUME_MUTE && holdDownLabelOn(page) != null) {
+            openHoldDownShortcut(page)
+        } else {
+            apply(page.onInput(functionId))
+        }
+    }
+
+    /**
+     * What holding ▼ does on [page] when it is not the page's own mute, or null when it is.
+     *
+     * A page that claimed the screen keeps every key: any press cancels a crash countdown, and mute
+     * silences a call. A live call keeps it too when the rider opened it from the carousel.
+     */
+    private fun holdDownLabelOn(page: PageProvider): MirrorActionToken? =
+        holdDownShortcut.label.takeUnless {
+            stack.hasInterrupt || (page is CallPageProvider && page.isLive)
+        }
+
+    /** Lands right above the root, so BACK and MENU lead out of it as from the carousel. */
+    private suspend fun openHoldDownShortcut(from: PageProvider) {
+        val target = holdDownShortcut.pageFrom(from)
+        // The cluster may repeat the key while it is held.
+        if (target === from) return
+        stack.resetToRoot()
+        apply(NavigationAction.Next(target))
+    }
+
+    /** The mirror's mute zone emits the same key, so it has to name what that key does now. */
+    private fun mirrorOf(page: PageProvider): MirrorPage {
+        val mirrored = page.mirror()
+        val label = holdDownLabelOn(page) ?: return mirrored
+        return mirrored.copy(
+            actions = mirrored.actions.map {
+                if (it.functionId == FunctionId.VOLUME_MUTE) it.copy(token = label) else it
+            }
+        )
     }
 
     /**
@@ -453,7 +493,7 @@ class BaseStateManager(
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
-        val token = projectionMirror.publishPage(page.mirror(), stack.snapshot().map { it.name })
+        val token = projectionMirror.publishPage(mirrorOf(page), stack.snapshot().map { it.name })
         val result = screenProjector.updateBaseScreen(frame)
             .onFailure { Log.w(it, "Could not project page %s", page.name) }
         projectionMirror.publishDelivery(token, mirrorDeliveryOf(result, handoverConfirmed = projectingOn == ScreenGrant.CONFIRMED))

@@ -1,0 +1,74 @@
+name: Public guard
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  public-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check public paths and changed content
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: python
+        run: |
+          import os
+          import re
+          import subprocess
+          import sys
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          blocked_dirs = {b"spec", b"captures", b"plans", b"tools"}
+          blocked_suffixes = (b".jks", b".keystore", b".mp4", b".btsnoop", b".pcap")
+          email_pattern = re.compile(rb"[\w.%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}", re.I)
+          home_pattern = re.compile(rb"(?:[a-z]:" + rb"\\+" + b"Users" + rb"\\+|/" + b"Users" + b"/)", re.I)
+          allowed_emails = {
+              b"11498775+subenoeva@users.noreply.github.com",
+              b"noreply@github.com",
+          }
+
+          violations = 0
+          blobs = {}
+          for entry in git("ls-tree", "-rz", "HEAD").split(b"\0"):
+              if not entry:
+                  continue
+              metadata, path = entry.split(b"\t", 1)
+              mode, kind, oid = metadata.split()
+              parts = path.lower().split(b"/")
+              if (
+                  blocked_dirs.intersection(parts[:-1])
+                  or parts[-1] == b"local.properties"
+                  or parts[-1].endswith(blocked_suffixes)
+                  or mode in {b"120000", b"160000"}
+              ):
+                  violations += 1
+              elif kind == b"blob":
+                  blobs[path] = oid
+
+          changed = git(
+              "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT",
+              os.environ["BASE_SHA"], "HEAD", "--",
+          )
+          for path in changed.split(b"\0"):
+              if path not in blobs:
+                  continue
+              content = git("cat-file", "blob", blobs[path].decode("ascii"))
+              if home_pattern.search(content) or any(
+                  email.lower() not in allowed_emails for email in email_pattern.findall(content)
+              ):
+                  violations += 1
+
+          if violations:
+              sys.exit(f"Public guard found prohibited paths or content in {violations} file(s).")

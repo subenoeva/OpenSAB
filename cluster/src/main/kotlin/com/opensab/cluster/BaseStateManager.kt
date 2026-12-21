@@ -129,6 +129,9 @@ class BaseStateManager(
      */
     private var interruptingPage: PageProvider? = null
 
+    /** Presses older than the claim were not meant for it. Compared with the press sequence. */
+    private var claimGeneration = 0L
+
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
 
@@ -165,6 +168,10 @@ class BaseStateManager(
         eventJob = scope.launch {
             inputDispatcher.events.collect { event ->
                 if (event is HandlebarEvent.ButtonPressed) {
+                    if (suspended || grant == ScreenGrant.NONE) {
+                        onOffScreenPress(event)
+                        return@collect
+                    }
                     val target = (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
                     if (event.sequence > mountGeneration && renderedPage === stack.peek() &&
                         (event.renderToken == null || event.renderToken == target)
@@ -246,6 +253,7 @@ class BaseStateManager(
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
                 interruptingPage = page
+                claimGeneration = HandlebarEvent.ButtonPressed.nextSequence()
                 stack.interrupt(page)
                 projectActivePage()
             }
@@ -328,11 +336,15 @@ class BaseStateManager(
         projectActivePage()
     }
 
+    /** Only the claiming page hears a press off screen, and only if it asked to. Mirror presses never do. */
+    private fun onOffScreenPress(event: HandlebarEvent.ButtonPressed) {
+        val claim = interruptingPage as? OffScreenPressTarget ?: return
+        if (event.renderToken != null || event.sequence <= claimGeneration) return
+        Log.i("Press %s taken off screen by the claiming page", event.functionId)
+        claim.onOffScreenPress(event.functionId)
+    }
+
     private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
-        if (suspended) return
-        if (grant == ScreenGrant.NONE) {
-            return
-        }
         if (popupManager.onInput(functionId)) {
             return
         }

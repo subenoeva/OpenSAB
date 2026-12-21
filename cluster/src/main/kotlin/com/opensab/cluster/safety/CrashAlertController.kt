@@ -128,7 +128,7 @@ class CrashAlertController(
             _state.value = CrashAlertState.Countdown(totalSeconds, isSimulation = isSimulation)
             val job = targetScope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    val wakeLease = if (isSimulation) null else holdAwake(
+                    val wakeLease = if (isSimulation) null else holdAwakeBestEffort(
                         (deadlineMillis - clockMillis()).coerceAtLeast(0L) + SOS_DISPATCH_WAKE_BUDGET_MILLIS
                     )
                     wakeLease.use {
@@ -259,6 +259,15 @@ class CrashAlertController(
                 _state.value = CrashAlertState.Idle
             }
         }
+    }
+
+    private fun holdAwakeBestEffort(timeoutMillis: Long): AutoCloseable? = try {
+        holdAwake(timeoutMillis)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        Log.w(e, "Crash SOS wake lock failed; continuing the countdown without it")
+        null
     }
 
     private suspend fun resolvePositionBestEffort(): Pair<Double, Double>? = try {

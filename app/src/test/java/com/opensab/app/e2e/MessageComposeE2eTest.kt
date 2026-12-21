@@ -337,6 +337,37 @@ class MessageComposeE2eTest {
         assertTrue(harness.smsSender.sentMessages.isEmpty())
     }
 
+    @Test
+    fun `a quick message goes out after its confirmation, without a microphone`() = testScope.runTest {
+        val harness = onTheMessageEntry(MessageMenuGates(voice = false, favorites = listOf(elena)))
+        harness.quickMessages.value = listOf("Running late")
+        press(harness, FunctionId.SELECT)
+        press(harness, FunctionId.NEXT)
+        press(harness, FunctionId.NEXT)
+        assertWire("M13: the quick message row", M13_MENU_QUICK, harness.painted())
+
+        press(harness, FunctionId.SELECT)
+        assertEquals(listOf("RootMenu", "MessageMenu", "QuickMessagePage"), harness.pages())
+        press(harness, FunctionId.SELECT)
+        press(harness, FunctionId.SELECT)
+        assertWire("M14: who and what, before sending", M14_QUICK_CONFIRM, harness.painted())
+        assertTrue(harness.smsSender.sentMessages.isEmpty())
+
+        harness.smsSender.inFlight = CompletableDeferred()
+        press(harness, FunctionId.SELECT)
+        harness.callDriver.post(callerName = "Carlos")
+        runCurrent()
+        assertEquals("CallPage", harness.engine.stack.peek()?.name)
+        harness.callDriver.remove()
+        runCurrent()
+
+        assertEquals("QuickMessagePage", harness.engine.stack.peek()?.name)
+        assertTrue("an interrupted send says so", harness.painted().payload.containsAscii("Not confirmed"))
+        press(harness, FunctionId.SELECT)
+        assertEquals(listOf(elena.number to "Running late"), harness.smsSender.sentMessages)
+        assertEquals(0, harness.recognizer.listenCalls)
+    }
+
     private fun wire(expected: String, frame: WireFrame): ByteArray =
         expected.trim().split(Regex("\\s+")).map {
             if (it == "rr") frame.requestId.toByte() else it.toInt(16).toByte()
@@ -370,6 +401,11 @@ class MessageComposeE2eTest {
             "$HEADER 02 0B 00 00 0C 09 00 04 53 65 6E 74 00 00"
         const val M11_NOT_SENT =
             "$HEADER 02 0B 01 01 06 00 0A 02 01 07 00 03 0C 56 00 08 4E 6F 74 20 73 65 6E 74 00 00"
+        const val M13_MENU_QUICK =
+            "$HEADER 01 0A 03 01 00 01 01 02 01 09 00 0D 51 75 69 63 6B 20 6D 65 73 73 61 67 65 00 00"
+        const val M14_QUICK_CONFIRM =
+            "$HEADER 02 0B 01 01 01 00 0A 02 01 07 00 03 0C 00 05 45 6C 65 6E 61 00 " +
+                "0C 52 75 6E 6E 69 6E 67 20 6C 61 74 65 00"
         const val M12_QUICK_REPLY =
             "$HEADER 01 0A 00 04 01 01 01 02 01 00 09 4F 6E 20 6D 79 20 77 61 79 00 00"
     }

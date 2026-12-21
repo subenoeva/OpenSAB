@@ -49,7 +49,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 | **Music** | Shows the current track, play/pause, skip and handlebar volume for any Android media player (Spotify, Tidal, YouTube Music, podcasts...). Optional auto-start on connect and auto-pause on disconnect |
 | **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. *(The bike's cluster itself only displays turn prompts, not a full map)* |
 | **Calls** | Caller ID on the dash with answer and decline from the handlebar; call starred contacts or dial by voice |
-| **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies |
+| **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies, or text a favorite contact a predefined message (optional) |
 | **Weather** | Current conditions and the next few hours from Open-Meteo |
 | **Garage & safety prompts** | One-press proximity prompt on the dash to trigger a garage door webhook, plus a cancellable SOS countdown if a crash is detected |
 

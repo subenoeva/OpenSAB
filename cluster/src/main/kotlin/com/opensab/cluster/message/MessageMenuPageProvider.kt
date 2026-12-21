@@ -17,6 +17,7 @@ import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.audio.Cue
+import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.message.MessageMenuAccess
 import com.opensab.domain.message.MessageMenuGates
 import com.opensab.domain.speech.SpeechArg
@@ -33,6 +34,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -40,21 +42,30 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 
 /**
- * The two ways of starting an outbound message from the handlebar.
+ * The ways of starting an outbound message from the handlebar.
  *
  * `VOICE` first because it is what the rider uses to compose while riding; `FAVORITES` second
- * because it works without speech recognition.
+ * because it works without speech recognition. `QUICK` is last and only there when it leads
+ * somewhere: see [MessageMenuPageProvider].
  */
 internal enum class MessageMenuItem(val title: ClusterToken, val iconId: IconId) {
     VOICE(ClusterToken.MESSAGE_MENU_BY_VOICE, IconId.MIC),
-    FAVORITES(ClusterToken.MESSAGE_MENU_FAVORITES, IconId.FAVORITE_CONTACT)
+    FAVORITES(ClusterToken.MESSAGE_MENU_FAVORITES, IconId.FAVORITE_CONTACT),
+    QUICK(ClusterToken.MESSAGE_MENU_QUICK, IconId.SEND)
 }
 
-/** What the `MESSAGE` entry of the carousel opens while no message is unread: two rows and a cursor. */
+/**
+ * What the `MESSAGE` entry of the carousel opens while no message is unread: rows and a cursor.
+ *
+ * Voice and favorites are always listed, shut when they lead nowhere. The quick message row is
+ * absent unless there is a favorite to write to, permission to do it and a phrase to send.
+ */
 class MessageMenuPageProvider(
     private val access: MessageMenuAccess,
     private val selectContactPageFactory: (DialSeed) -> PageProvider,
-    private val copy: ClusterTextResolver
+    private val copy: ClusterTextResolver,
+    private val quickMessages: StateFlow<List<String>>,
+    private val quickMessagePageFactory: (List<CallTarget>, List<String>) -> PageProvider
 ) : WorkingPage, CuingPage, SpeakingPage {
 
     override val name: String = "MessageMenu"
@@ -64,15 +75,23 @@ class MessageMenuPageProvider(
     /** MOVE when the cursor moved, EDGE when it did not, the same rule as the carousel. */
     override val cues: Flow<Cue> = _cues.asSharedFlow()
 
-    /** A cursor over two rows, like the carousel's. Coming back keeps it. */
+    /** A cursor over the rows, like the carousel's. Coming back keeps it. */
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
-    private val items: List<MessageMenuItem> = MessageMenuItem.entries
+    /**
+     * The phrases behind the quick row, empty while the row is absent. Written by [work] when the
+     * gates arrive and kept across an unmount, so a retained cursor still has its row under it.
+     */
+    @Volatile
+    private var quickPhrases: List<String> = emptyList()
+
+    private val items: List<MessageMenuItem>
+        get() = if (quickPhrases.isEmpty()) ALWAYS_LISTED else MessageMenuItem.entries
 
     private val cursor = MutableStateFlow(0)
 
     val selectionIndex: Int
-        get() = cursor.value
+        get() = cursor.value.coerceAtMost(items.lastIndex)
 
     /** Owned here, written only by [work]. Closed until proven open. */
     private val _gates = MutableStateFlow<MessageMenuGates?>(null)
@@ -85,7 +104,7 @@ class MessageMenuPageProvider(
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_MESSAGES))
                 isFirst = false
             }
-            list += speechForRow(items[index], gates)
+            list += speechForRow(items[index.coerceAtMost(items.lastIndex)], gates)
             list
         }.collect { emit(it) }
     }
@@ -102,8 +121,10 @@ class MessageMenuPageProvider(
 
     override suspend fun work(): NavigationAction = try {
         val gates = runCatchingCancellable { access.gates() }.getOrDefault(MessageMenuGates.CLOSED)
+        quickPhrases = if (gates.favorites.isEmpty()) emptyList() else quickMessages.value
+        cursor.value = selectionIndex
         _gates.value = gates
-        Log.d("Message menu gates: %s", gates)
+        Log.d("Message menu gates: voice=%s, favorites=%d", gates.voice, gates.favorites.size)
         _redraws.subscriptionCount.first { it > 0 }
         _redraws.emit(Unit)
         awaitCancellation()
@@ -121,7 +142,7 @@ class MessageMenuPageProvider(
             val currentGates = _gates.value ?: MessageMenuGates.CLOSED
             return when (items[selectionIndex]) {
                 MessageMenuItem.VOICE -> currentGates.voice
-                MessageMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
+                MessageMenuItem.FAVORITES, MessageMenuItem.QUICK -> currentGates.favorites.isNotEmpty()
             }
         }
 
@@ -184,7 +205,7 @@ class MessageMenuPageProvider(
         }
 
         FunctionId.SELECT ->
-            if (canEnter) NavigationAction.Next(selectContactPageFactory(seedOf(items[selectionIndex])))
+            if (canEnter) NavigationAction.Next(pageFor(items[selectionIndex]))
             else NavigationAction.None
 
         FunctionId.BACK -> NavigationAction.Pop
@@ -195,7 +216,7 @@ class MessageMenuPageProvider(
     }
 
     private fun moveCursor(step: Int) {
-        val before = cursor.value
+        val before = selectionIndex
         val after = (before + step).coerceIn(0, items.lastIndex)
         if (after != before) {
             cursor.value = after
@@ -203,11 +224,12 @@ class MessageMenuPageProvider(
         _cues.tryEmit(if (after == before) Cue.EDGE else Cue.MOVE)
     }
 
-    private fun seedOf(item: MessageMenuItem): DialSeed {
+    private fun pageFor(item: MessageMenuItem): PageProvider {
         val currentGates = _gates.value ?: MessageMenuGates.CLOSED
         return when (item) {
-            MessageMenuItem.VOICE -> DialSeed.Voice
-            MessageMenuItem.FAVORITES -> DialSeed.Favorites(currentGates.favorites)
+            MessageMenuItem.VOICE -> selectContactPageFactory(DialSeed.Voice)
+            MessageMenuItem.FAVORITES -> selectContactPageFactory(DialSeed.Favorites(currentGates.favorites))
+            MessageMenuItem.QUICK -> quickMessagePageFactory(currentGates.favorites, quickPhrases)
         }
     }
 
@@ -218,9 +240,11 @@ class MessageMenuPageProvider(
         MessageMenuItem.FAVORITES ->
             if (gates.favorites.isNotEmpty()) SpeechRequest(SpeechToken.MESSAGE_MENU_FAVORITES)
             else SpeechRequest(SpeechToken.MESSAGE_MENU_FAVORITES_EMPTY)
+        MessageMenuItem.QUICK -> SpeechRequest(SpeechToken.MESSAGE_MENU_QUICK)
     }
 
     private companion object {
+        val ALWAYS_LISTED = listOf(MessageMenuItem.VOICE, MessageMenuItem.FAVORITES)
         val ARROW_TINT = ColorId.PURE_BLACK
         val CONTENT_ICON_TINT = ColorId.PURE_WHITE
     }

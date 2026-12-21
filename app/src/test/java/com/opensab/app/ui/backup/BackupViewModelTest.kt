@@ -1,0 +1,149 @@
+package com.opensab.app.ui.backup
+
+import com.opensab.app.R
+import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.domain.backup.LocalBackup
+import com.opensab.domain.garage.InMemoryGarageSecretStore
+import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.store.CloseKind
+import com.opensab.domain.ride.store.FileRideStore
+import com.opensab.domain.ride.store.RideCommand
+import com.opensab.domain.safety.CrashAlertSettings
+import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.FakeSettingsRepository
+import com.opensab.domain.settings.ThemeMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BackupViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(Job() + Dispatchers.IO.limitedParallelism(1))
+    private val documents = mutableMapOf<String, ByteArray>()
+    private var full = false
+
+    private val files = object : BackupFiles {
+        val dir = lazy { folder.newFolder("temp") }
+        override fun open(document: String): InputStream = documents[document]?.inputStream() ?: throw IOException("gone")
+        override fun create(document: String): OutputStream = object : ByteArrayOutputStream() {
+            override fun close() {
+                documents[document] = toByteArray()
+                if (full) throw IOException("no space")
+            }
+        }
+        override fun delete(document: String) {
+            documents -= document
+        }
+        override fun temp(): File = File.createTempFile("temp", ".zip", dir.value)
+        override fun clearTemp() {
+            dir.value.listFiles()!!.forEach { it.delete() }
+        }
+    }
+
+    private inner class Phone(name: String, initial: AppSettings = AppSettings()) {
+        val settings = FakeSettingsRepository(initial)
+        val root = folder.root.resolve(name)
+        val store = FileRideStore(root, scope) { "$name-ride" }
+        val viewModel = mainDispatcherRule.register(BackupViewModel(LocalBackup(settings, InMemoryGarageSecretStore(), store, store, { START + 86_400_000 }), files))
+
+        fun send(intent: BackupUiIntent, until: (BackupUiState) -> Boolean): BackupUiState = runBlocking {
+            viewModel.sendIntent(intent)
+            withTimeout(20_000) { viewModel.uiState.first { !it.busy && until(it) } }
+        }
+    }
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun line(state: BackupUiState) = when (val line = state.result!!.lines.first()) {
+        is BackupLine.Text -> line.id
+        is BackupLine.Count -> line.id
+    }
+
+    private fun old() = Phone(
+        "old",
+        AppSettings(themeMode = ThemeMode.DARK, safety = CrashAlertSettings(emergencyContactName = "Ana", emergencyContactPhone = "555")),
+    ).apply {
+        store.submit(RideCommand.Open("s", 1, null, null, START, 0))
+        store.submit(RideCommand.Append("s", List(5) { Fix(START + it * 1_000L, 42.0 + it * 0.001, -8.0) }, emptyList()))
+        store.submit(RideCommand.Close("s", CloseKind.SESSION_CLOSED, null, START + 4_000))
+    }
+
+    @Test
+    fun aBackupIsSavedShownAndRestoredOnlyWhenConfirmed() {
+        val old = old()
+        old.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
+        val saved = old.send(BackupUiIntent.Export("doc")) { it.result != null }
+        assertEquals(BackupLine.Count(R.plurals.backup_done_saved, 1), saved.result!!.lines.single())
+        assertFalse("the box is ticked again for the next one", saved.includeSensitive)
+        assertEquals("no copy stays in the cache", 0, files.dir.value.list()!!.size)
+
+        val new = Phone("new")
+        val asked = new.send(BackupUiIntent.OpenBackup("doc")) { it.confirmation != null }.confirmation!!
+        assertTrue(BackupLine.Text(R.string.backup_confirm_contact, "Ana · 555") in asked.lines)
+        assertFalse("555" in asked.toString())
+        assertEquals(ThemeMode.SYSTEM, runBlocking { new.settings.getSettings() }.themeMode)
+
+        val done = new.send(BackupUiIntent.Confirm) { it.result != null }
+        assertEquals(R.string.backup_done_restored, line(done))
+        assertEquals(ThemeMode.DARK, runBlocking { new.settings.getSettings() }.themeMode)
+        assertEquals(1, new.store.rides.value.size)
+    }
+
+    @Test
+    fun cancellingLeavesNothingBehind() {
+        old().send(BackupUiIntent.Export("doc")) { it.result != null }
+        val new = Phone("new")
+        new.send(BackupUiIntent.OpenBackup("doc")) { it.confirmation != null }
+        assertNull(new.send(BackupUiIntent.Cancel) { it.confirmation == null }.result)
+        runBlocking { new.store.flush() }
+        assertEquals(0, new.root.list()!!.size)
+        assertEquals(0, new.settings.updateCount)
+    }
+
+    @Test
+    fun aDocumentThatCannotBeWrittenWholeIsDeletedAndSaid() {
+        full = true
+        val state = old().send(BackupUiIntent.Export("doc")) { it.result != null }
+        assertTrue(state.result!!.failed)
+        assertEquals(R.string.backup_error_save, line(state))
+        assertFalse("doc" in documents)
+    }
+
+    @Test
+    fun aFileThatIsNoBackupOrNoGpxSaysSo() {
+        documents["text"] = "hello".toByteArray()
+        val phone = Phone("phone")
+        assertEquals(R.string.backup_error_not_backup, line(phone.send(BackupUiIntent.OpenBackup("text")) { it.result != null }))
+        assertEquals(R.string.backup_error_not_gpx, line(phone.send(BackupUiIntent.OpenGpx(listOf("text"))) { it.result?.lines?.first() == BackupLine.Text(R.string.backup_error_not_gpx) }))
+    }
+
+    private companion object {
+        const val START = 1_781_429_400_000L
+    }
+}

@@ -802,6 +802,70 @@
     <string name="rides_chip_needs_precise">Rides need precise location</string>
     <string name="rides_chip_allow">Allow</string>
     <string name="rides_chip_cd_switch">Record rides</string>
+    <!-- Backup and import -->
+    <string name="backup_title">Backup &amp; import</string>
+    <string name="backup_hub_desc">Settings and rides in one file · GPX</string>
+    <string name="backup_cd_back">Back</string>
+    <string name="backup_export_title">Save a backup</string>
+    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, without the privacy trim, and private zones are included: keep the file somewhere safe. Paired motorcycles and session logs are not included.</string>
+    <string name="backup_sensitive">Include sensitive data</string>
+    <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens.</string>
+    <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number and use the webhooks, which may open your garage.</string>
+    <string name="backup_export_action">Save backup</string>
+    <string name="backup_restore_title">Restore a backup</string>
+    <string name="backup_restore_desc">You see what is in the file before anything changes. Rides already on this phone are kept as they are.</string>
+    <string name="backup_restore_action">Choose backup</string>
+    <string name="backup_gpx_title">Import GPX rides</string>
+    <string name="backup_gpx_desc">Adds rides recorded by other apps to your ride log. The files need the time of each point.</string>
+    <string name="backup_gpx_action">Choose GPX files</string>
+    <string name="backup_working">Working…</string>
+    <string name="backup_confirm_restore_title">Restore this backup?</string>
+    <string name="backup_confirm_gpx_title">Import these rides?</string>
+    <plurals name="backup_confirm_rides">
+        <item quantity="one">%d ride will be added.</item>
+        <item quantity="other">%d rides will be added.</item>
+    </plurals>
+    <plurals name="backup_confirm_present">
+        <item quantity="one">%d ride is already on this phone and will be skipped.</item>
+        <item quantity="other">%d rides are already on this phone and will be skipped.</item>
+    </plurals>
+    <plurals name="backup_confirm_refused">
+        <item quantity="one">%d file could not be used and will be skipped.</item>
+        <item quantity="other">%d files could not be used and will be skipped.</item>
+    </plurals>
+    <plurals name="backup_confirm_expiring">
+        <item quantity="one">%d ride is older than the ride log keeps and will be deleted at the next connection. Change \"Keep rides\" or mark it as a favourite to keep it.</item>
+        <item quantity="other">%d rides are older than the ride log keeps and will be deleted at the next connection. Change \"Keep rides\" or mark them as favourites to keep them.</item>
+    </plurals>
+    <string name="backup_confirm_settings">All your settings will be replaced.</string>
+    <string name="backup_confirm_not_sensitive">The emergency contact and garage actions of this phone stay as they are.</string>
+    <string name="backup_confirm_contact">Emergency contact: %1$s</string>
+    <string name="backup_confirm_garage">Garage actions: %1$s</string>
+    <string name="backup_confirm_trust">Only restore files you made yourself.</string>
+    <string name="backup_confirm_restore">Restore</string>
+    <string name="backup_confirm_import">Import</string>
+    <plurals name="backup_done_saved">
+        <item quantity="one">Backup saved with %d ride.</item>
+        <item quantity="other">Backup saved with %d rides.</item>
+    </plurals>
+    <plurals name="backup_done_incomplete">
+        <item quantity="one">%d ride could not be saved whole: it is being recorded or cannot be read.</item>
+        <item quantity="other">%d rides could not be saved whole: they are being recorded or cannot be read.</item>
+    </plurals>
+    <string name="backup_done_restored">Backup restored.</string>
+    <string name="backup_done_imported">Rides imported.</string>
+    <string name="backup_nothing_new">Every ride in those files is already on this phone.</string>
+    <string name="backup_error_save">The backup could not be saved. Check the free space and try again.</string>
+    <string name="backup_error_open">The file could not be read. Nothing was changed.</string>
+    <string name="backup_error_not_backup">This is not an OpenSAB backup. Nothing was changed.</string>
+    <string name="backup_error_newer">This backup was made by a newer version of OpenSAB. Update the app and try again.</string>
+    <string name="backup_error_damaged">The backup is damaged. Nothing was changed.</string>
+    <string name="backup_error_too_large">The file is too large to import. Nothing was changed.</string>
+    <string name="backup_error_not_gpx">This is not a valid GPX file. Nothing was changed.</string>
+    <string name="backup_error_gpx_no_track">The GPX has no recorded track. Nothing was changed.</string>
+    <string name="backup_error_gpx_no_times">The GPX has no times: it is a planned route, not a recorded ride. Nothing was changed.</string>
+    <string name="backup_error_apply">It could not be completed. Everything is as it was.</string>
+
     <string name="settings_rides_title">Ride log</string>
     <string name="settings_rides_open">Ride log settings</string>
     <string name="settings_rides_open_on">On: every session records its route on this phone</string>

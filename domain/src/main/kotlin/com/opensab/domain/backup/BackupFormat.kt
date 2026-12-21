@@ -1,0 +1,129 @@
+package com.opensab.domain.backup
+
+import com.opensab.domain.garage.GarageSettings
+import com.opensab.domain.ride.importer.RideImportRules
+import com.opensab.domain.ride.store.RideIds
+import com.opensab.domain.ride.store.TrackCodec
+import com.opensab.domain.settings.AppSettings
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.IOException
+
+enum class BackupProblem {
+    /** Not a zip, or a zip of something else. */
+    NOT_A_BACKUP,
+
+    /** Written by a later version of the app. */
+    NEWER_VERSION,
+    DAMAGED,
+    TOO_LARGE,
+}
+
+class BackupException(val problem: BackupProblem, cause: Throwable? = null) : IOException("Backup refused: $problem", cause)
+
+/**
+ * ```
+ * manifest.json                                what this file is
+ * settings.json                                AppSettings without anything sensitive
+ * sensitive.json                               only when the rider asked for it
+ * rides/<rideId>/ride.json                     title, notes, favourite, motorcycle
+ * rides/<rideId>/<segmentId>/segment.json | track.bin | events.ndjson
+ * ```
+ * Nothing else is allowed in. A change an older app would misread bumps [VERSION].
+ */
+internal object BackupFormat {
+    const val ID = "opensab-backup"
+    const val VERSION = 1
+
+    const val MANIFEST = "manifest.json"
+    const val SETTINGS = "settings.json"
+    const val SENSITIVE = "sensitive.json"
+    const val RIDE = "ride.json"
+    const val SEGMENT = "segment.json"
+    const val TRACK = "track.bin"
+    const val EVENTS = "events.ndjson"
+
+    fun ride(rideId: String, file: String) = "rides/$rideId/$file"
+    fun segment(rideId: String, segmentId: String, file: String) = "rides/$rideId/$segmentId/$file"
+
+    val json = Json {
+        ignoreUnknownKeys = true
+        // A default that changes in a later version must not change what this backup says.
+        encodeDefaults = true
+        coerceInputValues = true
+    }
+
+    /** True for the names above and nothing else: no `..`, no root, no backslash can match. */
+    fun allows(name: String): Boolean {
+        if (name == MANIFEST || name == SETTINGS || name == SENSITIVE) return true
+        val parts = name.split('/')
+        return parts[0] == "rides" && when (parts.size) {
+            3 -> RideIds.isValid(parts[1]) && parts[2] == RIDE
+            4 -> RideIds.isValid(parts[1]) && RideIds.isValid(parts[2]) && (parts[3] == SEGMENT || parts[3] == TRACK || parts[3] == EVENTS)
+            else -> false
+        }
+    }
+}
+
+/** The most a backup may be. The writer keeps to the same limits, so what it writes always reads. */
+data class BackupLimits(
+    val archiveBytes: Long = 512L * 1024 * 1024,
+    val unpackedBytes: Long = 1024L * 1024 * 1024,
+    val entries: Int = 100_000,
+    val jsonBytes: Int = 1024 * 1024,
+    val eventsBytes: Int = 8 * 1024 * 1024,
+    val trackBytes: Int = TrackCodec.HEADER_SIZE + RideImportRules.MAX_FIXES * TrackCodec.RECORD_SIZE,
+    /** Unpacked over packed, looked at past [RATIO_FROM_BYTES]: real tracks stay under ten. */
+    val ratio: Int = 100,
+) {
+    companion object {
+        const val RATIO_FROM_BYTES = 10L * 1024 * 1024
+    }
+}
+
+@Serializable
+internal data class BackupManifest(
+    val format: String = "",
+    val version: Int = 0,
+    val createdMillis: Long = 0,
+    val rides: Int = 0,
+)
+
+/** What can call somebody, open something or identify a third person. Never in a log: see [toString]. */
+@Serializable
+data class SensitiveSettings(
+    val contactName: String = "",
+    val contactPhone: String = "",
+    val garage: GarageSettings = GarageSettings(),
+    /** Bearer tokens by action id. */
+    val tokens: Map<String, String> = emptyMap(),
+) {
+    override fun toString(): String = "SensitiveSettings(<redacted>)"
+}
+
+internal object BackupSettings {
+
+    /** What every backup carries: [settings] without the emergency contact and the garage. */
+    fun withoutSensitive(settings: AppSettings): AppSettings = settings.copy(
+        safety = settings.safety.copy(emergencyContactName = "", emergencyContactPhone = ""),
+        garage = GarageSettings(),
+        permissionsIntroSeen = false,
+    )
+
+    /**
+     * [imported] over [current]. What the backup does not carry stays as this phone has it, and
+     * crash detection never comes back on with nobody to call.
+     */
+    fun merge(current: AppSettings, imported: AppSettings, sensitive: SensitiveSettings?): AppSettings {
+        val contact = sensitive?.takeIf { it.contactPhone.isNotBlank() }
+        val safety = imported.safety.copy(
+            emergencyContactName = contact?.contactName ?: current.safety.emergencyContactName,
+            emergencyContactPhone = contact?.contactPhone ?: current.safety.emergencyContactPhone,
+        )
+        return imported.copy(
+            safety = safety.copy(enabled = safety.enabled && safety.emergencyContactPhone.isNotBlank()),
+            garage = sensitive?.garage?.takeIf { it.actions.isNotEmpty() } ?: current.garage,
+            permissionsIntroSeen = current.permissionsIntroSeen,
+        )
+    }
+}

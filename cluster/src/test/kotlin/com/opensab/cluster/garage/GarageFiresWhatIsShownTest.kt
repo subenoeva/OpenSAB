@@ -1,0 +1,123 @@
+package com.opensab.cluster.garage
+
+import com.opensab.cluster.BaseStateManager
+import com.opensab.cluster.NoInterruptions
+import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.englishClusterText
+import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.garage.GarageAction
+import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.input.DashboardMode
+import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.Receipt
+import com.opensab.sab.protocol.projection.RequestIdGenerator
+import com.opensab.sab.session.input.FakeInputDispatcher
+import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.RecordingScreenProjector
+import com.opensab.sab.session.projection.ScreenProjector
+import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** ▶ opens a door, so it may only fire the action the cluster accepted and is showing. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class GarageFiresWhatIsShownTest {
+
+    private val door = GarageAction(id = "door", name = "Door", url = "https://ha.local/door")
+    private val gate = GarageAction(id = "gate", name = "Gate", url = "https://ha.local/gate")
+
+    private val actions = MutableStateFlow(listOf(door, gate))
+    private val fired = mutableListOf<GarageAction>()
+    private val input = FakeInputDispatcher()
+    private val recorder = RecordingScreenProjector()
+
+    /** While set, the cluster has the frame but has not answered yet. */
+    private var receipt: CompletableDeferred<Unit>? = null
+    private val projector = object : ScreenProjector by recorder {
+        override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> {
+            receipt?.await()
+            return recorder.updateBaseScreen(frame)
+        }
+    }
+
+    private suspend fun TestScope.openGarage() {
+        BaseStateManager(
+            screenProjector = projector,
+            requestIdGenerator = RequestIdGenerator(),
+            rootPageFactory = {
+                GarageMenuPageProvider(actions, MutableStateFlow(null), { fired += it }, englishClusterText)
+            },
+            capabilities = VehicleCapabilitiesHolder(),
+            activeIndicators = ActiveIndicatorsPublisher(projector),
+            projectionMirror = ProjectionMirror(),
+            interruptSource = NoInterruptions,
+            pageVoice = null,
+            cuePlayer = NoCuePlayer
+        ).start(input, backgroundScope)
+        input.enterMode(DashboardMode.SAB_MODE)
+        runCurrent()
+    }
+
+    private suspend fun TestScope.press(functionId: FunctionId) {
+        input.press(functionId)
+        runCurrent()
+    }
+
+    private fun test(body: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = body)
+
+    @Test
+    fun `an accepted move fires the new action`() = test {
+        openGarage()
+
+        press(FunctionId.NEXT)
+        press(FunctionId.SELECT)
+
+        assertEquals(listOf(gate), fired)
+    }
+
+    @Test
+    fun `a move the cluster rejected fires nothing`() = test {
+        openGarage()
+        recorder.failWith = ProjectionRejectedException(status = 0x0C)
+
+        press(FunctionId.NEXT)
+        press(FunctionId.SELECT)
+
+        assertEquals(emptyList<GarageAction>(), fired)
+    }
+
+    /** The rider pressed looking at the door; the gate was painted afterwards. */
+    @Test
+    fun `a press made before the new action was accepted does not fire it`() = test {
+        openGarage()
+        val pending = CompletableDeferred<Unit>()
+        receipt = pending
+
+        press(FunctionId.NEXT)
+        press(FunctionId.SELECT)
+        pending.complete(Unit)
+        runCurrent()
+
+        assertEquals(emptyList<GarageAction>(), fired)
+    }
+
+    @Test
+    fun `an action that replaced the shown one on a rejected redraw is not fired`() = test {
+        openGarage()
+        recorder.failWith = ProjectionRejectedException(status = 0x0C)
+
+        actions.value = listOf(gate)
+        runCurrent()
+        press(FunctionId.SELECT)
+
+        assertEquals(emptyList<GarageAction>(), fired)
+    }
+}

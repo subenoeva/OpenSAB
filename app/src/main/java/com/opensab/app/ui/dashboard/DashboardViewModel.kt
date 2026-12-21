@@ -106,6 +106,9 @@ class DashboardViewModel @Inject constructor(
             is DashboardUiIntent.OpenPermissions -> {
                 sendEvent(DashboardUiEvent.NavigateToPermissions)
             }
+            is DashboardUiIntent.OpenRidingMode -> {
+                sendEvent(DashboardUiEvent.NavigateToRidingMode)
+            }
         }
     }
 

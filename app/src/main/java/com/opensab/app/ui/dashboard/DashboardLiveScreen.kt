@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -150,6 +153,18 @@ fun DashboardLiveScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 rideChip()
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Button(
+                    onClick = { onIntent(DashboardUiIntent.OpenRidingMode) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                    shape = OpenSabShapes.Control
+                ) {
+                    Icon(imageVector = Icons.Default.Fullscreen, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.riding_open), style = MaterialTheme.typography.titleMedium)
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // What the cluster is showing right now, and the zones that drive it. The engine

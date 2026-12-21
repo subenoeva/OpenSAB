@@ -402,6 +402,16 @@ class DashboardViewModelTest {
 
 
     @Test
+    fun ridingModeOpensFromTheDashboard() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(DashboardUiIntent.OpenRidingMode)
+            assertEquals(DashboardUiEvent.NavigateToRidingMode, awaitItem())
+        }
+    }
+
+    @Test
     fun staleTapAfterMirrorClearsIsDropped() = runTest {
         val dispatcher = RecordingMirrorInputDispatcher()
         val mirror = ProjectionMirror()

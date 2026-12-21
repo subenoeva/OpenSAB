@@ -17,6 +17,7 @@ import com.opensab.domain.ride.RidePositionSource
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.RideSignals
 import com.opensab.domain.ride.store.FileRideStore
+import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.app.ui.rides.CachedRideExports
 import com.opensab.app.ui.rides.RideDiskUsage
@@ -68,6 +69,10 @@ object RideModule {
     @Provides
     @Singleton
     fun provideRideLibrary(store: FileRideStore): RideLibrary = store
+
+    @Provides
+    @Singleton
+    fun provideRideImporter(store: FileRideStore): RideImporter = store
 
     @Provides
     @Singleton

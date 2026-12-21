@@ -12,7 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,12 +24,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 /** How long a ride is kept. Favourites never expire. */
-enum class RideRetention(val days: Long?) { FOREVER(null), ONE_YEAR(365), TWO_YEARS(730) }
+enum class RideRetention(val days: Long?) {
+    FOREVER(null), ONE_YEAR(365), TWO_YEARS(730);
+
+    fun expires(ride: RideDocument, nowMillis: Long): Boolean =
+        days != null && !ride.favorite && (ride.summary?.endMillis ?: Long.MAX_VALUE) < nowMillis - days * 86_400_000L
+}
 
 /** What the recorder and the screens ask of the store. None of it suspends the caller. */
 sealed interface RideCommand {
@@ -84,18 +93,22 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
  * ```
  * <root>/<rideId>/ride.json
  * <root>/<rideId>/<segmentId>/track.bin | events.ndjson | segment.json
+ * <root>/.import-<id>/<rideId>/...   rides staged by an import, not in the log yet
  * ```
  */
 class FileRideStore(
     private val root: File,
     private val scope: CoroutineScope,
     private val newId: () -> String,
-) : RideLibrary {
+) : RideLibrary, RideImporter {
 
     private sealed interface Work {
         data class Command(val command: RideCommand) : Work
         data class Flush(val done: CompletableDeferred<Unit>) : Work
         data class Load(val rideId: String, val reply: CompletableDeferred<LoadedRide?>) : Work
+        data class KnownIds(val reply: CompletableDeferred<Set<String>>) : Work
+        data class Commit(val staged: StagedImport, val done: CompletableDeferred<Unit>) : Work
+        data class Discard(val staged: StagedImport) : Work
         data class DecideByTime(val segmentId: String) : Work
     }
 
@@ -122,6 +135,7 @@ class FileRideStore(
 
     init {
         scope.launch {
+            guarded("import recovery") { recoverImports() }
             guarded("recovery") { recover() }
             guarded("upgrade") { upgradeSummaries() }
             guarded("start") { refreshList() }
@@ -151,8 +165,129 @@ class FileRideStore(
             is Work.Command -> guarded(item.command::class.simpleName.orEmpty()) { execute(item.command) }
             is Work.Flush -> item.done.complete(Unit)
             is Work.Load -> item.reply.complete(guarded("load") { readRide(item.rideId) })
+            is Work.KnownIds -> item.reply.complete(guarded("known ids") { knownIds() }.orEmpty())
+            is Work.Commit -> commitNow(item)
+            is Work.Discard -> guarded("discard") { root.resolve(item.staged.folder).deleteRecursively() }
             is Work.DecideByTime -> guarded("decide") {
                 openSegments[item.segmentId]?.takeIf { it.rideId == null }?.let { decide(it, firstFix = null) }
+            }
+        }
+    }
+
+    /** Works outside the queue, in a folder nothing else reads, so a ride being recorded never waits for it. */
+    override suspend fun stage(rides: Sequence<RideToImport>): StagedImport {
+        // Answered from the queue, so recovery is over and cannot take this stage for a leftover.
+        val reply = CompletableDeferred<Set<String>>()
+        work.send(Work.KnownIds(reply))
+        val known = reply.await().toMutableSet()
+
+        val folder = IMPORT_PREFIX + UUID.randomUUID()
+        val dir = root.resolve(folder)
+        val staged = mutableListOf<RideDocument>()
+        var present = 0
+        var whole = false
+        try {
+            for (ride in rides) {
+                currentCoroutineContext().ensureActive()
+                val id = ride.document.id
+                require(RideIds.isValid(id) && ride.segments.all { RideIds.isValid(it.document.id) }) { "Not a ride id" }
+                // A joined or split ride has another id here: its segments still tell it is the same recording.
+                val segments = ride.segments.filter { it.fixes.isNotEmpty() && "$id/" !in known && it.document.id !in known }
+                if (segments.isEmpty()) {
+                    present++
+                    continue
+                }
+                staged += writeStaged(dir.resolve(id), ride.document, segments)
+                known += "$id/"
+                known += segments.map { it.document.id }
+            }
+            whole = true
+        } finally {
+            if (!whole) dir.deleteRecursively()
+        }
+        return StagedImport(folder, staged, present)
+    }
+
+    /** Ride ids carry a `/`, which no segment id can, so both live in one set. */
+    private fun knownIds(): Set<String> = root.listFiles().orEmpty().filter { it.isDirectory }
+        .mapNotNull { readDocument(it.name) }
+        .flatMapTo(mutableSetOf()) { listOf("${it.id}/") + it.segmentIds }
+
+    private fun writeStaged(dir: File, document: RideDocument, segments: List<SegmentToImport>): RideDocument {
+        for (segment in segments) {
+            val segmentDir = dir.resolve(segment.document.id).apply { mkdirs() }
+            FileOutputStream(segmentDir.resolve(TRACK)).use { file ->
+                val out = file.buffered()
+                out.write(TrackCodec.header(segment.document.startMillis))
+                segment.fixes.forEach { out.write(TrackCodec.encode(it)) }
+                out.flush()
+                file.fd.sync()
+            }
+            appendEvents(segmentDir, segment.events)
+            val last = segment.fixes.last()
+            writeAtomically(
+                segmentDir.resolve(SEGMENT),
+                RideJson.encodeSegment(
+                    segment.document.copy(fixCount = segment.fixes.size, endLatitude = last.latitude, endLongitude = last.longitude)
+                ),
+            )
+        }
+        val ride = document.copy(
+            segmentIds = segments.map { it.document.id },
+            summary = RideSummarizer.summarize(segments.map { it.fixes }, segments.flatMap { it.events }),
+            unsupported = false,
+        )
+        writeAtomically(dir.resolve(RIDE), RideJson.encodeRide(ride))
+        return ride
+    }
+
+    override suspend fun commit(staged: StagedImport) {
+        val done = CompletableDeferred<Unit>()
+        work.send(Work.Commit(staged, done))
+        done.await()
+    }
+
+    override fun discard(staged: StagedImport) {
+        work.trySend(Work.Discard(staged))
+    }
+
+    private fun commitNow(item: Work.Commit) {
+        val dir = root.resolve(item.staged.folder)
+        val moved = mutableListOf<File>()
+        try {
+            if (item.staged.rides.isNotEmpty()) {
+                if (item.staged.rides.any { !dir.resolve(it.id).resolve(RIDE).exists() }) throw IOException("The staged rides are gone")
+                // From this file on, a process that dies finishes the import when it starts again.
+                writeAtomically(dir.resolve(COMMITTED), "")
+                moveStaged(dir, moved)
+                dir.deleteRecursively()
+            }
+            guarded("list") { refreshList() }
+            Log.i("Imported %d ride(s)", moved.size)
+            item.done.complete(Unit)
+        } catch (e: Exception) {
+            Log.e(e, "Ride import could not be committed")
+            dir.resolve(COMMITTED).delete()
+            moved.forEach { it.deleteRecursively() }
+            dir.deleteRecursively()
+            item.done.completeExceptionally(IOException("Ride import could not be committed", e))
+        }
+    }
+
+    private fun moveStaged(dir: File, moved: MutableList<File>) {
+        for (ride in dir.listFiles().orEmpty().filter { it.isDirectory }) {
+            val target = root.resolve(ride.name)
+            if (target.exists()) continue
+            Files.move(ride.toPath(), target.toPath())
+            moved += target
+        }
+    }
+
+    private fun recoverImports() {
+        root.listFiles().orEmpty().filter { it.name.startsWith(IMPORT_PREFIX) }.forEach { dir ->
+            guarded("recovery of an import") {
+                if (dir.resolve(COMMITTED).exists()) moveStaged(dir, mutableListOf())
+                dir.deleteRecursively()
             }
         }
     }
@@ -372,7 +507,9 @@ class FileRideStore(
     }
 
     private fun deleteAll() {
-        root.listFiles().orEmpty().filter { it.isDirectory }.forEach { delete(it.name) }
+        root.listFiles().orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith(IMPORT_PREFIX) }
+            .forEach { delete(it.name) }
         Log.i("Every ride deleted")
         refreshList()
     }
@@ -403,10 +540,9 @@ class FileRideStore(
         openSegments[segmentId]?.open?.startMillis ?: readSegment(rideId, segmentId)?.startMillis ?: Long.MAX_VALUE
 
     private fun applyRetention(retention: RideRetention, nowMillis: Long) {
-        val days = retention.days ?: return
-        val cutoff = nowMillis - days * 86_400_000L
+        if (retention.days == null) return
         _rides.value
-            .filter { !it.favorite && (it.summary?.endMillis ?: Long.MAX_VALUE) < cutoff }
+            .filter { retention.expires(it, nowMillis) }
             .filter { ride -> openSegments.values.none { it.rideId == ride.id } }
             .forEach { root.resolve(it.id).deleteRecursively() }
         refreshList()
@@ -550,11 +686,13 @@ class FileRideStore(
         null
     }
 
-    private companion object {
-        const val DECIDE_WITHOUT_FIX_MILLIS = 120_000L
-        const val RIDE = "ride.json"
-        const val TRACK = "track.bin"
-        const val EVENTS = "events.ndjson"
-        const val SEGMENT = "segment.json"
+    internal companion object {
+        private const val DECIDE_WITHOUT_FIX_MILLIS = 120_000L
+        private const val RIDE = "ride.json"
+        private const val TRACK = "track.bin"
+        private const val EVENTS = "events.ndjson"
+        private const val SEGMENT = "segment.json"
+        private const val IMPORT_PREFIX = ".import-"
+        const val COMMITTED = "committed"
     }
 }

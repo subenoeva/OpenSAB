@@ -58,7 +58,8 @@ class ClusterLabRunnerE2eTest {
             controlPointGateway = harness.controlPointGateway,
             verboseLoggingOverride = verboseOverride,
             liveLinkHolder = harness.liveSessionLinkHolder,
-            requestIdGenerator = harness.requestIdGenerator
+            requestIdGenerator = harness.requestIdGenerator,
+            sabModeRetry = harness.sabModeRetry
         )
         return ClusterLabRunner(
             liveLinkHolder = harness.liveSessionLinkHolder,
@@ -100,6 +101,26 @@ class ClusterLabRunnerE2eTest {
     }
 
     @Test
+    fun standaloneSuitesWaitForTheOpeningRetryWindowToClose() = runTest {
+        val btu = BtuSimulator()
+        val harness = SessionHarness(backgroundScope, btu)
+        val runner = createRunner(harness, VerboseLoggingOverride(), StandardTestDispatcher(testScheduler))
+        harness.connect().getOrThrow()
+        for (suite in LabExtension.entries.filter { it.isStandalone }) {
+            assertEquals(
+                listOf(PreflightBlocker.SAB_MODE_RETRY_ACTIVE),
+                runner.checkPreflight(suite).blockers
+            )
+        }
+
+        advanceTimeBy(5_001)
+        runCurrent()
+        for (suite in LabExtension.entries.filter { it.isStandalone }) {
+            assertTrue(runner.checkPreflight(suite).ready)
+        }
+    }
+
+    @Test
     fun overlayRecordsHuModeAndResumesAfterDisconnectAtEngineStep() = runTest {
         val btu = BtuSimulator()
         val harness = SessionHarness(backgroundScope, btu)
@@ -107,6 +128,7 @@ class ClusterLabRunnerE2eTest {
         val root = tempFolder.newFolder()
         val config = LabRunConfig(extensions = setOf(LabExtension.OPT_HANDOVER_NATIVE_OVERLAY))
         harness.connect().getOrThrow()
+        advanceTimeBy(5_001)
         btu.echoHuModeOnSabModeRequest = true
         val firstRun = async {
             runner.run(config, root, null, requestHandover = harness.handoverCoordinator::requestClusterHandover)
@@ -138,6 +160,7 @@ class ClusterLabRunnerE2eTest {
 
         btu.echoHuModeOnSabModeRequest = false
         harness.connect().getOrThrow()
+        advanceTimeBy(5_001)
         val secondRun = async {
             runner.run(config.copy(overlayResume = resume), root, null, requestHandover = {
                 harness.handoverCoordinator.requestClusterHandover().also { btu.grantSabMode() }

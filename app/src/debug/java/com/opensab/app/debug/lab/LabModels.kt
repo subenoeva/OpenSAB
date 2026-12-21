@@ -168,7 +168,7 @@ object LabAbortReason {
     const val CANCELLED = "CANCELLED"
 }
 
-enum class PreflightBlocker { NO_SESSION, BLE_DISCONNECTED, NOT_CONFIRMED_SAB_MODE, ENGINE_BUSY, ALREADY_RUNNING }
+enum class PreflightBlocker { NO_SESSION, BLE_DISCONNECTED, NOT_CONFIRMED_SAB_MODE, SAB_MODE_RETRY_ACTIVE, ENGINE_BUSY, ALREADY_RUNNING }
 
 data class PreflightStatus(val blockers: List<PreflightBlocker>) {
     val ready: Boolean get() = blockers.isEmpty()

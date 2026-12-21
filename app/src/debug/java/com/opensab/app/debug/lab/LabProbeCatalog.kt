@@ -90,7 +90,6 @@ object LabProbeCatalog {
         return plan.probes.toList()
     }
 
-    /** A known-good LIVE frame, sent after two consecutive timeouts to tell a dead BTU from a bad probe. */
     fun overlayMenu(runShort: String, step: LabOverlayStep, firstFrame: Boolean): LabProbe {
         val anchor = "R$runShort A%02d".format(step.ordinal + 1)
         return LabProbe(
@@ -104,6 +103,7 @@ object LabProbeCatalog {
         }
     }
 
+    /** A known-good LIVE frame, sent after two consecutive timeouts to tell a dead BTU from a bad probe. */
     fun goldenControl(suite: LabSuiteId, dwellMs: Long): LabProbe = LabProbe(
         suite = suite,
         label = "GOLDEN CONTROL",

@@ -681,10 +681,17 @@ private fun PreflightCard(state: ClusterLabUiState) {
                 label = stringResource(R.string.debug_lab_preflight_connected),
                 ok = PreflightBlocker.NO_SESSION !in blockers && PreflightBlocker.BLE_DISCONNECTED !in blockers
             )
-            PreflightRow(
-                label = stringResource(R.string.debug_lab_preflight_screen_granted),
-                ok = PreflightBlocker.NOT_CONFIRMED_SAB_MODE !in blockers && PreflightBlocker.NO_SESSION !in blockers
-            )
+            if (state.standalone == null) {
+                PreflightRow(
+                    label = stringResource(R.string.debug_lab_preflight_screen_granted),
+                    ok = PreflightBlocker.NOT_CONFIRMED_SAB_MODE !in blockers && PreflightBlocker.NO_SESSION !in blockers
+                )
+            } else if (PreflightBlocker.SAB_MODE_RETRY_ACTIVE in blockers) {
+                PreflightRow(
+                    label = stringResource(R.string.debug_lab_preflight_retry_active),
+                    ok = false
+                )
+            }
             PreflightRow(
                 label = stringResource(R.string.debug_lab_preflight_clean_state),
                 ok = PreflightBlocker.ENGINE_BUSY !in blockers && PreflightBlocker.NO_SESSION !in blockers

@@ -115,9 +115,12 @@ class ClusterLabRunner(
         if (running.get() || wireGuard.isHeld) blockers += PreflightBlocker.ALREADY_RUNNING
         val link = liveLinkHolder.current
         when {
-            link == null || link.session.isClosed -> blockers += PreflightBlocker.NO_SESSION
+            link == null || link.session.isClosed || link.session.connected == null -> blockers += PreflightBlocker.NO_SESSION
             link.transport.connectionState.value !is BleConnectionState.Connected ->
                 blockers += PreflightBlocker.BLE_DISCONNECTED
+        }
+        if (standalone != null && wireGuard.isSabModeRetryActive) {
+            blockers += PreflightBlocker.SAB_MODE_RETRY_ACTIVE
         }
         if (standalone == null && inputDispatcher.screenGrant.value != ScreenGrant.CONFIRMED) {
             blockers += PreflightBlocker.NOT_CONFIRMED_SAB_MODE
@@ -285,7 +288,10 @@ class ClusterLabRunner(
         val passive = config.standalone == LabExtension.OPT_GATT_PASSIVE_SNIFF
         val guided = config.standalone == LabExtension.OPT_HANDOVER_NATIVE_OVERLAY
         val token = try {
-            if (passive) null else wireGuard.acquire(
+            if (passive) {
+                wireGuard.checkStandaloneAdmission(link)
+                null
+            } else wireGuard.acquire(
                 link,
                 onPriorityInterrupt = { run.abort(LabAbortReason.PRIORITY_INTERRUPT) },
                 onSessionClosed = { run.abort(LabAbortReason.SESSION_CLOSED) },

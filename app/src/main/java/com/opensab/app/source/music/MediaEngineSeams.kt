@@ -22,11 +22,14 @@ interface WakeLockSeam {
     fun release()
 }
 
-class AndroidWakeLockSeam(context: Context) : WakeLockSeam {
+class AndroidWakeLockSeam(
+    context: Context,
+    tag: String = "OpenSAB:HeadlessMediaWakeLock",
+) : WakeLockSeam {
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val wakeLock: PowerManager.WakeLock? = powerManager?.newWakeLock(
         PowerManager.PARTIAL_WAKE_LOCK,
-        "OpenSAB:HeadlessMediaWakeLock"
+        tag
     )?.apply {
         setReferenceCounted(false) // Allows extending timeout without nested lock counts
     }

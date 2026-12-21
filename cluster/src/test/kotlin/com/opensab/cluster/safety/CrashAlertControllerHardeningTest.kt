@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,7 +109,7 @@ class CrashAlertControllerHardeningTest {
             currentSettings = { settings },
             resultDisplayMillis = 1_000L,
             postSosCooldownMillis = 60_000L,
-            clockMillis = { nowMillis },
+            clockMillis = { testScheduler.currentTime + nowMillis },
         )
         controller.attach(backgroundScope)
 
@@ -131,7 +132,7 @@ class CrashAlertControllerHardeningTest {
         assertEquals(CrashAlertState.Countdown(15, isSimulation = true), controller.state.value)
         controller.cancel(playCue = false)
 
-        nowMillis += 30_000L
+        nowMillis += 29_000L
         controller.startCountdown(isSimulation = false)
         runCurrent()
         assertEquals(CrashAlertState.Countdown(15, isSimulation = false), controller.state.value)
@@ -155,7 +156,7 @@ class CrashAlertControllerHardeningTest {
             currentSettings = { settings },
             resultDisplayMillis = 1_000L,
             postSosCooldownMillis = 60_000L,
-            clockMillis = { nowMillis },
+            clockMillis = { testScheduler.currentTime + nowMillis },
         )
         controller.attach(backgroundScope)
 
@@ -348,7 +349,7 @@ class CrashAlertControllerHardeningTest {
             currentSettings = { settings },
             resultDisplayMillis = 1_000L,
             postSosCooldownMillis = 60_000L,
-            clockMillis = { nowMillis },
+            clockMillis = { testScheduler.currentTime + nowMillis },
         )
         controller.attach(backgroundScope)
         controller.startCountdown(isSimulation = false)
@@ -361,6 +362,59 @@ class CrashAlertControllerHardeningTest {
         controller.startCountdown(isSimulation = false)
         runCurrent()
         assertEquals(CrashAlertState.Idle, controller.state.value)
+    }
+
+    @Test
+    fun expiresOnTheFirstTickAfterSleepingPastTheDeadline() = runTest {
+        val sms = RecordingSmsSender()
+        var sleepMillis = 0L
+        val controller = CrashAlertController(
+            smsSender = sms,
+            cuePlayer = silentCues,
+            clockMillis = { testScheduler.currentTime + sleepMillis },
+            currentSettings = { settings },
+        )
+        controller.attach(backgroundScope)
+        controller.startCountdown()
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertEquals(CrashAlertState.Countdown(11), controller.state.value)
+
+        sleepMillis = 12_000
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1, sms.sent.size)
+        assertEquals(CrashAlertState.SosSent(), controller.state.value)
+    }
+
+    @Test
+    fun cancellingAfterTheClockJumpsPreventsSending() = runTest {
+        val sms = RecordingSmsSender()
+        var sleepMillis = 0L
+        var held = false
+        val controller = CrashAlertController(
+            smsSender = sms,
+            cuePlayer = silentCues,
+            clockMillis = { testScheduler.currentTime + sleepMillis },
+            currentSettings = { settings },
+            holdAwake = { timeout ->
+                assertEquals(30_000L, timeout)
+                held = true
+                AutoCloseable { held = false }
+            },
+        )
+        controller.attach(backgroundScope)
+        controller.startCountdown()
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertTrue(held)
+        sleepMillis = 12_000
+        assertTrue(controller.cancel())
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(CrashAlertState.Idle, controller.state.value)
+        assertEquals(0, sms.sent.size)
+        assertFalse(held)
     }
 
     @Test

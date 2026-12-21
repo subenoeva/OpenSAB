@@ -13,8 +13,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   prepare-release:
@@ -109,7 +108,7 @@ jobs:
 
       - name: Preview release changes
         if: inputs.dry_run
-        run: git --no-pager diff --cached
+        run: git --no-pager diff --cached --stat
 
       - name: Open release pull request
         if: ${{ !inputs.dry_run }}

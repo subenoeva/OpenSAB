@@ -13,6 +13,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object Dashboard : AppRoute
 
+    /** OpenSAB's menu full screen, over the dashboard. */
+    @Serializable
+    data object RidingMode : AppRoute
+
     @Serializable
     data object Settings : AppRoute
 

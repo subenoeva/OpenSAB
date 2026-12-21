@@ -461,6 +461,26 @@
     <string name="cd_mirror_action">%1$s. Sends the press to the cluster.</string>
     <string name="cd_mirror_action_disabled">%1$s. Not available right now.</string>
 
+    <!-- Riding mode -->
+    <string name="riding_open">Riding mode</string>
+    <string name="riding_title">OpenSAB menu</string>
+    <string name="riding_subtitle">Moves together with your handlebar</string>
+    <string name="riding_close">Close riding mode</string>
+    <string name="riding_disconnected_title">No motorcycle connected</string>
+    <string name="riding_disconnected_body">The menu comes back by itself when the connection does.</string>
+    <string name="riding_connecting_title">Connecting…</string>
+    <string name="riding_connecting_body">The menu will open as soon as the motorcycle is ready.</string>
+    <string name="riding_dash_screen_title">The dash is showing its own screen</string>
+    <string name="riding_dash_screen_body">Ask for the screen to use the OpenSAB menu from here and from the handlebar.</string>
+    <string name="riding_waiting_body">The menu opens when the dash hands over its screen.</string>
+    <string name="riding_dash_unconfirmed">The dash has not confirmed it is showing this menu</string>
+    <string name="riding_dash_behind">The dash may still be showing the previous page</string>
+    <string name="riding_arrival">Arrival %1$s</string>
+    <string name="riding_muted">Muted</string>
+    <string name="riding_call_ringing">Incoming call</string>
+    <string name="riding_call_active">On a call</string>
+    <string name="riding_call_ended">Call ended</string>
+
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
     <string name="speech_pause">.</string>
     <string name="speech_weather_forecast_message">The weather in %1$s</string>

@@ -460,7 +460,7 @@ private fun DeliveryRow(delivery: MirrorDelivery) {
 }
 
 /** The header colour the cluster received, as the panel would have painted it. */
-private fun ColorId.toComposeColor(): Color {
+internal fun ColorId.toComposeColor(): Color {
     val (red, green, blue) = defaultRgb
     return Color(red = red, green = green, blue = blue)
 }

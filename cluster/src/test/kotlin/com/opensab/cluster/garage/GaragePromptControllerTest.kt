@@ -4,6 +4,7 @@ import com.opensab.cluster.NavigationAction
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageFailureReason
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.InMemoryGarageSecretStore
 import com.opensab.logging.Log
@@ -77,7 +78,7 @@ class GaragePromptControllerTest {
     fun failurePlaysFailureCueAndAutoDismisses() = runTest {
         val playedCues = mutableListOf<Cue>()
         val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Failure("timeout") },
+            webhookClient = { _, _ -> GarageTriggerResult.Failure(GarageFailureReason.TIMEOUT) },
             secretStore = InMemoryGarageSecretStore(),
             cuePlayer = recordingCues(playedCues),
             resultDisplayMillis = 1_500L,
@@ -288,6 +289,81 @@ class GaragePromptControllerTest {
         runCurrent()
 
         assertEquals(0, webhookCalls)
+        assertNull(controller.activePrompt.value)
+    }
+
+    @Test
+    fun unansweredPromptExpiresAndLateSelectFiresNothing() = runTest {
+        var calls = 0
+        val controller = GaragePromptController(
+            webhookClient = { _, _ ->
+                calls++
+                GarageTriggerResult.Success(200)
+            },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = recordingCues(mutableListOf()),
+        )
+        controller.attach(backgroundScope)
+        val page = GaragePromptPageProvider(controller)
+        controller.present(action)
+
+        advanceTimeBy(89_000L)
+        runCurrent()
+        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertNull(controller.activePrompt.value)
+
+        page.onInput(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun promptThatSleptThroughItsLifetimeCannotBeConfirmed() = runTest {
+        var calls = 0
+        var clock = 0L
+        val controller = GaragePromptController(
+            webhookClient = { _, _ ->
+                calls++
+                GarageTriggerResult.Success(200)
+            },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = recordingCues(mutableListOf()),
+            clockMillis = { clock },
+        )
+        controller.attach(backgroundScope)
+        controller.present(action)
+
+        // Deep sleep: the clock moves on while coroutine delays stand still.
+        clock = 10L * 60L * 1_000L
+        controller.confirm()
+        runCurrent()
+
+        assertEquals(0, calls)
+        assertNull(controller.activePrompt.value)
+    }
+
+    @Test
+    fun expiryOfAnOldPromptNeverRemovesANewerOne() = runTest {
+        val controller = GaragePromptController(
+            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = recordingCues(mutableListOf()),
+        )
+        controller.attach(backgroundScope)
+        controller.present(action)
+        advanceTimeBy(60_000L)
+        controller.dismiss()
+        controller.present(action)
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+
+        advanceTimeBy(31_000L)
+        runCurrent()
         assertNull(controller.activePrompt.value)
     }
 }

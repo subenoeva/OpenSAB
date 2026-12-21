@@ -1,6 +1,7 @@
 package com.opensab.app.source.garage
 
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageFailureReason
 import com.opensab.domain.garage.GarageHttpMethod
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.logging.Log
@@ -18,16 +19,21 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.SSLHandshakeException
 
 class OkHttpGarageWebhookClientTest {
 
@@ -196,7 +202,7 @@ class OkHttpGarageWebhookClientTest {
 
         assertNull(capturedAuth)
         assertEquals("GET", capturedMethod)
-        assertEquals(GarageTriggerResult.Failure("HTTP 401", httpCode = 401), result)
+        assertEquals(GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, httpCode = 401), result)
     }
 
     @Test
@@ -311,8 +317,7 @@ class OkHttpGarageWebhookClientTest {
                     bearerToken = badToken,
                 )
                 assertTrue("Expected Failure for invalid token, got $result", result is GarageTriggerResult.Failure)
-                val reason = (result as GarageTriggerResult.Failure).reason
-                assertFalse("Failure reason must not leak bearer token", reason.contains("secret-"))
+                assertEquals(GarageTriggerResult.Failure(GarageFailureReason.INVALID_TOKEN), result)
             }
             assertEquals("Invalid tokens must never reach the network", 0, networkCalls)
             assertFalse("Logs must never leak invalid bearer tokens", logged.any { it.contains("secret-") })
@@ -351,7 +356,7 @@ class OkHttpGarageWebhookClientTest {
                 bearerToken = "token",
             )
 
-            assertEquals(GarageTriggerResult.Failure("HTTP 302", httpCode = 302), result)
+            assertEquals(GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, httpCode = 302), result)
             assertEquals(1, server.requestCount)
         }
     }
@@ -367,7 +372,7 @@ class OkHttpGarageWebhookClientTest {
                 bearerToken = null,
             )
 
-            assertEquals(GarageTriggerResult.Failure("HTTP 307", httpCode = 307), result)
+            assertEquals(GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, httpCode = 307), result)
             assertEquals(1, server.requestCount)
         }
     }
@@ -389,7 +394,7 @@ class OkHttpGarageWebhookClientTest {
             val result = webhookClient.trigger(GarageAction(id = "x", name = "X", url = url), bearerToken = null)
             assertEquals(
                 "Expected rejection for $url",
-                GarageTriggerResult.Failure("Cleartext HTTP is only allowed for local network hosts"),
+                GarageTriggerResult.Failure(GarageFailureReason.CLEARTEXT_NOT_LOCAL),
                 result,
             )
         }
@@ -426,5 +431,136 @@ class OkHttpGarageWebhookClientTest {
             assertEquals("Expected success for $url", GarageTriggerResult.Success(200), result)
         }
         assertEquals(allowedUrls.size, counting.urls.size)
+    }
+
+    @Test
+    fun requestIsNeverResentWhenTheServerActsAndHangsUp() = runBlocking {
+        for (method in GarageHttpMethod.entries) {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setBody("ok"))
+                server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+                server.enqueue(MockResponse().setBody("ok"))
+                val client = OkHttpGarageWebhookClient()
+                val action = GarageAction(
+                    id = "gate",
+                    name = "Gate",
+                    url = server.url("/toggle").toString(),
+                    method = method,
+                )
+
+                assertEquals(GarageTriggerResult.Success(200), client.trigger(action, null))
+                assertTrue("$method", client.trigger(action, null) is GarageTriggerResult.Failure)
+                assertEquals("$method: two presses", 2, server.requestCount)
+            }
+        }
+    }
+
+    @Test
+    fun retryAfterZeroNeverResendsTheRequest() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+            server.enqueue(MockResponse().setResponseCode(200))
+
+            val result = OkHttpGarageWebhookClient().trigger(
+                GarageAction(id = "gate", name = "Gate", url = server.url("/toggle").toString()),
+                bearerToken = null,
+            )
+
+            assertTrue(result is GarageTriggerResult.Failure)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun unreachableFirstAddressStillFallsBackBecauseNothingWasSent() = runBlocking {
+        MockWebServer().use { server ->
+            val loopback = InetAddress.getByName("127.0.0.1")
+            server.start(loopback, 0)
+            server.enqueue(MockResponse().setResponseCode(200))
+            val client = OkHttpClient.Builder()
+                .dns(object : Dns {
+                    override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.2"), loopback)
+                })
+                .build()
+
+            val result = OkHttpGarageWebhookClient(client).trigger(
+                GarageAction(id = "gate", name = "Gate", url = "http://garage.local:${server.port}/hook"),
+                bearerToken = null,
+            )
+
+            assertEquals(GarageTriggerResult.Success(200), result)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun connectionFailuresNeverExposeHostOrExceptionMessage() = runBlocking {
+        val logged = mutableListOf<String>()
+        val sink = LogSink { _, _, message, error -> logged += "$message $error" }
+        Log.install(sink)
+        try {
+            val client = OkHttpClient.Builder()
+                .addInterceptor { throw IOException("Failed to connect to my-house.lan/${ip(10, 0, 0, 7)}:8123") }
+                .build()
+            val result = OkHttpGarageWebhookClient(client).trigger(
+                GarageAction(id = "gate", name = "Gate", url = "http://my-house.lan:8123/hook"),
+                bearerToken = null,
+            )
+            for (text in logged + result.toString()) {
+                assertFalse(text, text.contains("my-house") || text.contains(ip(10, 0, 0, 7)) || text.contains("8123"))
+            }
+        } finally {
+            Log.uninstall(sink)
+        }
+    }
+
+    @Test
+    fun exceptionsMapToClosedReasons() = runBlocking {
+        val expected = mapOf(
+            UnknownHostException("h") to GarageFailureReason.HOST_NOT_FOUND,
+            SocketTimeoutException("h") to GarageFailureReason.TIMEOUT,
+            SSLHandshakeException("h") to GarageFailureReason.TLS,
+            ConnectException("h") to GarageFailureReason.CONNECTION,
+        )
+        for ((error, reason) in expected) {
+            val client = OkHttpClient.Builder().addInterceptor { throw error }.build()
+            val result = OkHttpGarageWebhookClient(client).trigger(
+                GarageAction(id = "gate", name = "Gate", url = "https://ha.example/hook"),
+                bearerToken = null,
+            )
+            assertEquals(GarageTriggerResult.Failure(reason), result)
+        }
+    }
+
+    @Test
+    fun withoutLocalNetworkAccessLocalDestinationsAreRefusedAndTheRestStillWork() = runBlocking {
+        val counting = CountingClient()
+        val webhookClient = OkHttpGarageWebhookClient(counting.client, localNetwork = { false })
+        val denied = GarageTriggerResult.Failure(GarageFailureReason.LOCAL_NETWORK_DENIED)
+        for (url in listOf("http://${ip(192, 168, 1, 50)}/hook", "https://${ip(10, 0, 0, 5)}/hook", "https://ha.local/hook")) {
+            assertEquals(url, denied, webhookClient.trigger(GarageAction(id = "x", name = "X", url = url), null))
+        }
+        assertEquals(emptyList<String>(), counting.urls)
+        for (url in listOf("https://example.com/hook", "http://localhost:8080/hook", "http://127.0.0.1/hook", "http://[::1]/hook")) {
+            assertEquals(
+                url,
+                GarageTriggerResult.Success(200),
+                webhookClient.trigger(GarageAction(id = "x", name = "X", url = url), null),
+            )
+        }
+    }
+
+    @Test
+    fun publicNameResolvingToTheLocalNetworkAlsoNeedsAccess() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .dns(object : Dns {
+                override fun lookup(hostname: String) = listOf(InetAddress.getByName(ip(192, 168, 1, 50)))
+            })
+            .build()
+        val result = OkHttpGarageWebhookClient(client, localNetwork = { false }).trigger(
+            GarageAction(id = "x", name = "X", url = "https://home.example.com/hook"),
+            bearerToken = null,
+        )
+        assertEquals(GarageTriggerResult.Failure(GarageFailureReason.LOCAL_NETWORK_DENIED), result)
     }
 }

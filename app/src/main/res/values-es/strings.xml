@@ -1136,6 +1136,7 @@
     <string name="settings_garage_deleted_toast">Acción webhook borrada</string>
     <string name="settings_garage_test_success">Webhook ejecutado correctamente</string>
     <string name="settings_garage_test_failed">Error al ejecutar el webhook</string>
+    <string name="settings_garage_local_network_denied">Permite «Dispositivos cercanos» a OpenSAB en los ajustes de Android para llegar a tu red local</string>
 
     <!-- Avisos de mantenimiento -->
     <string name="maintenance_title">Mantenimiento</string>

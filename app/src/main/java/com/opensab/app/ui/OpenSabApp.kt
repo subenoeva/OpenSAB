@@ -3,6 +3,9 @@ package com.opensab.app.ui
 import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.opensab.app.source.garage.AndroidLocalNetworkAccess
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.DisposableEffect
@@ -94,6 +97,7 @@ import com.opensab.app.ui.settings.GpxRouteRoute
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
 import com.opensab.app.ui.settings.SettingsUiEvent
+import com.opensab.app.ui.settings.SettingsUiIntent
 import com.opensab.app.ui.settings.SettingsViewModel
 import com.opensab.app.ui.settings.rootmenu.RootMenuSettingsScreen
 import com.opensab.app.ui.settings.rootmenu.RootMenuSettingsUiEvent
@@ -596,12 +600,17 @@ private fun SettingsRoute(
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val localNetworkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.sendIntent(SettingsUiIntent.LocalNetworkRequestFinished)
+    }
 
     ObserveAsEvents(viewModel.uiEvents) { event ->
         when (event) {
             is SettingsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
             is SettingsUiEvent.NavigateToPermissions ->
                 dispatch(TabAction.Push(AppRoute.Permissions()))
+            is SettingsUiEvent.RequestLocalNetwork ->
+                localNetworkLauncher.launch(AndroidLocalNetworkAccess.PERMISSION)
             is SettingsUiEvent.NavigateToRootMenu ->
                 dispatch(TabAction.Push(AppRoute.RootMenuSettings))
             is SettingsUiEvent.ShowToast ->

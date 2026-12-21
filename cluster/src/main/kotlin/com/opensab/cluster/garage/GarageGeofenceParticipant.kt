@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -56,22 +57,22 @@ class GarageGeofenceParticipant(
                 if (actions.isEmpty()) {
                     emptyFlow()
                 } else {
-                    positionSource.fixes(GEOFENCE_GNSS_REQUEST).let { fixes ->
-                        kotlinx.coroutines.flow.flow {
-                            fixes.collect { fix ->
-                                val triggered = monitor.onLocation(
-                                    latitude = fix.position.latitude,
-                                    longitude = fix.position.longitude,
-                                    nowMillis = nowMillis(),
-                                    actions = actions,
-                                )
-                                if (triggered != null) emit(triggered)
-                            }
-                        }
+                    positionSource.fixes(GEOFENCE_GNSS_REQUEST).map { fix -> fix.position to actions }
+                }
+            }.collect { (position, actions) ->
+                // Exit and entry are both decided here, in fix order, so a batch of late fixes
+                // cannot withdraw a prompt before it has been presented.
+                controller.activePrompt.value?.action?.let { prompted ->
+                    if (monitor.isOutside(position.latitude, position.longitude, prompted)) {
+                        controller.withdraw(prompted)
                     }
                 }
-            }.collect { action ->
-                controller.present(action)
+                monitor.onLocation(
+                    latitude = position.latitude,
+                    longitude = position.longitude,
+                    nowMillis = nowMillis(),
+                    actions = actions,
+                )?.let(controller::present)
             }
         }
     }

@@ -36,6 +36,10 @@ data class GaragePromptState(
  * **Owner:** [GarageGeofenceParticipant] binds and unbinds the session [CoroutineScope];
  * [GaragePromptPageProvider] reads [activePrompt] and delegates handlebar confirmation/dismissal
  * here. All state and scope transitions are serialized under [lock].
+ *
+ * An unanswered prompt lives for [promptLifetimeMillis] at most. [clockMillis] must be monotonic and,
+ * on a phone, keep counting while the CPU sleeps: [confirm] checks it, because coroutine delays pause
+ * in deep sleep and the expiry job alone could leave an old prompt armed.
  */
 class GaragePromptController(
     private val webhookClient: GarageWebhookClient,
@@ -43,6 +47,8 @@ class GaragePromptController(
     private val cuePlayer: CuePlayer,
     private val isActionStillValid: suspend (GarageAction) -> Boolean = { true },
     private val resultDisplayMillis: Long = DEFAULT_RESULT_DISPLAY_MILLIS,
+    private val promptLifetimeMillis: Long = DEFAULT_PROMPT_LIFETIME_MILLIS,
+    private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val _activePrompt = MutableStateFlow<GaragePromptState?>(null)
     val activePrompt: StateFlow<GaragePromptState?> = _activePrompt.asStateFlow()
@@ -51,6 +57,7 @@ class GaragePromptController(
     private var activeRunId: Long = 0L
     private var sessionScope: CoroutineScope? = null
     private var triggerJob: Job? = null
+    private var presentedAtMillis: Long = 0L
 
     fun attach(scope: CoroutineScope) {
         synchronized(lock) {
@@ -71,16 +78,46 @@ class GaragePromptController(
     }
 
     fun present(action: GarageAction) {
-        val presented = synchronized(lock) {
+        synchronized(lock) {
             val scope = sessionScope ?: return
             if (!scope.isActive) return
             if (_activePrompt.value != null) return
-            _activePrompt.value = GaragePromptState(action, GaragePromptStatus.WAITING_CONFIRM)
-            true
+            val prompt = GaragePromptState(action, GaragePromptStatus.WAITING_CONFIRM)
+            presentedAtMillis = clockMillis()
+            _activePrompt.value = prompt
+            scope.launch { expire(prompt) }
         }
-        if (presented) {
-            Log.i("Presenting garage prompt for action=%s", action.id)
+        Log.i("Presenting garage prompt for action=%s", action.id)
+    }
+
+    /** Short waits instead of one long delay, so a phone waking from deep sleep notices promptly. */
+    private suspend fun expire(prompt: GaragePromptState) {
+        var waited = 0L
+        while (waited < promptLifetimeMillis) {
+            val step = minOf(EXPIRY_CHECK_MILLIS, promptLifetimeMillis - waited)
+            delay(step)
+            waited += step
+            synchronized(lock) {
+                if (_activePrompt.value !== prompt) return
+                if (waited >= promptLifetimeMillis || isExpired()) {
+                    _activePrompt.value = null
+                    Log.i("Garage prompt for action=%s expired unanswered", prompt.action.id)
+                    return
+                }
+            }
         }
+    }
+
+    private fun isExpired(): Boolean = clockMillis() - presentedAtMillis >= promptLifetimeMillis
+
+    /** Removes the unanswered prompt for [action]. A request the rider already confirmed goes on. */
+    fun withdraw(action: GarageAction) {
+        synchronized(lock) {
+            val current = _activePrompt.value ?: return
+            if (current.action != action || current.status != GaragePromptStatus.WAITING_CONFIRM) return
+            _activePrompt.value = null
+        }
+        Log.i("Garage prompt for action=%s withdrawn: rider left the zone", action.id)
     }
 
     fun confirm() {
@@ -90,7 +127,7 @@ class GaragePromptController(
             val current = _activePrompt.value ?: return
             if (current.status != GaragePromptStatus.WAITING_CONFIRM) return
             val scope = sessionScope ?: return
-            if (!scope.isActive) {
+            if (!scope.isActive || isExpired()) {
                 _activePrompt.value = null
                 return
             }
@@ -119,7 +156,7 @@ class GaragePromptController(
                             cuePlayer.play(Cue.SUCCESS)
                         }
                         is GarageTriggerResult.Failure -> {
-                            Log.w("Garage webhook failed: %s", result.reason)
+                            Log.w("Garage webhook failed: %s (HTTP %s)", result.reason, result.httpCode ?: "-")
                             if (!updatePromptIfCurrent(runId, current.copy(status = GaragePromptStatus.FAILED))) {
                                 return@launch
                             }
@@ -167,5 +204,7 @@ class GaragePromptController(
 
     companion object {
         const val DEFAULT_RESULT_DISPLAY_MILLIS = 2_500L
+        const val DEFAULT_PROMPT_LIFETIME_MILLIS = 90_000L
+        private const val EXPIRY_CHECK_MILLIS = 5_000L
     }
 }

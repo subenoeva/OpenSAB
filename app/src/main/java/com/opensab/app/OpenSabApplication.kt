@@ -1,6 +1,7 @@
 package com.opensab.app
 
 import com.opensab.app.source.ai.MemoryPressureObserver
+import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
@@ -71,6 +72,10 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var appUpdateNotifier: Lazy<AppUpdateNotifier>
 
+    /** Lazy for the same reason: resolving it opens the ride store. */
+    @Inject
+    lateinit var maintenanceReminder: Lazy<MaintenanceReminder>
+
     @Inject
     lateinit var memoryPressureObserver: Lazy<MemoryPressureObserver>
 
@@ -104,6 +109,7 @@ class OpenSabApplication : Application() {
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
         rideSavedNotifier.get().start()
         appUpdateNotifier.get().start()
+        maintenanceReminder.get().start()
         autoRideSummaryCoordinator.get().start()
         registerComponentCallbacks(memoryPressureObserver.get())
     }

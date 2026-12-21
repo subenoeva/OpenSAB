@@ -57,6 +57,9 @@ import com.opensab.app.ui.rides.RideDetailScreen
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.rides.PreciseLocationNotice
 import com.opensab.app.ui.rides.PreciseLocationPrompt
+import com.opensab.app.ui.maintenance.MaintenanceScreen
+import com.opensab.app.ui.maintenance.MaintenanceUiEvent
+import com.opensab.app.ui.maintenance.MaintenanceViewModel
 import com.opensab.app.ui.rides.rememberPreciseLocationPrompt
 import com.opensab.app.ui.rides.rememberTickingMillis
 import com.opensab.app.ui.rides.RideDetailUiEvent
@@ -116,6 +119,8 @@ fun OpenSabApp(
     onRideOpened: () -> Unit = {},
     openUpdateSheet: Boolean = false,
     onUpdateSheetOpened: () -> Unit = {},
+    openMaintenance: Boolean = false,
+    onMaintenanceOpened: () -> Unit = {},
 ) {
     val startViewModel: AppStartViewModel = hiltViewModel()
     val startRoute: AppRoute? by startViewModel.startRoute.collectAsStateWithLifecycle()
@@ -131,6 +136,8 @@ fun OpenSabApp(
             onRideOpened = onRideOpened,
             openUpdateSheet = openUpdateSheet,
             onUpdateSheetOpened = onUpdateSheetOpened,
+            openMaintenance = openMaintenance,
+            onMaintenanceOpened = onMaintenanceOpened,
             modifier = modifier,
         )
     }
@@ -148,6 +155,8 @@ private fun OpenSabNavigation(
     onRideOpened: () -> Unit,
     openUpdateSheet: Boolean,
     onUpdateSheetOpened: () -> Unit,
+    openMaintenance: Boolean,
+    onMaintenanceOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -220,6 +229,14 @@ private fun OpenSabNavigation(
         if (tabs.active != TopLevelTab.RIDES) dispatch(TabAction.Select(TopLevelTab.RIDES))
         dispatch(TabAction.Push(AppRoute.RideDetail(rideId)))
         onRideOpened()
+    }
+
+    // The maintenance notice opens its screen on the settings tab.
+    LaunchedEffect(openMaintenance) {
+        if (!openMaintenance) return@LaunchedEffect
+        if (tabs.active != TopLevelTab.SETTINGS) dispatch(TabAction.Select(TopLevelTab.SETTINGS))
+        dispatch(TabAction.Push(AppRoute.Maintenance))
+        onMaintenanceOpened()
     }
 
     // Owned here, set by the ride detail while it is open: the tab bar steps aside for its map.
@@ -465,6 +482,18 @@ private fun OpenSabNavigation(
 
             RideSettingsScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
+        entry<AppRoute.Maintenance> {
+            val viewModel: MaintenanceViewModel = hiltViewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            ObserveAsEvents(viewModel.uiEvents) { event ->
+                when (event) {
+                    MaintenanceUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                }
+            }
+
+            MaintenanceScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
+        }
         entry<AppRoute.Sessions> {
             val viewModel: SessionsViewModel = hiltViewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -574,6 +603,8 @@ private fun SettingsRoute(
                 Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
             SettingsUiEvent.NavigateToRideLog ->
                 dispatch(TabAction.Push(AppRoute.RideSettings))
+            SettingsUiEvent.NavigateToMaintenance ->
+                dispatch(TabAction.Push(AppRoute.Maintenance))
             is SettingsUiEvent.NavigateToSessions ->
                 dispatch(TabAction.Push(AppRoute.Sessions))
         }

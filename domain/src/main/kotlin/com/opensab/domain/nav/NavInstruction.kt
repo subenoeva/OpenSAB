@@ -53,5 +53,7 @@ data class NavInstruction(
     val distanceFormatted: String,
     val maneuver: ManeuverType,
     val etaFormatted: String? = null,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    /** Written by OpenSAB's own route follower, not read from a navigation app. */
+    val fromOwnRoute: Boolean = false
 )

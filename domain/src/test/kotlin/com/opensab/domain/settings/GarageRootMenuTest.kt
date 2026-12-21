@@ -78,6 +78,20 @@ class GarageRootMenuTest {
         assertEquals(1, emptied.visible().size)
     }
 
+    /** The carousel is never empty, but what comes back is not the entry the rider just switched off. */
+    @Test
+    fun `switching it off removes it even when every other entry is hidden`() {
+        val onlyGarage = settings(inRootMenu = true, door).copy(
+            rootMenuOrder = listOf("GARAGE", "MUSIC"),
+            rootMenuHidden = FACTORY_ROOT_MENU.map { it.name }.toSet()
+        )
+        assertEquals(listOf(RootMenuEntry.GARAGE), onlyGarage.visible())
+
+        val off = onlyGarage.copy(garage = onlyGarage.garage.copy(inRootMenu = false))
+
+        assertEquals(listOf(RootMenuEntry.MUSIC), off.visible())
+    }
+
     @Test
     fun `holding down does what it always did until the rider chooses`() {
         assertEquals(HoldDownAction.MUTE, AppSettings().holdDownAction)

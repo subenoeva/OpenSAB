@@ -18,7 +18,7 @@ data class RootMenuRow(val entry: RootMenuEntry, val visible: Boolean)
  * Names and not enums are stored because `DataStoreSettingsRepository` answers any decoding
  * failure with the defaults: one unknown enum value would wipe every setting. Unknown names are
  * dropped, duplicates keep their first place, missing entries are appended, and a list with
- * nothing visible gets its first entry back.
+ * nothing visible gets its first factory entry back, never the opt-in garage.
  *
  * @param available the entries that can be offered at all.
  */
@@ -30,7 +30,9 @@ fun resolveRootMenu(
     val byName = available.associateBy { it.name }
     val ordered = (order.mapNotNull { byName[it] } + available).distinct()
     val rows = ordered.map { RootMenuRow(it, visible = it.name !in hidden) }
-    return if (rows.any { it.visible }) rows else rows.mapIndexed { i, row -> row.copy(visible = i == 0) }
+    if (rows.any { it.visible }) return rows
+    val fallback = ordered.first { it in FACTORY_ROOT_MENU }
+    return rows.map { it.copy(visible = it.entry == fallback) }
 }
 
 /**

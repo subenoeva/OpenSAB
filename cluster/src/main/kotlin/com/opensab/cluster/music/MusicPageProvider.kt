@@ -3,6 +3,7 @@ package com.opensab.cluster.music
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.PageProvider
+import com.opensab.cluster.ReadoutPage
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
@@ -50,7 +51,7 @@ class MusicPageProvider(
      */
     private val autoReturnTimeout: StateFlow<Duration?>,
     private val musicManager: MusicManager?
-) : WorkingPage, SpeakingPage {
+) : WorkingPage, SpeakingPage, ReadoutPage {
 
     override val name: String = "MusicPage"
 

@@ -766,4 +766,37 @@ class ScreenProjectorTest {
         /** Left button (5 B) plus right button (5 B). */
         const val ACTION_BLOCK_BYTES = 10
     }
+
+    @Test
+    fun aPopUpWithoutAVisibleIconWritesNeitherTheIconNorItsTint() = testScope.runTest {
+        val transport = MockGattTransport()
+        transport.connect()
+        val written = mutableListOf<ByteArray>()
+        transport.onCharacteristicWrite = { uuid, payload ->
+            if (uuid == SabGattUuids.CHAR_DATA_COMM_COMMAND) {
+                written += payload.copyOf()
+                transport.emitNotification(
+                    SabGattUuids.SERVICE_DATA_COMM,
+                    SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
+                    byteArrayOf(payload[0], payload[1], 0x00)
+                )
+            }
+        }
+        val projector = DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway())
+        projector.start(transport, MutableStateFlow(DashboardMode.SAB_MODE), backgroundScope)
+
+        projector.postPopUp(
+            QueuedPopUp(
+                id = "p", message = "Hi", icon = IconId.INCOMING_CALL, iconVisible = false,
+                leftActionIcon = null, rightActionIcon = null
+            )
+        )
+
+        val frame = written.single()
+        // command, requestId, background, no icon and no tint after it, then the text and its colour
+        assertEquals(
+            listOf(0x02, frame[1].toInt(), 0x01, 0x00, 0x02, 'H'.code, 'i'.code, 0x00),
+            frame.map { it.toInt() }
+        )
+    }
 }

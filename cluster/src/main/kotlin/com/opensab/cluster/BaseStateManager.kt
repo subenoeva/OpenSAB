@@ -19,8 +19,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Main loop of the projection engine: it mounts the root page when the cluster hands over the
@@ -38,7 +41,7 @@ class BaseStateManager(
     private val screenProjector: ScreenProjector,
     private val requestIdGenerator: RequestIdGenerator,
     private val rootPageFactory: () -> PageProvider,
-    capabilities: VehicleCapabilitiesHolder,
+    private val capabilities: VehicleCapabilitiesHolder,
     private val activeIndicators: ActiveIndicatorsPublisher,
     private val projectionMirror: ProjectionMirror,
     private val interruptSource: InterruptSource,
@@ -75,6 +78,16 @@ class BaseStateManager(
     private var indicatorJob: Job? = null
     private var interruptJob: Job? = null
     private var redrawJob: Job? = null
+
+    /**
+     * Runs for as long as the cluster would drop another base frame, counted from the last one.
+     * Only a [ReadoutPage] repainting itself waits for it (see [repaintAsPageChanges]); everything
+     * else writes straight away and starts it again.
+     */
+    private var refreshCooldown: Job? = null
+
+    /** Runs while a change on the mounted page may still be the answer to the last press. */
+    private var pressSettling: Job? = null
 
     /**
      * The voice of the mounted page, and the single owner of it.
@@ -210,6 +223,10 @@ class BaseStateManager(
         actionJob?.cancel()
         actionJob = null
         detachFromMountedPage()
+        refreshCooldown?.cancel()
+        refreshCooldown = null
+        pressSettling?.cancel()
+        pressSettling = null
         pageVoice?.stop()
         scope = null
         interruptingPage = null
@@ -338,6 +355,7 @@ class BaseStateManager(
         }
 
         val page = stack.peek() ?: return
+        paintAnswerToPressAtOnce()
         apply(page.onInput(functionId))
     }
 
@@ -386,6 +404,46 @@ class BaseStateManager(
         }
     }
 
+    /**
+     * Lifts the refresh limit for the changes a press causes, and lets go of a repaint being held.
+     *
+     * Most pages answer a press by moving their own state, and the repaint then arrives as one more
+     * change with nothing to tell it from the rest. Playback answers later still, from another app.
+     */
+    private fun paintAnswerToPressAtOnce() {
+        pressSettling?.cancel()
+        pressSettling = scope?.launch { delay(PRESS_SETTLE) }
+        refreshCooldown?.cancel()
+    }
+
+    private val mustWaitToRepaint: Boolean
+        get() = refreshCooldown?.isActive == true && pressSettling?.isActive != true
+
+    /**
+     * Repaints [page] each time it changes, and a [ReadoutPage] no faster than a measured cluster
+     * can show.
+     *
+     * A change that comes too soon is held until the cooldown ends, and the ones after it join that
+     * same repaint: a page renders what it holds at that instant, so the last value always gets
+     * painted. The wait happens here and not at the ControlPoint, where it would hold up everybody
+     * else's frames.
+     */
+    private suspend fun repaintAsPageChanges(page: PageProvider) = coroutineScope {
+        var held: Job? = null
+        page.invalidations.collect {
+            when {
+                page !is ReadoutPage || !mustWaitToRepaint -> invalidate()
+
+                held == null -> held = launch {
+                    while (mustWaitToRepaint) refreshCooldown?.join()
+                    // Cleared before rendering: a change that lands during the write needs its own.
+                    held = null
+                    invalidate()
+                }
+            }
+        }
+    }
+
     private suspend fun projectActivePage() {
         if (suspended) return
         val projectingOn = grant
@@ -405,9 +463,7 @@ class BaseStateManager(
             mount = Any()
             mountGeneration = HandlebarEvent.ButtonPressed.nextSequence()
             renderedPage = page
-            redrawJob = s.launch {
-                page.invalidations.collect { invalidate() }
-            }
+            redrawJob = s.launch { repaintAsPageChanges(page) }
 
             // The voice lives and dies with the mount, next to the redraw. `collectLatest` and not
             // `collect`: a second script is a repeat, so it cancels the one still being said
@@ -451,11 +507,18 @@ class BaseStateManager(
         val frame = page.render(requestIdGenerator.nextId())
         Log.i("Emitting projection frame for page %s (requestId=%d)", page.name, frame.requestId)
 
+        refreshCooldown?.cancel()
+        refreshCooldown = capabilities.state.value.measured?.let { scope?.launch { delay(it.refreshInterval) } }
+
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
         val token = projectionMirror.publishPage(page.mirror(), stack.snapshot().map { it.name })
         val result = screenProjector.updateBaseScreen(frame)
             .onFailure { Log.w(it, "Could not project page %s", page.name) }
         projectionMirror.publishDelivery(token, mirrorDeliveryOf(result, handoverConfirmed = projectingOn == ScreenGrant.CONFIRMED))
+    }
+
+    private companion object {
+        val PRESS_SETTLE = 1.seconds
     }
 }

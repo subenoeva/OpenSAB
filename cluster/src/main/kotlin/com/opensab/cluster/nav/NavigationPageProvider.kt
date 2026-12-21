@@ -2,6 +2,7 @@ package com.opensab.cluster.nav
 
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.ReadoutPage
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.icons.toProjectionIconId
@@ -36,7 +37,7 @@ class NavigationPageProvider(
     private val copy: ClusterTextResolver,
     private val navigationManager: NavigationManager?,
     private val volumeSource: VolumeSource?
-) : SpeakingPage {
+) : SpeakingPage, ReadoutPage {
 
     override val name: String = "NavigationPage"
 

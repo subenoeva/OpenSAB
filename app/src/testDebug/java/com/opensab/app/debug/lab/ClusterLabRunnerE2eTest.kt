@@ -100,6 +100,67 @@ class ClusterLabRunnerE2eTest {
     }
 
     @Test
+    fun overlayRecordsHuModeAndResumesAfterDisconnectAtEngineStep() = runTest {
+        val btu = BtuSimulator()
+        val harness = SessionHarness(backgroundScope, btu)
+        val runner = createRunner(harness, VerboseLoggingOverride(), StandardTestDispatcher(testScheduler))
+        val root = tempFolder.newFolder()
+        val config = LabRunConfig(extensions = setOf(LabExtension.OPT_HANDOVER_NATIVE_OVERLAY))
+        harness.connect().getOrThrow()
+        btu.echoHuModeOnSabModeRequest = true
+        val firstRun = async {
+            runner.run(config, root, null, requestHandover = harness.handoverCoordinator::requestClusterHandover)
+        }
+
+        runCurrent()
+        assertEquals(LabOverlayStep.OIL_WARNING, runner.overlayGuide.step.value)
+        val before = btu.frames.size
+        runner.overlayGuide.answer(LabOverlayStep.OIL_WARNING, LabStepResult.DONE)
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertEquals(LabOverlayStep.DISMISS_WARNING, runner.overlayGuide.step.value)
+        val frames = btu.frames.drop(before)
+        assertEquals(CommandId.REQUEST_SAB_MODE.value, frames.first().commandId)
+        assertTrue(frames.count { it.commandId == CommandId.MYSTERY_BOX.value } >= 10)
+        runner.overlayGuide.answer(LabOverlayStep.DISMISS_WARNING, LabStepResult.SKIPPED)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(LabOverlayStep.START_ENGINE, runner.overlayGuide.step.value)
+
+        harness.disconnect()
+        val interrupted = firstRun.await()
+        assertEquals(LabRunState.ABORTED, interrupted.state)
+        val resume = requireNotNull(runner.overlayResume.value)
+        assertEquals(LabOverlayResume(interrupted.runId, LabOverlayStep.START_ENGINE), resume)
+        val details = File(interrupted.outputDirPath!!, LabArtifactWriter.CAMERA_EVENTS).readText()
+        assertTrue(details.contains("OVERLAY_MODE"))
+        assertTrue(details.contains("0x0a HU_MODE"))
+
+        btu.echoHuModeOnSabModeRequest = false
+        harness.connect().getOrThrow()
+        val secondRun = async {
+            runner.run(config.copy(overlayResume = resume), root, null, requestHandover = {
+                harness.handoverCoordinator.requestClusterHandover().also { btu.grantSabMode() }
+            })
+        }
+        runCurrent()
+        assertEquals(LabOverlayStep.START_ENGINE, runner.overlayGuide.step.value)
+        runner.overlayGuide.answer(LabOverlayStep.START_ENGINE, LabStepResult.SKIPPED)
+        advanceTimeBy(1_001)
+        runner.overlayGuide.answer(LabOverlayStep.HOLD_RIGHT, LabStepResult.SKIPPED)
+        advanceTimeBy(1_001)
+        assertEquals(LabOverlayStep.REQUEST_AGAIN, runner.overlayGuide.step.value)
+        runner.overlayGuide.answer(LabOverlayStep.REQUEST_AGAIN, LabStepResult.DONE)
+        val finished = secondRun.await()
+        assertEquals(LabRunState.COMPLETED, finished.state)
+        val summary = json.decodeFromString<LabSummaryRecord>(
+            File(finished.outputDirPath!!, LabArtifactWriter.SUMMARY).readText()
+        )
+        assertEquals(interrupted.runId, summary.previousRunId)
+        assertTrue(summary.overlaySteps.last().contains("0x09=true"))
+    }
+
+    @Test
     fun snapshotIsAbsentWhenTheJournalClosesAndAnotherSessionOpensAfterWireRelease() = runTest {
         val btu = BtuSimulator()
         val harness = SessionHarness(backgroundScope, btu)

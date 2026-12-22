@@ -158,7 +158,7 @@ class BaseStateManager(
     private class Render(
         val page: PageProvider,
         val frame: ProjectionFrame,
-        val subjects: List<Any>,
+        val subjects: Map<FunctionId, Any>,
         val token: Long,
         val hold: ScreenHold
     )
@@ -176,7 +176,7 @@ class BaseStateManager(
     private class AcceptedFrame(
         val page: PageProvider,
         val content: ProjectionFrame,
-        val subjects: List<Any>,
+        val subjects: Map<FunctionId, Any>,
         val hold: ScreenHold,
         val since: Long
     )
@@ -645,8 +645,13 @@ class BaseStateManager(
     }
 }
 
-/** What the committing actions of this page are about, for those that say so. */
-private fun MirrorPage.subjects(): List<Any> = actions.filter { it.commits }.mapNotNull { it.subject }
+/** What each committing key of this page is about, for those that say so, whatever order they come in. */
+private fun MirrorPage.subjects(): Map<FunctionId, Any> = buildMap {
+    for (action in actions) {
+        val subject = action.subject.takeIf { action.commits } ?: continue
+        for (key in action.aliases + action.functionId) put(key, subject)
+    }
+}
 
 private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
     is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)

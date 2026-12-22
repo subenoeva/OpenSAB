@@ -63,6 +63,7 @@ class DefaultCallManager(
 
     private var currentKey: String? = null
     private var commands: CallCommands? = null
+    private var lastId = 0L
 
     /**
      * The other calls still live, by key, oldest first: a second call takes the screen, and when it
@@ -130,19 +131,26 @@ class DefaultCallManager(
         }
     }
 
-    override fun acceptCall() {
-        Log.i("Answering the live call")
-        commands?.answer()
+    override fun acceptCall(shown: CallInfo) {
+        commandsFor(shown, "Answering")?.answer()
     }
 
-    override fun rejectCall() {
-        Log.i("Rejecting the live call")
-        commands?.reject()
+    override fun rejectCall(shown: CallInfo) {
+        commandsFor(shown, "Rejecting")?.reject()
     }
 
-    override fun endCall() {
-        Log.i("Hanging up the live call")
-        commands?.disconnect()
+    override fun endCall(shown: CallInfo) {
+        commandsFor(shown, "Hanging up")?.disconnect()
+    }
+
+    override fun isOn(call: CallInfo): Boolean =
+        _activeCall.value?.isSameCallAs(call) == true || heldCalls.values.any { it.call.isSameCallAs(call) }
+
+    /** Equal, and not only the same call: a Reject pressed on a call since answered must not hang it up. */
+    private fun commandsFor(shown: CallInfo, what: String): CallCommands? {
+        val found = if (_activeCall.value == shown) commands else heldCalls.values.firstOrNull { it.call == shown }?.commands
+        if (found == null) Log.i("%s dropped: that call is over or has changed", what) else Log.i("%s the call", what)
+        return found
     }
 
     private fun onEvent(event: CallNotificationEvent) = when (event) {
@@ -176,7 +184,7 @@ class DefaultCallManager(
                 callerName = parsed.callerName,
                 callerNumber = parsed.callerNumber,
                 status = parsed.status
-            ) ?: parsed.copy(timestamp = nowMillis())
+            ) ?: parsed.copy(timestamp = nowMillis(), id = ++lastId)
         } else {
             Log.d("Call from [redacted] (%s)", parsed.status)
             val previousKey = currentKey
@@ -186,7 +194,7 @@ class DefaultCallManager(
                 heldCalls[previousKey] = HeldCall(previous, previousCommands)
             }
             currentKey = key
-            parsed.copy(timestamp = nowMillis())
+            parsed.copy(timestamp = nowMillis(), id = ++lastId)
         }
 
         // The commands are refreshed on every repost even when the call did not move: `CallStyle`

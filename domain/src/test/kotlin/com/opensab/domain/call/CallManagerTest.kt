@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -137,7 +138,7 @@ class CallManagerTest {
 
         assertEquals(
             "The initial null plus one call, and nothing else",
-            listOf(null, CallInfo("Laura", "", CallStatus.RINGING, FIRST_STAMP)),
+            listOf(null, CallInfo("Laura", "", CallStatus.RINGING, FIRST_STAMP, id = 1)),
             emissions
         )
 
@@ -230,7 +231,7 @@ class CallManagerTest {
 
         assertEquals("Laura", callManager.activeCall.value?.callerName)
         assertEquals(FIRST_STAMP, callManager.activeCall.value?.timestamp)
-        callManager.acceptCall()
+        callManager.acceptCall(callManager.activeCall.value!!)
         assertEquals(1, firstCommands.answers)
 
         callManager.stop()
@@ -316,7 +317,7 @@ class CallManagerTest {
         bus.post(ringing(commands = commands))
         runCurrent()
 
-        callManager.acceptCall()
+        callManager.acceptCall(callManager.activeCall.value!!)
 
         assertEquals(1, commands.answers)
         assertEquals(0, commands.rejects)
@@ -335,8 +336,8 @@ class CallManagerTest {
         bus.post(ringing(commands = commands))
         runCurrent()
 
-        callManager.rejectCall()
-        callManager.endCall()
+        callManager.rejectCall(callManager.activeCall.value!!)
+        callManager.endCall(callManager.activeCall.value!!)
 
         assertEquals(0, commands.answers)
         assertEquals(1, commands.rejects)
@@ -355,16 +356,64 @@ class CallManagerTest {
 
         bus.post(ringing(commands = commands))
         runCurrent()
+        val shown = callManager.activeCall.value!!
         bus.post(CallNotificationEvent.Removed(DIALER_KEY))
         runCurrent()
 
-        callManager.acceptCall()
-        callManager.rejectCall()
-        callManager.endCall()
+        callManager.acceptCall(shown)
+        callManager.rejectCall(shown)
+        callManager.endCall(shown)
 
         assertEquals(0, commands.answers)
         assertEquals(0, commands.rejects)
         assertEquals(0, commands.disconnects)
+
+        callManager.stop()
+    }
+
+    /** The same person, the same notification and the same instant: still another call. */
+    @Test
+    fun commandsForACallThatIsOverDoNotReachTheNextOne() = testScope.runTest {
+        val next = CountingCallCommands()
+        val callManager = manager()
+        callManager.start(backgroundScope)
+        runCurrent()
+        bus.post(ringing())
+        runCurrent()
+        val shown = callManager.activeCall.value!!
+        bus.post(CallNotificationEvent.Removed(DIALER_KEY))
+        bus.post(ringing(commands = next))
+        runCurrent()
+
+        callManager.acceptCall(shown)
+        callManager.rejectCall(shown)
+
+        assertEquals(0, next.answers + next.rejects)
+        assertFalse(callManager.isOn(shown))
+        callManager.rejectCall(callManager.activeCall.value!!)
+        assertEquals(1, next.rejects)
+
+        callManager.stop()
+    }
+
+    @Test
+    fun aCallUnderAnotherCanStillBeHungUp() = testScope.runTest {
+        val commands = CountingCallCommands()
+        val waiting = CountingCallCommands()
+        val callManager = manager()
+        callManager.start(backgroundScope)
+        runCurrent()
+        bus.post(ringing(callType = 2, commands = commands))
+        runCurrent()
+        val shown = callManager.activeCall.value!!
+        bus.post(ringing(key = OTHER_KEY, title = "Marta", commands = waiting))
+        runCurrent()
+
+        assertTrue(callManager.isOn(shown))
+        callManager.endCall(shown)
+
+        assertEquals(1, commands.disconnects)
+        assertEquals(0, waiting.disconnects + waiting.rejects)
 
         callManager.stop()
     }

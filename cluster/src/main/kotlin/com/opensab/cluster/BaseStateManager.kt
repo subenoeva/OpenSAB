@@ -1,6 +1,7 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallPageProvider
+import com.opensab.cluster.call.CallsShown
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
@@ -10,6 +11,7 @@ import com.opensab.cluster.mirror.mirrorDeliveryOf
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.call.CallInfo
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -151,7 +153,13 @@ class BaseStateManager(
     private var interruptingPage: PageProvider? = null
 
     /** A frame of [page] on its way out, written in [hold] and known to the mirror as [token]. */
-    private class Render(val page: PageProvider, val frame: ProjectionFrame, val token: Long, val hold: ScreenHold)
+    private class Render(
+        val page: PageProvider,
+        val call: CallInfo?,
+        val frame: ProjectionFrame,
+        val token: Long,
+        val hold: ScreenHold
+    )
 
     /** The frame [writerJob] writes next. A newer one takes its place: only the latest is worth writing. */
     private var nextRender: Render? = null
@@ -184,6 +192,10 @@ class BaseStateManager(
         accepted = null
         lastRender = 0L
     }
+
+    /** The calls drawn on the phone and handed to [writerJob], and the ones the cluster took. */
+    private val callsDrawn = CallsShown()
+    private val callsOnCluster = CallsShown()
 
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
@@ -355,6 +367,8 @@ class BaseStateManager(
         renderedPage = null
         nextRender = null
         forgetAccepted()
+        callsDrawn.clear()
+        callsOnCluster.clear()
     }
 
     /** Re-projects the active page without touching the stack. */
@@ -429,7 +443,27 @@ class BaseStateManager(
             if (!isWaitingForReceipt) projectActivePage()
             return
         }
-        apply(page.onInput(functionId))
+        if (page is CallPageProvider) {
+            val shown = callShownFor(page, press)
+            if (shown == null && page.isLive && !isWaitingForReceipt) projectActivePage()
+            apply(page.onInput(functionId, shown))
+        } else {
+            apply(page.onInput(functionId))
+        }
+    }
+
+    /**
+     * The call [press] is about: the one drawn when it was made, whether or not the cluster has
+     * answered, so a call that comes in can be dealt with at once.
+     *
+     * Unless the cluster was still showing a call that is over. What the handlebar means then is that
+     * one, and there is nothing left to do to it. A tap is made on the phone, which does not lag.
+     */
+    private fun callShownFor(page: CallPageProvider, press: HandlebarEvent.ButtonPressed): CallInfo? {
+        if (press.renderToken != null) return callsDrawn.current
+        val onCluster = callsOnCluster.at(press.pressedAt)
+        if (onCluster != null && !page.isOn(onCluster)) return null
+        return callsDrawn.at(press.pressedAt)
     }
 
     private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
@@ -566,7 +600,9 @@ class BaseStateManager(
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
         val token = projectionMirror.publishPage(page.mirror(), stack.snapshot().map { it.name })
-        nextRender = Render(page, frame, token, hold)
+        val call = (page as? CallPageProvider)?.drawnCall
+        callsDrawn.show(call, since = System.nanoTime())
+        nextRender = Render(page, call, frame, token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                 while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -585,6 +621,9 @@ class BaseStateManager(
         val underPopUp = popupManager.activePopUp != null
         val result = screenProjector.updateBaseScreen(render.frame)
             .onFailure { Log.w(it, "Could not project page %s", render.page.name) }
+        if (result.isSuccess && render.hold == currentHold?.value) {
+            callsOnCluster.show(render.call, since = System.nanoTime())
+        }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()
             // The same content painted again has been readable all along.

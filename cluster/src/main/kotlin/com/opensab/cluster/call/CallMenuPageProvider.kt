@@ -19,6 +19,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.CallMenuGates
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -99,11 +100,13 @@ class CallMenuPageProvider(
         var isFirst = true
         combine(cursor, _gates.filterNotNull()) { index, gates ->
             val list = mutableListOf<SpeechRequest>()
-            if (isFirst) {
+            val opening = isFirst
+            if (opening) {
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_PHONE))
                 isFirst = false
             }
             list += speechForRow(items[index], gates)
+            if (opening) list += SpeechRequest.helpOnly(SpeechHelp.LIST)
             list
         }.collect { emit(it) }
     }

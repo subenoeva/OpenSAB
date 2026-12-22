@@ -219,6 +219,9 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiIntent.OpenRideLog -> {
                 sendEvent(SettingsUiEvent.NavigateToRideLog)
             }
+            is SettingsUiIntent.OpenMaintenance -> {
+                sendEvent(SettingsUiEvent.NavigateToMaintenance)
+            }
             is SettingsUiIntent.OpenRootMenu -> {
                 sendEvent(SettingsUiEvent.NavigateToRootMenu)
             }

@@ -721,6 +721,8 @@
     <string name="rides_delete_body">Se borra del móvil en el acto. No hay papelera.</string>
     <string name="rides_delete_single_title">¿Borrar esta ruta?</string>
     <string name="rides_export_failed">No se pudo exportar</string>
+    <string name="rides_delete_failed">No se ha podido borrar alguna ruta. Revisa el espacio libre del móvil.</string>
+    <string name="rides_change_failed">No se han podido cambiar las rutas. Revisa el espacio libre del móvil.</string>
     <string name="rides_live_recording">Grabando · %1$s · %2$s</string>
     <string name="rides_live_waiting">Grabando · esperando al GPS</string>
     <string name="rides_live_needs_app">Abre la app una vez para grabar esta ruta</string>
@@ -1036,6 +1038,44 @@
     <string name="settings_garage_test_failed">Error al ejecutar el webhook</string>
     <string name="settings_garage_test_uncertain">Enviado, pero sin respuesta. Comprueba la puerta antes de volver a intentarlo</string>
     <string name="settings_garage_local_network_denied">Permite «Dispositivos cercanos» a OpenSAB en los ajustes de Android para llegar a tu red local</string>
+
+    <!-- Avisos de mantenimiento -->
+    <string name="maintenance_title">Mantenimiento</string>
+    <string name="maintenance_hub_desc">Avisos de cadena, aceite, neumáticos e ITV</string>
+    <string name="maintenance_enabled_desc">Te avisa en el móvil, horas después de tu última ruta. En el cuadro no sale nada.</string>
+    <string name="maintenance_log_off">El diario de rutas está apagado y los kilómetros no se cuentan. Enciéndelo o actualiza el cuentakilómetros a mano.</string>
+    <string name="maintenance_odometer">Cuentakilómetros</string>
+    <string name="maintenance_odometer_unset">Sin poner. Toca para escribir lo que marca tu moto.</string>
+    <string name="maintenance_odometer_help">Escribe lo que marca tu moto. A partir de ahí se suman las rutas grabadas. Si se desvía, corrígelo aquí.</string>
+    <string name="maintenance_chain">Engrase de cadena</string>
+    <string name="maintenance_oil">Cambio de aceite</string>
+    <string name="maintenance_tires">Neumáticos</string>
+    <string name="maintenance_inspection">ITV</string>
+    <string name="maintenance_distance_left">Quedan %1$s</string>
+    <string name="maintenance_distance_over">Pasado por %1$s</string>
+    <string name="maintenance_due_today">Vence hoy</string>
+    <string name="maintenance_due_since">Vencido desde el %1$s</string>
+    <string name="maintenance_no_limit">Sin límite. Toca para poner una distancia o una fecha.</string>
+    <string name="maintenance_task_off">Apagado</string>
+    <string name="maintenance_done">Hecho</string>
+    <string name="maintenance_done_confirm">La cuenta empieza de nuevo desde hoy y con el cuentakilómetros actual.</string>
+    <string name="maintenance_task_enabled">Avisarme</string>
+    <string name="maintenance_task_enabled_desc">Por distancia, por fecha o lo que llegue antes</string>
+    <string name="maintenance_every_distance">Cada (distancia)</string>
+    <string name="maintenance_every_months">Cada (meses)</string>
+    <string name="maintenance_last_service">Cuentakilómetros en la última revisión</string>
+    <string name="maintenance_next_date">Próxima fecha</string>
+    <string name="maintenance_no_date">Sin fecha</string>
+    <string name="maintenance_clear_date">Quitar</string>
+    <string name="maintenance_channel_name">Mantenimiento</string>
+    <string name="maintenance_channel_desc">Cadena, aceite, neumáticos e ITV, nunca en marcha</string>
+    <string name="maintenance_notice_title">%1$s: mantenimiento</string>
+    <string name="maintenance_notice_due">%1$s: toca ya</string>
+    <string name="maintenance_notice_soon">%1$s: toca pronto</string>
+    <plurals name="maintenance_days_left">
+        <item quantity="one">Queda %1$d día (%2$s)</item>
+        <item quantity="other">Quedan %1$d días (%2$s)</item>
+    </plurals>
 
     <!-- Actualizador integrado -->
     <string name="settings_hub_updates_title">Actualizaciones</string>

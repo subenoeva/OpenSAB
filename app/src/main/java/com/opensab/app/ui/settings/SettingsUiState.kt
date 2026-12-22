@@ -111,6 +111,7 @@ sealed interface SettingsUiIntent {
     data object OpenPermissions : SettingsUiIntent
     data object OpenRootMenu : SettingsUiIntent
     data object OpenRideLog : SettingsUiIntent
+    data object OpenMaintenance : SettingsUiIntent
     data object NavigateBack : SettingsUiIntent
 
     data class SetSessionLogLimit(val mb: Int) : SettingsUiIntent
@@ -147,6 +148,7 @@ sealed interface SettingsUiEvent {
     data object NavigateToPermissions : SettingsUiEvent
     data object NavigateToRootMenu : SettingsUiEvent
     data object NavigateToRideLog : SettingsUiEvent
+    data object NavigateToMaintenance : SettingsUiEvent
     data object NavigateBack : SettingsUiEvent
     data object NavigateToSessions : SettingsUiEvent
 }

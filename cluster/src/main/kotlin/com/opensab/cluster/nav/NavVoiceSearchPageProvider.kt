@@ -319,7 +319,7 @@ internal class NavVoiceSearchPageProvider(
 
         is NavVoiceState.Confirming -> listOf(
             MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true)
         )
 
         is NavVoiceState.Launching -> listOf(

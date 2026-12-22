@@ -370,16 +370,17 @@ class BaseStateManagerTest {
     }
 
     @Test
-    fun anOrdinaryGrantNeverInvalidatesTheShownBase() = testScope.runTest {
+    fun onlyLosingTheScreenInvalidatesTheShownBase() = testScope.runTest {
         val projector = RecordingScreenProjector()
         val input = FakeInputDispatcher()
         manager(projector).start(input, backgroundScope)
 
         input.enterMode(DashboardMode.SAB_MODE)
+        assertTrue("An ordinary grant has nothing to forget", projector.invalidatedAt.isEmpty())
         input.enterMode(DashboardMode.HU_MODE)
         input.enterMode(DashboardMode.SAB_MODE)
 
-        assertTrue(projector.invalidatedAt.isEmpty())
+        assertEquals("Once, before the page is written again", listOf(1), projector.invalidatedAt)
     }
 
     @Test

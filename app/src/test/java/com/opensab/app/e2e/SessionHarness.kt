@@ -1,6 +1,7 @@
 package com.opensab.app.e2e
 
 import kotlinx.coroutines.flow.flowOf
+import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.domain.settings.VoiceVerbosity
 import androidx.lifecycle.ViewModelStore
 import com.opensab.app.ble.GattTransportFactory
@@ -456,6 +457,7 @@ class SessionHarness(
         localAiEngine = com.opensab.domain.ai.NoOpLocalAiEngine,
         rideRecorder = rideRecorder,
         rideSink = rideStore,
+        localBackup = idleLocalBackup(),
         crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
             controller = crashAlertController,
             settings = settings.settingsFlow.map { it.safety }.distinctUntilChanged(),

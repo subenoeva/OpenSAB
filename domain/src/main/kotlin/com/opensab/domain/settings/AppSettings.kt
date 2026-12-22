@@ -144,6 +144,11 @@ data class AppSettings(
     val garage: GarageSettings = GarageSettings(),
     /** Whether OpenSAB checks GitHub Releases automatically on startup when not riding. */
     val autoCheckUpdates: Boolean = true,
+    /**
+     * The restore of a backup that wrote these settings, in that same write, so undoing it can tell
+     * whether it ever did. Cleared by the undo and never in a backup.
+     */
+    val restoredBy: String? = null,
 ) {
     override fun toString(): String =
         "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +

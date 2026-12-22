@@ -18,6 +18,8 @@ data class RidesUiState(
     val zone: ZoneId = ZoneOffset.UTC,
     val live: LiveRide? = null,
     val logEnabled: Boolean = true,
+    /** Rides of an import that are kept aside: their place in the log is taken. */
+    val waiting: Int = 0,
     /** True when the log is empty before any filter: the screen explains what the log is. */
     val noRidesAtAll: Boolean = true,
 ) {

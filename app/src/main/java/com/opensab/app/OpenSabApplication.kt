@@ -6,6 +6,7 @@ import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
+import com.opensab.domain.backup.LocalBackup
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
@@ -18,13 +19,18 @@ import com.opensab.app.logging.TimberLogSink
 import com.opensab.app.logging.VerboseLoggingOverride
 import com.opensab.app.logging.isDebuggableBuild
 import com.opensab.app.service.AppVisibility
+import com.opensab.app.ui.backup.BackupFiles
 import com.opensab.logging.Log
 import com.opensab.logging.journal.JournalReader
 import com.opensab.logging.journal.NoSessionJournal
 import com.opensab.logging.journal.SessionJournal
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -87,6 +93,13 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var autoRideSummaryCoordinator: Lazy<AutoRideSummaryCoordinator>
 
+    /** Lazy like the ride store it opens. */
+    @Inject
+    lateinit var localBackup: Lazy<LocalBackup>
+
+    @Inject
+    lateinit var backupFiles: Lazy<BackupFiles>
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -113,6 +126,9 @@ class OpenSabApplication : Application() {
         journalRecordingSwitch.get().start(journal::setEnabled)
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
         crashAlertNotifier.get().start()
+        // At once, before any screen can use it: a backup cut by the death of the process stays there, not encrypted.
+        backupFiles.get().clearTemp()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }
         rideSavedNotifier.get().start()
         appUpdateNotifier.get().start()
         maintenanceReminder.get().start()

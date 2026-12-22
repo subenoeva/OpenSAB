@@ -128,16 +128,23 @@ sealed interface SettingsUiIntent {
     data class CancelSimulatedCrashAlert(val runId: AlertRunId) : SettingsUiIntent
     data class CancelCrashAlert(val runId: AlertRunId) : SettingsUiIntent
 
+    // Failed intents are logged, so neither of these prints the action's URL or coordinates.
     data class SaveGarageAction(val action: GarageAction, val bearerToken: String?) : SettingsUiIntent {
         override fun toString(): String =
-            "SaveGarageAction(action=$action, bearerToken=${if (bearerToken == null) "null" else "<redacted>"})"
+            "SaveGarageAction(id=${action.id}, bearerToken=${if (bearerToken == null) "null" else "<redacted>"})"
     }
     data class DeleteGarageAction(val actionId: String) : SettingsUiIntent
-    data class TestGarageAction(val action: GarageAction) : SettingsUiIntent
+    data class TestGarageAction(val action: GarageAction) : SettingsUiIntent {
+        override fun toString(): String = "TestGarageAction(id=${action.id})"
+    }
+
+    /** The system dialog closed. The answer is read again from the system, not carried here. */
+    data object LocalNetworkRequestFinished : SettingsUiIntent
 }
 
 sealed interface SettingsUiEvent {
     data class ShowToast(@StringRes val messageResId: Int) : SettingsUiEvent
+    data object RequestLocalNetwork : SettingsUiEvent
     data object NavigateToPermissions : SettingsUiEvent
     data object NavigateToRootMenu : SettingsUiEvent
     data object NavigateToRideLog : SettingsUiEvent

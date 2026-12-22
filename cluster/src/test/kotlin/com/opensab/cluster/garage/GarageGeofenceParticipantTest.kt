@@ -12,6 +12,7 @@ import com.opensab.sab.session.CloseReason
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.closeForTest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,5 +154,87 @@ class GarageGeofenceParticipantTest {
 
         participant.onSessionClosing(session)
         session.closeForTest(CloseReason.DISCONNECT)
+    }
+
+    @Test
+    fun leavingTheZoneWithdrawsThePromptAndLateSelectFiresNothing() = runTest {
+        val rig = zoneRig()
+        rig.move(farLat)
+        rig.move(homeLat)
+        assertEquals(homeAction, rig.controller.activePrompt.value?.action)
+
+        // ~170 m away: outside the radius but within the exit margin, so GPS jitter keeps it.
+        rig.move(42.2343)
+        assertEquals(homeAction, rig.controller.activePrompt.value?.action)
+
+        rig.move(farLat)
+        assertNull(rig.controller.activePrompt.value)
+        rig.controller.confirm()
+        runCurrent()
+        assertEquals(0, rig.calls)
+    }
+
+    @Test
+    fun leavingTheZoneDoesNotCancelAConfirmedRequest() = runTest {
+        val response = CompletableDeferred<GarageTriggerResult>()
+        val rig = zoneRig { response.await() }
+        rig.move(farLat)
+        rig.move(homeLat)
+        rig.controller.confirm()
+        runCurrent()
+
+        rig.move(farLat)
+        assertEquals(GaragePromptStatus.SENDING, rig.controller.activePrompt.value?.status)
+
+        response.complete(GarageTriggerResult.Success(200))
+        runCurrent()
+        assertEquals(GaragePromptStatus.SUCCEEDED, rig.controller.activePrompt.value?.status)
+        assertEquals(1, rig.calls)
+    }
+
+    @Test
+    fun entryAndExitDeliveredInOneBatchLeaveNoPrompt() = runTest {
+        val rig = zoneRig()
+        listOf(farLat, homeLat, farLat).forEach { rig.fixes.tryEmit(fix(it, homeLon, 1_000L)) }
+        runCurrent()
+        assertNull(rig.controller.activePrompt.value)
+    }
+
+    private inner class ZoneRig(
+        private val scope: TestScope,
+        val fixes: MutableSharedFlow<Fix>,
+        val controller: GaragePromptController,
+        private val callCount: () -> Int,
+    ) {
+        val calls: Int get() = callCount()
+
+        fun move(latitude: Double) {
+            fixes.tryEmit(fix(latitude, homeLon, 1_000L))
+            scope.runCurrent()
+        }
+    }
+
+    private fun TestScope.zoneRig(
+        respond: suspend () -> GarageTriggerResult = { GarageTriggerResult.Success(200) },
+    ): ZoneRig {
+        val fixes = MutableSharedFlow<Fix>(extraBufferCapacity = 8)
+        var calls = 0
+        val controller = GaragePromptController(
+            webhookClient = { _, _ ->
+                calls++
+                respond()
+            },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = NoCuePlayer,
+        )
+        GarageGeofenceParticipant(
+            controller = controller,
+            settings = MutableStateFlow(GarageSettings(enabled = true, actions = listOf(homeAction))),
+            locationGranted = MutableStateFlow(true),
+            positionSource = RidePositionSource { fixes },
+            nowMillis = { 1_000L },
+        ).onSessionStarted(newSession())
+        runCurrent()
+        return ZoneRig(this, fixes, controller) { calls }
     }
 }

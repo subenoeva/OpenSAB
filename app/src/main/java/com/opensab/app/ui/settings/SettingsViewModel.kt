@@ -15,12 +15,15 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.app.source.garage.LocalNetworkAccess
+import com.opensab.app.source.garage.OkHttpGarageWebhookClient
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.ai.AiModelState
 import com.opensab.domain.ai.LocalAiEngine
 import com.opensab.domain.ai.ModelCatalogRepository
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageFailureReason
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.GarageUrlOrigin
@@ -70,6 +73,7 @@ class SettingsViewModel @Inject constructor(
     private val garageWebhookClient: GarageWebhookClient,
     private val garageSecretStore: GarageSecretStore,
     private val garagePromptController: GaragePromptController,
+    private val localNetwork: LocalNetworkAccess,
     private val appUpdateController: AppUpdateController,
 ) : BaseViewModel<SettingsUiState, SettingsUiIntent, SettingsUiEvent>(
     SettingsUiState(
@@ -267,6 +271,9 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiIntent.TestGarageAction -> {
                 testGarageAction(intent.action)
             }
+            is SettingsUiIntent.LocalNetworkRequestFinished -> {
+                onLocalNetworkRequestFinished()
+            }
         }
     }
 
@@ -274,6 +281,9 @@ class SettingsViewModel @Inject constructor(
     private var manifestJob: Job? = null
     private var garageTestJob: Job? = null
     private var garageTestRunId: Long = 0L
+
+    /** The test waiting for the local network dialog. Any edit or newer test drops it. */
+    private var testAwaitingLocalNetwork: GarageAction? = null
 
     private fun refreshLatestAiModel() {
         manifestJob?.cancel()
@@ -361,6 +371,9 @@ class SettingsViewModel @Inject constructor(
         }
         garagePromptController.dismiss()
         sendEvent(SettingsUiEvent.ShowToast(R.string.settings_garage_saved_toast))
+        if (OkHttpGarageWebhookClient.targetsLocalNetwork(action.url) && !localNetwork.isAllowed()) {
+            sendEvent(SettingsUiEvent.RequestLocalNetwork)
+        }
     }
 
     private suspend fun deleteGarageAction(actionId: String) {
@@ -379,6 +392,7 @@ class SettingsViewModel @Inject constructor(
         ++garageTestRunId
         garageTestJob?.cancel()
         garageTestJob = null
+        testAwaitingLocalNetwork = null
         updateState { copy(garageTestingActionId = null) }
     }
 
@@ -406,11 +420,30 @@ class SettingsViewModel @Inject constructor(
                 }
             }
             if (garageTestRunId != runId) return@launch
+            if (result is GarageTriggerResult.Failure && result.reason == GarageFailureReason.LOCAL_NETWORK_DENIED) {
+                testAwaitingLocalNetwork = saved
+                sendEvent(SettingsUiEvent.RequestLocalNetwork)
+                return@launch
+            }
             val toast = when (result) {
                 is GarageTriggerResult.Success -> R.string.settings_garage_test_success
-                is GarageTriggerResult.Failure -> R.string.settings_garage_test_failed
+                is GarageTriggerResult.Failure -> if (result.reason == GarageFailureReason.ANSWER_LOST) {
+                    R.string.settings_garage_test_uncertain
+                } else {
+                    R.string.settings_garage_test_failed
+                }
             }
             sendEvent(SettingsUiEvent.ShowToast(toast))
+        }
+    }
+
+    private fun onLocalNetworkRequestFinished() {
+        val pendingTest = testAwaitingLocalNetwork
+        testAwaitingLocalNetwork = null
+        if (!localNetwork.isAllowed()) {
+            sendEvent(SettingsUiEvent.ShowToast(R.string.settings_garage_local_network_denied))
+        } else if (pendingTest != null) {
+            testGarageAction(pendingTest)
         }
     }
 

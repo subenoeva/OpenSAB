@@ -94,6 +94,7 @@ class CrashCountdownPageProvider(
                         FunctionId.BACK, FunctionId.PREVIOUS, FunctionId.NEXT, FunctionId.MENU,
                         FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN, FunctionId.VOLUME_MUTE,
                     ),
+                    enabled = shown.state.isCancellable,
                 ),
             ),
         ).copy(alertRun = shown.runId)

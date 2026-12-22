@@ -151,6 +151,16 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    override fun handleAtOnce(intent: SettingsUiIntent): Boolean {
+        when (intent) {
+            is SettingsUiIntent.CancelSimulatedCrashAlert ->
+                crashAlertController.cancelIfCurrent(intent.runId, simulationOnly = true)
+            is SettingsUiIntent.CancelCrashAlert -> crashAlertController.cancelIfCurrent(intent.runId)
+            else -> return false
+        }
+        return true
+    }
+
     override suspend fun handleIntent(intent: SettingsUiIntent) {
         when (intent) {
             is SettingsUiIntent.UpdateSettings -> {
@@ -243,12 +253,8 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiIntent.SimulateCrashAlert -> {
                 simulateCrashAlert()
             }
-            is SettingsUiIntent.CancelSimulatedCrashAlert -> {
-                crashAlertController.cancelIfCurrent(intent.runId, simulationOnly = true)
-            }
-            is SettingsUiIntent.CancelCrashAlert -> {
-                crashAlertController.cancelIfCurrent(intent.runId)
-            }
+            is SettingsUiIntent.CancelSimulatedCrashAlert,
+            is SettingsUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
             is SettingsUiIntent.SaveGarageAction -> {
                 saveGarageAction(intent.action, intent.bearerToken)
             }

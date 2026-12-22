@@ -10,6 +10,7 @@ import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.music.MusicManager
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
@@ -30,6 +31,7 @@ class DashboardViewModel @Inject constructor(
     private val sessionLauncher: SessionLauncher,
     private val projectionMirror: ProjectionMirror,
     private val inputDispatcher: InputDispatcher,
+    private val crashAlertController: CrashAlertController,
     private val permissionEntries: List<PermissionEntry>,
     private val permissionStatusReader: PermissionStatusReader
 ) : BaseViewModel<DashboardUiState, DashboardUiIntent, DashboardUiEvent>(DashboardUiState()) {
@@ -78,6 +80,13 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /** Straight to the alert: a pending handover or a cluster that took its screen back cannot stop it. */
+    override fun handleAtOnce(intent: DashboardUiIntent): Boolean {
+        if (intent !is DashboardUiIntent.CancelCrashAlert) return false
+        crashAlertController.cancelIfCurrent(intent.runId)
+        return true
+    }
+
     override suspend fun handleIntent(intent: DashboardUiIntent) {
         when (intent) {
             is DashboardUiIntent.Disconnect -> {
@@ -89,14 +98,12 @@ class DashboardViewModel @Inject constructor(
                 // states crossed. Logged and dropped: taking the dashboard down over a press that
                 // simply arrived too late would be the worse failure.
                 val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
-                // A crash alert redraws every second, and the engine holds the tap to the alert it was
-                // drawn for, so a Cancel is not thrown away because a second passed.
-                val wasOnAlert = projectionMirror.alertDrawnIn(intent.renderToken) != null
-                if (current.renderToken != intent.renderToken && !wasOnAlert) return
+                if (current.renderToken != intent.renderToken) return
                 inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
             }
+            is DashboardUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> {
                 Timber.i("Rider asked the cluster to hand the screen over")
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

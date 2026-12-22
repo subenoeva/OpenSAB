@@ -205,23 +205,13 @@ class BaseStateManager(
     /**
      * What is left for the pages. [Dispatchers.Unconfined] is the point of it: the interrupt source is
      * offered each press by whoever received it, not when this engine gets to it, and the rest wait
-     * here without holding up the next one.
+     * here without holding up the next one. A tap on the mirror is not offered: it is for the page it
+     * was drawn on.
      */
     private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
-        .filterNot { it is HandlebarEvent.ButtonPressed && takenOnArrival(it) }
+        .filterNot { it is HandlebarEvent.ButtonPressed && it.renderToken == null && interruptSource.takePress(it) }
         .buffer(Channel.UNLIMITED)
         .flowOn(Dispatchers.Unconfined)
-
-    /**
-     * A handlebar press is always offered. A tap on the mirror only if it was on a crash alert, and not
-     * on a pop-up drawn over it.
-     */
-    private fun takenOnArrival(press: HandlebarEvent.ButtonPressed): Boolean {
-        val render = press.renderToken ?: return interruptSource.takePress(press)
-        if ((projectionMirror.state.value as? MirrorState.Projecting)?.popUp != null) return false
-        val drawnAlert = projectionMirror.alertDrawnIn(render) ?: return false
-        return interruptSource.takePress(press, drawnAlert)
-    }
 
     fun stop() {
         suspended = false

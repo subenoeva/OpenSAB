@@ -2,6 +2,7 @@ package com.opensab.app.ui.dashboard
 
 import androidx.annotation.StringRes
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.music.MusicState
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
@@ -27,6 +28,9 @@ sealed interface DashboardUiIntent {
 
     /** A tap on a mirrored zone, carrying the very press that zone stands for. */
     data class MirrorAction(val functionId: FunctionId, val renderToken: Long) : DashboardUiIntent
+
+    /** Cancel on a mirrored crash alert, naming the one that was drawn. It is not a cluster press. */
+    data class CancelCrashAlert(val runId: AlertRunId) : DashboardUiIntent
 
     /** The rider asking the cluster to hand the screen over. Never implicit. */
     data object RequestHandover : DashboardUiIntent

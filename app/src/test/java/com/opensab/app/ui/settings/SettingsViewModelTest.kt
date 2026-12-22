@@ -1298,6 +1298,34 @@ class SettingsViewModelTest {
         }
     }
 
+    /** Intents wait for each other, and some of them wait for the network or the disk. */
+    @Test
+    fun cancellingAnAlertDoesNotWaitForWhateverTheScreenIsDoing() = runTest {
+        val controller = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
+            smsSender = com.opensab.domain.message.MockSmsSender(),
+            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            clockMillis = { testScheduler.currentTime },
+            currentSettings = { settingsWithContact.safety },
+        )
+        val delegate = FakeSettingsRepository()
+        val stuck = object : SettingsRepository by delegate {
+            override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) =
+                kotlinx.coroutines.awaitCancellation()
+        }
+        val viewModel = createViewModel(crashAlertController = controller, settingsRepository = stuck)
+        controller.startCountdown()
+        runCurrent()
+        val drawn = viewModel.uiState.value.crashAlert.runId!!
+        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it })
+        runCurrent()
+
+        viewModel.sendIntent(SettingsUiIntent.CancelCrashAlert(drawn))
+        runCurrent()
+
+        assertEquals(com.opensab.cluster.safety.CrashAlertState.Idle, controller.state.value)
+    }
+
     @Test
     fun cancelSimulatedCrashAlertDoesNotCancelRealCrashAlert() = runTest {
         val controller = com.opensab.cluster.safety.CrashAlertController(

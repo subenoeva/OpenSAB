@@ -26,6 +26,6 @@ class CrashInterruptSource(
         if (state is CrashAlertState.Idle) null else page
     }.distinctUntilChanged()
 
-    override fun takePress(press: HandlebarEvent.ButtonPressed, drawnAlert: AlertRunId?): Boolean =
-        controller.takePress(press, drawnAlert)
+    override fun takePress(press: HandlebarEvent.ButtonPressed): Boolean =
+        controller.takePress(press)
 }

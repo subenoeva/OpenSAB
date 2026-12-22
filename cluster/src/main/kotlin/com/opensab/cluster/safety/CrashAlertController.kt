@@ -230,14 +230,13 @@ class CrashAlertController(
 
     /**
      * Any handlebar press cancels the alert there was when it was made, and no other: one made before
-     * the current alert started is not taken, however late it gets here. A tap on the phone's mirror of
-     * the cluster is held to [drawnAlert] instead, the run it was drawn for. It also dismisses an
-     * outcome. False when nothing was cancelled, and then the press is free for whoever else wants it.
+     * the current alert started is not taken, however late it gets here. It also dismisses an outcome.
+     * False when nothing was cancelled, and then the press is free for whoever else wants it.
      */
-    fun takePress(press: HandlebarEvent.ButtonPressed, drawnAlert: AlertRunId? = null): Boolean =
+    fun takePress(press: HandlebarEvent.ButtonPressed): Boolean =
         cancelWhen(playCue = true) { shown ->
             shown.state !is CrashAlertState.Idle && shown.state !is CrashAlertState.SosSending &&
-                if (press.renderToken == null) press.sequence > startedAt else shown.runId == drawnAlert
+                press.sequence > startedAt
         }
 
     private inline fun cancelWhen(playCue: Boolean, accepts: (AlertSnapshot) -> Boolean): Boolean {

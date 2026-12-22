@@ -104,6 +104,9 @@ class CrashPressOwnershipTest {
         /** The render on the phone right now: what a finger going down would be on. */
         val drawn: Long get() = (mirror.state.value as MirrorState.Projecting).renderToken
 
+        /** The alert on the phone right now, which is what its Cancel names. */
+        val drawnAlert: AlertRunId get() = (mirror.state.value as MirrorState.Projecting).page.alertRun!!
+
         fun smsSentAtTheEnd(): Int {
             test.advanceTimeBy(30_000)
             test.runCurrent()
@@ -214,17 +217,17 @@ class CrashPressOwnershipTest {
         assertEquals(0, rig.smsSentAtTheEnd())
     }
 
+    /** Cancel on the mirror goes to the controller, so a press on it is no second way in. */
     @Test
-    fun aPressOnTheMirrorIsNotLostWhenASecondPasses() = runTest {
+    fun aMirrorPressIsNotAHandlebarPress() = runTest {
         val rig = Rig(this)
         rig.start(DashboardMode.SAB_MODE)
         rig.controller.startCountdown()
         runCurrent()
-        val drawn = rig.drawn
-        advanceTimeBy(1_001)
-        rig.input.injectMirrorPress(FunctionId.SELECT, drawn)
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
 
-        assertEquals(0, rig.smsSentAtTheEnd())
+        assertEquals(1, rig.smsSentAtTheEnd())
+        assertEquals(emptyList<FunctionId>(), rig.pressesOnRoot)
     }
 
     @Test
@@ -268,7 +271,7 @@ class CrashPressOwnershipTest {
         rig.controller.startCountdown(isSimulation = true)
         runCurrent()
         rig.controller.startCountdown()
-        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+        rig.controller.cancelIfCurrent(rig.drawnAlert)
 
         assertEquals(1, rig.smsSentAtTheEnd())
     }
@@ -284,7 +287,7 @@ class CrashPressOwnershipTest {
         rig.controller.cancelShown()
         rig.controller.startCountdown()
         advanceTimeBy(2_100)
-        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+        rig.controller.cancelIfCurrent(rig.drawnAlert)
         rig.cluster.stalled?.complete(Unit)
         rig.cluster.stalled = null
 
@@ -312,7 +315,7 @@ class CrashPressOwnershipTest {
         rig.controller.cancelShown()
         rig.controller.startCountdown()
         runCurrent()
-        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+        rig.controller.cancelIfCurrent(rig.drawnAlert)
 
         assertEquals(0, rig.smsSentAtTheEnd())
     }

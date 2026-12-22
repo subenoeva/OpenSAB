@@ -15,11 +15,13 @@ import com.opensab.app.ui.dashboard.mirror.ui
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.session.projection.PopUpPriority
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -33,7 +35,8 @@ class MirrorAlertTapTest {
     val composeTestRule = createComposeRule()
 
     private var state by mutableStateOf(drawing(AlertRunId("first"), seconds = 15, token = 1))
-    private val taps = mutableListOf<Long>()
+    private val cancelled = mutableListOf<AlertRunId>()
+    private val pressed = mutableListOf<FunctionId>()
 
     private fun drawing(run: AlertRunId?, seconds: Int, token: Long) = MirrorState.Projecting(
         page = MirrorPage(
@@ -50,7 +53,12 @@ class MirrorAlertTapTest {
     /** Finger down on what is drawn, then [next] is drawn, then finger up. */
     private fun tapWhileItTurnsInto(next: MirrorState.Projecting) {
         composeTestRule.setContent {
-            ClusterMirrorCard(state = state, onAction = { taps += state.renderToken }, onRequestHandover = {})
+            ClusterMirrorCard(
+                state = state,
+                onAction = { pressed += it },
+                onCancelAlert = { cancelled += it },
+                onRequestHandover = {},
+            )
         }
         val label = ApplicationProvider.getApplicationContext<Context>().getString(MirrorActionToken.DISMISS.ui().labelRes)
         val button = composeTestRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.center
@@ -64,19 +72,30 @@ class MirrorAlertTapTest {
     @Test
     fun aSecondThatPassesDoesNotLoseTheTap() {
         tapWhileItTurnsInto(drawing(AlertRunId("first"), seconds = 14, token = 2))
-        assertEquals(listOf(2L), taps)
+        assertEquals(listOf(AlertRunId("first")), cancelled)
+        assertEquals("Nor does it press the page underneath", emptyList<FunctionId>(), pressed)
+    }
+
+    @Test
+    fun aModalThatAppearsDoesNotLoseTheTap() {
+        val popUp = MirrorPopUp("low-battery", "Low battery", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
+        tapWhileItTurnsInto(state.copy(popUp = popUp))
+        assertEquals(listOf(AlertRunId("first")), cancelled)
+        assertEquals(emptyList<FunctionId>(), pressed)
     }
 
     @Test
     fun aTapThatBeganOnAnotherAlertDoesNothing() {
         tapWhileItTurnsInto(drawing(AlertRunId("second"), seconds = 15, token = 2))
-        assertEquals(emptyList<Long>(), taps)
+        assertEquals(emptyList<AlertRunId>(), cancelled)
+        assertEquals(emptyList<FunctionId>(), pressed)
     }
 
     @Test
     fun aTapThatBeganOnAnotherPageDoesNothing() {
         state = drawing(null, seconds = 0, token = 1)
         tapWhileItTurnsInto(drawing(AlertRunId("first"), seconds = 15, token = 2))
-        assertEquals(emptyList<Long>(), taps)
+        assertEquals(emptyList<AlertRunId>(), cancelled)
+        assertEquals(emptyList<FunctionId>(), pressed)
     }
 }

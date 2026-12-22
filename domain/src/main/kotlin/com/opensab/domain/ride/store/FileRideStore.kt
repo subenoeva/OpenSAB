@@ -7,6 +7,7 @@ import com.opensab.domain.ride.PreviousSegment
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.RideSummarizer
+import com.opensab.domain.ride.RideSummary
 import com.opensab.domain.ride.metrics.Distance
 import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
@@ -380,7 +381,7 @@ class FileRideStore(
         if (remaining.isEmpty()) {
             rideDir.deleteRecursively()
         } else {
-            writeDocument((readDocument(ride.id) ?: ride).copy(segmentIds = remaining))
+            writeDocument((readDocument(ride.id) ?: ride).copy(segmentIds = remaining, summary = null))
             recompute(ride.id)
         }
     }
@@ -488,9 +489,20 @@ class FileRideStore(
         _rides.value
             .filter { !it.favorite && (it.summary?.endMillis ?: Long.MAX_VALUE) < cutoff }
             .filter { ride -> openSegments.values.none { it.rideId == ride.id } }
-            .forEach { ride -> refusable(RideRefusal.DELETE) { remove(ride.id) } }
+            .forEach { ride ->
+                refusable(RideRefusal.DELETE) {
+                    // The summary only proposes: what is deleted is the tracks, so they have the last word.
+                    if ((lastRiddenMillis(ride.id) ?: Long.MAX_VALUE) < cutoff) remove(ride.id) else recompute(ride.id)
+                }
+            }
         refreshList()
     }
+
+    /** From every track in the ride's folder, listed or not; null if none says. */
+    private fun lastRiddenMillis(rideId: String): Long? =
+        root.resolve(rideId).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { dir ->
+            readTrack(rideId, dir.name)?.fixes?.lastOrNull()?.timeMillis ?: readSegment(rideId, dir.name)?.endMillis
+        }.maxOrNull()
 
     /** A summary written by an older summarizer is rebuilt from the track, which never changes. */
     private fun upgradeSummaries() {
@@ -501,9 +513,21 @@ class FileRideStore(
                 // summarising) is as stale as one from an older summarizer.
                 val summary = ride.summary
                 if (summary == null) ride.segmentIds.any { readSegment(ride.id, it) != null }
-                else summary.summaryVersion < RideSummarizer.VERSION || !ride.unsupported && ride.hasUnmeasuredSegment()
+                else summary.summaryVersion < RideSummarizer.VERSION || !ride.unsupported && (ride.hasUnmeasuredSegment() || !ride.summaryFits(summary))
             }
             .forEach { recompute(it.id) }
+    }
+
+    /**
+     * False if [summary] starts or ends away from the ride's segments, as a join or a split cut half
+     * way left it. With some room, as segments are timed by the phone's clock and fixes by the satellites.
+     */
+    private fun RideDocument.summaryFits(summary: RideSummary): Boolean {
+        val segments = segmentIds.mapNotNull { readSegment(id, it) }
+        val first = segments.minByOrNull { it.startMillis } ?: return true
+        val last = segments.maxBy { it.endMillis }
+        fun SegmentDocument.holds(millis: Long) = millis in startMillis - CLOCK_ROOM_MILLIS..endMillis + CLOCK_ROOM_MILLIS
+        return first.holds(summary.startMillis) && last.holds(summary.endMillis)
     }
 
     /** Rides from before distances were kept by segment, and imported ones. */
@@ -518,17 +542,20 @@ class FileRideStore(
         val done = refusable(RideRefusal.REARRANGE) {
             secureMileage(previousId)
             secureMileage(rideId)
+            // No summary until it is made again below: if this is cut, the next start finds it missing.
             // Read from disk, not the list: a segment attached since the list was last refreshed counts.
             val previous = held(previousId)
             val ride = held(rideId)
             val joined = (previous.segmentIds.map { it to previousId } + ride.segmentIds.map { it to rideId })
                 .sortedBy { (segmentId, owner) -> segmentStart(owner, segmentId) }
                 .map { it.first }
-            writeDocument(previous.copy(segmentIds = joined, mileage = previous.mileageBySegment() + ride.mileageBySegment()))
+            writeDocument(previous.copy(summary = null, segmentIds = joined, mileage = previous.mileageBySegment() + ride.mileageBySegment()))
             ride.segmentIds.forEach { moveSegment(it, from = rideId, to = previousId) }
             root.resolve(rideId).deleteRecursively()
         }
-        if (done) recompute(previousId) else refreshList()
+        recompute(previousId)
+        // What a join that stopped half way left behind is still a ride.
+        if (!done) recompute(rideId)
     }
 
     /** The ride with the segments that are really in it: a move cut half way leaves one listed in both. */
@@ -554,7 +581,7 @@ class FileRideStore(
                 ),
                 from = rideId,
             )
-            writeDocument(ride.copy(segmentIds = ride.segmentIds - segmentId))
+            writeDocument(ride.copy(segmentIds = ride.segmentIds - segmentId, summary = null))
         }
         if (!done) return refreshList()
         recompute(newId)
@@ -574,7 +601,7 @@ class FileRideStore(
         }
     }
 
-    private fun recompute(rideId: String): com.opensab.domain.ride.RideSummary? {
+    private fun recompute(rideId: String): RideSummary? {
         val loaded = readRide(rideId) ?: return null
         val mileage = measure(loaded)
         val known = loaded.document.mileageBySegment()
@@ -708,6 +735,7 @@ class FileRideStore(
 
     private companion object {
         const val DECIDE_WITHOUT_FIX_MILLIS = 120_000L
+        const val CLOCK_ROOM_MILLIS = 300_000L
         const val RIDE = "ride.json"
         const val MILEAGE = "mileage.ndjson"
         const val TRACK = "track.bin"

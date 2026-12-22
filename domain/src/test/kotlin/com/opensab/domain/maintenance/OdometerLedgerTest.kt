@@ -458,6 +458,72 @@ class OdometerLedgerTest {
         Counters(store).expect(1_700.0, 0.0)
     }
 
+    /** An old ride of B and one of A from two days before [expireAYear], both closed. */
+    private suspend fun FileRideStore.oldAndRecent() {
+        record("b1", b, T0, 20)
+        record("a1", a, T0 + 398 * 24 * hour, 10)
+        flush()
+    }
+
+    private val expireAYear = RideCommand.ApplyRetention(RideRetention.ONE_YEAR, T0 + 400 * 24 * hour)
+
+    private fun rideFile(id: String) = root.resolve(id).resolve("ride.json")
+
+    @Test
+    fun aJoinCutBeforeItsSummaryIsFinishedAtTheStartAndDoesNotExpire() = runTest {
+        val first = store()
+        first.oldAndRecent()
+        val old = first.rideOf("b1")
+        val recent = first.rideOf("a1")
+        // As it is left once the last track has moved: both listed, the summary still that of the old ride.
+        rideFile("id0").writeText(RideJson.encodeRide(old.copy(segmentIds = listOf("b1", "a1"), mileage = old.mileage + recent.mileage)))
+        root.resolve("id1/a1").renameTo(root.resolve("id0/a1"))
+
+        val again = store()
+        again.flush()
+        assertEquals(recent.summary!!.endMillis, again.rideOf("a1").summary!!.endMillis)
+        again.submit(expireAYear)
+        again.flush()
+        assertEquals(setOf("id0" to "b1", "id0" to "a1"), tracks())
+        Counters(again).expect(1_000.0, 2_000.0)
+    }
+
+    @Test
+    fun aSplitCutBeforeItsSummariesIsFinishedAtTheStart() = runTest {
+        val first = store()
+        first.oldAndRecent()
+        val old = first.rideOf("b1").summary!!
+        first.submit(RideCommand.JoinWithPrevious("id1"))
+        first.flush()
+        val joined = first.rides.value.single()
+        // The recent segment is already out, in a ride of its own not summarised yet.
+        rideFile("id9").apply { parentFile.mkdirs() }
+            .writeText(RideJson.encodeRide(RideDocument("id9", segmentIds = listOf("a1"), mileage = joined.mileage.filter { it.segmentId == "a1" })))
+        root.resolve("id0/a1").renameTo(root.resolve("id9/a1"))
+        rideFile("id0").writeText(RideJson.encodeRide(joined.copy(segmentIds = listOf("b1"))))
+
+        val again = store()
+        again.flush()
+        assertEquals(old, again.rideOf("b1").summary)
+        again.submit(expireAYear)
+        again.flush()
+        assertEquals(setOf("id9" to "a1"), tracks())
+    }
+
+    @Test
+    fun aRideDoesNotExpireByASummaryItsTracksDeny() = runTest {
+        val store = store()
+        store.oldAndRecent()
+        val recent = store.rideOf("a1")
+        // Behind the store's back, so nothing at the start can have mended it.
+        rideFile("id1").writeText(RideJson.encodeRide(recent.copy(summary = store.rideOf("b1").summary)))
+        store.submit(RideCommand.SetNotes("id1", "Coast"))
+        store.submit(expireAYear)
+        store.flush()
+        assertEquals(setOf("id1" to "a1"), tracks())
+        assertEquals("and the summary is put right", recent.summary, store.rideOf("a1").summary)
+    }
+
     @Test
     fun ridesExpiringOrWithoutABikeChangeNothing() = runTest {
         val store = store()

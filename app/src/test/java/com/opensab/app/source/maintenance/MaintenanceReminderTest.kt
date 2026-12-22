@@ -74,9 +74,16 @@ class MaintenanceReminderTest {
             whileAsked()
             return allowed
         }
-        override fun post(address: String, bikeName: String, tasks: Map<MaintenanceKind, MaintenanceLevel>): Boolean = posted.add(bikeName to tasks)
-        override fun cancel(address: String) {
+
+        /** What is in the shade now. */
+        val up = mutableSetOf<String>()
+        override fun post(address: String, bikeName: String, tasks: Map<MaintenanceKind, MaintenanceLevel>): Boolean {
+            up += address
+            return posted.add(bikeName to tasks)
+        }
+        override fun cancel(address: String): Boolean {
             cancelled += address
+            return up.remove(address)
         }
     }
 
@@ -84,8 +91,10 @@ class MaintenanceReminderTest {
         /** Left to wait, or null when it waits for a date or for nothing. */
         var after: Long? = null
         var date: Long? = null
-        override fun after(delayMillis: Long) {
+        var failures = 0
+        override fun after(delayMillis: Long, failures: Int) {
             after = delayMillis
+            this.failures = failures
             date = null
         }
         override fun at(wallMillis: Long) {
@@ -106,6 +115,7 @@ class MaintenanceReminderTest {
     private val live = MutableStateFlow<LiveRide?>(null)
     private val links = AclPresence()
     private var onScreen = false
+    private var whileScreenAsked: () -> Unit = {}
 
     private var boot = "boot-1"
 
@@ -136,7 +146,7 @@ class MaintenanceReminderTest {
         }
         if (ready) library.ready.complete(Unit)
         val reminder = MaintenanceReminder(
-            store, library, vehicles, object : SabSessions { override val state = session }, live, links, { onScreen }, poster, alarm, clock, { BootTime(boot, 100 * hour + passed) }, backgroundScope,
+            store, library, vehicles, object : SabSessions { override val state = session }, live, links, { whileScreenAsked(); onScreen }, poster, alarm, clock, { BootTime(boot, 100 * hour + passed) }, backgroundScope,
         )
         reminder.start()
         runCurrent()
@@ -281,6 +291,83 @@ class MaintenanceReminderTest {
         poster.whileAsked = { store.state.value = store.state.value.mapValues { (_, bike) -> bike.markDone(MaintenanceKind.CHAIN, today) } }
         reminder.check()
         assertTrue(poster.posted.isEmpty())
+    }
+
+    @Test
+    fun aNoticeCrossedByASessionThatOpensGoesAwayAndIsStillOwed() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        whileScreenAsked = { session.value = riding }
+        reminder.check()
+        whileScreenAsked = {}
+        runCurrent()
+        assertTrue(poster.up.isEmpty())
+
+        session.value = SabSessionState.Disconnected
+        runCurrent()
+        pass(ParkedRule.QUIET_MILLIS)
+        reminder.check()
+        assertEquals(setOf(address), poster.up)
+    }
+
+    @Test
+    fun openingASessionTakesAwayANoticeAndOnlyOneStillUnreadComesBack() = runTest {
+        val reminder = started(on())
+        library.rides.value = listOf(ride("a", 900.0))
+        reminder.check()
+        assertEquals(setOf(address), poster.up)
+        rideAndStop()
+        assertTrue(poster.up.isEmpty())
+        pass(ParkedRule.QUIET_MILLIS)
+        reminder.check()
+        assertEquals(setOf(address), poster.up)
+
+        poster.up.clear() // Swiped away.
+        rideAndStop()
+        pass(2 * ParkedRule.QUIET_MILLIS)
+        reminder.check()
+        assertEquals("told already", 2, poster.posted.size)
+    }
+
+    @Test
+    fun aTaskDoneWhileTheMarkIsReadIsNotAnnounced() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 9_900.0))
+        runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        store.afterMarkRead = { gate.await() }
+        val check = backgroundScope.launch { reminder.check() }
+        runCurrent()
+        store.update(address) { it?.markDone(MaintenanceKind.CHAIN, today) }
+        gate.complete(Unit)
+        check.join()
+        assertEquals(listOf("CB650R" to mapOf(MaintenanceKind.OIL to MaintenanceLevel.SOON)), poster.posted)
+    }
+
+    @Test
+    fun aDiskThatKeepsFailingIsTriedLessAndLessEvenIfTheProcessDiesEachTime() = runTest {
+        val store = on()
+        library.rides.value = listOf(ride("a", 900.0))
+        store.failing = true
+        val waits = List(8) {
+            // Each alarm finds a new process, which sets its own alarm as it starts.
+            val failures = alarm.failures
+            val reminder = started(store)
+            assertTrue(runCatching { reminder.check(failures) }.isFailure)
+            runCurrent()
+            alarm.after!!
+        }
+        assertEquals(listOf(15L, 30, 60, 120, 240, 480, 480, 480).map { it * 60_000 }, waits)
+
+        store.failing = false
+        started(store).check(alarm.failures)
+        assertEquals(1, poster.posted.size)
+        onScreen = true
+        started(store).check()
+        assertEquals(0, alarm.failures)
     }
 
     @Test

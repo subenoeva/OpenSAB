@@ -71,8 +71,11 @@ class AndroidMaintenancePoster(private val context: Context) : MaintenanceRemind
         }
     }
 
-    override fun cancel(address: String) {
-        NotificationManagerCompat.from(context).cancel(TAG, address.hashCode())
+    override fun cancel(address: String): Boolean {
+        val id = address.hashCode()
+        val up = context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().any { it.tag == TAG && it.id == id }
+        NotificationManagerCompat.from(context).cancel(TAG, id)
+        return up
     }
 
     private companion object {

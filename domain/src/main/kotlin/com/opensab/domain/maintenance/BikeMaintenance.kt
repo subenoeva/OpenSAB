@@ -120,6 +120,9 @@ data class BikeMaintenance(
         }
     )
 
+    /** The notice was taken away before the rider dealt with it: everything outstanding is owed again. */
+    fun withdrawn(): BikeMaintenance = copy(tasks = tasks.map { it.copy(announced = MaintenanceLevel.OK) })
+
     /** Forgets announcements above the present level, so a task put off is announced again. */
     fun settled(today: LocalDate): BikeMaintenance =
         copy(tasks = tasks.map { it.copy(announced = minOf(it.announced, status(it.kind, today).level)) })

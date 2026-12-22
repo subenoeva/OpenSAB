@@ -21,25 +21,25 @@ import java.util.UUID
 /** Inexact and non-waking: the notice waits until the phone is next awake, and needs no permission. */
 class AndroidMaintenanceAlarm(private val context: Context) : MaintenanceReminder.Alarm {
 
-    private val pending: PendingIntent
-        get() = PendingIntent.getBroadcast(
-            context,
-            0,
-            Intent(context, MaintenanceCheckReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+    /** The failures travel in the alarm: with a disk that fails, nothing else outlives the process. */
+    private fun pending(failures: Int = 0): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, MaintenanceCheckReceiver::class.java).putExtra(MaintenanceCheckReceiver.EXTRA_FAILURES, failures),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
-    override fun after(delayMillis: Long) {
+    override fun after(delayMillis: Long, failures: Int) {
         context.getSystemService(AlarmManager::class.java)
-            ?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMillis, pending)
+            ?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMillis, pending(failures))
     }
 
     override fun at(wallMillis: Long) {
-        context.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, wallMillis, pending)
+        context.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, wallMillis, pending())
     }
 
     override fun cancel() {
-        context.getSystemService(AlarmManager::class.java)?.cancel(pending)
+        context.getSystemService(AlarmManager::class.java)?.cancel(pending())
     }
 }
 
@@ -73,7 +73,7 @@ class MaintenanceCheckReceiver : BroadcastReceiver() {
         val result = goAsync()
         dependencies.applicationScope().launch {
             try {
-                withTimeoutOrNull(TIMEOUT_MILLIS) { dependencies.maintenanceReminder().check() }
+                withTimeoutOrNull(TIMEOUT_MILLIS) { dependencies.maintenanceReminder().check(intent.getIntExtra(EXTRA_FAILURES, 0)) }
                     ?: Log.w("Maintenance check ran out of time")
             } catch (failure: Exception) {
                 Log.e(failure, "Maintenance check failed")
@@ -83,8 +83,10 @@ class MaintenanceCheckReceiver : BroadcastReceiver() {
         }
     }
 
-    private companion object {
+    companion object {
+        const val EXTRA_FAILURES = "failures"
+
         /** Under the ten seconds Android gives a broadcast. */
-        const val TIMEOUT_MILLIS = 8_000L
+        private const val TIMEOUT_MILLIS = 8_000L
     }
 }

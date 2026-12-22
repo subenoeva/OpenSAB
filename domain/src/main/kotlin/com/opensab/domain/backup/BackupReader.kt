@@ -11,7 +11,9 @@ import com.opensab.domain.ride.store.TrackCodec
 import com.opensab.domain.ride.store.UnsupportedTrackVersionException
 import com.opensab.domain.settings.AppSettings
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -50,7 +52,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
             manifest = readManifest()
             index()
             settings = BackupSettings.public(tree(AppSettings.serializer(), BackupFormat.SETTINGS))
-            sensitive = if (BackupFormat.SENSITIVE in entries) sensitive() else null
+            sensitive = if (BackupFormat.SENSITIVE in entries) BackupFormat.json.decodeFromJsonElement(SensitiveSettings.serializer(), tree(SensitiveSettings.serializer(), BackupFormat.SENSITIVE)) else null
             if (sensitive?.isValid() == false) throw BackupException(BackupProblem.DAMAGED)
             if (rideIds().size != manifest.rides) throw BackupException(BackupProblem.DAMAGED)
         } catch (e: Throwable) {
@@ -87,7 +89,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
 
     /** An action id is half of the name its token is stored under, so it is held to the same rule as a ride's. */
     private fun SensitiveSettings.isValid(): Boolean {
-        val ids = garage.actions.map { it.id }
+        val ids = (garage["actions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("id") as? JsonPrimitive }.filter { it.isString }.map { it.content }
         return ids.all(RideIds::isValid) && ids.toSet().size == ids.size
     }
 
@@ -145,15 +147,6 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         // The end decides which ride the next one continues, so it stays by the track.
         val end = document.endMillis.coerceIn(fixes.last().timeMillis, fixes.last().timeMillis + RideImportRules.FUTURE_MARGIN_MILLIS)
         return SegmentToImport(document.copy(endMillis = end), fixes, events)
-    }
-
-    private fun sensitive(): SensitiveSettings {
-        val tree = tree(SensitiveSettings.serializer(), BackupFormat.SENSITIVE)
-        val read = BackupFormat.json.decodeFromJsonElement(SensitiveSettings.serializer(), tree)
-        var settings = BackupSettings.sensitive(read.settings)
-        // Apart from the actions, so that a backup without it leaves the one here.
-        (tree["garage"] as? JsonObject)?.get("enabled")?.let { settings = JsonObject(settings + ("garage" to JsonObject(mapOf("enabled" to it)))) }
-        return read.copy(settings = settings)
     }
 
     /** As it is in the file, which tells what is not there, once it is known that [serializer] can read it. */

@@ -1,6 +1,8 @@
 package com.opensab.domain.backup
 
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageGeofence
+import com.opensab.domain.garage.GarageHttpMethod
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.garage.InMemoryGarageSecretStore
@@ -29,28 +31,33 @@ import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.ThemeMode
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class LocalBackupTest {
 
@@ -500,7 +507,7 @@ class LocalBackupTest {
             if (path.size == 1) this - path else this + (path[0] to getValue(path[0]).jsonObject.without(path.drop(1))),
         )
         val absent = settings.keys.map(::listOf) + listOf("rides", "ai", "safety").flatMap { group -> settings.getValue(group).jsonObject.keys.map { listOf(group, it) } }
-        fun tree(settings: AppSettings) = Json { encodeDefaults = true }.encodeToJsonElement(AppSettings.serializer(), settings)
+        fun tree(settings: AppSettings) = allKeys.encodeToJsonElement(AppSettings.serializer(), settings)
         fun at(tree: JsonElement, path: List<String>) = path.fold(tree) { at, key -> at.jsonObject.getValue(key) }
         for (path in absent) {
             write(file("less.zip"), good + ("settings.json" to settings.without(path).toString().toByteArray()))
@@ -554,6 +561,111 @@ class LocalBackupTest {
             phone.backup.apply(phone.backup.read(file("less.zip")))
             assertEquals(GarageSettings(on, listOf(action)), phone.settings.getSettings().garage)
             assertEquals("mine", phone.secrets.getToken(action.id, action.url))
+        }
+    }
+
+    /** The name here is of the number here. */
+    @Test
+    fun aContactWithoutItsNameNeverTakesTheNameOfAnother() = runTest {
+        Phone(this, "old", configured).backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val sensitive = Json.parseToJsonElement(good.getValue("sensitive.json").decodeToString()).jsonObject
+        write(file("less.zip"), good + ("sensitive.json" to JsonObject(sensitive - "contactName").toString().toByteArray()))
+        for ((phoneNumber, name) in mapOf(configured.safety.emergencyContactPhone to "Ana", "112" to "")) {
+            val phone = Phone(this, "new$name", AppSettings(safety = CrashAlertSettings(emergencyContactName = "Ana", emergencyContactPhone = phoneNumber)))
+            phone.backup.apply(phone.backup.read(file("less.zip")))
+            assertEquals(name to configured.safety.emergencyContactPhone, phone.settings.getSettings().safety.let { it.emergencyContactName to it.emergencyContactPhone })
+        }
+    }
+
+    private val allKeys = Json { encodeDefaults = true }
+    private val full = GarageAction("door", "Mine", "https://mine.example/x", GarageHttpMethod.GET, "my-body", GarageGeofence(1.0, 2.0, 300))
+    private val other = GarageAction("door", "Theirs", "https://theirs.example/y", GarageHttpMethod.POST, "their-body", GarageGeofence(3.0, 4.0, 500))
+
+    /** Restores a backup whose only garage action is [action], as it is in the file, on a phone with [mine]. */
+    private suspend fun TestScope.restoreAction(name: String, action: JsonObject, mine: List<GarageAction>, token: String? = "theirs", garage: GarageSettings = GarageSettings(enabled = true)): Pair<Phone, PendingImport.Backup> {
+        val old = Phone(this, "old", configured)
+        old.backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val sensitive = Json.parseToJsonElement(good.getValue("sensitive.json").decodeToString()).jsonObject
+        val theirs = JsonObject(sensitive.getValue("garage").jsonObject + ("actions" to JsonArray(listOf(action))))
+        val tokens = JsonObject(mapOf("door" to JsonPrimitive(token)))
+        write(file("made.zip"), good + ("sensitive.json" to JsonObject(sensitive + ("garage" to theirs) + ("tokens" to tokens)).toString().toByteArray()))
+        val phone = Phone(this, name, AppSettings(garage = garage.copy(actions = mine)))
+        mine.forEach { phone.secrets.setToken(it.id, it.url, "mine") }
+        val pending = phone.backup.read(file("made.zip"))
+        phone.backup.apply(pending)
+        return phone to pending
+    }
+
+    private fun json(action: GarageAction) = allKeys.encodeToJsonElement(GarageAction.serializer(), action).jsonObject
+
+    private fun JsonObject.at(path: List<String>): JsonElement = path.fold(this as JsonElement) { at, key -> at.jsonObject.getValue(key) }
+
+    private fun JsonObject.with(path: List<String>, value: JsonElement?): JsonObject {
+        val inner = if (path.size == 1) value else getValue(path[0]).jsonObject.with(path.drop(1), value)
+        return JsonObject(if (inner == null) this - path[0] else this + (path[0] to inner))
+    }
+
+    @Test
+    fun aGarageActionWithoutItsBodyAndWithAnUnknownMethodKeepsTheOnesHere() = runTest {
+        val partial = JsonObject(json(full.copy(name = "Renamed")) - "body" + ("method" to JsonPrimitive("FUTURE")))
+        val (phone, pending) = restoreAction("new", partial, listOf(full))
+        assertEquals(listOf(full.copy(name = "Renamed")), phone.settings.getSettings().garage.actions)
+        assertEquals(0, pending.omitted)
+    }
+
+    /** Walks the fields the class has, so a new one is walked too. */
+    @Test
+    fun everyFieldOfAGarageActionThatIsAbsentOrUnknownStaysAsItIsHere() = runTest {
+        fun paths(tree: JsonObject): List<List<String>> = tree.flatMap { (name, value) ->
+            listOf(listOf(name)) + if (value is JsonObject) paths(value).map { listOf(name) + it } else emptyList()
+        }
+        val fields = paths(json(other)) - listOf(listOf("id"))
+        for (path in fields) assertNotEquals("$path: both examples need a value of their own", json(full).at(path), json(other).at(path))
+        assertEquals("every field needs an example", GarageAction.serializer().descriptor.elementNames.toSet(), json(other).filterValues { it != JsonNull }.keys)
+
+        val mayBeAbsent = setOf(listOf("body"), listOf("geofence"))
+        for (path in fields) for (value in listOf(null, JsonArray(emptyList()))) {
+            val name = path.joinToString("-") + if (value == null) "-absent" else "-unknown"
+            val changed = json(other).with(path, value)
+            val (phone, pending) = restoreAction("here-$name", changed, listOf(full))
+            val now = phone.settings.getSettings().garage.actions.single()
+            assertEquals(name, json(other).with(path, json(full).at(path)), json(now))
+            assertEquals(name, 0, pending.omitted)
+            assertEquals("$name: a token never follows to an address the backup does not say", if (path == listOf("url")) "mine" else "theirs", phone.secrets.getToken("door", now.url))
+
+            val (empty, omitting) = restoreAction("new-$name", changed, emptyList())
+            val created = empty.settings.getSettings().garage.actions
+            if (value == null && path in mayBeAbsent) {
+                assertEquals(name, changed.with(path, JsonNull), json(created.single()))
+                assertEquals(name, 0, omitting.omitted)
+            } else {
+                assertEquals(name, emptyList<GarageAction>(), created)
+                assertEquals(name, 1, omitting.omitted)
+                assertNull(name, empty.secrets.getToken("door", other.url))
+            }
+        }
+    }
+
+    @Test
+    fun anExplicitNullErasesAndOneThatCannotBeNullChangesNothing() = runTest {
+        val nulls = json(other).with(listOf("body"), JsonNull).with(listOf("geofence"), JsonNull).with(listOf("method"), JsonNull)
+        val (phone, _) = restoreAction("new", nulls, listOf(full), token = null)
+        assertEquals(listOf(other.copy(body = null, geofence = null, method = GarageHttpMethod.GET)), phone.settings.getSettings().garage.actions)
+
+        val (same, _) = restoreAction("same", json(full), listOf(full), token = null)
+        assertNull(same.secrets.getToken("door", full.url))
+    }
+
+    /** Dropping the whole garage here because nothing in the file is usable would be the worst of both. */
+    @Test
+    fun actionsThatCannotBeUsedNeverEmptyTheGarageHere() = runTest {
+        val mine = full.copy(id = "mine")
+        for ((name, action) in mapOf("no address" to JsonObject(json(other) - "url"), "no id" to JsonObject(json(other) - "id"))) {
+            val (phone, pending) = restoreAction(name, action, listOf(mine), garage = GarageSettings(inRootMenu = true))
+            assertEquals(name, GarageSettings(enabled = false, actions = listOf(mine), inRootMenu = true), phone.settings.getSettings().garage)
+            assertEquals(name, 1, pending.omitted)
         }
     }
 

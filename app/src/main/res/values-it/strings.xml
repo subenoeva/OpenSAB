@@ -872,6 +872,10 @@
         <item quantity="one">%d file non è utilizzabile e verrà saltato.</item>
         <item quantity="other">%d file non sono utilizzabili e verranno saltati.</item>
     </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d azione del garage nel backup è incompleta o sconosciuta a questa versione e verrà saltata.</item>
+        <item quantity="other">%d azioni del garage nel backup sono incomplete o sconosciute a questa versione e verranno saltate.</item>
+    </plurals>
     <plurals name="backup_confirm_expiring">
         <item quantity="one">%d giro è più vecchio di quanto conserva il diario e verrà eliminato alla prossima connessione. Per tenerlo, cambia \"Conserva i giri\" o aggiungilo ai preferiti.</item>
         <item quantity="other">%d giri sono più vecchi di quanto conserva il diario e verranno eliminati alla prossima connessione. Per tenerli, cambia \"Conserva i giri\" o aggiungili ai preferiti.</item>

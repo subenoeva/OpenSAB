@@ -193,12 +193,12 @@ internal object BackupPresentation {
             is PendingImport.Backup -> {
                 val sensitive = pending.sensitive
                 val contact = sensitive?.takeIf { it.hasContact && !pending.keepsSafety }?.contactPhone?.trim().orEmpty()
-                val actions = sensitive?.garage?.actions.orEmpty()
+                val actions = pending.garageActions
                 val personal = listOfNotNull(
                     contact.takeIf { it.isNotEmpty() }?.let {
                         BackupLine.Text(R.string.backup_confirm_contact, short(listOf(sensitive?.contactName.orEmpty().trim(), it).filter(String::isNotEmpty).joinToString(" · ")))
                     },
-                    actions.takeIf { it.isNotEmpty() }?.let { BackupLine.Text(R.string.backup_confirm_garage, short(it.joinToString { action -> action.name })) },
+                    actions.takeIf { it.isNotEmpty() }?.let { BackupLine.Text(R.string.backup_confirm_garage, short(it.joinToString())) },
                 ).ifEmpty { listOf(BackupLine.Text(R.string.backup_confirm_not_sensitive)) }
                 val without = listOfNotNull(
                     BackupLine.Text(R.string.backup_confirm_no_phrases).takeIf { sensitive == null },
@@ -207,7 +207,8 @@ internal object BackupPresentation {
                 BackupConfirmation(
                     R.string.backup_confirm_restore_title,
                     R.string.backup_confirm_restore,
-                    listOf(BackupLine.Text(R.string.backup_confirm_settings)) + rides + without + personal + expiring +
+                    listOf(BackupLine.Text(R.string.backup_confirm_settings)) + rides + without + personal +
+                        listOfNotNull(count(R.plurals.backup_confirm_omitted, pending.omitted)) + expiring +
                         BackupLine.Text(R.string.backup_confirm_trust),
                 )
             }

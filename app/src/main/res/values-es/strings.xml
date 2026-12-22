@@ -893,6 +893,11 @@
         <item quantity="many">%d archivos no se pueden usar y se omitirán.</item>
         <item quantity="other">%d archivos no se pueden usar y se omitirán.</item>
     </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d acción de garaje de la copia está incompleta o esta versión no la reconoce y se omitirá.</item>
+        <item quantity="many">%d acciones de garaje de la copia están incompletas o esta versión no las reconoce y se omitirán.</item>
+        <item quantity="other">%d acciones de garaje de la copia están incompletas o esta versión no las reconoce y se omitirán.</item>
+    </plurals>
     <plurals name="backup_confirm_expiring">
         <item quantity="one">%d ruta es más antigua de lo que conserva el diario y se borrará en la próxima conexión. Para conservarla, cambia \"Conservar rutas\" o márcala como favorita.</item>
         <item quantity="many">%d rutas son más antiguas de lo que conserva el diario y se borrarán en la próxima conexión. Para conservarlas, cambia \"Conservar rutas\" o márcalas como favoritas.</item>

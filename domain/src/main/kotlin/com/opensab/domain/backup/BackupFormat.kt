@@ -1,5 +1,6 @@
 package com.opensab.domain.backup
 
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.ride.importer.RideImportRules
 import com.opensab.domain.ride.store.RideDocument
@@ -8,10 +9,22 @@ import com.opensab.domain.ride.store.TrackCodec
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import java.io.IOException
 
 enum class BackupProblem {
@@ -107,16 +120,24 @@ internal data class BackupManifest(
 /** What can call somebody, open something, identify a person or is in the rider's own words. Never in a log: see [toString]. */
 @Serializable
 data class SensitiveSettings(
-    val contactName: String = "",
+    val contactName: String? = null,
     val contactPhone: String = "",
-    val garage: GarageSettings = GarageSettings(),
-    /** Bearer tokens by action id. */
-    val tokens: Map<String, String> = emptyMap(),
+    /** The garage as [GarageSettings] writes it, with only the keys the backup has. */
+    val garage: JsonObject = JsonObject(emptyMap()),
+    /** Bearer tokens by action id. A null says there was none; an absent one says nothing. */
+    val tokens: Map<String, String?> = emptyMap(),
     /** Every other sensitive setting, as [AppSettings] writes it. Only the keys the backup has. */
     val settings: JsonObject = JsonObject(emptyMap()),
 ) {
     /** False when the restore leaves the phone's own contact: this one could not be called. */
     val hasContact: Boolean get() = CrashAlertSettings(emergencyContactPhone = contactPhone).dialablePhone() != null
+
+    /** The address of each action by id, null when the backup does not say it. */
+    internal val garageUrls: Map<String, String?>
+        get() = (garage["actions"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .mapNotNull { action -> action.text("id")?.let { it to action.text("url") } }.toMap()
+
+    private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     override fun toString(): String = "SensitiveSettings(<redacted>)"
 }
@@ -131,7 +152,7 @@ internal object BackupSettings {
         "autoConnect", "autoDisconnect", "keepScreenOnWhileRiding", "showOnLockScreen", "themeMode",
         "rootMenuOrder", "rootMenuHidden",
         "favoriteMediaPackage", "autoResumeMusicOnConnect", "autoPauseMusicOnDisconnect", "handlebarVolumeControl",
-        "muteAction", "musicAutoReturnSeconds",
+        "muteAction", "holdDownAction", "musicAutoReturnSeconds",
         "interceptGpsNotifications", "temperatureUnit", "inboundCallMode", "inboundMessageMode",
         "soundCuesEnabled", "voiceVerbosityChoice", "quickMessagesEnabled",
         "replySentLingerSeconds", "weatherRefreshMinutes", "sabModeWaitSeconds", "ctsClockSync",
@@ -149,7 +170,7 @@ internal object BackupSettings {
     val LOCAL = setOf("permissionsIntroSeen", "restoredBy")
 
     /** Sensitive, with a place of their own in [SensitiveSettings]. */
-    private val APART = setOf("safety.emergencyContactName", "safety.emergencyContactPhone", "garage.enabled", "garage.actions")
+    private val APART = setOf("safety.emergencyContactName", "safety.emergencyContactPhone", "garage.enabled", "garage.actions", "garage.inRootMenu")
 
     fun public(settings: AppSettings): JsonObject = public(tree(settings))
 
@@ -171,46 +192,108 @@ internal object BackupSettings {
     /** Its Bluetooth address follows the rider's motorcycle anywhere, and its name may be the rider's own. */
     fun withoutMotorcycle(ride: RideDocument): RideDocument = ride.copy(vehicleAddress = null, vehicleName = null)
 
+    /** [omitted] elements of the backup are not here and could not be made. */
+    class Merged(val settings: AppSettings, val omitted: Int)
+
     /**
-     * [imported] over [current], key by key: what the backup does not carry, or this version cannot
-     * read, stays as this phone has it. Crash detection that protects the rider here stays exactly
-     * as it is, whatever the backup says, and it never comes back on with nobody to call.
+     * [imported] over [current], field by field: what the backup does not carry, or this version
+     * cannot read, stays as this phone has it. Crash detection that protects the rider here stays
+     * exactly as it is, whatever the backup says, and it never comes back on with nobody to call.
      */
-    fun merge(current: AppSettings, imported: JsonObject, sensitive: SensitiveSettings?): AppSettings {
-        var merged = overlay(tree(current), public(imported))
-        if (sensitive != null) merged = overlay(merged, sensitive.settings)
+    fun merge(current: AppSettings, imported: JsonObject, sensitive: SensitiveSettings?): Merged {
+        val overlay = Overlay()
+        var merged = overlay.over(tree(current), public(imported))
+        if (sensitive != null) {
+            merged = overlay.over(merged, sensitive(sensitive.settings))
+            merged = overlay.over(merged, JsonObject(mapOf("garage" to sensitive.garage)))
+        }
         val settings = BackupFormat.json.decodeFromJsonElement(AppSettings.serializer(), merged)
         val saysSafety = (imported["safety"] as? JsonObject)?.containsKey("enabled") == true
-        return settings.copy(
-            safety = if (protects(current.safety)) current.safety else safety(settings.safety, sensitive, saysSafety),
-            garage = sensitive?.garage?.actions?.takeIf { it.isNotEmpty() }?.let { settings.garage.copy(actions = it) } ?: current.garage,
-            permissionsIntroSeen = current.permissionsIntroSeen,
-            restoredBy = current.restoredBy,
+        return Merged(
+            settings.copy(
+                safety = if (protects(current.safety)) current.safety else safety(settings.safety, sensitive, saysSafety),
+                // With no action to bring, its switches are not for the ones here.
+                garage = if (fromBackup(settings, sensitive).isEmpty()) current.garage else settings.garage,
+                permissionsIntroSeen = current.permissionsIntroSeen,
+                restoredBy = current.restoredBy,
+            ),
+            overlay.omitted,
         )
     }
 
-    /** Each key of [patch] on its own, so one that cannot be read never takes another with it. */
-    private fun overlay(base: JsonObject, patch: JsonObject): JsonObject =
-        leaves(patch).fold(base) { tree, (path, value) ->
-            val changed = tree.with(path, value)
-            try {
-                STRICT.decodeFromJsonElement(AppSettings.serializer(), changed)
-                changed
-            } catch (_: IllegalArgumentException) {
-                tree
-            }
-        }
-
-    private fun leaves(tree: JsonObject, under: List<String> = emptyList()): List<Pair<List<String>, JsonElement>> =
-        tree.flatMap { (name, value) -> if (value is JsonObject) leaves(value, under + name) else listOf(under + name to value) }
-
-    private fun JsonObject.with(path: List<String>, value: JsonElement): JsonObject {
-        val name = path.first()
-        return JsonObject(this + (name to if (path.size == 1) value else ((this[name] as? JsonObject) ?: JsonObject(emptyMap())).with(path.drop(1), value)))
+    /** The garage actions in [merged] that the backup has too. */
+    fun fromBackup(merged: AppSettings, sensitive: SensitiveSettings?): List<GarageAction> {
+        val ids = sensitive?.garageUrls.orEmpty().keys
+        return merged.garage.actions.filter { it.id in ids }
     }
 
-    /** Where [BackupFormat.json] would put a default, this one refuses. */
-    private val STRICT = Json { ignoreUnknownKeys = true }
+    /**
+     * What an element that is not on this phone can do without. Any other field it lacks leaves it
+     * out: the default of the app is not what the rider had.
+     */
+    private val MAY_BE_ABSENT = setOf("garage.actions.body", "garage.actions.geofence")
+
+    /**
+     * The one place where a backup is laid over what is here, the same at any depth. A field that is
+     * absent, or that its type does not take, stays as it is here; a null erases where the type
+     * allows it. Elements with an id are matched by it, and one that is not here is made only whole.
+     */
+    private class Overlay {
+        var omitted = 0
+            private set
+
+        fun over(here: JsonObject, from: JsonObject): JsonObject = merge("", AppSettings.serializer().descriptor, here, from) as JsonObject
+
+        /** Null when there is nothing [here] and [from] is not enough. */
+        private fun merge(path: String, type: SerialDescriptor, here: JsonElement?, from: JsonElement): JsonElement? = when {
+            from is JsonNull -> if (type.isNullable) from else here
+            type.kind == StructureKind.CLASS -> fields(path, type, here, from)
+            type.kind == StructureKind.LIST -> list(path, type.getElementDescriptor(0), here, from)
+            fits(type, from) -> from
+            else -> here
+        }
+
+        private fun fields(path: String, type: SerialDescriptor, here: JsonElement?, from: JsonElement): JsonElement? {
+            if (from !is JsonObject) return here
+            val own = here as? JsonObject
+            val fields = mutableMapOf<String, JsonElement>()
+            for (n in 0 until type.elementsCount) {
+                val name = type.getElementName(n)
+                val at = if (path.isEmpty()) name else "$path.$name"
+                val mine = own?.get(name)
+                val theirs = from[name]
+                val value = if (theirs == null) mine else merge(at, type.getElementDescriptor(n), mine, theirs)
+                if (value != null) fields[name] = value
+                else if (theirs != null || at !in MAY_BE_ABSENT) return here
+            }
+            return JsonObject(fields)
+        }
+
+        private fun list(path: String, item: SerialDescriptor, here: JsonElement?, from: JsonElement): JsonElement? {
+            if (from !is JsonArray) return here
+            if (item.kind != StructureKind.CLASS || "id" !in item.elementNames) {
+                // Nothing tells its elements apart, so it comes whole or not at all.
+                return JsonArray(from.map { merge(path, item, null, it) ?: return here })
+            }
+            val mine = (here as? JsonArray).orEmpty().associateBy { (it as JsonObject)["id"] }
+            val elements = from.mapNotNull { merge(path, item, mine[(it as? JsonObject)?.get("id")], it) }
+            omitted += from.size - elements.size
+            return if (elements.isEmpty() && from.isNotEmpty()) here else JsonArray(elements)
+        }
+
+        private fun fits(type: SerialDescriptor, value: JsonElement): Boolean {
+            if (value !is JsonPrimitive) return false
+            return when (type.kind) {
+                PrimitiveKind.STRING -> value.isString
+                SerialKind.ENUM -> value.isString && value.content in type.elementNames
+                PrimitiveKind.BOOLEAN -> !value.isString && value.booleanOrNull != null
+                PrimitiveKind.INT -> !value.isString && value.intOrNull != null
+                PrimitiveKind.LONG -> !value.isString && value.longOrNull != null
+                PrimitiveKind.DOUBLE -> !value.isString && value.doubleOrNull?.isFinite() == true
+                else -> false
+            }
+        }
+    }
 
     /** On, and with somebody to call. */
     fun protects(safety: CrashAlertSettings): Boolean = safety.enabled && safety.dialablePhone() != null
@@ -218,7 +301,11 @@ internal object BackupSettings {
     /** [merged] has this phone's contact. [said] is false when the backup does not say whether it was on. */
     private fun safety(merged: CrashAlertSettings, sensitive: SensitiveSettings?, said: Boolean): CrashAlertSettings {
         val contact = sensitive?.takeIf { it.hasContact }
-        val safety = if (contact == null) merged else merged.copy(emergencyContactName = contact.contactName, emergencyContactPhone = contact.contactPhone)
+        val safety = if (contact == null) merged else merged.copy(
+            // The name here is of the number here: it is not put on another one.
+            emergencyContactName = contact.contactName ?: merged.emergencyContactName.takeIf { contact.contactPhone == merged.emergencyContactPhone }.orEmpty(),
+            emergencyContactPhone = contact.contactPhone,
+        )
         return if (said) safety.copy(enabled = protects(safety)) else safety
     }
 

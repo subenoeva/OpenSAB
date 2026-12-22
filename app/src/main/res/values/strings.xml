@@ -888,6 +888,10 @@
         <item quantity="one">%d file could not be used and will be skipped.</item>
         <item quantity="other">%d files could not be used and will be skipped.</item>
     </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d garage action in the backup is incomplete or not known to this version and will be skipped.</item>
+        <item quantity="other">%d garage actions in the backup are incomplete or not known to this version and will be skipped.</item>
+    </plurals>
     <plurals name="backup_confirm_expiring">
         <item quantity="one">%d ride is older than the ride log keeps and will be deleted at the next connection. Change \"Keep rides\" or mark it as a favourite to keep it.</item>
         <item quantity="other">%d rides are older than the ride log keeps and will be deleted at the next connection. Change \"Keep rides\" or mark them as favourites to keep them.</item>

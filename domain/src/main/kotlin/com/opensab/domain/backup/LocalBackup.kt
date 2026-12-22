@@ -1,6 +1,7 @@
 package com.opensab.domain.backup
 
 import com.opensab.domain.garage.GarageSecretStore
+import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.garage.GarageUrlOrigin
 import com.opensab.domain.garage.TokenChange
 import com.opensab.domain.ride.importer.GpxException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -44,6 +46,10 @@ sealed interface PendingImport {
         val sensitive: SensitiveSettings?,
         /** This phone's crash detection protects the rider: it stays, and the one in the backup is not used. */
         val keepsSafety: Boolean,
+        /** The names of the garage actions that the restore will leave here, when they come from the backup. */
+        val garageActions: List<String>,
+        /** Actions in the backup that lack something, or have it as this version does not know, and are not on this phone to complete them. */
+        val omitted: Int,
     ) : PendingImport
 
     class Gpx internal constructor(
@@ -127,7 +133,7 @@ class LocalBackup(
     private fun sensitiveOf(current: AppSettings) = SensitiveSettings(
         contactName = current.safety.emergencyContactName,
         contactPhone = current.safety.emergencyContactPhone,
-        garage = current.garage,
+        garage = BackupFormat.json.encodeToJsonElement(GarageSettings.serializer(), current.garage).jsonObject,
         tokens = current.garage.actions.mapNotNull { action -> secrets.getToken(action.id, action.url)?.let { action.id to it } }.toMap(),
         settings = BackupSettings.sensitive(current),
     )
@@ -138,9 +144,13 @@ class LocalBackup(
         BackupReader(file, clock()).use { backup ->
             val current = settings.getSettings()
             val staged = importer.stage(backup.rides())
-            val retention = BackupSettings.merge(current, backup.settings, backup.sensitive).rides.retention
+            val merged = BackupSettings.merge(current, backup.settings, backup.sensitive)
+            val retention = merged.settings.rides.retention
             val expiring = (library.rides.value + staged.rides).count { retention.expires(it, clock()) }
-            PendingImport.Backup(staged, expiring, backup.settings, backup.sensitive, BackupSettings.protects(current.safety))
+            PendingImport.Backup(
+                staged, expiring, backup.settings, backup.sensitive, BackupSettings.protects(current.safety),
+                garageActions = BackupSettings.fromBackup(merged.settings, backup.sensitive).map { it.name }, omitted = merged.omitted,
+            )
         }
     }
 
@@ -199,12 +209,12 @@ class LocalBackup(
      */
     private suspend fun restore(pending: PendingImport.Backup): Boolean {
         settle()
-        val slots = pending.sensitive?.garage?.actions.orEmpty().map { TokenSlot(it.id, it.url) }
         val safetyKept: Boolean
         settled = false
         try {
-            safetyKept = BackupSettings.protects(writeSettings(pending, slots).safety)
-            for (slot in slots) {
+            val written = writeSettings(pending)
+            safetyKept = BackupSettings.protects(written.before.safety)
+            for (slot in written.replaced) {
                 if ((1..ATTEMPTS).none { secrets.replaceTokens(listOf(putAside(slot, pending))) }) throw IOException("A token keeps changing")
             }
             importer.commit(pending.staged)
@@ -223,13 +233,14 @@ class LocalBackup(
     /**
      * The first write of a restore, and the one that says it wrote: until it lands there is nothing to
      * undo. It lands only over the settings the journal knows; if the rider has changed them, again.
-     * @return the settings it replaced.
      */
-    private suspend fun writeSettings(pending: PendingImport.Backup, slots: List<TokenSlot>): AppSettings {
+    private suspend fun writeSettings(pending: PendingImport.Backup): RestoreJournal {
         repeat(ATTEMPTS) {
             val before = settings.getSettings()
-            val after = BackupSettings.merge(before, pending.settings, pending.sensitive).copy(restoredBy = pending.staged.folder)
-            RestoreJournal.save(journal, RestoreJournal(pending.staged.folder, before, after, slots))
+            val after = BackupSettings.merge(before, pending.settings, pending.sensitive).settings.copy(restoredBy = pending.staged.folder)
+            val slots = BackupSettings.fromBackup(after, pending.sensitive).map { TokenSlot(it.id, it.url) }
+            val entry = RestoreJournal(pending.staged.folder, before, after, slots)
+            RestoreJournal.save(journal, entry)
             for (slot in slots) {
                 putAside(slot, pending)
             }
@@ -238,15 +249,20 @@ class LocalBackup(
                 written = it == before
                 if (written) after else it
             }
-            if (written) return before
+            if (written) return entry
         }
         throw IOException("The settings keep changing")
     }
 
-    /** Keeps both ends of the change that [slot] is about to go through. An action the backup has no token for keeps its own. */
+    /**
+     * Keeps both ends of the change that [slot] is about to go through. An action the backup says no
+     * token for keeps its own, and so does one whose address it does not say: a token is only for its own.
+     */
     private fun putAside(slot: TokenSlot, pending: PendingImport.Backup): TokenChange {
         val current = secrets.getToken(slot.actionId, slot.url)
-        val wanted = pending.sensitive?.tokens?.get(slot.actionId)?.trim()?.ifEmpty { null } ?: current
+        val sensitive = pending.sensitive
+        val says = sensitive != null && slot.actionId in sensitive.tokens && sensitive.garageUrls[slot.actionId] == slot.url
+        val wanted = if (says) sensitive.tokens[slot.actionId]?.trim()?.ifEmpty { null } else current
         if (secrets.getToken(slot.undoId, slot.url) != current) secrets.setToken(slot.undoId, slot.url, current)
         if (secrets.getToken(slot.appliedId, slot.url) != wanted) secrets.setToken(slot.appliedId, slot.url, wanted)
         return TokenChange(slot.actionId, slot.url, from = current, to = wanted)

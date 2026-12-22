@@ -872,6 +872,10 @@
         <item quantity="one">%d fichier est inutilisable et sera ignoré.</item>
         <item quantity="other">%d fichiers sont inutilisables et seront ignorés.</item>
     </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d action de garage de la sauvegarde est incomplète ou inconnue de cette version et sera ignorée.</item>
+        <item quantity="other">%d actions de garage de la sauvegarde sont incomplètes ou inconnues de cette version et seront ignorées.</item>
+    </plurals>
     <plurals name="backup_confirm_expiring">
         <item quantity="one">%d trajet est plus ancien que ce que conserve le journal et sera supprimé à la prochaine connexion. Pour le garder, change \"Conserver les trajets\" ou ajoute-le aux favoris.</item>
         <item quantity="other">%d trajets sont plus anciens que ce que conserve le journal et seront supprimés à la prochaine connexion. Pour les garder, change \"Conserver les trajets\" ou ajoute-les aux favoris.</item>

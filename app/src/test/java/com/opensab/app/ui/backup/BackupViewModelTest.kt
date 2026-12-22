@@ -3,6 +3,8 @@ package com.opensab.app.ui.backup
 import com.opensab.app.R
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.domain.backup.LocalBackup
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.garage.InMemoryGarageSecretStore
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.store.CloseKind
@@ -33,6 +35,9 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BackupViewModelTest {
@@ -180,6 +185,27 @@ class BackupViewModelTest {
             val asked = Phone("new$sensitive").send(BackupUiIntent.OpenBackup("doc$sensitive")) { it.confirmation != null }
             assertEquals(if (sensitive) emptyList() else lines, asked.confirmation!!.lines.filter { it in lines })
         }
+    }
+
+    @Test
+    fun aGarageActionThatCannotBeMadeIsCountedAsSkipped() {
+        val actions = listOf(GarageAction("a", "Door", "https://a.example/"), GarageAction("b", "Gate", "https://b.example/"))
+        val old = Phone("old", AppSettings(garage = GarageSettings(actions = actions)))
+        old.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
+        old.send(BackupUiIntent.Export("doc")) { it.result != null }
+        val out = ByteArrayOutputStream()
+        ZipInputStream(documents.getValue("doc").inputStream()).use { from ->
+            ZipOutputStream(out).use { to ->
+                generateSequence { from.nextEntry }.forEach { entry ->
+                    to.putNextEntry(ZipEntry(entry.name))
+                    to.write(from.readBytes().decodeToString().replace("\"url\":\"https://b.example/\",", "").toByteArray())
+                }
+            }
+        }
+        documents["less"] = out.toByteArray()
+        val lines = Phone("new").send(BackupUiIntent.OpenBackup("less")) { it.confirmation != null }.confirmation!!.lines
+        assertTrue(BackupLine.Text(R.string.backup_confirm_garage, "Door") in lines)
+        assertTrue(BackupLine.Count(R.plurals.backup_confirm_omitted, 1) in lines)
     }
 
     @Test

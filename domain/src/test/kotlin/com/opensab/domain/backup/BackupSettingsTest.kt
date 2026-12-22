@@ -1,9 +1,18 @@
 package com.opensab.domain.backup
 
 import com.opensab.domain.settings.AppSettings
+import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -15,7 +24,7 @@ class BackupSettingsTest {
         "quickReplies", "quickMessages",
         "coldStartMediaId", "coldStartMediaLabel", "coldStartMediaPackage",
         "safety.emergencyContactName", "safety.emergencyContactPhone",
-        "garage.enabled", "garage.actions",
+        "garage.enabled", "garage.actions", "garage.inRootMenu",
     )
 
     /** What lists hold goes where the list goes. */
@@ -54,5 +63,32 @@ class BackupSettingsTest {
         val settings = Json.parseToJsonElement("""{"brandNew":"x","autoConnect":true,"restoredBy":"y","rides":{"enabled":true,"brandNew":[1]}}""").jsonObject
         assertEquals("""{"autoConnect":true,"rides":{"enabled":true}}""", BackupSettings.public(settings).toString())
         assertEquals("""{"brandNew":"x","rides":{"brandNew":[1]}}""", BackupSettings.sensitive(settings).toString())
+    }
+
+    /** Every kind of value there is gets across, or the overlay would silently keep the one here. */
+    @Test
+    fun everySettingThatCanBeReadComesFromTheBackup() {
+        val json = Json { encodeDefaults = true }
+        val here = json.encodeToJsonElement(AppSettings.serializer(), AppSettings()).jsonObject
+        fun other(type: SerialDescriptor, value: JsonElement): JsonElement = when (type.kind) {
+            StructureKind.CLASS -> JsonObject((0 until type.elementsCount).associate { n ->
+                type.getElementName(n) to other(type.getElementDescriptor(n), (value as? JsonObject)?.get(type.getElementName(n)) ?: JsonNull)
+            })
+            StructureKind.LIST -> JsonArray(listOf(other(type.getElementDescriptor(0), JsonNull)))
+            SerialKind.ENUM -> JsonPrimitive(type.elementNames.last { JsonPrimitive(it) != value })
+            PrimitiveKind.STRING -> JsonPrimitive("x")
+            PrimitiveKind.BOOLEAN -> JsonPrimitive((value as? JsonPrimitive)?.booleanOrNull != true)
+            PrimitiveKind.INT -> JsonPrimitive(7)
+            PrimitiveKind.DOUBLE -> JsonPrimitive(1.5)
+            else -> throw AssertionError("a kind the overlay does not read: ${type.kind}")
+        }
+        val there = other(AppSettings.serializer().descriptor, here).jsonObject
+        val sensitive = SensitiveSettings("x", "112", there.getValue("garage").jsonObject, settings = BackupSettings.sensitive(there))
+        val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive)
+        val expected = json.decodeFromJsonElement(AppSettings.serializer(), there).let {
+            it.copy(safety = it.safety.copy(emergencyContactPhone = "112"), permissionsIntroSeen = false, restoredBy = null)
+        }
+        assertEquals(expected, merged.settings)
+        assertEquals(0, merged.omitted)
     }
 }

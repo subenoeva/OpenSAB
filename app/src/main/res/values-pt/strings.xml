@@ -872,6 +872,10 @@
         <item quantity="one">%d ficheiro não pode ser usado e será ignorado.</item>
         <item quantity="other">%d ficheiros não podem ser usados e serão ignorados.</item>
     </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d ação da garagem da cópia está incompleta ou não é reconhecida por esta versão e será ignorada.</item>
+        <item quantity="other">%d ações da garagem da cópia estão incompletas ou não são reconhecidas por esta versão e serão ignoradas.</item>
+    </plurals>
     <plurals name="backup_confirm_expiring">
         <item quantity="one">%d viagem é mais antiga do que o diário conserva e será eliminada na próxima ligação. Para a manteres, altera \"Conservar viagens\" ou marca-a como favorita.</item>
         <item quantity="other">%d viagens são mais antigas do que o diário conserva e serão eliminadas na próxima ligação. Para as manteres, altera \"Conservar viagens\" ou marca-as como favoritas.</item>

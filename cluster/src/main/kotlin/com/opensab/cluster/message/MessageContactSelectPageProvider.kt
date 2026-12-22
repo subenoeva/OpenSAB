@@ -343,7 +343,8 @@ internal class MessageContactSelectPageProvider(
                     MirrorActionToken.GO_BACK
                 },
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = face.targets
             ),
             // The compose page does not show who it writes to, so this is where that is settled.
             MirrorAction(

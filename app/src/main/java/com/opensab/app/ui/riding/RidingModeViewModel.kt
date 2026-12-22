@@ -91,11 +91,10 @@ class RidingModeViewModel @Inject constructor(
         inputDispatcher.injectMirrorPress(functionId, renderToken, pressedAt).logRefusal()
     }
 
-    /** What is mounted right now, as long as it is still the frame [renderToken] names. */
+    /** What [renderToken] names, as long as it is a drawing of the page that is up. */
     private fun mirrorAt(renderToken: Long): MirrorState.Projecting? =
-        (ridingStageOf(sabSessions.state.value, projectionMirror.state.value) as? RidingStage.Live)
-            ?.mirror
-            ?.takeIf { it.renderToken == renderToken }
+        projectionMirror.drawing(renderToken)
+            ?.takeIf { ridingStageOf(sabSessions.state.value, projectionMirror.state.value) is RidingStage.Live }
 
     /** A touch that crossed with the cluster taking its screen back: the new state already says so. */
     private fun Result<Unit>.logRefusal() {

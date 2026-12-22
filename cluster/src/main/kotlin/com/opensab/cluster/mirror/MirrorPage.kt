@@ -89,8 +89,11 @@ sealed interface MirrorPurpose {
  * A touch on the phone is held to its subject always, whether or not the action commits: it acts on the
  * object that was drawn under the finger, and does nothing if the page is about another by the time it
  * gets here. So set it on every action that acts on something that can be replaced while the page
- * stays: opening an entry, putting a message away, answering a call. Leave it null when there is no
- * such object: cursors, volume, going back.
+ * stays: opening an entry, putting a message away, answering a call. It is what decides, and neither
+ * the place it was drawn in nor how many times it was drawn since. An entry that opens one thing or
+ * another depending on what is going on names what it would open. Leave it null when there is no such
+ * object: cursors, volume, going back; but a key whose way back depends on the step of the page names
+ * what the step is about.
  *
  * A subject is compared with `equals` and never shown or sent to the cluster. Build it from ids, not
  * from names, phone numbers or URLs, and return an equal one for as long as the object is the same: a

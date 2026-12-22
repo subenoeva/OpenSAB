@@ -12,6 +12,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
+import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.cluster.safety.AlertSnapshot
@@ -158,12 +159,28 @@ class RidingModeViewModelTest {
         }
     }
 
+    /** The engine tells whether it is still about the same thing. Here it only has to get there. */
     @Test
-    fun `an order made on a frame already replaced is dropped`() = runTest {
+    fun `an order reaches the engine although the page was drawn again`() = runTest {
         observe()
         input.enterMode(DashboardMode.SAB_MODE)
         val old = mount(open, content = items)
         mount(open, content = items)
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))
+        runCurrent()
+
+        assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
+        assertEquals(listOf(2), input.injectedSelections)
+    }
+
+    @Test
+    fun `an order made on a page already replaced is dropped`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        val old = mount(open, content = items)
+        mirror.publishPage((mirror.state.value as MirrorState.Projecting).page, emptyList(), mount = "another")
 
         viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
         viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))

@@ -286,6 +286,22 @@ class RidingModeScreenTest {
         assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
     }
 
+    /** A route starting changes what Navigation opens, and that is no reason to move the list. */
+    @Test
+    fun theListStaysTurnedWhenAnEntryOpensSomethingElse() {
+        val list = MirrorContent.Items(
+            List(12) { MirrorItem("Entry $it", accent = ColorId.BLUE, subject = it to "menu") }, 0
+        )
+        show(live(list, menu))
+        composeTestRule.onNodeWithContentDescription(text(R.string.riding_list_next)).performClick()
+        composeTestRule.onNodeWithText("Entry 0").assertDoesNotExist()
+
+        state = live(list.copy(entries = list.entries.map { it.copy(subject = it.title to "live") }), menu)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Entry 0").assertDoesNotExist()
+    }
+
     private companion object {
         val portrait = DpSize(412.dp, 892.dp)
     }

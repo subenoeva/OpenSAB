@@ -55,7 +55,7 @@ class MirrorAlertTapTest {
         composeTestRule.setContent {
             ClusterMirrorCard(
                 state = state,
-                onAction = { pressed += it },
+                onAction = { functionId, _ -> pressed += functionId },
                 onCancelAlert = { cancelled += it },
                 onRequestHandover = {},
             )

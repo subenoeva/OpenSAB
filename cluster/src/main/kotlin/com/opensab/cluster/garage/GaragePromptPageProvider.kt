@@ -94,6 +94,7 @@ class GaragePromptPageProvider(
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
                     enabled = waiting,
+                    commitsHere = true,
                 ),
                 MirrorAction(
                     token = MirrorActionToken.OPEN_ROOT_MENU,

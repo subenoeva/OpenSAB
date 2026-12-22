@@ -30,6 +30,9 @@ enum class MirrorActionToken {
     // Replying to a message
     REPLY_MESSAGE, SEND_MESSAGE, RETRY_DICTATION, CANCEL_DICTATION, QUICK_REPLIES,
 
+    // What holding ▼ does when it is not the mute
+    OPEN_GARAGE, SWITCH_MUSIC_NAVIGATION,
+
     // Modal layer
     DISMISS
 }
@@ -41,6 +44,24 @@ enum class MirrorActionToken {
  * [HEADER] is reserved for the escape back to the root carousel, which every page maps to `MENU`.
  */
 enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
+
+/**
+ * What an action is for, when a plain touch on the phone is not enough to do it.
+ *
+ * The page declares it, because only the page knows: `DISMISS` clears a notice in one place and
+ * stops an SOS in another. The engine refuses a touch on anything but [Ordinary], so a mistake in a
+ * screen cannot get past it; the handlebar is not affected.
+ */
+sealed interface MirrorPurpose {
+
+    data object Ordinary : MirrorPurpose
+
+    /** Stops a crash alert. The phone does it through the alert's own controller. */
+    data object CancelCrash : MirrorPurpose
+
+    /** Opens a door or fires a webhook. [reference] names the action and means nothing else. */
+    data class TriggerGarage(val reference: String) : MirrorPurpose
+}
 
 /**
  * One touch target of the mirror. A tap emits exactly [functionId] as a synthetic handlebar press.
@@ -67,13 +88,24 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * The comparison is made on the frame, so two choices that render alike count as the same one unless
  * the action names its [subject]: the very object the press would act on, such as a door, a contact or
  * a phrase. The press then also needs the subject to equal the one the accepted frame was drawn for.
- * Set it whenever two objects can read the same, and leave it null when the frame says it all.
+ *
+ * A touch on the phone is held to its subject always, whether or not the action commits: it acts on the
+ * object that was drawn under the finger, and does nothing if the page is about another by the time it
+ * gets here. So set it on every action that acts on something that can be replaced while the page
+ * stays: opening an entry, putting a message away, answering a call. It is what decides, and neither
+ * the place it was drawn in nor how many times it was drawn since. An entry that opens one thing or
+ * another depending on what is going on names what it would open. Leave it null when there is no such
+ * object: cursors, volume, going back; but a key whose way back depends on the step of the page names
+ * what the step is about.
+ *
+ * Answering, rejecting and hanging up are the exception: they reach the call they were drawn for, if it
+ * is still on, although the page is about another by then.
  *
  * A subject is compared with `equals` and never shown or sent to the cluster. Build it from ids, not
  * from names, phone numbers or URLs, and return an equal one for as long as the object is the same: a
  * new instance without `equals` on every [PageProvider.mirror][com.opensab.cluster.PageProvider.mirror]
  * would drop every press. If the same object can be offered again as a new question, include which
- * time it is. It only counts on an action that [commits].
+ * time it is. On the handlebar it only counts on an action that [commits].
  */
 data class MirrorAction(
     val token: MirrorActionToken,
@@ -82,9 +114,15 @@ data class MirrorAction(
     val aliases: Set<FunctionId> = emptySet(),
     val enabled: Boolean = true,
     val commitsHere: Boolean = false,
-    val subject: Any? = null
+    val subject: Any? = null,
+    val purpose: MirrorPurpose = MirrorPurpose.Ordinary
 ) {
     val commits: Boolean get() = commitsHere || token in COMMITTING_TOKENS
+
+    /** The [subject] can be a contact or a message. */
+    override fun toString(): String =
+        "MirrorAction(token=$token, functionId=$functionId, slot=$slot, enabled=$enabled, commits=$commits, " +
+            "purpose=$purpose, hasSubject=${subject != null})"
 }
 
 /** `REPLY_MESSAGE` is here because the reply page does not show who it answers. */
@@ -101,6 +139,8 @@ private val COMMITTING_TOKENS = setOf(
  * [title] and [lines] are the very strings the cluster received, shown verbatim: they are the
  * rider's context, not app copy. Everything the app words itself travels as a token.
  *
+ * [content] is what the source knows beyond those strings; see [MirrorContent].
+ *
  * [alertRun] is the crash alert the page draws, if it draws one. A tap on it can cancel that run and
  * no other, so a surface must not let a touch that began on one run finish on the next.
  */
@@ -110,14 +150,11 @@ data class MirrorPage(
     val lines: List<String>,
     val accent: ColorId,
     val actions: List<MirrorAction>,
+    val content: MirrorContent = MirrorContent.Lines,
     val alertRun: AlertRunId? = null
 ) {
-    /**
-     * Whether this is the page of a call. A tap on it is about the call that was under the finger, even
-     * if the page has been drawn again since, so a surface passes it on with the token of that drawing.
-     */
-    val isCall: Boolean
-        get() = actions.any { it.token == MirrorActionToken.HANG_UP || it.token == MirrorActionToken.REJECT_CALL }
+    override fun toString(): String =
+        "MirrorPage(pageName=$pageName, lines=${lines.size}, actions=$actions, content=$content, alertRun=$alertRun)"
 }
 
 /**
@@ -129,7 +166,9 @@ data class MirrorPopUp(
     val message: String,
     val priority: PopUpPriority,
     val actions: List<MirrorAction>
-)
+) {
+    override fun toString(): String = "MirrorPopUp(messageChars=${message.length}, priority=$priority, actions=$actions)"
+}
 
 /**
  * The requestId a page renders with when it is only being read for the mirror.
@@ -154,14 +193,16 @@ const val MIRROR_REQUEST_ID: Int = 0
 fun mirrorPageOf(
     pageName: String,
     frame: ProjectionFrame,
-    actions: List<MirrorAction>
+    actions: List<MirrorAction>,
+    content: MirrorContent = MirrorContent.Lines
 ): MirrorPage = when (frame) {
     is ProjectionFrame.LiveScreen -> MirrorPage(
         pageName = pageName,
         title = frame.headerText,
         lines = contentLines(frame.contentTextLine1, frame.contentTextLine2),
         accent = frame.headerBgColorId,
-        actions = actions
+        actions = actions,
+        content = content
     )
 
     is ProjectionFrame.MenuScreen -> MirrorPage(
@@ -169,7 +210,8 @@ fun mirrorPageOf(
         title = frame.headerText,
         lines = contentLines(frame.contentTextLine1, frame.contentTextLine2),
         accent = frame.headerBgColorId,
-        actions = actions
+        actions = actions,
+        content = content
     )
 
     else -> error(

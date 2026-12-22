@@ -42,6 +42,16 @@ class RidesViewModelTest {
     }
 
     @Test
+    fun ridesKeptAsideByAnImportAreAnnounced() = runTest {
+        library.waiting.value = 2
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            assertEquals(2, expectMostRecentItem().waiting)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun tappingARideOpensIt() = runTest {
         val viewModel = viewModel()
         viewModel.uiEvents.test {

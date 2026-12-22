@@ -1,6 +1,5 @@
 package com.opensab.cluster.rootmenu
 
-import com.opensab.cluster.allRootMenuEntries
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -10,6 +9,7 @@ import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WmoCaption
 import com.opensab.sab.protocol.projection.IconId
@@ -46,7 +46,7 @@ class RootMenuContentIconTest {
 
     private fun frames(): List<Pair<String, ProjectionFrame.MenuScreen>> {
         val menu = RootMenuPageProvider(
-            entries = allRootMenuEntries(),
+            entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             musicState = MutableStateFlow(
                 MusicState(
                     metadata = TrackMetadata(title = "Grief", artist = "Earl Sweatshirt"),
@@ -120,7 +120,7 @@ class RootMenuContentIconTest {
     @Test
     fun `should keep the feature icon on an entry with no second line`() {
         val idle = RootMenuPageProvider(
-            entries = allRootMenuEntries(),
+            entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             pageFactory = { _ -> error("no entry is opened here") },
             copy = englishClusterText,
             musicState = null,
@@ -157,7 +157,7 @@ class RootMenuContentIconTest {
     @Test
     fun `should keep the icon when a track has no artist`() {
         val menu = RootMenuPageProvider(
-            entries = allRootMenuEntries(),
+            entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             musicState = MutableStateFlow(
                 MusicState(
                     metadata = TrackMetadata(title = "", artist = "Earl Sweatshirt"),

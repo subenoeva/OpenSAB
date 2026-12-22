@@ -1,5 +1,6 @@
 package com.opensab.app.session
 
+import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.cluster.NoInterruptions
 import com.opensab.app.di.OrchestratorModule
@@ -191,6 +192,7 @@ internal fun TestScope.sessionIntegrationRig(
         localAiEngine = com.opensab.domain.ai.NoOpLocalAiEngine,
         rideRecorder = IdleRideRecorder.create(),
         rideSink = IdleRideRecorder.sink,
+        localBackup = idleLocalBackup(),
         crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
             controller = com.opensab.cluster.safety.CrashAlertController(
                 alertScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
@@ -215,6 +217,7 @@ internal fun TestScope.sessionIntegrationRig(
             locationGranted = kotlinx.coroutines.flow.MutableStateFlow(false),
             positionSource = { kotlinx.coroutines.flow.emptyFlow() },
         ),
+        garageActionRunner = com.opensab.cluster.garage.inertGarageRunner(),
     )
     return SessionIntegrationRig(pipeline, coordinator, participants, backgroundScope.coroutineContext, testScheduler)
 }

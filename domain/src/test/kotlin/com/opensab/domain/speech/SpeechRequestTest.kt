@@ -134,6 +134,8 @@ class SpeechRequestTest {
         assertEquals(1, SpeechToken.ROOT_MUSIC_PLAYING.arity)
         assertEquals(0, SpeechToken.ROOT_MUSIC.arity)
         assertEquals(0, SpeechToken.ROOT_VOLUME.arity)
+        assertEquals(0, SpeechToken.ROOT_GARAGE.arity)
+        assertEquals(1, SpeechToken.GARAGE_ACTION.arity)
         assertEquals(1, SpeechToken.MENU_TITLE.arity)
         assertEquals(0, SpeechToken.CALL_MENU_VOICE.arity)
         assertEquals(0, SpeechToken.CALL_MENU_VOICE_DISABLED.arity)

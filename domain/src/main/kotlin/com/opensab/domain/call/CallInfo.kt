@@ -18,7 +18,15 @@ data class CallInfo(
     val timestamp: Long = System.currentTimeMillis(),
     val id: Long = 0L
 ) {
-    /** Whether [other] is this call, in whatever state. A caller that changes makes it another one. */
-    fun isSameCallAs(other: CallInfo): Boolean =
-        id == other.id && callerName == other.callerName && callerNumber == other.callerNumber
+    /** Which call this is, in whatever state. A caller that changes makes it another one. */
+    val identity: CallIdentity get() = CallIdentity(id, callerName, callerNumber)
+
+    fun isSameCallAs(other: CallInfo): Boolean = identity == other.identity
+
+    override fun toString(): String = "CallInfo(status=$status, timestamp=$timestamp)"
+}
+
+/** To compare, and not to show: it holds who is calling. See [CallInfo.identity]. */
+data class CallIdentity(val id: Long, private val callerName: String, private val callerNumber: String) {
+    override fun toString(): String = "CallIdentity(id=$id)"
 }

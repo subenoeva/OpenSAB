@@ -29,6 +29,9 @@ data class AppSettings(
     val handlebarVolumeControl: Boolean = true,
     val muteAction: MuteAction = MuteAction.PAUSE_MUSIC,
 
+    /** What holding ▼ does. The default is the one it always had: whatever [muteAction] says. */
+    val holdDownAction: HoldDownAction = HoldDownAction.MUTE,
+
     /** Stored as written; [MusicAutoReturn] normalizes it on read, never on write. */
     val musicAutoReturnSeconds: Int = MusicAutoReturn.DEFAULT_SECONDS,
 
@@ -59,8 +62,15 @@ data class AppSettings(
      */
     val soundCuesEnabled: Boolean = true,
 
-    /** In [VoiceVerbosity.NONE] nothing is spoken, but earcons still follow [soundCuesEnabled]. */
-    val voiceVerbosity: VoiceVerbosity = VoiceVerbosity.STANDARD,
+    /**
+     * In [VoiceVerbosity.NONE] nothing is spoken, but earcons still follow [soundCuesEnabled].
+     *
+     * Serialized under a new name on purpose. Every store written before carries an explicit
+     * `"voiceVerbosity"` (`encodeDefaults`), so its `STANDARD`, the default of the time, says
+     * nothing about the rider having chosen it. The adapter carries over only the other two.
+     */
+    @SerialName("voiceVerbosityChoice")
+    val voiceVerbosity: VoiceVerbosity = VoiceVerbosity.ADVANCED,
 
     /**
      * The fixed replies the rider wrote for himself, in his order.
@@ -134,7 +144,16 @@ data class AppSettings(
     val garage: GarageSettings = GarageSettings(),
     /** Whether OpenSAB checks GitHub Releases automatically on startup when not riding. */
     val autoCheckUpdates: Boolean = true,
+    /**
+     * The restore of a backup that wrote these settings, in that same write, so undoing it can tell
+     * whether it ever did. Cleared by the undo and never in a backup.
+     */
+    val restoredBy: String? = null,
 ) {
+    override fun toString(): String =
+        "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +
+            "quickMessages=${quickMessages.size})"
+
     constructor(interceptIncomingCalls: Boolean) : this(
         inboundCallMode = if (interceptIncomingCalls) InboundCallMode.ALERT else InboundCallMode.IGNORE
     )

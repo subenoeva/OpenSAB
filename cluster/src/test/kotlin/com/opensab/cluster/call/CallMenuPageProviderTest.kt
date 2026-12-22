@@ -12,9 +12,13 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.CallMenuGates
 import com.opensab.domain.contacts.CallTarget
+import com.opensab.logging.Log
+import com.opensab.logging.LogSink
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.PhoneKind
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
 import com.opensab.sab.protocol.assignment.ColorId
@@ -117,6 +121,24 @@ class CallMenuPageProviderTest {
 
         assertTrue(action is NavigationAction.Next)
         assertEquals(DialSeed.Favorites(listOf(ana)), seed)
+    }
+
+    @Test
+    fun `should log how many favourites there are and never who they are`() = runTest {
+        val ana = CallTarget("Ana Ruiz", "600100100", PhoneKind.MOBILE)
+        val lines = mutableListOf<String>()
+        val sink = LogSink { _, _, message, args -> lines += String.format(message.orEmpty(), *args) }
+        Log.install(sink)
+        try {
+            val page = menuPage(MockCallMenuAccess(CallMenuGates(voice = true, favorites = listOf(ana))))
+            backgroundScope.launch { page.work() }
+            runCurrent()
+        } finally {
+            Log.uninstall(sink)
+        }
+
+        assertTrue("got $lines", lines.any { "favorites=1" in it })
+        assertTrue("got $lines", lines.none { "Ana" in it || "600100100" in it })
     }
 
     @Test
@@ -404,10 +426,11 @@ class CallMenuPageProviderTest {
         backgroundScope.launch { page.work() }
         page.speech.test {
             val script = awaitItem()
-            assertEquals(2, script.size)
+            assertEquals(3, script.size)
             assertEquals(SpeechToken.MENU_TITLE, script[0].token)
             assertEquals(listOf(SpeechArg.Word(SpeechWord.MENU_PHONE)), script[0].args)
             assertEquals(SpeechToken.CALL_MENU_VOICE, script[1].token)
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LIST), script[2])
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -435,7 +458,7 @@ class CallMenuPageProviderTest {
         backgroundScope.launch { page.work() }
         page.speech.test {
             val script1 = awaitItem()
-            assertEquals(2, script1.size)
+            assertEquals(3, script1.size)
             assertEquals(SpeechToken.MENU_TITLE, script1[0].token)
             assertEquals(SpeechToken.CALL_MENU_VOICE_DISABLED, script1[1].token)
 

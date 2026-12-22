@@ -8,13 +8,17 @@ import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -34,6 +38,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -43,9 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
 
 /**
  * The faces of [MessageComposePageProvider] for outbound message composition and delivery.
@@ -56,7 +59,9 @@ internal sealed interface MessageComposeState {
     data object Listening : MessageComposeState
 
     /** [text] was understood and is reviewed via TTS and on the cluster screen. */
-    data class Confirming(val text: String) : MessageComposeState
+    data class Confirming(val text: String) : MessageComposeState {
+        override fun toString(): String = "Confirming(textChars=${text.length})"
+    }
 
     /** The microphone opened and nothing was understood or silence was captured. */
     data object NothingUnderstood : MessageComposeState
@@ -65,10 +70,14 @@ internal sealed interface MessageComposeState {
     data class Failed(val reason: RecognitionFailure) : MessageComposeState
 
     /** The quick replies list, with cursor on [index], returning to [from] on back. */
-    data class Choosing(val index: Int, val replies: List<String>, val from: MessageComposeState) : MessageComposeState
+    data class Choosing(val index: Int, val replies: List<String>, val from: MessageComposeState) : MessageComposeState {
+        override fun toString(): String = "Choosing(index=$index, replies=${replies.size}, from=$from)"
+    }
 
     /** [text] is being transmitted through telephony via [SmsSender]. */
     data class Sending(val text: String) : MessageComposeState {
+        override fun toString(): String = "Sending(textChars=${text.length})"
+
         private val started = java.util.concurrent.atomic.AtomicBoolean()
         fun tryStart(): Boolean = started.compareAndSet(false, true)
     }
@@ -77,7 +86,9 @@ internal sealed interface MessageComposeState {
     data object Sent : MessageComposeState
 
     /** The transmission failed and [text] is kept for retry. */
-    data class NotSent(val text: String) : MessageComposeState
+    data class NotSent(val text: String) : MessageComposeState {
+        override fun toString(): String = "NotSent(textChars=${text.length})"
+    }
 }
 
 /**
@@ -113,14 +124,17 @@ internal class MessageComposePageProvider(
     val state: StateFlow<MessageComposeState> = _state.asStateFlow()
 
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is MessageComposeState.Confirming -> listOf(SpeechRequest(SpeechToken.MESSAGE_CONFIRM, SpeechArg.Text(face.text)))
                 MessageComposeState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is MessageComposeState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))
                 is MessageComposeState.Choosing -> {
                     val reply = face.replies[face.index]
-                    listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)))
+                    listOfNotNull(
+                        SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)),
+                        listHelp(face.replies.size).takeIf { opened }
+                    )
                 }
                 MessageComposeState.Sent -> listOf(SpeechRequest(SpeechToken.MESSAGE_SENT))
                 is MessageComposeState.NotSent -> listOf(SpeechRequest(SpeechToken.MESSAGE_NOT_SENT))
@@ -309,8 +323,23 @@ internal class MessageComposePageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        MessageComposeState.Listening -> MirrorContent.Listening
+        is MessageComposeState.Sending -> MirrorContent.Busy
+        is MessageComposeState.Choosing -> MirrorContent.Items(
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE, subject = it) },
+            selectedIndex = face.index
+        )
+        is MessageComposeState.Confirming,
+        MessageComposeState.NothingUnderstood,
+        is MessageComposeState.Failed,
+        MessageComposeState.Sent,
+        is MessageComposeState.NotSent -> MirrorContent.Lines
+    }
 
     private fun verticalActions(): List<MirrorAction> =
         if (_state.value is MessageComposeState.Choosing) {
@@ -345,15 +374,15 @@ internal class MessageComposePageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         MessageComposeState.Listening ->
             listOf(
                 MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
             ) + quickListAction()
 
         is MessageComposeState.Confirming -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
+            sendAction(face.text)
         )
 
         MessageComposeState.NothingUnderstood,
@@ -366,14 +395,17 @@ internal class MessageComposePageProvider(
 
         is MessageComposeState.Choosing -> listOf(
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.replies[face.index])
         )
 
         is MessageComposeState.NotSent -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
+            sendAction(face.text)
         )
     }
+
+    private fun sendAction(text: String) =
+        MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = target to text)
 
     private fun quickListAction(): List<MirrorAction> =
         if (quickReplies.value.none { it.isNotBlank() }) {
@@ -383,6 +415,13 @@ internal class MessageComposePageProvider(
                 MirrorAction(MirrorActionToken.QUICK_REPLIES, FunctionId.SELECT, MirrorSlot.PRIMARY)
             )
         }
+
+    /** Moves the cursor and nothing more: sending stays a press of its own, as on the handlebar. */
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? MessageComposeState.Choosing ?: return NavigationAction.None
+        if (index !in face.replies.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
+    }
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> onBack()

@@ -9,9 +9,12 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.icons.iconId
 import com.opensab.cluster.icons.toProjectionIconId
 import com.opensab.cluster.message.messageEntryPage
+import com.opensab.cluster.message.subject
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -27,8 +30,10 @@ import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
@@ -63,7 +68,8 @@ enum class RootMenuItem(
     CALL(ClusterToken.HEADER_PHONE, IconId.CALL, ColorId.PURPLE, ColorId.PURPLE_LIGHT),
     MESSAGE(ClusterToken.HEADER_MESSAGES, IconId.MESSAGE, ColorId.BLUE, ColorId.BLUE_LIGHT),
     MUSIC(ClusterToken.HEADER_MUSIC, IconId.MUSIC, ColorId.ORANGE, ColorId.ORANGE_LIGHT),
-    VOLUME(ClusterToken.HEADER_VOLUME, IconId.VOLUME, ColorId.GREY, ColorId.GREY_LIGHT)
+    VOLUME(ClusterToken.HEADER_VOLUME, IconId.VOLUME, ColorId.GREY, ColorId.GREY_LIGHT),
+    GARAGE(ClusterToken.HEADER_GARAGE, IconId.PARKING, ColorId.BLUE, ColorId.BLUE_LIGHT)
 }
 
 /**
@@ -77,6 +83,7 @@ internal fun rootMenuItemOf(entry: RootMenuEntry): RootMenuItem = when (entry) {
     RootMenuEntry.MESSAGE -> RootMenuItem.MESSAGE
     RootMenuEntry.MUSIC -> RootMenuItem.MUSIC
     RootMenuEntry.VOLUME -> RootMenuItem.VOLUME
+    RootMenuEntry.GARAGE -> RootMenuItem.GARAGE
 }
 
 /**
@@ -94,7 +101,7 @@ internal data class RootMenuFocus(val item: RootMenuItem?, val index: Int, val s
 }
 
 private fun itemsOf(entries: List<RootMenuEntry>): List<RootMenuItem> =
-    entries.map(::rootMenuItemOf).ifEmpty { RootMenuItem.entries }
+    entries.map(::rootMenuItemOf).ifEmpty { FACTORY_ROOT_MENU.map(::rootMenuItemOf) }
 
 /**
  * Root page mounted when the cluster switches to SAB mode: a vertical carousel list of features
@@ -132,16 +139,31 @@ class RootMenuPageProvider(
     override val cues: Flow<Cue> = _cues.asSharedFlow()
 
     /**
-     * The one cursor of this page, written only by [onInput]. The frame and the voice both resolve
+     * The one cursor of this page, written only by [onInput] and [onItemSelected]. The frame and the voice both resolve
      * it against the live [entries], so the cluster and the helmet can never name different entries.
      */
     private val focus = MutableStateFlow(RootMenuFocus(item = null, index = 0, seq = 0L))
+
+    /**
+     * Whether the rider has heard how the carousel works. This page is the root of one session,
+     * so once per instance is once per session.
+     */
+    private var introduced = false
 
     override val speech: Flow<List<SpeechRequest>> = combine(focus, entries) { focus, entryList ->
         val list = itemsOf(entryList)
         list[focus.indexIn(list)] to focus.seq
     }.distinctUntilChanged().map { (item, _) ->
-        listOf(speechFor(item))
+        val request = speechFor(item)
+        val introducing = !introduced && items.size > 1
+        listOf(if (introducing) request.copy(help = SpeechHelp.CAROUSEL) else request)
+    }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.help == SpeechHelp.CAROUSEL && items.size > 1) request else speechFor(selectedItem)
+
+    override fun onHelpHeard(script: List<SpeechRequest>) {
+        if (script.any { it.help == SpeechHelp.CAROUSEL } && items.size > 1) introduced = true
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
@@ -169,15 +191,18 @@ class RootMenuPageProvider(
      * the entry until one arrived left a rider with no fix at session start no way to get one.
      */
     private val canEnter: Boolean
-        get() = when (selectedItem) {
-            // If a compose menu is wired, the entry is permanently open. If not wired, it requires an unread message to enter the reader.
-            RootMenuItem.MESSAGE -> currentMessage?.value != null || messageMenuPageFactory != null
-            else -> true
-        }
+        get() = canEnter(selectedItem)
 
-    override fun render(requestId: Int): ProjectionFrame {
-        val item = selectedItem
+    private fun canEnter(item: RootMenuItem): Boolean = when (item) {
+        // If a compose menu is wired, the entry is permanently open. If not wired, it requires an unread message to enter the reader.
+        RootMenuItem.MESSAGE -> currentMessage?.value != null || messageMenuPageFactory != null
+        else -> true
+    }
 
+    override fun render(requestId: Int): ProjectionFrame = frameOf(requestId, selectedItem)
+
+    /** What the cluster shows with [item] under the cursor. The mirror asks it for every entry. */
+    private fun frameOf(requestId: Int, item: RootMenuItem): ProjectionFrame.MenuScreen {
         val preferredIcon = when (item) {
             RootMenuItem.NAVIGATION -> {
                 val instruction = navInstruction?.value
@@ -238,7 +263,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.sender ?: ""
-            RootMenuItem.VOLUME -> ""
+            RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
         }
 
         val line2 = when (item) {
@@ -261,7 +286,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.body ?: ""
-            RootMenuItem.VOLUME -> ""
+            RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
         }
 
         // The MENU body follows the same rule as the live one: an entry sends **either** a content
@@ -325,11 +350,37 @@ class RootMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canEnter
+                enabled = canEnter,
+                subject = subjectOf(selectedItem)
             ),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
-        )
+        ),
+        content = MirrorContent.Items(items.map(::mirrorItemOf), selectionIndex)
     )
+
+    /** Read off the frame the entry would project, so the phone and the cluster say the same of it. */
+    private fun mirrorItemOf(item: RootMenuItem): MirrorItem {
+        val frame = frameOf(MIRROR_REQUEST_ID, item)
+        return MirrorItem(
+            title = copy.resolve(item.title),
+            lines = listOfNotNull(frame.contentTextLine1, frame.contentTextLine2).filter { it.isNotEmpty() },
+            icon = item.iconId,
+            accent = item.headerBgColorId,
+            enabled = canEnter(item),
+            subject = subjectOf(item)
+        )
+    }
+
+    /**
+     * What opening [item] leads to, and not only its name: with a message, a call or a route up it is
+     * that one, and without it a menu. Nothing that changes while it stays the same belongs here.
+     */
+    private fun subjectOf(item: RootMenuItem): Any = when (item) {
+        RootMenuItem.MESSAGE -> item to currentMessage?.value?.subject
+        RootMenuItem.CALL -> item to activeCall?.value?.identity
+        RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
+        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.GARAGE -> item
+    }
 
     override val invalidations: Flow<Unit> = redrawOn(
         *listOfNotNull(entries, musicState, navInstruction, activeCall, currentWeather, currentMessage)
@@ -379,6 +430,12 @@ class RootMenuPageProvider(
         else -> NavigationAction.None
     }
 
+    override fun onItemSelected(index: Int): NavigationAction {
+        if (index !in items.indices || index == selectionIndex) return NavigationAction.None
+        moveCursor(index - selectionIndex)
+        return NavigationAction.Invalidate
+    }
+
     private fun moveCursor(step: Int) {
         val list = items
         val before = selectionIndex
@@ -412,7 +469,10 @@ class RootMenuPageProvider(
             }
         }
 
-        RootMenuItem.CALL -> SpeechRequest(SpeechToken.ROOT_CALL)
+        RootMenuItem.CALL -> {
+            val live = activeCall?.value?.status.let { it == CallStatus.RINGING || it == CallStatus.ACTIVE }
+            SpeechRequest(SpeechToken.ROOT_CALL, help = if (live) SpeechHelp.OPEN else null)
+        }
 
         RootMenuItem.MESSAGE -> {
             val message = currentMessage?.value
@@ -433,6 +493,8 @@ class RootMenuPageProvider(
         }
 
         RootMenuItem.VOLUME -> SpeechRequest(SpeechToken.ROOT_VOLUME)
+
+        RootMenuItem.GARAGE -> SpeechRequest(SpeechToken.ROOT_GARAGE)
     }
 
     private companion object {

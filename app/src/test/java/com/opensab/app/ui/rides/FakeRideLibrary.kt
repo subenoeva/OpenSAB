@@ -23,6 +23,8 @@ class FakeRideLibrary(rides: List<LoadedRide> = emptyList()) : RideLibrary {
 
     override val rides: StateFlow<List<RideDocument>> = _rides
 
+    override val waiting = MutableStateFlow(0)
+
     override val saved: SharedFlow<RideDocument> = MutableSharedFlow()
 
     override suspend fun load(rideId: String): LoadedRide? = loaded[rideId]

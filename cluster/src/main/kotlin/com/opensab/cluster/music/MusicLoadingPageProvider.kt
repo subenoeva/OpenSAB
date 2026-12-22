@@ -9,6 +9,7 @@ import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -86,7 +87,8 @@ class MusicLoadingPageProvider(
                     aliases = setOf(FunctionId.VOLUME_DOWN)
                 ),
                 MirrorAction(MirrorActionToken.VOLUME_MUTE, FunctionId.VOLUME_MUTE, MirrorSlot.RIGHT)
-            )
+            ),
+            content = MirrorContent.Busy
         )
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {

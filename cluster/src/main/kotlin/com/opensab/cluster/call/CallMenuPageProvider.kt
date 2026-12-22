@@ -10,6 +10,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -19,6 +21,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.CallMenuGates
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -99,11 +102,13 @@ class CallMenuPageProvider(
         var isFirst = true
         combine(cursor, _gates.filterNotNull()) { index, gates ->
             val list = mutableListOf<SpeechRequest>()
-            if (isFirst) {
+            val opening = isFirst
+            if (opening) {
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_PHONE))
                 isFirst = false
             }
             list += speechForRow(items[index], gates)
+            if (opening) list += SpeechRequest.helpOnly(SpeechHelp.LIST)
             list
         }.collect { emit(it) }
     }
@@ -128,7 +133,7 @@ class CallMenuPageProvider(
     override suspend fun work(): NavigationAction = try {
         val gates = runCatchingCancellable { access.gates() }.getOrDefault(CallMenuGates.CLOSED)
         _gates.value = gates
-        Log.d("Call menu gates: %s", gates)
+        Log.d("Call menu gates: voice=%s, favorites=%d", gates.voice, gates.favorites.size)
         _redraws.subscriptionCount.first { it > 0 }
         _redraws.emit(Unit)
         awaitCancellation()
@@ -144,13 +149,15 @@ class CallMenuPageProvider(
      * the carousel.
      */
     private val canEnter: Boolean
-        get() {
-            val currentGates = _gates.value ?: CallMenuGates.CLOSED
-            return when (items[selectionIndex]) {
-                CallMenuItem.VOICE -> currentGates.voice
-                CallMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
-            }
+        get() = canEnter(items[selectionIndex])
+
+    private fun canEnter(item: CallMenuItem): Boolean {
+        val currentGates = _gates.value ?: CallMenuGates.CLOSED
+        return when (item) {
+            CallMenuItem.VOICE -> currentGates.voice
+            CallMenuItem.FAVORITES -> currentGates.favorites.isNotEmpty()
         }
+    }
 
     override fun render(requestId: Int): ProjectionFrame {
         val item = items[selectionIndex]
@@ -192,10 +199,23 @@ class CallMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canEnter
+                enabled = canEnter,
+                subject = items[selectionIndex]
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        ),
+        content = MirrorContent.Items(
+            entries = items.map { item ->
+                MirrorItem(
+                    title = copy.resolve(item.title),
+                    icon = item.iconId,
+                    accent = ColorId.PURPLE,
+                    enabled = canEnter(item),
+                    subject = item
+                )
+            },
+            selectedIndex = selectionIndex
         )
     )
 
@@ -219,6 +239,12 @@ class CallMenuPageProvider(
         FunctionId.MENU -> NavigationAction.Reset
 
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        if (index !in items.indices || index == selectionIndex) return NavigationAction.None
+        moveCursor(index - selectionIndex)
+        return NavigationAction.Invalidate
     }
 
     private fun moveCursor(step: Int) {

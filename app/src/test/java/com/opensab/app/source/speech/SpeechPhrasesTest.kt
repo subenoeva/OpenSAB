@@ -35,7 +35,7 @@ class SpeechPhrasesTest {
      */
     @Test
     fun everyTokenDeclaresAPhrase() {
-        for (token in SpeechToken.entries) {
+        for (token in SpeechToken.entries - SpeechToken.HELP_ONLY) {
             val phrases = token.phrases()
 
             assertNotEquals("SpeechToken.$token has no TFT resource", 0, phrases.tft)
@@ -92,7 +92,6 @@ class SpeechPhrasesTest {
     @Test
     fun tokensWithHelpDeclareValidHelpResource() {
         val expectedWithHelp = setOf(
-            SpeechToken.WEATHER_FORECAST_MESSAGE,
             SpeechToken.MESSAGE_PROMPT,
             SpeechToken.MESSAGE_PROMPT_SHORT,
             SpeechToken.MESSAGE_READ,
@@ -123,6 +122,7 @@ class SpeechPhrasesTest {
     @Test
     fun tokensWithoutHelpDeclareNullHelp() {
         val expectedWithoutHelp = setOf(
+            SpeechToken.WEATHER_FORECAST_MESSAGE,
             SpeechToken.WEATHER_FORECAST_LINE,
             SpeechToken.WEATHER_CURRENT_LINE,
             SpeechToken.NAV_MANEUVER

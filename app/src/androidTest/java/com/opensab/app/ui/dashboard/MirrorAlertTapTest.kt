@@ -57,7 +57,7 @@ class MirrorAlertTapTest {
             title = "Phone",
             lines = listOf(name),
             accent = ColorId.NEGATIVE,
-            actions = listOf(MirrorAction(back, FunctionId.BACK, MirrorSlot.LEFT)),
+            actions = listOf(MirrorAction(back, FunctionId.BACK, MirrorSlot.LEFT, subject = name)),
         ),
         renderToken = token,
     )

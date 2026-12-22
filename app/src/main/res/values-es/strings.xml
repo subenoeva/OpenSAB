@@ -244,6 +244,40 @@
     <string name="settings_intercept_gps_title">Interceptar notificaciones GPS</string>
     <string name="settings_intercept_gps_desc">Lee las indicaciones giro a giro de Google Maps, Organic Maps y CoMaps para el cuadro</string>
 
+    <string name="gpx_route_title">Seguir una ruta GPX</string>
+    <string name="gpx_route_desc">Elige un archivo .gpx y el cuadro muestra la distancia y el rumbo al siguiente punto, sin otra app. No indica giros, y si una app de navegación está guiando, tiene prioridad.</string>
+    <string name="gpx_route_pick">Elegir archivo</string>
+    <string name="gpx_route_replace">Cambiar archivo</string>
+    <string name="gpx_route_clear">Dejar de seguir</string>
+    <string name="gpx_route_loading">Leyendo...</string>
+    <string name="gpx_route_unnamed">Ruta sin nombre</string>
+    <string name="gpx_route_waiting_bike">Lista. Empieza al conectar la moto.</string>
+    <string name="gpx_route_permission">No ha empezado: para seguir una ruta hace falta tu ubicación precisa mientras la moto está conectada.</string>
+    <string name="gpx_route_permission_settings">No ha empezado: la ubicación precisa está denegada y Android no volverá a preguntar. En los ajustes de OpenSAB, abre Permisos, luego Ubicación, y activa Usar ubicación precisa.</string>
+    <string name="gpx_route_needs_app">No ha empezado: Android solo da la ubicación a una conexión iniciada con OpenSAB abierta. Deja la app en primer plano un momento.</string>
+    <string name="gpx_route_gps_off">No ha empezado: la ubicación del móvil está apagada. Enciéndela para seguir la ruta.</string>
+    <string name="gpx_route_approaching">Hacia el inicio de la ruta</string>
+    <string name="gpx_route_following">Siguiendo la ruta</string>
+    <string name="gpx_route_searching">Buscando GPS</string>
+    <string name="gpx_route_off">Fuera de ruta</string>
+    <string name="gpx_route_wrong_way">Sentido contrario</string>
+    <string name="gpx_route_arrived">Has llegado</string>
+    <string name="gpx_route_start">Inicio</string>
+    <string name="gpx_route_end">Fin</string>
+    <string name="gpx_route_north">Norte</string>
+    <string name="gpx_route_northeast">Noreste</string>
+    <string name="gpx_route_east">Este</string>
+    <string name="gpx_route_southeast">Sureste</string>
+    <string name="gpx_route_south">Sur</string>
+    <string name="gpx_route_southwest">Suroeste</string>
+    <string name="gpx_route_west">Oeste</string>
+    <string name="gpx_route_northwest">Noroeste</string>
+    <string name="gpx_route_problem_too_large">Este archivo es demasiado grande para seguirlo.</string>
+    <string name="gpx_route_problem_not_gpx">Este archivo no es un GPX válido.</string>
+    <string name="gpx_route_problem_no_route">Este GPX no tiene tracks, rutas ni puntos.</string>
+    <string name="gpx_route_problem_too_small">Esta ruta es demasiado pequeña para seguirla: no se aleja 100 m de su inicio y, en tan poco espacio, el GPS del móvil no distingue en qué punto estás.</string>
+    <string name="gpx_route_problem_unreadable">No se ha podido leer o guardar el archivo.</string>
+
     <string name="settings_category_messages">Mensajes</string>
     <string name="settings_inbound_messages_title">Mensajes entrantes</string>
     <string name="settings_inbound_messages_prompt">Preguntar</string>
@@ -291,8 +325,8 @@
     <string name="settings_voice_verbosity_none_desc">Completamente en silencio. Los tonos de aviso siguen sonando si están activos</string>
     <string name="settings_voice_verbosity_standard_label">Estándar</string>
     <string name="settings_voice_verbosity_standard_desc">Solo información esencial (llamadas, mensajes, tiempo)</string>
-    <string name="settings_voice_verbosity_advanced_label">Avanzado</string>
-    <string name="settings_voice_verbosity_advanced_desc">Información esencial e instrucciones contextuales de la piña</string>
+    <string name="settings_voice_verbosity_advanced_label">Detallado</string>
+    <string name="settings_voice_verbosity_advanced_desc">Información esencial y qué hace cada botón en cada pantalla. Es el modo por defecto</string>
 
     <string name="settings_category_time">Servidor horario (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronización del reloj de la moto</string>
@@ -442,6 +476,7 @@
     <string name="mirror_action_cancel_dictation">Cancelar</string>
     <string name="mirror_action_dismiss_message">Descartar</string>
     <string name="mirror_action_dismiss">Descartar</string>
+    <string name="mirror_action_cancel_alert">Cancelar la alerta</string>
 
     <!-- Espejo del cuadro: los cuatro estados visuales de la tarjeta -->
     <string name="mirror_state_idle_title">Espejo apagado</string>
@@ -467,113 +502,173 @@
     <string name="cd_mirror_action">%1$s. Envía la pulsación al cuadro.</string>
     <string name="cd_mirror_action_disabled">%1$s. No disponible ahora mismo.</string>
 
+    <!-- Modo conducción -->
+    <string name="riding_open">Modo conducción</string>
+    <string name="riding_title">Menú de OpenSAB</string>
+    <string name="riding_subtitle">Se mueve a la vez que la cruceta</string>
+    <string name="riding_close">Cerrar el modo conducción</string>
+    <string name="riding_disconnected_title">No hay ninguna moto conectada</string>
+    <string name="riding_disconnected_body">El menú vuelve solo en cuanto se recupere la conexión.</string>
+    <string name="riding_connecting_title">Conectando…</string>
+    <string name="riding_connecting_body">El menú se abrirá en cuanto la moto esté lista.</string>
+    <string name="riding_dash_screen_title">El cuadro está mostrando su propia pantalla</string>
+    <string name="riding_dash_screen_body">Pide la pantalla para usar el menú de OpenSAB desde aquí y desde la cruceta.</string>
+    <string name="riding_waiting_body">El menú se abre cuando el cuadro cede su pantalla.</string>
+    <string name="riding_dash_unconfirmed">El cuadro no ha confirmado que esté mostrando este menú</string>
+    <string name="riding_dash_behind">Puede que el cuadro siga mostrando la página anterior</string>
+    <string name="riding_arrival">Llegada %1$s</string>
+    <string name="riding_muted">Silenciado</string>
+    <string name="riding_call_ringing">Llamada entrante</string>
+    <string name="riding_call_active">En llamada</string>
+    <string name="riding_call_ended">Llamada finalizada</string>
+    <string name="riding_cancel_sos">Cancelar SOS</string>
+    <string name="riding_cancel_test">Cancelar prueba</string>
+    <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
+    <string name="riding_back_to_phone">Volver al móvil</string>
+    <string name="riding_hold_reject">Mantén para rechazar</string>
+    <string name="riding_confirm_reject">Toca otra vez para rechazar</string>
+    <string name="riding_hold_hang_up">Mantén para colgar</string>
+    <string name="riding_confirm_hang_up">Toca otra vez para colgar</string>
+    <string name="riding_more">Más</string>
+    <string name="riding_back">Volver</string>
+    <string name="riding_volume">Volumen</string>
+    <string name="riding_list_previous">Ver entradas anteriores</string>
+    <string name="riding_list_next">Ver entradas siguientes</string>
+
     <!-- Voz: una frase por SpeechToken, resuelta por la plataforma -->
-    <string name="speech_pause">.</string>
     <string name="speech_weather_forecast_message">El tiempo en %1$s</string>
-    <string name="speech_weather_forecast_message_help">Pulsa Seleccionar para la previsión.</string>
+    <string name="speech_weather_forecast_message_help">Pulsa %1$s para repetirlo, o %2$s para volver. %5$s y %6$s, volumen.</string>
     <string name="speech_weather_forecast_line">Dentro de %1$s, %2$s, %3$s</string>
     <string name="speech_weather_current_line">Ahora, %1$s, %2$s</string>
     <string name="speech_message_read">%1$s</string>
     <string name="speech_message_read_summary">Resumen: %1$s</string>
-    <string name="speech_message_read_help">Pulsa Seleccionar para responder. Pulsa Atrás para descartar.</string>
+    <string name="speech_message_read_help">Pulsa %1$s para responder, o %2$s para cerrarlo.</string>
     <string name="speech_message_prompt">Mensaje de %1$s por %2$s. ¿Te lo leo?</string>
-    <string name="speech_message_prompt_help">Pulsa Seleccionar para escuchar. Pulsa Atrás para descartar.</string>
+    <string name="speech_message_prompt_help">Pulsa %1$s para escucharlo, o %2$s para dejarlo sin leer.</string>
     <string name="speech_message_confirm">%1$s</string>
-    <string name="speech_message_confirm_help">Pulsa Seleccionar para enviar. Pulsa Atrás para cancelar.</string>
+    <string name="speech_message_confirm_help">Pulsa %1$s para enviarlo, o %2$s para repetirlo.</string>
     <string name="speech_message_prompt_short">Mensaje de %1$s. ¿Te lo leo?</string>
     <string name="speech_call_confirm">%1$s</string>
-    <string name="speech_call_confirm_help">Pulsa Seleccionar para llamar.</string>
+    <string name="speech_call_confirm_help">Pulsa %1$s para llamar.</string>
     <string name="speech_call_ringing">Llamada de %1$s</string>
     <string name="speech_call_ringing_unknown">Llamada entrante</string>
-    <string name="speech_call_ringing_help">Pulsa Seleccionar para responder. Pulsa Atrás para rechazar.</string>
+    <string name="speech_call_ringing_help">Pulsa %1$s para contestar, o %2$s para rechazar. Durante la llamada, %2$s cuelga.</string>
     <string name="speech_nav_confirm">%1$s</string>
-    <string name="speech_nav_confirm_help">Destino: %1$s. Para mayor precisión incluye calle y ciudad. Pulsa Seleccionar para navegar o Atrás para reintentar.</string>
+    <string name="speech_nav_confirm_help">Pulsa %1$s para ir, o %2$s para repetirlo.</string>
     <string name="speech_nav_maneuver">%1$s</string>
 
     <!-- Locuciones del carrusel -->
     <string name="speech_root_weather">Tiempo, %1$s, %2$s</string>
-    <string name="speech_root_weather_help">Pulsa Seleccionar para oír la previsión.</string>
+    <string name="speech_root_weather_help">Pulsa %1$s para oír la previsión.</string>
     <string name="speech_root_weather_empty">Tiempo, sin datos</string>
-    <string name="speech_root_weather_empty_help">Pulsa Seleccionar para consultarlo.</string>
     <string name="speech_root_navigation">Navegación</string>
-    <string name="speech_root_navigation_help">Pulsa Seleccionar para buscar un destino.</string>
+    <string name="speech_root_navigation_help">Pulsa %1$s para abrir la búsqueda de destinos.</string>
     <string name="speech_root_navigation_guiding">Navegación, guiando</string>
-    <string name="speech_root_navigation_guiding_help">Pulsa Seleccionar para repetir la indicación.</string>
+    <string name="speech_root_navigation_guiding_help">Pulsa %1$s para abrir la ruta.</string>
     <string name="speech_root_call">Teléfono</string>
-    <string name="speech_root_call_help">Pulsa Seleccionar para llamar.</string>
+    <string name="speech_root_call_help">Pulsa %1$s para abrir el menú de llamadas.</string>
     <string name="speech_root_message_unread">Mensajes, mensaje de %1$s</string>
-    <string name="speech_root_message_unread_help">Pulsa Seleccionar para escucharlo.</string>
     <string name="speech_root_message">Mensajes</string>
-    <string name="speech_root_message_help">Pulsa Seleccionar para escribir uno.</string>
+    <string name="speech_root_message_help">Pulsa %1$s para abrir el menú de mensajes.</string>
     <string name="speech_root_music_playing">Música, sonando %1$s</string>
-    <string name="speech_root_music_playing_help">Pulsa Seleccionar para los mandos.</string>
+    <string name="speech_root_music_playing_help">Pulsa %1$s para los mandos.</string>
     <string name="speech_root_music">Música</string>
-    <string name="speech_root_music_help">Pulsa Seleccionar para reproducir.</string>
+    <string name="speech_root_music_help">Pulsa %1$s para reproducir.</string>
     <string name="speech_root_volume">Volumen</string>
-    <string name="speech_root_volume_help">Pulsa Seleccionar para ajustarlo.</string>
 
     <!-- Locuciones de submenús -->
     <string name="speech_menu_title">%1$s</string>
     <string name="speech_call_menu_voice">Llamar por voz</string>
-    <string name="speech_call_menu_voice_help">Pulsa Seleccionar y di un nombre.</string>
+    <string name="speech_call_menu_voice_help">Pulsa %1$s y di un nombre.</string>
     <string name="speech_call_menu_voice_disabled">Llamar por voz, no disponible</string>
     <string name="speech_call_menu_favorites">Favoritos</string>
-    <string name="speech_call_menu_favorites_help">Pulsa Seleccionar para elegir contacto.</string>
+    <string name="speech_call_menu_favorites_help">Pulsa %1$s para elegir contacto.</string>
     <string name="speech_call_menu_favorites_empty">Favoritos, vacío</string>
     <string name="speech_message_menu_voice">Escribir por voz</string>
-    <string name="speech_message_menu_voice_help">Pulsa Seleccionar y di a quién escribes.</string>
+    <string name="speech_message_menu_voice_help">Pulsa %1$s y di a quién escribes.</string>
     <string name="speech_message_menu_voice_disabled">Escribir por voz, no disponible</string>
     <string name="speech_message_menu_favorites">Favoritos</string>
-    <string name="speech_message_menu_favorites_help">Pulsa Seleccionar para elegir contacto.</string>
+    <string name="speech_message_menu_favorites_help">Pulsa %1$s para elegir contacto.</string>
     <string name="speech_message_menu_favorites_empty">Favoritos, vacío</string>
     <string name="speech_message_menu_quick">Aviso rápido</string>
     <string name="speech_nav_menu_voice">Buscar por voz</string>
-    <string name="speech_nav_menu_voice_help">Pulsa Seleccionar y di el destino.</string>
+    <string name="speech_nav_menu_voice_help">Pulsa %1$s y di el destino, con calle y ciudad.</string>
 
     <!-- Locuciones de música y volumen -->
     <string name="speech_music_live">Reproductor</string>
-    <string name="speech_music_live_help">Seleccionar, siguiente canción. Atrás, pausa. Arriba y abajo, volumen.</string>
+    <string name="speech_music_live_help">%1$s, siguiente. %2$s, pausa. %5$s y %6$s, volumen. Para el menú, %3$s.</string>
     <string name="speech_music_loading">Abriendo la música</string>
     <string name="speech_music_error">La app de música no responde</string>
-    <string name="speech_music_error_help">Pulsa Atrás para volver.</string>
+    <string name="speech_music_error_help">Pulsa %2$s para volver.</string>
     <string name="speech_volume_level">Volumen, %1$s</string>
-    <string name="speech_volume_level_help">Arriba sube, abajo baja.</string>
+    <string name="speech_volume_level_help">%5$s sube, %6$s baja. Pulsa %1$s para silenciar, o %2$s para volver.</string>
     <string name="speech_volume_muted">Volumen, silenciado</string>
-    <string name="speech_volume_muted_help">Arriba sube, abajo baja.</string>
+    <string name="speech_volume_muted_help">Pulsa %1$s para quitar el silencio, o %2$s para volver.</string>
 
     <!-- Locuciones de páginas de voz (resultados y errores) -->
     <string name="speech_voice_nothing_understood">No te he entendido</string>
-    <string name="speech_voice_nothing_understood_help">Pulsa Atrás para repetir.</string>
+    <string name="speech_voice_nothing_understood_help">Pulsa %2$s para repetir. Para salir, %3$s.</string>
     <string name="speech_nav_nothing_understood">No te he entendido</string>
-    <string name="speech_nav_nothing_understood_help">Pulsa Seleccionar para repetir o Atrás para salir.</string>
+    <string name="speech_nav_nothing_understood_help">Pulsa %1$s para repetir, o %2$s para salir.</string>
     <string name="speech_voice_failed">No he podido escuchar</string>
-    <string name="speech_voice_failed_help">Pulsa Atrás para repetir.</string>
+    <string name="speech_voice_failed_help">Pulsa %2$s para repetir. Para salir, %3$s.</string>
     <string name="speech_voice_mic_needs_app">El micrófono está apagado. Abre OpenSAB en el móvil para activarlo.</string>
-    <string name="speech_nav_failed_help">Pulsa Seleccionar para repetir o Atrás para salir.</string>
+    <string name="speech_nav_failed_help">Pulsa %1$s para repetir, o %2$s para salir.</string>
     <string name="speech_voice_no_match">No encuentro a %1$s</string>
-    <string name="speech_voice_no_match_help">Pulsa Atrás para repetir.</string>
+    <string name="speech_voice_no_match_help">Pulsa %2$s para repetir. Para salir, %3$s.</string>
     <string name="speech_call_not_placed">No se pudo llamar a %1$s</string>
-    <string name="speech_call_not_placed_help">Pulsa Atrás para reintentar.</string>
+    <string name="speech_call_not_placed_help">Pulsa %2$s para reintentar. Para salir, %3$s.</string>
     <string name="speech_message_choosing_reply">%1$s</string>
-    <string name="speech_message_choosing_reply_help">Pulsa Seleccionar para enviarla.</string>
+    <string name="speech_message_choosing_reply_help">Pulsa %1$s para enviarla.</string>
     <string name="speech_message_sent">Mensaje enviado</string>
     <string name="speech_message_not_sent">No se pudo enviar</string>
-    <string name="speech_message_not_sent_help">Pulsa Seleccionar para reintentar.</string>
-    <string name="speech_reply_not_sent_help">Pulsa Atrás para reintentar.</string>
+    <string name="speech_message_not_sent_help">Pulsa %1$s para reintentar. Para salir, %3$s.</string>
+    <string name="speech_reply_not_sent_help">Pulsa %2$s para reintentar. Para salir, %3$s.</string>
     <string name="speech_quick_message_contact">%1$s</string>
-    <string name="speech_quick_message_contact_help">Pulsa Seleccionar para elegir este contacto.</string>
+    <string name="speech_quick_message_contact_help">Pulsa %1$s para elegir este contacto.</string>
     <string name="speech_quick_message_phrase">%1$s</string>
-    <string name="speech_quick_message_phrase_help">Pulsa Seleccionar para revisarlo antes de enviar.</string>
+    <string name="speech_quick_message_phrase_help">Pulsa %1$s para revisarlo antes de enviar.</string>
     <string name="speech_quick_message_confirm">Para %1$s: %2$s</string>
-    <string name="speech_quick_message_confirm_help">Pulsa Seleccionar para enviar. Pulsa Atrás para cambiarlo.</string>
-    <string name="speech_quick_message_not_sent_help">Pulsa Seleccionar para revisarlo otra vez.</string>
+    <string name="speech_quick_message_confirm_help">Pulsa %1$s para enviarlo, o %2$s para cambiarlo.</string>
+    <string name="speech_quick_message_not_sent_help">Pulsa %1$s para revisarlo otra vez, o %2$s para volver.</string>
     <string name="speech_quick_message_unconfirmed">El teléfono no ha confirmado el mensaje. Puede que se haya enviado.</string>
     <string name="speech_nav_no_app_available">No hay app de mapas</string>
-    <string name="speech_nav_no_app_available_help">Pulsa Atrás para salir.</string>
+    <string name="speech_nav_no_app_available_help">Pulsa %2$s para salir.</string>
     <string name="speech_nav_ambiguous_query">No encuentro bien ese destino</string>
-    <string name="speech_nav_ambiguous_query_help">Pulsa Atrás para salir.</string>
+    <string name="speech_nav_ambiguous_query_help">Pulsa %2$s para salir.</string>
     <string name="speech_nav_unlock_phone">Desbloquea el móvil para empezar la ruta</string>
-    <string name="speech_nav_unlock_phone_help">Pulsa Atrás para salir.</string>
+    <string name="speech_nav_unlock_phone_help">Pulsa %2$s para salir.</string>
+
+    <!-- Ayuda de botones. %1$s seleccionar, %2$s atrás, %3$s cómo ir al menú, %4$s los botones en conjunto -->
+    <string name="speech_music_loading_help">Pulsa %2$s para cancelar.</string>
+    <string name="speech_voice_mic_needs_app_help">Para salir, %3$s.</string>
+    <string name="speech_help_carousel">%5$s y %6$s para moverte. Pulsa %1$s para abrir.</string>
+    <string name="speech_help_open">Pulsa %1$s para abrir.</string>
+    <string name="speech_help_music_without_volume">%1$s, siguiente. %2$s, pausa. Para el menú, %3$s.</string>
+    <string name="speech_help_music_paused">%1$s, siguiente. %2$s, reanudar. %5$s y %6$s, volumen. Para el menú, %3$s.</string>
+    <string name="speech_help_music_paused_without_volume">%1$s, siguiente. %2$s, reanudar. Para el menú, %3$s.</string>
+    <string name="speech_help_volume_without_arrows">Pulsa %1$s para silenciar, o %2$s para volver.</string>
+    <string name="speech_help_volume_muted_without_arrows">Pulsa %1$s para quitar el silencio, o %2$s para volver.</string>
+    <string name="speech_help_weather_no_data">Aún no hay datos. Pulsa %1$s para pedirlos, o %2$s para volver.</string>
+    <string name="speech_help_navigation">Pulsa %1$s para oír la indicación, o %2$s para volver. %5$s y %6$s, volumen.</string>
+    <string name="speech_help_leave">Pulsa %2$s para volver.</string>
+    <string name="speech_help_list">%5$s y %6$s para moverte. Pulsa %2$s para volver.</string>
+    <string name="speech_help_voice_results">%5$s y %6$s para ver más. Pulsa %2$s para repetir el nombre.</string>
+    <string name="speech_help_voice_result">Pulsa %2$s para repetir el nombre.</string>
+    <string name="speech_help_message_recipient">Pulsa %1$s para escribirle.</string>
+    <string name="speech_help_cluster_keeps_screen">Si el cuadro muestra un aviso, quítalo con %4$s o arranca el motor.</string>
+    <string name="speech_button_pad_select">derecha</string>
+    <string name="speech_button_pad_back">izquierda</string>
+    <string name="speech_button_pad_menu">mantén izquierda</string>
+    <string name="speech_button_pad_all">la cruceta</string>
+    <string name="speech_button_pad_previous">arriba</string>
+    <string name="speech_button_pad_next">abajo</string>
+    <string name="speech_button_select">Seleccionar</string>
+    <string name="speech_button_back">Atrás</string>
+    <string name="speech_button_menu">pulsa Menú</string>
+    <string name="speech_button_all">los botones del manillar</string>
+    <string name="speech_button_previous">Anterior</string>
+    <string name="speech_button_next">Siguiente</string>
 
     <!-- Voz: una palabra por SpeechWord, tecleada sobre WeatherConditionType y no sobre la leyenda WMO -->
     <string name="speech_word_weather_sunny">soleado</string>
@@ -827,6 +922,94 @@
     <string name="rides_chip_needs_precise">Las rutas necesitan ubicación precisa</string>
     <string name="rides_chip_allow">Permitir</string>
     <string name="rides_chip_cd_switch">Grabar rutas</string>
+    <!-- Backup and import -->
+    <string name="backup_title">Copia e importación</string>
+    <string name="backup_hub_desc">Ajustes y rutas en un archivo · GPX</string>
+    <string name="backup_cd_back">Volver</string>
+    <string name="backup_export_title">Guardar una copia</string>
+    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, con sus títulos y notas y sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye los registros de sesión, las motos emparejadas ni los datos de mantenimiento. Si no marcas la casilla de abajo, tampoco las respuestas y los avisos rápidos que hayas escrito ni con qué moto se hizo cada ruta: al restaurarlas quedan sin moto asignada.</string>
+    <string name="backup_sensitive">Incluir datos sensibles</string>
+    <string name="backup_sensitive_desc">Contacto de emergencia, webhooks del garaje y sus tokens, las respuestas y los avisos rápidos que hayas escrito, con qué empieza el reproductor, y el nombre y la dirección Bluetooth de la moto de cada ruta. Vale para una sola copia.</string>
+    <string name="backup_sensitive_warning">El archivo no va cifrado. Quien lo consiga podrá leer el teléfono y tus frases, identificar tu moto y usar los webhooks, que quizá abran tu garaje.</string>
+    <string name="backup_export_action">Guardar copia</string>
+    <string name="backup_restore_title">Restaurar una copia</string>
+    <string name="backup_restore_desc">Verás qué contiene el archivo antes de cambiar nada. Las rutas que ya están en este móvil se quedan como están. Las rutas restauradas no suman kilómetros en Mantenimiento.</string>
+    <string name="backup_restore_action">Elegir copia</string>
+    <string name="backup_gpx_title">Importar rutas GPX</string>
+    <string name="backup_gpx_desc">Añade a tu diario rutas grabadas con otras apps. Los archivos deben incluir la hora de cada punto. No suman kilómetros en Mantenimiento.</string>
+    <string name="backup_gpx_action">Elegir archivos GPX</string>
+    <string name="backup_working">Trabajando…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d ruta de una importación anterior aún no está en el diario porque su sitio está ocupado. Sigue guardada en este móvil y OpenSAB lo reintenta cada vez que se inicia.</item>
+        <item quantity="many">%d rutas de una importación anterior aún no están en el diario porque su sitio está ocupado. Siguen guardadas en este móvil y OpenSAB lo reintenta cada vez que se inicia.</item>
+        <item quantity="other">%d rutas de una importación anterior aún no están en el diario porque su sitio está ocupado. Siguen guardadas en este móvil y OpenSAB lo reintenta cada vez que se inicia.</item>
+    </plurals>
+    <string name="backup_confirm_restore_title">¿Restaurar esta copia?</string>
+    <string name="backup_confirm_gpx_title">¿Importar estas rutas?</string>
+    <plurals name="backup_confirm_rides">
+        <item quantity="one">Se añadirá %d ruta.</item>
+        <item quantity="many">Se añadirán %d rutas.</item>
+        <item quantity="other">Se añadirán %d rutas.</item>
+    </plurals>
+    <plurals name="backup_confirm_present">
+        <item quantity="one">%d ruta ya está en este móvil y se omitirá.</item>
+        <item quantity="many">%d rutas ya están en este móvil y se omitirán.</item>
+        <item quantity="other">%d rutas ya están en este móvil y se omitirán.</item>
+    </plurals>
+    <plurals name="backup_confirm_refused">
+        <item quantity="one">%d archivo no se puede usar y se omitirá.</item>
+        <item quantity="many">%d archivos no se pueden usar y se omitirán.</item>
+        <item quantity="other">%d archivos no se pueden usar y se omitirán.</item>
+    </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d acción de garaje de la copia está incompleta o esta versión no la reconoce y se omitirá.</item>
+        <item quantity="many">%d acciones de garaje de la copia están incompletas o esta versión no las reconoce y se omitirán.</item>
+        <item quantity="other">%d acciones de garaje de la copia están incompletas o esta versión no las reconoce y se omitirán.</item>
+    </plurals>
+    <plurals name="backup_confirm_expiring">
+        <item quantity="one">%d ruta es más antigua de lo que conserva el diario y se borrará en la próxima conexión. Para conservarla, cambia \"Conservar rutas\" o márcala como favorita.</item>
+        <item quantity="many">%d rutas son más antiguas de lo que conserva el diario y se borrarán en la próxima conexión. Para conservarlas, cambia \"Conservar rutas\" o márcalas como favoritas.</item>
+        <item quantity="other">%d rutas son más antiguas de lo que conserva el diario y se borrarán en la próxima conexión. Para conservarlas, cambia \"Conservar rutas\" o márcalas como favoritas.</item>
+    </plurals>
+    <string name="backup_confirm_settings">Los ajustes de la copia reemplazarán los de este móvil.</string>
+    <string name="backup_confirm_not_sensitive">El contacto de emergencia y las acciones de garaje de este móvil se quedan como están.</string>
+    <string name="backup_confirm_no_phrases">Las respuestas y los avisos rápidos que hayas escrito en este móvil, y con qué empieza el reproductor, se quedan como están.</string>
+    <string name="backup_confirm_no_motorcycle">Las rutas quedarán sin moto asignada: esta copia se hizo sin datos sensibles.</string>
+    <string name="backup_confirm_contact">Contacto de emergencia: %1$s</string>
+    <string name="backup_confirm_garage">Acciones de garaje: %1$s</string>
+    <string name="backup_confirm_trust">Restaura solo archivos que hayas creado tú.</string>
+    <string name="backup_confirm_restore">Restaurar</string>
+    <string name="backup_confirm_import">Importar</string>
+    <plurals name="backup_done_saved">
+        <item quantity="one">Copia guardada con %d ruta.</item>
+        <item quantity="many">Copia guardada con %d rutas.</item>
+        <item quantity="other">Copia guardada con %d rutas.</item>
+    </plurals>
+    <plurals name="backup_done_incomplete">
+        <item quantity="one">%d ruta no se pudo guardar entera: se está grabando o no se puede leer.</item>
+        <item quantity="many">%d rutas no se pudieron guardar enteras: se están grabando o no se pueden leer.</item>
+        <item quantity="other">%d rutas no se pudieron guardar enteras: se están grabando o no se pueden leer.</item>
+    </plurals>
+    <string name="backup_done_sensitive">Incluye los datos sensibles.</string>
+    <string name="backup_done_not_sensitive">No incluye datos sensibles.</string>
+    <string name="backup_done_restored">Copia restaurada.</string>
+    <string name="backup_done_safety_kept">Se ha mantenido la detección de accidentes de este móvil.</string>
+    <string name="backup_done_imported">Rutas importadas.</string>
+    <string name="backup_nothing_new">Todas las rutas de esos archivos ya están en este móvil.</string>
+    <string name="backup_error_save">No se pudo guardar la copia. Comprueba el espacio libre e inténtalo de nuevo.</string>
+    <string name="backup_error_save_too_large">No se guardó la copia: tus datos superan lo que cabe en una copia. Acorta los cuerpos de webhook o las respuestas rápidas muy largas e inténtalo de nuevo.</string>
+    <string name="backup_error_save_check">No se guardó la copia: no pasó su propia comprobación.</string>
+    <string name="backup_error_open">No se pudo leer el archivo. No se ha cambiado nada.</string>
+    <string name="backup_error_not_backup">No es una copia de OpenSAB. No se ha cambiado nada.</string>
+    <string name="backup_error_newer">Esta copia se hizo con una versión más reciente de OpenSAB. Actualiza la app e inténtalo de nuevo.</string>
+    <string name="backup_error_damaged">La copia está dañada. No se ha cambiado nada.</string>
+    <string name="backup_error_too_large">El archivo es demasiado grande para importarlo. No se ha cambiado nada.</string>
+    <string name="backup_error_not_gpx">No es un archivo GPX válido. No se ha cambiado nada.</string>
+    <string name="backup_error_gpx_no_track">El GPX no tiene ningún recorrido grabado. No se ha cambiado nada.</string>
+    <string name="backup_error_gpx_no_times">El GPX no tiene horas: es una ruta planificada, no una grabada. No se ha cambiado nada.</string>
+    <string name="backup_error_apply">No se pudo completar. Todo sigue como estaba.</string>
+    <string name="backup_error_apply_later">No se pudo completar. OpenSAB lo dejará todo como estaba la próxima vez que se inicie.</string>
+
     <string name="settings_rides_title">Diario de rutas</string>
     <string name="settings_rides_open">Ajustes del diario</string>
     <string name="settings_rides_open_on">Encendido: cada sesión graba su ruta en este móvil</string>
@@ -1060,6 +1243,27 @@
     <string name="settings_garage_test_failed">Error al ejecutar el webhook</string>
     <string name="settings_garage_test_uncertain">Enviado, pero sin respuesta. Comprueba la puerta antes de volver a intentarlo</string>
     <string name="settings_garage_local_network_denied">Permite «Dispositivos cercanos» a OpenSAB en los ajustes de Android para llegar a tu red local</string>
+
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Mostrar en el menú del cuadro</string>
+    <string name="settings_garage_root_menu_desc">Añade una entrada Garaje para elegir y lanzar tus webhooks desde el manillar. Aparece cuando tengas alguna acción</string>
+    <string name="settings_hold_down_title">Mantener ▼</string>
+    <string name="settings_hold_down_desc">Qué hace la pulsación larga hacia abajo en el manillar</string>
+    <string name="settings_hold_down_garage_empty">Necesita una acción webhook. Hasta que la añadas, seguirá silenciando</string>
+    <string name="settings_hold_down_mute_label">Silencio</string>
+    <string name="settings_hold_down_garage_label">Garaje</string>
+    <string name="settings_hold_down_switch_label">Música / Nav</string>
+    <string name="cluster_header_garage">Garaje</string>
+    <string name="cluster_garage_sending">Enviando...</string>
+    <string name="cluster_garage_done">Hecho</string>
+    <string name="cluster_garage_failed">Error</string>
+    <string name="cluster_garage_uncertain">Mira la puerta</string>
+    <string name="speech_root_garage">Garaje</string>
+    <string name="speech_root_garage_help">Pulsa %1$s para elegir una acción.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Pulsa %1$s para lanzarla.</string>
+    <string name="mirror_action_open_garage">Garaje</string>
+    <string name="mirror_action_switch_music_navigation">Música / Nav</string>
 
     <!-- Avisos de mantenimiento -->
     <string name="maintenance_title">Mantenimiento</string>

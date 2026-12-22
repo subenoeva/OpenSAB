@@ -4,8 +4,12 @@ import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.CallsShown
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
@@ -13,9 +17,12 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.input.InputSource
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.InputDispatcher
@@ -33,7 +40,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
@@ -67,6 +76,8 @@ class BaseStateManager(
      * the decorator that reads the setting, so nothing here knows the setting exists.
      */
     private val cuePlayer: CuePlayer,
+    /** What holding ▼ opens when the rider gave that press a job of its own. */
+    private val holdDownShortcut: HoldDownShortcut = HoldDownShortcut.None,
     popUpQueue: PopUpQueue = PopUpQueue()
 ) {
 
@@ -108,6 +119,21 @@ class BaseStateManager(
      * the mounted page, this job dies and `invokeOnCancellation` stops the engine.
      */
     private var speechJob: Job? = null
+
+    /** Says, once per session, why the cluster may be keeping its screen. See [start]. */
+    private var handoverHintJob: Job? = null
+
+    /** True from [start] until the rider hears the hint or the cluster hands the screen over. */
+    private var handoverHintOwed = false
+
+    /**
+     * The page of the default stack whose help the rider has heard. Mounting it again with no other
+     * one in between is coming back from an interruption, not entering, so it is not repeated.
+     */
+    private var guidedPage: PageProvider? = null
+
+    /** True from such a return until the next press. */
+    private var helpGiven = false
 
     /**
      * The work of the mounted page, and the single owner of it.
@@ -158,7 +184,7 @@ class BaseStateManager(
         val page: PageProvider,
         val call: CallInfo?,
         val frame: ProjectionFrame,
-        val subjects: List<Any>,
+        val subjects: Map<FunctionId, Any>,
         val token: Long,
         val hold: ScreenHold
     )
@@ -176,7 +202,7 @@ class BaseStateManager(
     private class AcceptedFrame(
         val page: PageProvider,
         val content: ProjectionFrame,
-        val subjects: List<Any>,
+        val subjects: Map<FunctionId, Any>,
         val hold: ScreenHold,
         val since: Long
     )
@@ -212,6 +238,7 @@ class BaseStateManager(
         this.onPriorityInterrupt = if (suspended) onPriorityInterrupt else null
         this.suspended = suspended
         popupManager.setSuspended(suspended)
+        offerHandoverHint()
         if (suspended) {
             detachFromMountedPage()
         } else {
@@ -238,7 +265,15 @@ class BaseStateManager(
         // Undispatched, so a press received right after this method returns already has a listener.
         eventJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             inputDispatcher.eventsNotTaken().collect { event ->
-                if (event is HandlebarEvent.ButtonPressed && isForMountedPage(event)) onButtonPressed(event)
+                when (event) {
+                    is HandlebarEvent.ButtonPressed ->
+                        if (isForMountedPage(event)) onButtonPressed(event)
+
+                    is HandlebarEvent.ItemSelected ->
+                        if (isStillDrawn(event)) onItemSelected(event.index)
+
+                    is HandlebarEvent.ModeChanged -> Unit
+                }
             }
         }
 
@@ -253,6 +288,9 @@ class BaseStateManager(
         interruptJob = scope.launch {
             interruptSource.interrupting.collect { onInterruptChanged(it) }
         }
+
+        handoverHintOwed = true
+        offerHandoverHint()
 
         // The navigation a page's own work asks for, applied from the session and never from the
         // job that produced it: applying it cancels that job (see [workJob]).
@@ -270,7 +308,7 @@ class BaseStateManager(
      * was drawn on.
      */
     private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
-        .filterNot { it is HandlebarEvent.ButtonPressed && it.renderToken == null && interruptSource.takePress(it) }
+        .filterNot { it is HandlebarEvent.ButtonPressed && it.source == InputSource.HANDLEBAR && interruptSource.takePress(it) }
         .buffer(Channel.UNLIMITED)
         .flowOn(Dispatchers.Unconfined)
 
@@ -287,10 +325,13 @@ class BaseStateManager(
         interruptJob = null
         actionJob?.cancel()
         actionJob = null
+        dropHandoverHint()
         detachFromMountedPage()
         writerJob?.cancel()
         writerJob = null
         pageVoice?.stop()
+        guidedPage = null
+        helpGiven = false
         scope = null
         interruptingPage = null
         popupManager.clear()
@@ -327,6 +368,7 @@ class BaseStateManager(
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
                 interruptingPage = page
+                offerHandoverHint()
                 stack.interrupt(page)
                 projectActivePage()
             }
@@ -338,6 +380,7 @@ class BaseStateManager(
         val withdrawn = interruptingPage ?: return
         Log.i("Page %s no longer claims the screen", withdrawn.name)
         interruptingPage = null
+        offerHandoverHint()
         stack.clearInterrupt()
 
         // A claim raised before the cluster ever handed the screen over leaves nothing on the
@@ -347,6 +390,36 @@ class BaseStateManager(
             stack.installRoot(rootPageFactory())
         }
         projectActivePage()
+    }
+
+    /**
+     * Waits for the moment to say the hint, starting over each time: an interruption cuts
+     * it on the spot and puts it off instead of using it up.
+     *
+     * The mirror already carries the verdict of the wait that ran out, so this adds no timer and no
+     * request.
+     */
+    private fun offerHandoverHint() {
+        handoverHintJob?.cancel()
+        handoverHintJob = null
+        val voice = pageVoice ?: return
+        if (!handoverHintOwed || interruptingPage != null || suspended) return
+        handoverHintJob = scope?.launch {
+            voice.inCall.distinctUntilChanged().collectLatest { inCall ->
+                if (inCall) return@collectLatest
+                projectionMirror.state.first { it is MirrorState.ClusterOwnsScreen && it.grantOverdue }
+                voice.say(
+                    listOf(SpeechRequest.helpOnly(SpeechHelp.CLUSTER_KEEPS_SCREEN)),
+                    onHelpHeard = ::dropHandoverHint
+                )
+            }
+        }
+    }
+
+    private fun dropHandoverHint() {
+        handoverHintOwed = false
+        handoverHintJob?.cancel()
+        handoverHintJob = null
     }
 
     /**
@@ -381,6 +454,7 @@ class BaseStateManager(
         val lost = next.losses != hold.losses
         val granted = next.grant
         hold = next
+        if (lost || granted != ScreenGrant.NONE) dropHandoverHint()
         if (suspended) return
         if (lost || granted == ScreenGrant.NONE) {
             Log.i("Cluster returned to HU_MODE: suspending frame emission")
@@ -418,22 +492,77 @@ class BaseStateManager(
     }
 
     /**
-     * A tap names the drawing it was made on, which is exact. Its moment is not asked as well: only a
-     * press that commits depends on it.
-     *
-     * A call page drawn again since does not turn the tap away: it is about the call it was made on, and
-     * another one coming in must not be what stops the rider from hanging up. See [callShownFor].
+     * Whether a press was aimed at what is mounted now. A touch names the drawing it was made on, which
+     * is exact. Its moment is not asked as well: only a press that commits depends on it.
      */
-    private fun isForMountedPage(press: HandlebarEvent.ButtonPressed): Boolean {
-        if (renderedPage !== stack.peek()) return false
-        val token = press.renderToken ?: return press.pressedAt > mountedAt
-        if (token == (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken) return true
-        return renderedPage is CallPageProvider && popupManager.activePopUp == null && callsDrawn.drawnAs(token) != null
+    private fun isForMountedPage(press: HandlebarEvent.ButtonPressed): Boolean = when (press.source) {
+        InputSource.HANDLEBAR -> renderedPage === stack.peek() && press.pressedAt > mountedAt
+        InputSource.MIRROR -> isStillDrawn(press)
+    }
+
+    /**
+     * The drawing a touch was made on, or null if the page, the screen or the notice over it are not the
+     * ones there were. The loss of the screen is asked of the cluster and not of the engine, which may
+     * still have to hear of it.
+     */
+    private fun drawingTouched(renderToken: Long?): MirrorState.Projecting? {
+        if (renderedPage !== stack.peek() || currentHold?.value?.losses != hold.losses) return null
+        return projectionMirror.drawing(renderToken)?.takeIf { it.popUp?.id == popupManager.activePopUp?.id }
+    }
+
+    /**
+     * Whether what [touch] acts on is still what was drawn under the finger. The drawing says what that
+     * was, and not whether it holds: the same thing may have been drawn again since, and a page that
+     * changed may still have to be. The object is told by [MirrorAction.subject].
+     *
+     * An answer to a call is about the one it was drawn for, wherever that one is by now, so it goes
+     * through whatever is drawn since: another one coming in must not be what stops the rider from
+     * hanging up. See [callShownFor].
+     */
+    private fun isStillDrawn(touch: HandlebarEvent.ButtonPressed): Boolean {
+        val drawing = drawingTouched(touch.renderToken) ?: return false
+        if (drawing.popUp != null) return drawing.popUp.actions.any { it.answersTo(touch.functionId) }
+        val drawn = drawing.page.actionOn(touch.functionId) ?: return false
+        // Read off the page and not off the screen that sent the touch: it holds if that screen is wrong.
+        if (drawn.purpose != MirrorPurpose.Ordinary) {
+            Log.w("Touch %s refused on page %s", touch.functionId, drawing.page.pageName)
+            return false
+        }
+        if (renderedPage is CallPageProvider && drawn.subject != null) return true
+        return drawn == stack.peek()?.let(::mirrorOf)?.actionOn(touch.functionId) || redrawInstead(drawing)
+    }
+
+    private fun isStillDrawn(touch: HandlebarEvent.ItemSelected): Boolean {
+        val drawing = drawingTouched(touch.renderToken) ?: return false
+        val drawn = drawing.page.entryAt(touch.index) ?: return false
+        return drawn.subject == stack.peek()?.let(::mirrorOf)?.entryAt(touch.index)?.subject || redrawInstead(drawing)
+    }
+
+    /** The page changed under the touch. It is drawn again, so that the next one is made on what is there. */
+    private fun redrawInstead(drawing: MirrorState.Projecting): Boolean {
+        Log.i("Touch on page %s dropped: what it was made on is no longer there", drawing.page.pageName)
+        projectActivePage()
+        return false
+    }
+
+    private fun onItemSelected(index: Int) {
+        if (suspended) return
+        pageVoice?.skipHelp()
+        helpGiven = false
+        if (grant == ScreenGrant.NONE) return
+        if (popupManager.ownsInput) {
+            Log.d("Selection %d swallowed by the active modal", index)
+            return
+        }
+        val page = stack.peek() ?: return
+        apply(page.onItemSelected(index))
     }
 
     private fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
         val functionId = press.functionId
         if (suspended) return
+        pageVoice?.skipHelp()
+        helpGiven = false
         if (grant == ScreenGrant.NONE) {
             return
         }
@@ -444,6 +573,10 @@ class BaseStateManager(
         }
 
         val page = stack.peek() ?: return
+        if (functionId == FunctionId.VOLUME_MUTE && holdDownLabelOn(page) != null) {
+            openHoldDownShortcut(page)
+            return
+        }
         if (page.commitsOn(functionId) && !wasReading(page, press)) {
             Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
             // A lost frame would leave the key dead until the page changed.
@@ -472,8 +605,42 @@ class BaseStateManager(
         return callsOnCluster.at(press.pressedAt) ?: callsDrawn.at(press.pressedAt)
     }
 
+    /**
+     * What holding ▼ does on [page] when it is not the page's own mute, or null when it is.
+     *
+     * A page that claimed the screen keeps every key: any press cancels a crash countdown, and mute
+     * silences a call. A live call keeps it too when the rider opened it from the carousel.
+     */
+    private fun holdDownLabelOn(page: PageProvider): MirrorActionToken? =
+        holdDownShortcut.label.takeUnless {
+            stack.hasInterrupt || (page is CallPageProvider && page.isLive)
+        }
+
+    /** Lands right above the root, so BACK and MENU lead out of it as from the carousel. */
+    private fun openHoldDownShortcut(from: PageProvider) {
+        val target = holdDownShortcut.pageFrom(from)
+        // The cluster may repeat the key while it is held.
+        if (target === from) return
+        stack.resetToRoot()
+        apply(NavigationAction.Next(target))
+    }
+
+    /**
+     * What is drawn of [page]. The mirror's mute zone emits the same key, so it has to name what that key
+     * does now. Whatever compares a drawing with the page goes through here too, or the two never match.
+     */
+    private fun mirrorOf(page: PageProvider): MirrorPage {
+        val mirrored = page.mirror()
+        val label = holdDownLabelOn(page) ?: return mirrored
+        return mirrored.copy(
+            actions = mirrored.actions.map {
+                if (it.functionId == FunctionId.VOLUME_MUTE) it.copy(token = label) else it
+            }
+        )
+    }
+
     private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
-        mirror().actions.any { it.commits && (it.functionId == functionId || functionId in it.aliases) }
+        mirror().actions.any { it.commits && it.answersTo(functionId) }
 
     /**
      * Whether [press] was made with the cluster already showing what [page] holds now. The hold is asked
@@ -483,7 +650,7 @@ class BaseStateManager(
     private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
         accepted?.let {
             it.page === page && it.hold == currentHold?.value && press.pressedAt > it.since &&
-                page.render(MIRROR_REQUEST_ID) == it.content && page.mirror().subjects() == it.subjects
+                page.render(MIRROR_REQUEST_ID) == it.content && mirrorOf(page).subjects() == it.subjects
         } ?: false
 
     private val isWaitingForReceipt: Boolean
@@ -558,15 +725,28 @@ class BaseStateManager(
             mountedAt = System.nanoTime()
             renderedPage = page
             redrawJob = s.launch {
-                page.invalidations.collect { invalidate() }
+                page.invalidations.collect {
+                    pageVoice?.pageChanged()
+                    invalidate()
+                }
             }
 
             // The voice lives and dies with the mount, next to the redraw. `collectLatest` and not
             // `collect`: a second script is a repeat, so it cancels the one still being said
             // instead of queueing behind it.
             speechJob?.cancel()
+            val interrupting = stack.hasInterrupt
+            helpGiven = !interrupting && page === guidedPage
+            if (!interrupting && !helpGiven) guidedPage = null
             speechJob = if (page is SpeakingPage && pageVoice != null) {
-                s.launch { page.speech.collectLatest { pageVoice.say(it) } }
+                s.launch {
+                    page.speech.collectLatest { script ->
+                        pageVoice.say(script, withHelp = !helpGiven, helpNow = page::helpNow) {
+                            if (!interrupting) guidedPage = page
+                            page.onHelpHeard(script)
+                        }
+                    }
+                }
             } else {
                 null
             }
@@ -605,8 +785,8 @@ class BaseStateManager(
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
-        val twin = page.mirror()
-        val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name })
+        val twin = mirrorOf(page)
+        val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         val call = (page as? CallPageProvider)?.drawnCall
         callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
         nextRender = Render(page, call, frame, twin.subjects(), token, hold)
@@ -644,8 +824,20 @@ class BaseStateManager(
     }
 }
 
-/** What the committing actions of this page are about, for those that say so. */
-private fun MirrorPage.subjects(): List<Any> = actions.filter { it.commits }.mapNotNull { it.subject }
+/** What each committing key of this page is about, for those that say so, whatever order they come in. */
+private fun MirrorPage.subjects(): Map<FunctionId, Any> = buildMap {
+    for (action in actions) {
+        val subject = action.subject.takeIf { action.commits } ?: continue
+        for (key in action.aliases + action.functionId) put(key, subject)
+    }
+}
+
+private fun MirrorAction.answersTo(key: FunctionId): Boolean = functionId == key || key in aliases
+
+private fun MirrorPage.actionOn(key: FunctionId): MirrorAction? =
+    actions.firstOrNull { it.enabled && it.answersTo(key) }
+
+private fun MirrorPage.entryAt(index: Int): MirrorItem? = (content as? MirrorContent.Items)?.entries?.getOrNull(index)
 
 private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
     is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)

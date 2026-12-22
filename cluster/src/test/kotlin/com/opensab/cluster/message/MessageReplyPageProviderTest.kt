@@ -15,6 +15,7 @@ import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.ColorId
@@ -1093,13 +1094,29 @@ class MessageReplyPageProviderTest {
     }
 
     @Test
+    fun `a single quick reply does not offer to move`() = testScope.runTest {
+        val h = Harness(quick = QUICK_REPLIES.take(1))
+        h.page.speech.test {
+            awaitItem() // Listening
+            h.page.onInput(FunctionId.SELECT)
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LEAVE), awaitItem().last())
+        }
+    }
+
+    @Test
     fun `speech emits MESSAGE_CHOOSING_REPLY on Choosing`() = testScope.runTest {
         val h = Harness()
         h.page.speech.test {
             assertEquals(emptyList<SpeechRequest>(), awaitItem()) // Listening
             h.page.onInput(FunctionId.SELECT) // opens quick list
             runCurrent()
-            assertEquals(listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(QUICK_REPLIES[0]))), awaitItem())
+            assertEquals(
+                listOf(
+                    SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(QUICK_REPLIES[0])),
+                    SpeechRequest.helpOnly(SpeechHelp.LIST)
+                ),
+                awaitItem()
+            )
             h.page.onInput(FunctionId.NEXT)
             runCurrent()
             assertEquals(listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(QUICK_REPLIES[1]))), awaitItem())

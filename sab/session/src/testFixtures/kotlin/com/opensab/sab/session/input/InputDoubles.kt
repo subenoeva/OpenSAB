@@ -70,6 +70,24 @@ class FakeInputDispatcher : InputDispatcher {
         return Result.success(Unit)
     }
 
+    /** Every selection handed to [injectMirrorSelection], refusals included. */
+    val injectedSelections = mutableListOf<Int>()
+
+    /** A touch delivered the moment it is made. */
+    suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit> =
+        injectMirrorSelection(index, renderToken, pressedAt = System.nanoTime())
+
+    override suspend fun injectMirrorSelection(index: Int, renderToken: Long, pressedAt: Long): Result<Unit> {
+        injectedSelections += index
+        if (_screenGrant.value == ScreenGrant.NONE) {
+            return Result.failure(
+                IllegalStateException("The cluster has not granted SAB_MODE")
+            )
+        }
+        _events.emit(HandlebarEvent.ItemSelected(index, renderToken, pressedAt))
+        return Result.success(Unit)
+    }
+
     suspend fun enterMode(mode: DashboardMode) {
         _currentMode.value = mode
         grant(

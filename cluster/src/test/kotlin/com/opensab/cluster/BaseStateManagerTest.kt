@@ -1,10 +1,6 @@
 package com.opensab.cluster
 
-import kotlinx.coroutines.flow.flowOf
 import com.opensab.cluster.NoInterruptions
-import com.opensab.domain.audio.NoAudioFocus
-import com.opensab.domain.audio.NoCuePlayer
-import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
@@ -17,6 +13,9 @@ import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.audio.AudioFocusKind
 import com.opensab.domain.audio.AudioFocusLease
+import com.opensab.domain.audio.NoAudioFocus
+import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.speech.MockSpeechSynthesizer
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
@@ -39,6 +38,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -564,9 +565,9 @@ class BaseStateManagerTest {
     }
 
     /**
-     * A tap on the mirror is indistinguishable from a handlebar press: same event, same collector,
-     * same frame. `BaseStateManager` never reads `source` — if it did there would be two paths, and
-     * with two paths the app and the cluster could disagree again.
+     * A tap on the mirror that is let through does what a handlebar press does: same event, same
+     * collector, same frame. `BaseStateManager` reads `source` to refuse a tap, never to give it another
+     * effect, or the app and the cluster could disagree again.
      */
     @Test
     fun `a press from the mirror travels the very same path as one from the handlebar`() =
@@ -579,9 +580,11 @@ class BaseStateManagerTest {
 
             val fromMirror = RecordingScreenProjector()
             val mirrorInput = FakeInputDispatcher()
-            manager(fromMirror).start(mirrorInput, backgroundScope)
+            val mirror = ProjectionMirror()
+            manager(fromMirror, projectionMirror = mirror).start(mirrorInput, backgroundScope)
             mirrorInput.enterMode(DashboardMode.SAB_MODE)
-            mirrorInput.injectMirrorPress(FunctionId.NEXT)
+            val shown = mirror.state.value as MirrorState.Projecting
+            mirrorInput.injectMirrorPress(FunctionId.NEXT, shown.renderToken)
 
             assertEquals(listOf(FunctionId.NEXT), mirrorInput.injectedPresses)
             assertEquals(
@@ -1642,7 +1645,7 @@ class BaseStateManagerTest {
 
 
     @Test
-    fun mirrorPressTargetingPreviousRenderIsDropped() = testScope.runTest {
+    fun mirrorPressTargetingPreviousRenderOfTheSamePageCounts() = testScope.runTest {
         val mirror = ProjectionMirror()
         val input = FakeInputDispatcher()
         val engine = manager(RecordingScreenProjector(), projectionMirror = mirror)
@@ -1651,10 +1654,11 @@ class BaseStateManagerTest {
         val old = mirror.state.value as MirrorState.Projecting
         engine.invalidate()
         val current = mirror.state.value as MirrorState.Projecting
+        assertNotEquals(old.renderToken, current.renderToken)
+        input.injectMirrorPress(FunctionId.NEXT, old.renderToken - 1)
+        assertEquals("never drawn", current, mirror.state.value)
         input.injectMirrorPress(FunctionId.NEXT, old.renderToken)
-        assertEquals(current, mirror.state.value)
-        input.injectMirrorPress(FunctionId.NEXT, current.renderToken)
-        assertTrue(current != mirror.state.value)
+        assertNotEquals(current, mirror.state.value)
         engine.stop()
     }
 }

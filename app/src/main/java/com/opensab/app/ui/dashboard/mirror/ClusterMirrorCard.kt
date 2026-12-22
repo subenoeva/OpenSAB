@@ -51,6 +51,7 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
@@ -92,11 +93,15 @@ fun ClusterMirrorCard(
                 onRequestHandover = onRequestHandover
             )
 
-            is MirrorState.Projecting -> ProjectingContent(
-                state = state,
-                onAction = onAction,
-                onCancelAlert = onCancelAlert
-            )
+            // A finger that went down on one page lifts on nothing in the next. An alert is the same one
+            // however many times its page goes up, and its Cancel has to keep working.
+            is MirrorState.Projecting -> key(state.page.alertRun ?: state.mount) {
+                ProjectingContent(
+                    state = state,
+                    onAction = onAction,
+                    onCancelAlert = onCancelAlert
+                )
+            }
         }
     }
 }
@@ -220,21 +225,14 @@ private fun ProjectingContent(
             // The buttons belong to the crash alert they were drawn for: a finger that went down on
             // another page, or on another alert, lifts on nothing. The seconds passing keep them.
             // They cancel that alert and press nothing on the cluster, so a modal does not stop them.
-            // Those of a call are no other page's either, and stay when another call comes in: the tap
-            // is then for the one it went down on, so it names that drawing and not the last.
             val alertRun = state.page.alertRun
-            val isCall = state.page.isCall
-            key(alertRun, isCall) {
+            key(alertRun) {
                 ZoneGrid(
                     actions = state.page.actions,
                     renderToken = state.renderToken,
                     pageEnabled = pageEnabled || alertRun != null,
-                    onAction = { functionId, touched, pressedAt ->
-                        if (alertRun != null) {
-                            onCancelAlert(alertRun)
-                        } else {
-                            onAction(functionId, if (isCall) touched else state.renderToken, pressedAt)
-                        }
+                    onAction = { functionId, renderToken, pressedAt ->
+                        if (alertRun != null) onCancelAlert(alertRun) else onAction(functionId, renderToken, pressedAt)
                     }
                 )
             }
@@ -279,12 +277,14 @@ private fun MirrorHeader(
             color = Color.White
         )
         page.actions.firstOrNull { it.slot == MirrorSlot.HEADER }?.let { action ->
-            ZoneButton(
-                action = action,
-                renderToken = renderToken,
-                enabled = enabled && action.enabled,
-                onAction = { functionId, _, pressedAt -> onAction(functionId, renderToken, pressedAt) }
-            )
+            key(action.target) {
+                ZoneButton(
+                    action = action,
+                    renderToken = renderToken,
+                    enabled = enabled && action.isTouchable,
+                    onAction = onAction
+                )
+            }
         }
     }
 }
@@ -354,13 +354,15 @@ private fun ZoneRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         present.forEach { action ->
-            ZoneButton(
-                action = action,
-                renderToken = renderToken,
-                enabled = pageEnabled && action.enabled,
-                onAction = onAction,
-                modifier = Modifier.weight(1f)
-            )
+            key(action.target) {
+                ZoneButton(
+                    action = action,
+                    renderToken = renderToken,
+                    enabled = pageEnabled && action.isTouchable,
+                    onAction = onAction,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -370,7 +372,7 @@ private fun ZoneRow(
  * a disabled zone is dimmed and emits nothing, which is how the card shows a control that is
  * declared but leads nowhere right now.
  *
- * It answers with the drawing the finger went down on, which [renderToken] may no longer be.
+ * It says which drawing the tap was made on: see [MirrorAction.drawingFor].
  */
 @Composable
 private fun ZoneButton(
@@ -381,7 +383,9 @@ private fun ZoneButton(
     modifier: Modifier = Modifier
 ) {
     val ui = action.token.ui()
-    val label = stringResource(ui.labelRes)
+    val label = stringResource(
+        if (action.purpose == MirrorPurpose.CancelCrash) R.string.mirror_action_cancel_alert else ui.labelRes
+    )
     val description = stringResource(
         if (enabled) R.string.cd_mirror_action else R.string.cd_mirror_action_disabled,
         label
@@ -392,8 +396,8 @@ private fun ZoneButton(
 
     OutlinedButton(
         onClick = {
-            val touched = touch.drawingOfThisClick()
-            onAction(action.functionId, touched, touch.ofThisClick())
+            val drawing = action.drawingFor(touched = touch.drawingOfThisClick(), latest = renderToken)
+            onAction(action.functionId, drawing, touch.ofThisClick())
         },
         enabled = enabled,
         modifier = modifier
@@ -441,13 +445,15 @@ private fun ModalLayer(
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 popUp.actions.forEach { action ->
-                    ZoneButton(
-                        action = action,
-                        renderToken = renderToken,
-                        enabled = action.enabled,
-                        onAction = { functionId, _, pressedAt -> onAction(functionId, renderToken, pressedAt) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    key(action.target) {
+                        ZoneButton(
+                            action = action,
+                            renderToken = renderToken,
+                            enabled = action.isTouchable,
+                            onAction = onAction,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -509,7 +515,7 @@ private fun DeliveryRow(delivery: MirrorDelivery) {
 }
 
 /** The header colour the cluster received, as the panel would have painted it. */
-private fun ColorId.toComposeColor(): Color {
+internal fun ColorId.toComposeColor(): Color {
     val (red, green, blue) = defaultRgb
     return Color(red = red, green = green, blue = blue)
 }

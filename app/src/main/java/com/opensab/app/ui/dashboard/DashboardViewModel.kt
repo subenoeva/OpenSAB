@@ -3,12 +3,14 @@ package com.opensab.app.ui.dashboard
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.app.ui.dashboard.mirror.actionOn
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.music.MusicManager
@@ -97,9 +99,12 @@ class DashboardViewModel @Inject constructor(
                 // The zones are already disabled outside SAB_MODE, so a refusal here means the two
                 // states crossed. Logged and dropped: taking the dashboard down over a press that
                 // simply arrived too late would be the worse failure.
-                val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
-                // The engine tells whose call an earlier drawing was, and that one can still be hung up.
-                if (current.renderToken != intent.renderToken && !current.page.isCall) return
+                val drawn = projectionMirror.drawing(intent.renderToken) ?: return
+                val action = drawn.actionOn(intent.functionId) ?: return
+                if (action.purpose != MirrorPurpose.Ordinary) {
+                    Timber.w("A plain tap cannot do what %s does here", intent.functionId)
+                    return
+                }
                 inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken, intent.pressedAt).onFailure { error ->
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
@@ -116,6 +121,9 @@ class DashboardViewModel @Inject constructor(
             }
             is DashboardUiIntent.OpenPermissions -> {
                 sendEvent(DashboardUiEvent.NavigateToPermissions)
+            }
+            is DashboardUiIntent.OpenRidingMode -> {
+                sendEvent(DashboardUiEvent.NavigateToRidingMode)
             }
         }
     }

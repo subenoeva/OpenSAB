@@ -7,6 +7,8 @@ import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorForecastHour
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -15,7 +17,9 @@ import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.domain.music.VolumeSource
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -77,17 +81,30 @@ class WeatherPageProvider(
      * happen in the constructor of any provider — `PageProviderConstructionContractTest` holds the
      * whole catalog to it.
      */
+    /** False while the help is owed: a call or the cluster may have cut the opening script before it. */
+    private var helpHeard = false
+
     override val speech: Flow<List<SpeechRequest>> = scripts.receiveAsFlow().onStart {
         if (!openingScriptOffered) {
             openingScriptOffered = true
-            offerScript()
+            val forecast = currentForecast()
+            scripts.trySend(forecast + helpFor(forecast))
+        } else if (!helpHeard) {
+            emit(listOf(helpFor(currentForecast())))
         }
     }
 
-    private fun offerScript() {
-        val script = forecastScript(currentWeather.value, nowMillis())
-        if (script.isNotEmpty()) scripts.trySend(script)
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.token == SpeechToken.HELP_ONLY) helpFor(currentForecast()) else request
+
+    override fun onHelpHeard(script: List<SpeechRequest>) {
+        helpHeard = true
     }
+
+    private fun helpFor(forecast: List<SpeechRequest>): SpeechRequest =
+        SpeechRequest.helpOnly(if (forecast.isEmpty()) SpeechHelp.WEATHER_NO_DATA else SpeechHelp.WEATHER)
+
+    private fun currentForecast(): List<SpeechRequest> = forecastScript(currentWeather.value, nowMillis())
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
@@ -156,8 +173,24 @@ class WeatherPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = currentWeather.value?.toMirror() ?: MirrorContent.Lines
     )
+
+    /** A stored reading can be hours old, so the slots already gone are left out here too. */
+    private fun WeatherInfo.toMirror(): MirrorContent.Weather {
+        val now = nowMillis()
+        return MirrorContent.Weather(
+            location = locationName,
+            temperature = temperature,
+            unit = temperatureUnit,
+            caption = captions.resolve(caption),
+            type = type,
+            hours = hourly.filter { it.timestamp > now }.map {
+                MirrorForecastHour(it.timestamp, it.temperature, captions.resolve(it.caption), it.type)
+            }
+        )
+    }
 
     override val invalidations: Flow<Unit> = redrawOn(currentWeather)
 
@@ -171,7 +204,7 @@ class WeatherPageProvider(
         // freshest thing known and the request is debounced upstream, on the last attempt.
         FunctionId.SELECT -> {
             weatherSource?.refresh()
-            offerScript()
+            currentForecast().takeIf { it.isNotEmpty() }?.let { scripts.trySend(it) }
             NavigationAction.None
         }
 

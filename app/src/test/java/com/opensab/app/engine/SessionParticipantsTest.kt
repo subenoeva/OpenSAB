@@ -1,5 +1,6 @@
 package com.opensab.app.engine
 
+import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.cluster.NoInterruptions
 import com.opensab.domain.audio.NoCuePlayer
@@ -122,6 +123,7 @@ class SessionParticipantsTest {
             localAiEngine = com.opensab.domain.ai.NoOpLocalAiEngine,
             rideRecorder = IdleRideRecorder.create(),
             rideSink = IdleRideRecorder.sink,
+            localBackup = idleLocalBackup(),
             crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
                 controller = com.opensab.cluster.safety.CrashAlertController(
                     alertScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
@@ -146,6 +148,7 @@ class SessionParticipantsTest {
                 locationGranted = kotlinx.coroutines.flow.MutableStateFlow(false),
                 positionSource = { kotlinx.coroutines.flow.emptyFlow() },
             ),
+            garageActionRunner = com.opensab.cluster.garage.inertGarageRunner(),
         )
 
         return Composition(participants, translators.map { it.name })
@@ -158,7 +161,7 @@ class SessionParticipantsTest {
         assertEquals(
             listOf(
                 "engine", "music", "auto-resume", "auto-pause", "navigation", "call", "weather", "message", "local-ai", "indicators",
-                "known-vehicle", "crash-detection", "garage", "ride"
+                "known-vehicle", "crash-detection", "garage", "garage-actions", "ride"
             ),
             participants.map { it.name }
         )

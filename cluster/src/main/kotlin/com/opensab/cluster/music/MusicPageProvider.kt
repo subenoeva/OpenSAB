@@ -9,6 +9,7 @@ import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -18,6 +19,7 @@ import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -64,8 +66,17 @@ class MusicPageProvider(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    override val speech: Flow<List<SpeechRequest>> = flow {
-        emit(listOf(SpeechRequest(SpeechToken.MUSIC_LIVE)))
+    override val speech: Flow<List<SpeechRequest>> = flow { emit(listOf(liveRequest())) }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = liveRequest()
+
+    private fun liveRequest(): SpeechRequest {
+        val playing = musicState.value.status == PlaybackStatus.PLAYING
+        val help = when {
+            volumeControl.value -> if (playing) null else SpeechHelp.MUSIC_PAUSED
+            else -> if (playing) SpeechHelp.MUSIC_WITHOUT_VOLUME else SpeechHelp.MUSIC_PAUSED_WITHOUT_VOLUME
+        }
+        return SpeechRequest(SpeechToken.MUSIC_LIVE, help = help)
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
@@ -88,7 +99,8 @@ class MusicPageProvider(
      *
      * `PREVIOUS` and `VOLUME_UP` land on the same `volumeUp()`, as do `NEXT` and `VOLUME_DOWN` on
      * `volumeDown()`; the dedicated ids travel as aliases so no button is unreachable from the app
-     * without the card painting two identical zones. `MENU` takes the header because `VOLUME_MUTE`
+     * without the card painting two identical zones. Both are disabled while [volumeControl] is off,
+     * when their presses change nothing. `MENU` takes the header because `VOLUME_MUTE`
      * already owns `LEFT`.
      */
     override fun mirror(): MirrorPage {
@@ -107,13 +119,15 @@ class MusicPageProvider(
                     token = MirrorActionToken.VOLUME_UP,
                     functionId = FunctionId.PREVIOUS,
                     slot = MirrorSlot.UP,
-                    aliases = setOf(FunctionId.VOLUME_UP)
+                    aliases = setOf(FunctionId.VOLUME_UP),
+                    enabled = volumeControl.value
                 ),
                 MirrorAction(
                     token = MirrorActionToken.VOLUME_DOWN,
                     functionId = FunctionId.NEXT,
                     slot = MirrorSlot.DOWN,
-                    aliases = setOf(FunctionId.VOLUME_DOWN)
+                    aliases = setOf(FunctionId.VOLUME_DOWN),
+                    enabled = volumeControl.value
                 ),
                 MirrorAction(
                     MirrorActionToken.VOLUME_MUTE,
@@ -125,11 +139,19 @@ class MusicPageProvider(
                     FunctionId.MENU,
                     MirrorSlot.HEADER
                 )
-            )
+            ),
+            content = musicState.value.let {
+                MirrorContent.Music(
+                    title = it.metadata.title,
+                    artist = it.metadata.artist,
+                    album = it.metadata.album,
+                    playing = it.status == PlaybackStatus.PLAYING
+                )
+            }
         )
     }
 
-    override val invalidations: Flow<Unit> = redrawOn(musicState)
+    override val invalidations: Flow<Unit> = redrawOn(musicState, volumeControl)
 
     /**
      * The inactivity countdown, restarted by every press and by every change of the setting.

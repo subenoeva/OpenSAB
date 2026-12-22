@@ -354,7 +354,7 @@ class CallPageProviderTest {
                     slot = MirrorSlot.PRIMARY
                 )
             ) + sharedActions,
-            page.actions
+            page.actions.map { it.copy(subject = null) }
         )
     }
 
@@ -381,7 +381,7 @@ class CallPageProviderTest {
                     enabled = false
                 )
             ) + sharedActions,
-            page.actions
+            page.actions.map { it.copy(subject = null) }
         )
     }
 

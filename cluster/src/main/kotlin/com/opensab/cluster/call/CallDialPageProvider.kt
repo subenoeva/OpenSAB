@@ -6,16 +6,20 @@ import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
+import com.opensab.cluster.candidatesHelp
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -47,7 +51,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
@@ -130,11 +133,14 @@ class CallDialPageProvider(
      * reads nothing.
      */
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is DialState.Confirming -> {
                     val name = face.targets.getOrNull(face.index)?.displayName.orEmpty()
-                    listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)))
+                    listOfNotNull(
+                        SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)),
+                        candidatesHelp(face.targets.size, listensAgainOnBack).takeIf { opened }
+                    )
                 }
                 DialState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is DialState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))
@@ -337,8 +343,31 @@ class CallDialPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    /** The number travels with each name: it is what tells two entries of one contact apart. */
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        DialState.Listening -> MirrorContent.Listening
+        is DialState.Confirming -> MirrorContent.Items(
+            entries = face.targets.map { target ->
+                MirrorItem(
+                    title = target.displayName,
+                    lines = listOf(copy.resolve(labelFor(target.kind)), target.number),
+                    icon = IconId.CALL,
+                    accent = ColorId.PURPLE,
+                    subject = target
+                )
+            },
+            selectedIndex = face.index
+        )
+        is DialState.Placing -> MirrorContent.Busy
+        DialState.NothingUnderstood,
+        is DialState.NoMatch,
+        is DialState.Failed,
+        is DialState.NotPlaced -> MirrorContent.Lines
+    }
 
     /** PREVIOUS leaves a pending placement, while the dedicated volume key still raises volume. */
     private fun verticalActions(): List<MirrorAction> =
@@ -374,7 +403,7 @@ class CallDialPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         DialState.Listening -> listOf(
             MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
         )
@@ -387,9 +416,15 @@ class CallDialPageProvider(
                     MirrorActionToken.GO_BACK
                 },
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = face.targets
             ),
-            MirrorAction(MirrorActionToken.PLACE_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(
+                token = MirrorActionToken.PLACE_CALL,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                subject = face.targets[face.index]
+            )
         )
 
         DialState.NothingUnderstood,
@@ -399,7 +434,7 @@ class CallDialPageProvider(
         )
 
         is DialState.NotPlaced -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_CALL, FunctionId.BACK, MirrorSlot.LEFT)
+            MirrorAction(MirrorActionToken.RETRY_CALL, FunctionId.BACK, MirrorSlot.LEFT, subject = face.target)
         )
 
         is DialState.Placing -> listOf(
@@ -434,6 +469,13 @@ class CallDialPageProvider(
      * state moving rather than from an `Invalidate` returned here — returning both would project the
      * same frame twice (`PageProviderInvalidationContractTest`).
      */
+    /** Moves the cursor and nothing more: placing the call stays a press of its own. */
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? DialState.Confirming ?: return NavigationAction.None
+        if (index !in face.targets.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
+    }
+
     private fun moveOrRaise(step: Int): NavigationAction {
         val face = _state.value
         if (face is DialState.Confirming) {

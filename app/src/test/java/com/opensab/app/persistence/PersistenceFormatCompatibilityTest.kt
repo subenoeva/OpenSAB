@@ -195,10 +195,12 @@ class PersistenceFormatCompatibilityTest {
         val SETTINGS_KEYS_ADDED_AFTER_FIXTURE = setOf(
             "rootMenuOrder",
             "rootMenuHidden",
+            "restoredBy",
             "sessionLogLimitMb",
             "sessionJournalEnabled",
             "muteAction",
             "verboseLoggingChoice",
+            "voiceVerbosityChoice",
             "weatherRefreshMinutes",
             "sabModeWaitSeconds",
             "sabModeRerequestOnHuMode",
@@ -218,6 +220,8 @@ class PersistenceFormatCompatibilityTest {
             "garage",
             "garage.enabled",
             "garage.actions",
+            "garage.inRootMenu",
+            "holdDownAction",
             "rides.privateZones",
             "rides.distanceUnit",
             "rides.notifyOnSave",
@@ -236,7 +240,7 @@ class PersistenceFormatCompatibilityTest {
         )
 
         /** Keys the fixture carries that the current adapter no longer writes. */
-        val RETIRED_KEYS = setOf("clusterProfile", "distanceUnit", "verboseLogging")
+        val RETIRED_KEYS = setOf("clusterProfile", "distanceUnit", "verboseLogging", "voiceVerbosity")
 
         val FIXTURE_SETTINGS = AppSettings(
             inboundCallMode = InboundCallMode.IGNORE,

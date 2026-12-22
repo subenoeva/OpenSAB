@@ -1,9 +1,11 @@
 package com.opensab.sab.session.vehicle
 
+import com.opensab.logging.DeviceAlias
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.vehicle.SwitchType
 
 /**
  * Derived from the rider-declared [ClusterDisplay] together with the raw Display Capability byte
@@ -12,6 +14,11 @@ import com.opensab.logging.Log
 data class VehicleCapabilities(
     val segmentDisplay: Boolean = false,
     val declaredCapabilities: Set<Int> = emptySet(),
+    /**
+     * The handlebar is known to be a four-way pad where right is SELECT, a short left is BACK and a
+     * held left is MENU. False for every layout nobody has checked on a motorcycle.
+     */
+    val fourWayPad: Boolean = false,
     /** What the panel is known to paint, or null to treat it as any other: see [MeasuredCluster]. */
     val measured: MeasuredCluster? = null
 ) {
@@ -57,6 +64,8 @@ data class VehicleCapabilities(
         fun from(vehicle: KnownVehicle) = VehicleCapabilities(
             segmentDisplay = vehicle.clusterDisplay == ClusterDisplay.SEGMENT,
             declaredCapabilities = declaredFrom(vehicle.vehicleInfo.displayCapability),
+            // RESERVED is what a CB650R declares, the one pad whose gestures were checked.
+            fourWayPad = vehicle.vehicleInfo.switchType == SwitchType.RESERVED,
             measured = MeasuredCluster.of(vehicle)
         )
     }
@@ -79,7 +88,7 @@ class VehicleCapabilitiesHolder {
         // "Starting projection engine loop" in the trace; below it means the frame beat the policy.
         Log.i(
             "Cluster capabilities for %s: display=%s declared=%s color=%s modals=%s measured=%s",
-            vehicle.displayName,
+            DeviceAlias.of(vehicle.macAddress),
             vehicle.clusterDisplay,
             adopted.declaredCapabilities.joinToString(",") { "0x%02X".format(it) },
             adopted.supportsColor,

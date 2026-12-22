@@ -41,7 +41,9 @@ sealed interface AiModelState {
 data class RideSummarySuggestion(
     val title: String,
     val note: String,
-)
+) {
+    override fun toString(): String = "RideSummarySuggestion(titleChars=${title.length}, noteChars=${note.length})"
+}
 
 /**
  * Pure domain contract for local on-device LLM inference. Every method degrades gracefully to

@@ -208,6 +208,7 @@ class GaragePromptControllerTest {
                 return "tok-secret"
             }
             override fun setToken(actionId: String, url: String, token: String?) = Unit
+            override fun replaceTokens(changes: List<com.opensab.domain.garage.TokenChange>) = false
             override fun removeToken(actionId: String, url: String) = Unit
             override fun removeAllForAction(actionId: String) = Unit
         }
@@ -270,6 +271,7 @@ class GaragePromptControllerTest {
                 return "tok-a"
             }
             override fun setToken(actionId: String, url: String, token: String?) = Unit
+            override fun replaceTokens(changes: List<com.opensab.domain.garage.TokenChange>) = false
             override fun removeToken(actionId: String, url: String) = Unit
             override fun removeAllForAction(actionId: String) = Unit
         }

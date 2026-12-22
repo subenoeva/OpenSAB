@@ -13,7 +13,9 @@ data class CallNotification(
     val title: String?,
     val personName: String?,
     val personUri: String?
-)
+) {
+    override fun toString(): String = "CallNotification(packageName=$packageName, callType=$callType)"
+}
 
 /**
  * What can be done to the live call.
@@ -57,7 +59,9 @@ sealed interface CallNotificationEvent {
      * [DefaultCallManager.onRemoved] filter on it, so an event about any other notification on the
      * phone moves nothing.
      */
-    data class Removed(val key: String) : CallNotificationEvent
+    data class Removed(val key: String) : CallNotificationEvent {
+        override fun toString(): String = "Removed"
+    }
 
     data object ListenerDisconnected : CallNotificationEvent
 }

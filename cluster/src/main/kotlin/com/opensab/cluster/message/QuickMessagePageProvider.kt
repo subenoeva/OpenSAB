@@ -7,6 +7,7 @@ import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -14,6 +15,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.audio.Cue
@@ -23,6 +25,7 @@ import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.logging.Log
@@ -39,7 +42,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -49,6 +51,7 @@ import kotlin.time.Duration
  * means nothing without the list, so the phrases travel along as Settings had them.
  */
 internal data class QuickMessageChoice(val contact: Int, val phrase: Int, val offered: List<String>) {
+    override fun toString(): String = "QuickMessageChoice(contact=$contact, phrase=$phrase, offered=${offered.size})"
 
     /** Cut to the line that shows it: the rider confirms what they read, so nothing else is sent. */
     val text: String get() = fitLine(offered[phrase])
@@ -118,18 +121,20 @@ internal class QuickMessagePageProvider(
 
     private val _state = MutableStateFlow<QuickMessageState>(QuickMessageState.ChoosingContact(0))
 
-    override val invalidations: Flow<Unit> = redrawOn(_state)
+    override val invalidations: Flow<Unit> = redrawOn(_state, quickMessages)
 
-    override val speech: Flow<List<SpeechRequest>> = _state.map { face ->
+    override val speech: Flow<List<SpeechRequest>> = _state.speakFaces { face, opened ->
         when (face) {
-            is QuickMessageState.ChoosingContact -> listOf(
+            is QuickMessageState.ChoosingContact -> listOfNotNull(
                 SpeechRequest(
                     SpeechToken.QUICK_MESSAGE_CONTACT,
                     SpeechArg.Text(labels[face.contact])
-                )
+                ),
+                listHelp(contacts.size).takeIf { opened }
             )
-            is QuickMessageState.ChoosingPhrase -> listOf(
-                SpeechRequest(SpeechToken.QUICK_MESSAGE_PHRASE, SpeechArg.Text(face.choice.text))
+            is QuickMessageState.ChoosingPhrase -> listOfNotNull(
+                SpeechRequest(SpeechToken.QUICK_MESSAGE_PHRASE, SpeechArg.Text(face.choice.text)),
+                listHelp(face.choice.offered.size).takeIf { opened }
             )
             is QuickMessageState.Confirming -> listOf(
                 SpeechRequest(
@@ -142,8 +147,14 @@ internal class QuickMessagePageProvider(
             QuickMessageState.Sent -> listOf(SpeechRequest(SpeechToken.MESSAGE_SENT))
             is QuickMessageState.NotSent -> listOf(SpeechRequest(SpeechToken.QUICK_MESSAGE_NOT_SENT))
             is QuickMessageState.Unconfirmed ->
-                listOf(SpeechRequest(SpeechToken.QUICK_MESSAGE_UNCONFIRMED))
+                listOf(SpeechRequest(SpeechToken.QUICK_MESSAGE_UNCONFIRMED, help = SpeechHelp.LEAVE))
         }
+    }
+
+    /** With other phrases in Settings, SELECT on a failed message no longer leads to reviewing it. */
+    override fun helpNow(request: SpeechRequest): SpeechRequest {
+        val failed = _state.value as? QuickMessageState.NotSent ?: return request
+        return if (failed.choice.offered == quickMessages.value) request else request.copy(help = SpeechHelp.LEAVE)
     }
 
     override suspend fun work(): NavigationAction = coroutineScope {
@@ -340,18 +351,21 @@ internal class QuickMessagePageProvider(
     )
 
     private fun stepActions(): List<MirrorAction> {
-        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT)
+        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT, subject = step)
         val open = MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
         return when (val face = _state.value) {
-            is QuickMessageState.ChoosingContact,
-            is QuickMessageState.ChoosingPhrase,
-            is QuickMessageState.NotSent -> listOf(back, open)
+            is QuickMessageState.ChoosingContact -> listOf(back, open.copy(subject = contacts[face.contact]))
+            is QuickMessageState.ChoosingPhrase -> listOf(back, open.copy(subject = face.choice))
+            is QuickMessageState.NotSent -> listOf(back, open.copy(subject = face.choice))
             is QuickMessageState.Confirming ->
                 listOf(back, open.copy(token = MirrorActionToken.SEND_MESSAGE, subject = subjectOf(face.choice)))
             is QuickMessageState.Unconfirmed -> listOf(back)
             is QuickMessageState.Sending, QuickMessageState.Sent -> emptyList()
         }
     }
+
+    /** For the keys that mean something else on each step under the same name. */
+    private val step: Any get() = _state.value::class
 
     private fun verticalActions(): List<MirrorAction> {
         val inList = _state.value.let {
@@ -362,13 +376,15 @@ internal class QuickMessagePageProvider(
                 token = if (inList) MirrorActionToken.CAROUSEL_PREVIOUS else MirrorActionToken.VOLUME_UP,
                 functionId = FunctionId.PREVIOUS,
                 slot = MirrorSlot.UP,
-                aliases = setOf(FunctionId.VOLUME_UP)
+                aliases = setOf(FunctionId.VOLUME_UP),
+                subject = step.takeIf { inList }
             ),
             MirrorAction(
                 token = if (inList) MirrorActionToken.CAROUSEL_NEXT else MirrorActionToken.VOLUME_DOWN,
                 functionId = FunctionId.NEXT,
                 slot = MirrorSlot.DOWN,
-                aliases = setOf(FunctionId.VOLUME_DOWN)
+                aliases = setOf(FunctionId.VOLUME_DOWN),
+                subject = step.takeIf { inList }
             )
         )
     }

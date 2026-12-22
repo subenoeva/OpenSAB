@@ -1,5 +1,6 @@
 package com.opensab.sab.session.vehicle
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.vehicle.DestinationId
@@ -30,7 +31,7 @@ class DefaultVehicleInfoReader : VehicleInfoReader {
         transport: GattTransport,
         stored: VehicleProfile?
     ): Result<KnownVehicle> = runCatchingCancellable {
-        Log.d("Reading vehicle information from GATT for $macAddress")
+        Log.d("Reading vehicle information from GATT for ${DeviceAlias.of(macAddress)}")
 
         val typeBytes = transport.readCharacteristic(
             SabGattUuids.SERVICE_VEHICLE_INFO,

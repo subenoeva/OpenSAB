@@ -19,6 +19,9 @@ data class CrashAlertSettings(
     val countdownSeconds: Int = DEFAULT_COUNTDOWN_SECONDS,
     val sensitivity: CrashSensitivity = CrashSensitivity.NORMAL,
 ) {
+    override fun toString(): String =
+        "CrashAlertSettings(enabled=$enabled, hasPhone=${dialablePhone() != null}, sensitivity=$sensitivity)"
+
     fun normalizedCountdownSeconds(): Int =
         countdownSeconds.coerceIn(MIN_COUNTDOWN_SECONDS, MAX_COUNTDOWN_SECONDS)
 

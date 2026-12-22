@@ -54,6 +54,7 @@ import com.opensab.app.ui.dashboard.DashboardUiEvent
 import com.opensab.app.ui.dashboard.DashboardViewModel
 import com.opensab.app.ui.navigation.AppRoute
 import com.opensab.app.ui.permissions.PermissionsRoute
+import com.opensab.app.ui.backup.BackupRoute
 import com.opensab.app.ui.rides.RideChip
 import com.opensab.app.ui.rides.RideChipState
 import com.opensab.app.ui.rides.RideDetailScreen
@@ -82,6 +83,9 @@ import com.opensab.app.ui.rides.map.rememberMapLayerPicker
 import com.opensab.app.ui.rides.RidesUiEvent
 import com.opensab.app.ui.rides.RidesViewModel
 import com.opensab.app.ui.rides.ShareRide
+import com.opensab.app.ui.riding.RidingModeScreen
+import com.opensab.app.ui.riding.RidingModeUiEvent
+import com.opensab.app.ui.riding.RidingModeViewModel
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -90,6 +94,7 @@ import com.opensab.app.ui.sessions.SessionsScreen
 import com.opensab.app.ui.sessions.SessionsUiEvent
 import com.opensab.app.ui.sessions.SessionsViewModel
 import com.opensab.app.ui.sessions.ShareZip
+import com.opensab.app.ui.settings.GpxRouteRoute
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
 import com.opensab.app.ui.settings.SettingsUiEvent
@@ -298,6 +303,8 @@ private fun OpenSabNavigation(
                         dispatch(TabAction.ReplaceRoot(TopLevelTab.MOTO, AppRoute.Scan))
                     is DashboardUiEvent.NavigateToPermissions ->
                         dispatch(TabAction.Push(AppRoute.Permissions()))
+                    is DashboardUiEvent.NavigateToRidingMode ->
+                        dispatch(TabAction.Push(AppRoute.RidingMode))
                     is DashboardUiEvent.ShowToast ->
                         Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
                 }
@@ -330,6 +337,21 @@ private fun OpenSabNavigation(
                     }
                 },
             )
+        }
+        entry<AppRoute.RidingMode> {
+            val viewModel: RidingModeViewModel = hiltViewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            ObserveAsEvents(viewModel.uiEvents) { event ->
+                when (event) {
+                    RidingModeUiEvent.Close -> dispatch(TabAction.Pop)
+                }
+            }
+
+            val owner = remember { Any() }
+            LaunchedEffect(Unit) { immersiveOwner = owner }
+            DisposableEffect(Unit) { onDispose { if (immersiveOwner === owner) immersiveOwner = null } }
+            RidingModeScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
         entry<AppRoute.RootMenuSettings> {
             val viewModel: RootMenuSettingsViewModel = hiltViewModel()
@@ -485,6 +507,9 @@ private fun OpenSabNavigation(
 
             MaintenanceScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
+        entry<AppRoute.Backup> {
+            BackupRoute(onBack = { dispatch(TabAction.Pop) }, modifier = Modifier.fillMaxSize())
+        }
         entry<AppRoute.Sessions> {
             val viewModel: SessionsViewModel = hiltViewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -618,6 +643,8 @@ private fun SettingsRoute(
         initialSubScreen = initialSubScreen,
         onExitSubScreen = onExitSubScreen,
         onOpenUpdates = onOpenUpdates,
+        onOpenBackup = { dispatch(TabAction.Push(AppRoute.Backup)) },
+        gpxRoute = { GpxRouteRoute() },
     )
 }
 

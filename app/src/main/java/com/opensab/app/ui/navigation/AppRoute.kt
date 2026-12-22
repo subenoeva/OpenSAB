@@ -13,6 +13,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object Dashboard : AppRoute
 
+    /** OpenSAB's menu full screen, over the dashboard. */
+    @Serializable
+    data object RidingMode : AppRoute
+
     @Serializable
     data object Settings : AppRoute
 
@@ -55,6 +59,10 @@ sealed interface AppRoute : NavKey {
     /** Settings › Maintenance. */
     @Serializable
     data object Maintenance : AppRoute
+
+    /** Settings › Backup and import. */
+    @Serializable
+    data object Backup : AppRoute
 
     /** Settings › Local AI. */
     @Serializable

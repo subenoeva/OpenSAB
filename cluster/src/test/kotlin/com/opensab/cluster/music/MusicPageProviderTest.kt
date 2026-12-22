@@ -16,8 +16,12 @@ import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -174,6 +178,28 @@ class MusicPageProviderTest {
     }
 
     @Test
+    fun `mirror disables only the volume keys the page ignores and redraws when that changes`() = runTest {
+        val control = MutableStateFlow(false)
+        val musicManager = RecordingMusicManager()
+        val provider = MusicPageProvider(musicManager.currentState, englishClusterText, control, musicAutoReturnOff, musicManager)
+        fun enabled(token: MirrorActionToken) = provider.mirror().actions.single { it.token == token }.enabled
+        var redraws = 0
+        backgroundScope.launch { provider.invalidations.collect { redraws++ } }
+        runCurrent()
+
+        assertFalse(enabled(MirrorActionToken.VOLUME_UP))
+        assertFalse(enabled(MirrorActionToken.VOLUME_DOWN))
+        assertTrue(enabled(MirrorActionToken.VOLUME_MUTE))
+
+        control.value = true
+        runCurrent()
+
+        assertTrue(enabled(MirrorActionToken.VOLUME_UP))
+        assertTrue(enabled(MirrorActionToken.VOLUME_DOWN))
+        assertEquals(1, redraws)
+    }
+
+    @Test
     fun `mirror puts mute on the left and the carousel escape in the header`() {
         val mirror = mirrorWith(PlaybackStatus.PLAYING)
 
@@ -228,6 +254,7 @@ class MusicPageProviderTest {
     @Test
     fun `speech emits MUSIC_LIVE once on mount and does not emit on subsequent state changes`() = runTest {
         val musicManager = RecordingMusicManager()
+        musicManager.state.value = MusicState(status = PlaybackStatus.PLAYING)
         val provider = MusicPageProvider(musicManager.currentState, englishClusterText, volumeControlOn, musicAutoReturnOff, musicManager)
 
         provider.speech.test {

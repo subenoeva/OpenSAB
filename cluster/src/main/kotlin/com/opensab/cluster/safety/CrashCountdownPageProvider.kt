@@ -7,6 +7,7 @@ import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
@@ -85,7 +86,7 @@ class CrashCountdownPageProvider(
         return mirrorPageOf(
             pageName = name,
             frame = frame,
-            actions = if (frame.leftActionIconId == IconId.IC_NONE) emptyList() else listOf(
+            actions = listOf(
                 MirrorAction(
                     token = MirrorActionToken.DISMISS,
                     functionId = FunctionId.SELECT,
@@ -95,6 +96,8 @@ class CrashCountdownPageProvider(
                         FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN, FunctionId.VOLUME_MUTE,
                     ),
                     enabled = shown.state.isCancellable,
+                    subject = shown.runId,
+                    purpose = MirrorPurpose.CancelCrash,
                 ),
             ),
         ).copy(alertRun = shown.runId)

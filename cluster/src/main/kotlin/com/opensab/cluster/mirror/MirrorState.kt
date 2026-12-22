@@ -34,12 +34,18 @@ sealed interface MirrorState {
         val grantOverdue: Boolean = false
     ) : MirrorState
 
+    /**
+     * [renderToken] names this drawing and [mount] the page it is of, from when the page goes up until
+     * another one covers it or the screen is lost. A notice over the page changes the first and not the
+     * second. A button that has to outlive a redraw, but not a page change, is told by [mount].
+     */
     data class Projecting(
         val page: MirrorPage,
         val popUp: MirrorPopUp? = null,
         val trail: List<String> = emptyList(),
         val indicators: Set<ActiveIndicator> = emptySet(),
         val delivery: MirrorDelivery = MirrorDelivery.InFlight,
-        val renderToken: Long = 0
+        val renderToken: Long = 0,
+        val mount: Any = Unit
     ) : MirrorState
 }

@@ -1,5 +1,6 @@
 package com.opensab.sab.session.crypto
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.coroutines.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
@@ -28,11 +29,11 @@ class PersistentSecureKeyStore(
     override suspend fun getSessionKey(macAddress: String): ByteArray? = withContext(Dispatchers.IO) {
         val encoded = store.getString(keyFor(macAddress)) ?: return@withContext null
         val decoded = runCatchingCancellable { Base64.getDecoder().decode(encoded) }.getOrElse { cause ->
-            Log.w(cause, "Stored session key for $macAddress is not decodable; forcing a new handshake")
+            Log.w(cause, "Stored session key for ${DeviceAlias.of(macAddress)} is not decodable; forcing a new handshake")
             return@withContext null
         }
         if (decoded.size != AES_KEY_SIZE) {
-            Log.w("Stored session key for $macAddress has ${decoded.size} bytes; forcing a new handshake")
+            Log.w("Stored session key for ${DeviceAlias.of(macAddress)} has ${decoded.size} bytes; forcing a new handshake")
             return@withContext null
         }
         decoded

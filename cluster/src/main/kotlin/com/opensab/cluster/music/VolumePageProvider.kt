@@ -9,6 +9,7 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -20,6 +21,7 @@ import com.opensab.domain.music.VolumeLevel
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechQuantity
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -41,17 +43,25 @@ class VolumePageProvider(
 
     override val name: String = "VolumePage"
 
-    override val speech: Flow<List<SpeechRequest>> = flow {
+    override val speech: Flow<List<SpeechRequest>> = flow { emit(listOf(levelRequest())) }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = levelRequest()
+
+    private fun levelRequest(): SpeechRequest {
         val state = volumeLevel.value
-        val request = if (state.isMuted) {
-            SpeechRequest(SpeechToken.VOLUME_MUTED)
+        val arrowsWork = volumeControl.value
+        return if (state.isMuted) {
+            SpeechRequest(
+                SpeechToken.VOLUME_MUTED,
+                help = if (arrowsWork) null else SpeechHelp.VOLUME_MUTED_WITHOUT_ARROWS
+            )
         } else {
             SpeechRequest(
                 SpeechToken.VOLUME_LEVEL,
-                SpeechArg.Quantity(SpeechQuantity.PERCENT, state.percent)
+                listOf(SpeechArg.Quantity(SpeechQuantity.PERCENT, state.percent)),
+                help = if (arrowsWork) null else SpeechHelp.VOLUME_WITHOUT_ARROWS
             )
         }
-        emit(listOf(request))
     }
 
     private val _cues = cueEmitter()
@@ -110,10 +120,11 @@ class VolumePageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = volumeLevel.value.let { MirrorContent.Volume(it.percent, it.isMuted) }
     )
 
-    override val invalidations: Flow<Unit> = redrawOn(volumeLevel)
+    override val invalidations: Flow<Unit> = redrawOn(volumeLevel, volumeControl)
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> NavigationAction.Pop

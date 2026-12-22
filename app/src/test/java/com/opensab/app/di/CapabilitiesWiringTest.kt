@@ -26,6 +26,7 @@ import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.MockSpeechSynthesizer
@@ -84,7 +85,7 @@ class CapabilitiesWiringTest {
         telecomAdapter: TelecomAdapter
     ): DefaultPageProviderFactory = DefaultPageProviderFactory(
         musicManager = OrchestratorModule.provideMusicManager(MockMediaControllerAdapter()),
-        navManager = OrchestratorModule.provideNavManager(NavigationNotificationBus()),
+        navManager = OrchestratorModule.provideNavManager(NavigationNotificationBus(), OwnRouteGuidance.None),
         callManager = callManager,
         weatherSource = MockWeatherSource(),
         messageSource = MockMessageSource(),
@@ -104,6 +105,9 @@ class CapabilitiesWiringTest {
         rootMenuEntries = allRootMenuEntries(),
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = musicAutoReturnOff,
+        garageActions = kotlinx.coroutines.flow.MutableStateFlow(emptyList()),
+        garageRunner = com.opensab.cluster.garage.inertGarageRunner(),
+        holdDownAction = kotlinx.coroutines.flow.MutableStateFlow(com.opensab.domain.settings.HoldDownAction.MUTE),
         inboundCallMode = FakeSettingsRepository().settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = FakeSettingsRepository().settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
         presentation = englishPresentation,

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.logging.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -70,10 +71,11 @@ class DataStoreSettingsRepository(
     private fun decodeSettings(raw: String?): AppSettings {
         if (raw.isNullOrBlank()) return AppSettings()
         return try {
-            val normalized = normalizeLegacyJson(raw)
+            val normalized = carryOverVoiceVerbosity(normalizeLegacyJson(raw))
             json.decodeFromString<AppSettings>(normalized)
         } catch (e: Exception) {
-            Log.w(e, "Corrupted settings JSON in DataStore, resetting to default")
+            // The decoder quotes its input in the message: the emergency contact, the garage addresses.
+            Log.w("Corrupted settings JSON in DataStore, resetting to default: %s", e.javaClass.simpleName)
             AppSettings()
         }
     }
@@ -100,6 +102,18 @@ class DataStoreSettingsRepository(
         } catch (_: Exception) {
             raw
         }
+    }
+
+    /**
+     * `voiceVerbosity` used to be written with every save, chosen or not, and `STANDARD` was its
+     * default: that value is dropped so the new default applies. `NONE` and `ADVANCED` can only
+     * have been picked by the rider, so they stay.
+     */
+    private fun carryOverVoiceVerbosity(raw: String): String {
+        val element = json.parseToJsonElement(raw) as? JsonObject ?: return raw
+        val legacy = element["voiceVerbosity"] as? JsonPrimitive ?: return raw
+        if ("voiceVerbosityChoice" in element || legacy.content == VoiceVerbosity.STANDARD.name) return raw
+        return JsonObject(element + ("voiceVerbosityChoice" to legacy)).toString()
     }
 
     private companion object {

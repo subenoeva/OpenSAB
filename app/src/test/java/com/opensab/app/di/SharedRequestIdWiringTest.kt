@@ -182,6 +182,9 @@ class SharedRequestIdWiringTest {
             renderToken: Long?,
             pressedAt: Long
         ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun injectMirrorSelection(index: Int, renderToken: Long, pressedAt: Long): Result<Unit> =
+            Result.success(Unit)
     }
 
     private class FakeSecuritySessionManager : SecuritySessionManager {

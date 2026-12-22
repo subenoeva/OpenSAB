@@ -7,15 +7,19 @@ import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.call.DialSeed
+import com.opensab.cluster.candidatesHelp
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -29,6 +33,7 @@ import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRecognitionException
 import com.opensab.domain.speech.SpeechRecognizer
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.logging.Log
@@ -42,7 +47,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.map
 
 /**
  * The faces of [MessageContactSelectPageProvider], corresponding to the contact search
@@ -63,7 +67,9 @@ internal sealed interface MessageContactSelectState {
     data object NothingUnderstood : MessageContactSelectState
 
     /** A name was understood but the address book has no matching contact. */
-    data class NoMatch(val heard: String) : MessageContactSelectState
+    data class NoMatch(val heard: String) : MessageContactSelectState {
+        override fun toString(): String = "NoMatch(heardChars=${heard.length})"
+    }
 
     /** Speech recognition failed with an actionable error. */
     data class Failed(val reason: RecognitionFailure) : MessageContactSelectState
@@ -110,11 +116,18 @@ internal class MessageContactSelectPageProvider(
     val state: StateFlow<MessageContactSelectState> = _state.asStateFlow()
 
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is MessageContactSelectState.Confirming -> {
                     val name = face.targets.getOrNull(face.index)?.displayName.orEmpty()
-                    listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)))
+                    listOfNotNull(
+                        SpeechRequest(
+                            SpeechToken.CALL_CONFIRM,
+                            listOf(SpeechArg.Text(name)),
+                            help = SpeechHelp.MESSAGE_RECIPIENT
+                        ),
+                        candidatesHelp(face.targets.size, listensAgainOnBack).takeIf { opened }
+                    )
                 }
                 MessageContactSelectState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is MessageContactSelectState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))
@@ -262,8 +275,29 @@ internal class MessageContactSelectPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    /** The number travels with each name: it is what tells two entries of one contact apart. */
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        MessageContactSelectState.Listening -> MirrorContent.Listening
+        is MessageContactSelectState.Confirming -> MirrorContent.Items(
+            entries = face.targets.map { target ->
+                MirrorItem(
+                    title = target.displayName,
+                    lines = listOf(copy.resolve(labelFor(target.kind)), target.number),
+                    icon = IconId.FAVORITE_CONTACT,
+                    accent = ColorId.BLUE,
+                    subject = target
+                )
+            },
+            selectedIndex = face.index
+        )
+        MessageContactSelectState.NothingUnderstood,
+        is MessageContactSelectState.NoMatch,
+        is MessageContactSelectState.Failed -> MirrorContent.Lines
+    }
 
     private fun verticalActions(): List<MirrorAction> =
         if (_state.value is MessageContactSelectState.Confirming) {
@@ -298,7 +332,7 @@ internal class MessageContactSelectPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         MessageContactSelectState.Listening -> listOf(
             MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
         )
@@ -311,10 +345,17 @@ internal class MessageContactSelectPageProvider(
                     MirrorActionToken.GO_BACK
                 },
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = face.targets
             ),
             // The compose page does not show who it writes to, so this is where that is settled.
-            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true)
+            MirrorAction(
+                token = MirrorActionToken.OPEN,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                commitsHere = true,
+                subject = face.targets[face.index]
+            )
         )
 
         MessageContactSelectState.NothingUnderstood,
@@ -335,6 +376,12 @@ internal class MessageContactSelectPageProvider(
             NavigationAction.None
         }
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? MessageContactSelectState.Confirming ?: return NavigationAction.None
+        if (index !in face.targets.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
     }
 
     private fun moveOrRaise(step: Int): NavigationAction {

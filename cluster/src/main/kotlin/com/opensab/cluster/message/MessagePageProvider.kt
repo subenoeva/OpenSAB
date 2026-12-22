@@ -11,6 +11,7 @@ import com.opensab.cluster.ai.NoOpMessageSummaryLookup
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -21,6 +22,7 @@ import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MessageSource
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.voiceLocaleFor
@@ -96,10 +98,15 @@ class MessagePageProvider(
                 SpeechRequest(
                     token = if (summary != null) SpeechToken.MESSAGE_READ_SUMMARY else SpeechToken.MESSAGE_READ,
                     args = listOf(SpeechArg.Text(spokenBody)),
-                    locale = voiceLocaleFor(spokenBody)
+                    locale = voiceLocaleFor(spokenBody),
+                    help = replyHelp()
                 )
             )
         }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = request.copy(help = replyHelp())
+
+    private fun replyHelp(): SpeechHelp? = if (canReplyNow()) null else SpeechHelp.LEAVE
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
 
@@ -141,13 +148,15 @@ class MessagePageProvider(
             MirrorAction(
                 token = MirrorActionToken.DISMISS_MESSAGE,
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = currentMessage.value?.subject
             ),
             MirrorAction(
                 token = MirrorActionToken.REPLY_MESSAGE,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canReplyNow()
+                enabled = canReplyNow(),
+                subject = currentMessage.value?.subject
             ),
             MirrorAction(
                 token = MirrorActionToken.VOLUME_UP,
@@ -169,9 +178,13 @@ class MessagePageProvider(
             MirrorAction(
                 token = MirrorActionToken.OPEN_ROOT_MENU,
                 functionId = FunctionId.MENU,
-                slot = MirrorSlot.HEADER
+                slot = MirrorSlot.HEADER,
+                subject = currentMessage.value?.subject
             )
-        )
+        ),
+        content = currentMessage.value
+            ?.let { MirrorContent.Message(it.sender, it.appName, it.body) }
+            ?: MirrorContent.Lines
     )
 
     override val invalidations: Flow<Unit> = redrawOn(currentMessage, canReply)

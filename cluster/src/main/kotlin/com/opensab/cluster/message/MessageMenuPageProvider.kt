@@ -11,6 +11,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -21,6 +23,7 @@ import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.message.MessageMenuAccess
 import com.opensab.domain.message.MessageMenuGates
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -100,11 +103,13 @@ class MessageMenuPageProvider(
         var isFirst = true
         combine(cursor, _gates.filterNotNull()) { index, gates ->
             val list = mutableListOf<SpeechRequest>()
-            if (isFirst) {
+            val opening = isFirst
+            if (opening) {
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_MESSAGES))
                 isFirst = false
             }
             list += speechForRow(items[index.coerceAtMost(items.lastIndex)], gates)
+            if (opening) list += SpeechRequest.helpOnly(SpeechHelp.LIST)
             list
         }.collect { emit(it) }
     }
@@ -138,13 +143,15 @@ class MessageMenuPageProvider(
      * The arrow, the press and the OPEN zone of the mirror all read this one property.
      */
     private val canEnter: Boolean
-        get() {
-            val currentGates = _gates.value ?: MessageMenuGates.CLOSED
-            return when (items[selectionIndex]) {
-                MessageMenuItem.VOICE -> currentGates.voice
-                MessageMenuItem.FAVORITES, MessageMenuItem.QUICK -> currentGates.favorites.isNotEmpty()
-            }
+        get() = canEnter(items[selectionIndex])
+
+    private fun canEnter(item: MessageMenuItem): Boolean {
+        val currentGates = _gates.value ?: MessageMenuGates.CLOSED
+        return when (item) {
+            MessageMenuItem.VOICE -> currentGates.voice
+            MessageMenuItem.FAVORITES, MessageMenuItem.QUICK -> currentGates.favorites.isNotEmpty()
         }
+    }
 
     override fun render(requestId: Int): ProjectionFrame {
         val item = items[selectionIndex]
@@ -186,10 +193,23 @@ class MessageMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canEnter
+                enabled = canEnter,
+                subject = items[selectionIndex]
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        ),
+        content = MirrorContent.Items(
+            entries = items.map { item ->
+                MirrorItem(
+                    title = copy.resolve(item.title),
+                    icon = item.iconId,
+                    accent = ColorId.BLUE,
+                    enabled = canEnter(item),
+                    subject = item
+                )
+            },
+            selectedIndex = selectionIndex
         )
     )
 
@@ -213,6 +233,12 @@ class MessageMenuPageProvider(
         FunctionId.MENU -> NavigationAction.Reset
 
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        if (index !in items.indices || index == selectionIndex) return NavigationAction.None
+        moveCursor(index - selectionIndex)
+        return NavigationAction.Invalidate
     }
 
     private fun moveCursor(step: Int) {

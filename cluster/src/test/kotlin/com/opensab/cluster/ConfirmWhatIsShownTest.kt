@@ -10,11 +10,14 @@ import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
+import com.opensab.cluster.message.QuickMessagePageProvider
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
@@ -61,6 +64,7 @@ import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -77,7 +81,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * A press that sends, calls or opens something acts on what the cluster accepted, and on nothing
@@ -191,6 +194,60 @@ class ConfirmWhatIsShownTest {
     private fun whileTheNextFrameIsNotShown(scenario: suspend TestScope.(notShown: Answer) -> Unit) {
         for (answer in listOf(Answer.REJECT, Answer.NONE_YET)) runTest { scenario(answer) }
     }
+
+    // --- Subjects ---------------------------------------------------------------------------
+
+    /** One door per key, declared in the order of [doors]. The frame never says which is which. */
+    private class DoorsPage(var doors: List<Pair<FunctionId, String>>) :
+        PageProvider by StubPageProvider("Doors", LiveScreenPresets.callStandby(0, "Doors", "Open")) {
+
+        val opened = mutableListOf<String>()
+
+        override fun render(requestId: Int): ProjectionFrame =
+            LiveScreenPresets.callStandby(requestId, "Doors", "Open")
+
+        override fun mirror(): MirrorPage = mirrorPageOf(
+            name,
+            render(0),
+            doors.map { (key, door) ->
+                val slot = if (key == FunctionId.SELECT) MirrorSlot.PRIMARY else MirrorSlot.DOWN
+                MirrorAction(MirrorActionToken.OPEN, key, slot, commitsHere = true, subject = door)
+            }
+        )
+
+        override fun onInput(functionId: FunctionId): NavigationAction {
+            opened += doors.toMap().getValue(functionId)
+            return NavigationAction.None
+        }
+    }
+
+    /** What [change] leaves open of a SELECT made on door A and read by the engine after it. */
+    private fun openedAfter(change: List<Pair<FunctionId, String>>, check: (case: String, opened: List<String>) -> Unit) {
+        for (fromPhone in listOf(false, true)) runTest {
+            val page = DoorsPage(listOf(FunctionId.SELECT to "A", FunctionId.NEXT to "B"))
+            val rig = started(page)
+            if (fromPhone) {
+                rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken)
+            } else {
+                rig.input.press(FunctionId.SELECT)
+            }
+            page.doors = change
+            runCurrent()
+            check("fromPhone=$fromPhone", page.opened)
+        }
+    }
+
+    @Test
+    fun `two doors that swap keys leave the press on neither`() =
+        openedAfter(listOf(FunctionId.NEXT to "A", FunctionId.SELECT to "B")) { case, opened ->
+            assertEquals(case, emptyList<String>(), opened)
+        }
+
+    @Test
+    fun `declaring the same doors in another order does not discard the press`() =
+        openedAfter(listOf(FunctionId.NEXT to "B", FunctionId.SELECT to "A")) { case, opened ->
+            assertEquals(case, listOf("A"), opened)
+        }
 
     // --- Messages ---------------------------------------------------------------------------
 
@@ -323,6 +380,37 @@ class ConfirmWhatIsShownTest {
 
         assertEquals("Ana", rig.cluster.reads)
         assertEquals(emptyList<CallTarget>(), chosen)
+    }
+
+    /** Choosing an entry by touch moves the cursor like a key does, and confirms as little. */
+    @Test
+    fun `a recipient chosen by touch is not confirmed before the cluster shows it`() = whileTheNextFrameIsNotShown { notShown ->
+        val chosen = mutableListOf<CallTarget>()
+        val rig = started(
+            MessageContactSelectPageProvider(
+                seed = DialSeed.Favorites(listOf(ana, luis)),
+                recognizer = listening(),
+                directory = MockContactDirectory(),
+                composePageFactory = { chosen += it; composePage(MockSmsSender()) },
+                copy = englishClusterText,
+                volumeSource = null
+            )
+        )
+
+        rig.cluster.answer = notShown
+        rig.input.injectMirrorSelection(1, rig.shown.renderToken)
+        runCurrent()
+        rig.press(FunctionId.SELECT)
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken)
+        runCurrent()
+        assertEquals("Ana", rig.cluster.reads)
+        assertEquals(emptyList<CallTarget>(), chosen)
+
+        rig.cluster.acceptWaiting()
+        runCurrent()
+        if (notShown == Answer.REJECT) rig.press(FunctionId.SELECT)
+        rig.press(FunctionId.SELECT)
+        assertEquals(listOf(luis), chosen)
     }
 
     // --- Calls ------------------------------------------------------------------------------
@@ -504,6 +592,87 @@ class ConfirmWhatIsShownTest {
         runCurrent()
 
         assertEquals(emptyList<String>(), source.replied)
+    }
+
+    @Test
+    fun `a tap on an earlier drawing of the same question sends it once`() = runTest {
+        val source = aliceWrote()
+        val rig = started(replyPage(source))
+        rig.press(FunctionId.SELECT)
+
+        val token = rig.shown.renderToken
+        rig.engine.invalidate()
+        runCurrent()
+        assertNotEquals(token, rig.shown.renderToken)
+        repeat(2) { rig.input.injectMirrorPress(FunctionId.SELECT, token) }
+        runCurrent()
+
+        assertEquals(listOf("On my way"), source.replied)
+    }
+
+    @Test
+    fun `a tap on a choice sends nothing once another one is shown, accepted or not`() {
+        for (answer in Answer.entries) runTest {
+            val source = aliceWrote()
+            val rig = started(replyPage(source))
+            rig.press(FunctionId.SELECT)
+
+            val token = rig.shown.renderToken
+            rig.cluster.answer = answer
+            rig.press(FunctionId.NEXT)
+            rig.input.injectMirrorPress(FunctionId.SELECT, token)
+            runCurrent()
+
+            assertEquals("$answer", emptyList<String>(), source.replied)
+        }
+    }
+
+    @Test
+    fun `a tap on Repeat does not discard what was dictated since`() = runTest {
+        val sender = MockSmsSender()
+        val recognizer = listening()
+        val rig = started(composePage(sender, recognizer))
+        recognizer.release("Running late")
+        runCurrent()
+        val token = rig.shown.renderToken
+        rig.press(FunctionId.BACK)
+        recognizer.release("Almost there")
+        runCurrent()
+        val lines = rig.shown.page.lines
+
+        rig.input.injectMirrorPress(FunctionId.BACK, token)
+        runCurrent()
+
+        assertTrue("$lines", lines.any { "Almost there" in it })
+        assertEquals(lines, rig.shown.page.lines)
+    }
+
+    /** The key has one name on every step, and each one leads back to another. */
+    @Test
+    fun `a double tap on Back undoes one step`() = runTest {
+        val rig = started(
+            QuickMessagePageProvider(
+                contacts = listOf(ana),
+                quickMessages = MutableStateFlow(replies),
+                smsSender = MockSmsSender(),
+                sentLinger = MutableStateFlow(2.seconds),
+                copy = englishClusterText,
+                volumeSource = null
+            )
+        )
+        val contacts = rig.shown.page.lines
+        rig.press(FunctionId.SELECT)
+        val phrases = rig.shown.page.lines
+        rig.press(FunctionId.SELECT)
+        assertNotEquals(contacts, phrases)
+
+        val token = rig.shown.renderToken
+        repeat(2) {
+            rig.input.injectMirrorPress(FunctionId.BACK, token)
+            runCurrent()
+        }
+
+        assertEquals(phrases, rig.shown.page.lines)
     }
 
     /** Pages build one action out of another, and the copy must not keep the old answer. */

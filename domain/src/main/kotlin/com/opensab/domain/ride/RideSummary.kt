@@ -31,4 +31,7 @@ data class RideSummary(
     /** Encoded polyline of at most [RoutePreview.MAX_POINTS] points. */
     val preview: String = "",
     val weather: RideWeather? = null,
-)
+) {
+    override fun toString(): String =
+        "RideSummary(startMillis=$startMillis, distanceMeters=$distanceMeters, stops=${stops.size})"
+}

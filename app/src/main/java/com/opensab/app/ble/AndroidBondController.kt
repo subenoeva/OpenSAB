@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.ble.BondController
 import com.opensab.sab.session.ble.BondEvent
@@ -64,13 +65,13 @@ class AndroidBondController(context: Context) : BondController {
                 Log.w(
                     "Discarding a bond broadcast: action=%s, device=%s",
                     intent?.action,
-                    device?.address
+                    DeviceAlias.of(device?.address)
                 )
                 return
             }
 
             Log.i(
-                "Bond state of ${event.macAddress} is now ${event.state} " +
+                "Bond state of ${DeviceAlias.of(event.macAddress)} is now ${event.state} " +
                     "(${BondFailureReason.describe(event.reason)})"
             )
             _bondEvents.tryEmit(event)
@@ -97,7 +98,10 @@ class AndroidBondController(context: Context) : BondController {
 
     private fun remoteDevice(macAddress: String): BluetoothDevice? =
         runCatchingCancellable { adapter?.getRemoteDevice(macAddress) }
-            .onFailure { Log.e(it, "Cannot resolve $macAddress into a Bluetooth device") }
+            .onFailure {
+                // The stack quotes the address it was given, so only the type of its failure is logged.
+                Log.e("Cannot resolve %s into a Bluetooth device: %s", DeviceAlias.of(macAddress), it.javaClass.simpleName)
+            }
             .getOrNull()
 
     /**

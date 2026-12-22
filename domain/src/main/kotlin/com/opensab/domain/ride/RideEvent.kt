@@ -36,7 +36,9 @@ sealed interface RideEvent {
         override val latitude: Double?,
         override val longitude: Double?,
         val kind: MarkerKind,
-    ) : RideEvent
+    ) : RideEvent {
+        override fun toString(): String = "Marker(timeMillis=$timeMillis, kind=$kind)"
+    }
 
     /** A reading the weather source published anyway; no request is ever made for the ride. */
     @Serializable
@@ -49,7 +51,9 @@ sealed interface RideEvent {
         val condition: WeatherConditionType,
         val caption: WmoCaption,
         val place: String? = null,
-    ) : RideEvent
+    ) : RideEvent {
+        override fun toString(): String = "Weather(timeMillis=$timeMillis, condition=$condition)"
+    }
 
     /** The recorder asked the receiver for something else, so the battery can be attributed. */
     @Serializable
@@ -59,5 +63,7 @@ sealed interface RideEvent {
         override val latitude: Double?,
         override val longitude: Double?,
         val request: GnssRequest,
-    ) : RideEvent
+    ) : RideEvent {
+        override fun toString(): String = "SamplingChanged(timeMillis=$timeMillis, request=$request)"
+    }
 }

@@ -122,6 +122,14 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_root_volume,
         help = R.string.speech_help_open
     )
+    SpeechToken.ROOT_GARAGE -> SpeechPhrases(
+        both = R.string.speech_root_garage,
+        help = R.string.speech_root_garage_help
+    )
+    SpeechToken.GARAGE_ACTION -> SpeechPhrases(
+        both = R.string.speech_garage_action,
+        help = R.string.speech_garage_action_help
+    )
 
     // Submenu narration
     SpeechToken.MENU_TITLE -> SpeechPhrases(R.string.speech_menu_title)

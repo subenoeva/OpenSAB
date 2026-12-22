@@ -146,10 +146,15 @@ class OkHttpGarageWebhookClient(
 
                     override fun onFailure(call: Call, e: IOException) {
                         if (!cont.isActive || call.isCanceled()) return
-                        val sent = call.request().tag(SentMarker::class.java)?.sent?.get() == true
-                        val reason = if (sent) GarageFailureReason.ANSWER_LOST else reasonFor(e)
-                        Log.w("Garage action id=%s failed: %s", action.id, reason)
-                        cont.resume(GarageTriggerResult.Failure(reason))
+                        val marker = call.request().tag(SentMarker::class.java)
+                        val code = marker?.answeredCode
+                        val reason = when {
+                            code != null -> GarageFailureReason.HTTP_STATUS
+                            marker?.sent?.get() == true -> GarageFailureReason.ANSWER_LOST
+                            else -> reasonFor(e)
+                        }
+                        Log.w("Garage action id=%s failed: %s (HTTP %s)", action.id, reason, code ?: "-")
+                        cont.resume(GarageTriggerResult.Failure(reason, code))
                     }
                 })
             }
@@ -157,6 +162,10 @@ class OkHttpGarageWebhookClient(
 
     private class SentMarker {
         val sent = AtomicBoolean(false)
+
+        /** The status the server answered with, kept for when OkHttp drops that answer to ask again. */
+        @Volatile
+        var answeredCode: Int? = null
     }
 
     /**
@@ -171,7 +180,7 @@ class OkHttpGarageWebhookClient(
             if (marker != null && !marker.sent.compareAndSet(false, true)) {
                 throw ProtocolException("Garage request already sent")
             }
-            return chain.proceed(chain.request())
+            return chain.proceed(chain.request()).also { marker?.answeredCode = it.code }
         }
     }
 

@@ -2,6 +2,8 @@ package com.opensab.app.ui.settings.rootmenu
 
 import app.cash.turbine.test
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RootMenuEntry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -67,6 +69,20 @@ class RootMenuSettingsViewModelTest {
 
         assertTrue(repository.getSettings().rootMenuOrder.isEmpty())
         assertTrue(repository.getSettings().rootMenuHidden.isEmpty())
+    }
+
+    @Test
+    fun `ticking the garage turns its switch on and reset turns it off`() = runTest {
+        val door = GarageAction("door", "Door", "https://ha.local/door")
+        repository.updateSettings { it.copy(garage = GarageSettings(actions = listOf(door))) }
+        val vm = viewModel()
+
+        vm.sendIntent(RootMenuSettingsUiIntent.Toggle(RootMenuEntry.GARAGE))
+        assertTrue(repository.getSettings().garage.inRootMenu)
+
+        vm.sendIntent(RootMenuSettingsUiIntent.Reset)
+        assertFalse(repository.getSettings().garage.inRootMenu)
+        assertEquals(listOf(door), repository.getSettings().garage.actions)
     }
 
     @Test

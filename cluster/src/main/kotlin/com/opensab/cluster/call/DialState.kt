@@ -45,11 +45,12 @@ sealed interface DialState {
     data object NothingUnderstood : DialState
 
     /**
-     * Something was understood and the address book has nobody like it. [heard] is kept for the log:
-     * the cluster line is a constant, and knowing what was actually heard is the only way to tell a
-     * bad listen from a bad match when reading a capture.
+     * Something was understood and the address book has nobody like it. The cluster line is a
+     * constant and [heard] is somebody's name, so not even `toString()` shows it.
      */
-    data class NoMatch(val heard: String) : DialState
+    data class NoMatch(val heard: String) : DialState {
+        override fun toString(): String = "NoMatch(heardChars=${heard.length})"
+    }
 
     /** The listen failed for a reason the rider can act on. */
     data class Failed(val reason: RecognitionFailure) : DialState

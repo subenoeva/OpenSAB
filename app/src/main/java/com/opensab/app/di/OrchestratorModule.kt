@@ -15,6 +15,7 @@ import com.opensab.cluster.KnownVehicleParticipant
 import com.opensab.cluster.PageProviderFactory
 import com.opensab.cluster.PageVoice
 import com.opensab.cluster.StartStopParticipant
+import com.opensab.cluster.garage.GarageActionRunner
 import com.opensab.cluster.indicators.CallIndicator
 import com.opensab.cluster.indicators.IndicatorTranslator
 import com.opensab.cluster.indicators.MessageIndicator
@@ -31,6 +32,7 @@ import com.opensab.domain.call.DefaultCallManager
 import com.opensab.domain.call.TelecomAdapter
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.ContactDirectory
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.message.MessageMenuAccess
 import com.opensab.domain.message.MessageSource
 import com.opensab.domain.message.SmsSender
@@ -47,10 +49,12 @@ import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.NavigationLauncher
 import com.opensab.domain.nav.NavigationManager
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.settings.FACTORY_ROOT_MENU
+import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.Tunable
-import com.opensab.domain.settings.resolveRootMenu
+import com.opensab.domain.settings.rootMenuRows
 import com.opensab.domain.settings.visibleEntries
 import com.opensab.domain.speech.SpeechRecognizer
 import com.opensab.domain.weather.WeatherSource
@@ -95,6 +99,11 @@ import kotlin.time.Duration
 @Retention(AnnotationRetention.BINARY)
 annotation class RootMenuEntries
 
+/** What holding ▼ on the handlebar does. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class HoldDown
+
 @Module
 @InstallIn(SingletonComponent::class)
 object OrchestratorModule {
@@ -110,9 +119,19 @@ object OrchestratorModule {
         settingsRepository: SettingsRepository,
         applicationScope: CoroutineScope
     ): StateFlow<List<RootMenuEntry>> = settingsRepository.settingsFlow
-        .map { resolveRootMenu(it.rootMenuOrder, it.rootMenuHidden).visibleEntries() }
+        .map { it.rootMenuRows().visibleEntries() }
         .distinctUntilChanged()
-        .stateIn(applicationScope, SharingStarted.Eagerly, RootMenuEntry.entries.toList())
+        .stateIn(applicationScope, SharingStarted.Eagerly, FACTORY_ROOT_MENU)
+
+    @Provides
+    @Singleton
+    @HoldDown
+    fun provideHoldDownAction(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<HoldDownAction> = settingsRepository.settingsFlow
+        .map { it.holdDownAction }
+        .stateIn(applicationScope, SharingStarted.Eagerly, HoldDownAction.MUTE)
 
     @Provides
     @Singleton
@@ -212,6 +231,9 @@ object OrchestratorModule {
         @RootMenuEntries rootMenuEntries: StateFlow<@JvmSuppressWildcards List<RootMenuEntry>>,
         @HandlebarVolumeControl handlebarVolumeControl: StateFlow<Boolean>,
         @MusicAutoReturnTimeout musicAutoReturnTimeout: StateFlow<Duration?>,
+        @GarageActions garageActions: StateFlow<@JvmSuppressWildcards List<GarageAction>>,
+        garageRunner: GarageActionRunner,
+        @HoldDown holdDownAction: StateFlow<@JvmSuppressWildcards HoldDownAction>,
         settingsRepository: SettingsRepository,
         messageAiCoordinator: MessageAiCoordinator,
         presentation: ClusterPresentation
@@ -237,6 +259,9 @@ object OrchestratorModule {
         rootMenuEntries = rootMenuEntries,
         handlebarVolumeControl = handlebarVolumeControl,
         musicAutoReturnTimeout = musicAutoReturnTimeout,
+        garageActions = garageActions,
+        garageRunner = garageRunner,
+        holdDownAction = holdDownAction,
         inboundCallMode = settingsRepository.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settingsRepository.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
         presentation = presentation,
@@ -271,7 +296,8 @@ object OrchestratorModule {
             garageInterruptSource,
         ),
         pageVoice = pageVoice,
-        cuePlayer = cuePlayer
+        cuePlayer = cuePlayer,
+        holdDownShortcut = pageFactory.holdDownShortcut
     )
 
     /**
@@ -345,6 +371,7 @@ object OrchestratorModule {
         rideSink: RideCommandSink,
         crashDetectionParticipant: com.opensab.cluster.safety.CrashDetectionParticipant,
         garageGeofenceParticipant: com.opensab.cluster.garage.GarageGeofenceParticipant,
+        garageActionRunner: GarageActionRunner,
     ): List<SessionParticipant> = listOf(
         EngineParticipant(baseStateManager, inputDispatcher),
         StartStopParticipant("music", musicManager::start, musicManager::stop),
@@ -370,6 +397,7 @@ object OrchestratorModule {
         KnownVehicleParticipant(vehicleRepository),
         crashDetectionParticipant,
         garageGeofenceParticipant,
+        garageActionRunner,
         RideParticipant(rideRecorder, RideModule.retentionOf(rideSink, settingsRepository))
     )
 

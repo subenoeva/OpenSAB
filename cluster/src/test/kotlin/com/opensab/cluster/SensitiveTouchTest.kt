@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.garage.GarageMenuPageProvider
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.garage.GaragePromptPageProvider
 import com.opensab.cluster.garage.GaragePromptStatus
@@ -10,6 +11,7 @@ import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -153,6 +155,24 @@ class SensitiveTouchTest {
 
         rig.handlebar(FunctionId.SELECT)
         assertEquals(listOf("Home"), opened)
+    }
+
+    @Test
+    fun `a touch opens no door from the garage menu and the handlebar does`() = runTest {
+        val opened = mutableListOf<String>()
+        val doors = listOf("Home", "Office").map { GarageAction(id = it, name = it, url = "https://home.local/$it") }
+        val rig = showing(
+            GarageMenuPageProvider(
+                MutableStateFlow(doors), run = MutableStateFlow(null), fire = { opened += it.name }, copy = englishClusterText
+            )
+        )
+
+        rig.touch(FunctionId.NEXT)
+        for (key in pressable - setOf(FunctionId.BACK, FunctionId.MENU)) rig.touch(key)
+        assertEquals(emptyList<String>(), opened)
+
+        rig.handlebar(FunctionId.SELECT)
+        assertEquals(1, opened.size)
     }
 
     @Test

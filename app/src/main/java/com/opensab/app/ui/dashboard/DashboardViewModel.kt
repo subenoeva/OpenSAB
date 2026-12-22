@@ -102,7 +102,7 @@ class DashboardViewModel @Inject constructor(
                 val drawn = projectionMirror.drawing(intent.renderToken) ?: return
                 val action = drawn.actionOn(intent.functionId) ?: return
                 if (action.purpose != MirrorPurpose.Ordinary) {
-                    Timber.w("A plain tap cannot do %s", action.token)
+                    Timber.w("A plain tap cannot do what %s does here", intent.functionId)
                     return
                 }
                 inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken, intent.pressedAt).onFailure { error ->

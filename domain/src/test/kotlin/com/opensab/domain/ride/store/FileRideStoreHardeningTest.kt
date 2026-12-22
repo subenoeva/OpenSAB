@@ -107,6 +107,24 @@ class FileRideStoreHardeningTest {
     }
 
     @Test
+    fun aBrokenRideFileIsLoggedWithoutItsContent() = runTest {
+        root.resolve("broken").apply { mkdirs() }.resolve("ride.json").writeText("""{"id":"broken","notes":"Dinner at Laura's",""")
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val sink = com.opensab.logging.LogSink { _, t, message, args ->
+            lines += String.format(message.orEmpty(), *args) + t?.stackTraceToString().orEmpty()
+        }
+        com.opensab.logging.Log.install(sink)
+        try {
+            store().flush()
+        } finally {
+            com.opensab.logging.Log.uninstall(sink)
+        }
+
+        assertTrue("the failure must leave a trace: $lines", lines.any { "Ride store failed" in it })
+        assertTrue("the rider's notes leaked: $lines", lines.none { "Laura" in it })
+    }
+
+    @Test
     fun aTrackTooShortForItsHeaderDoesNotStopTheRecoveryOfOtherRides() = runTest {
         val first = store()
         first.open("s", 0, window = 0)

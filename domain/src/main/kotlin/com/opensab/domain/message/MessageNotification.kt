@@ -5,7 +5,9 @@ data class HistoricMessage(
     val sender: String?,
     val text: String,
     val timestampMillis: Long
-)
+) {
+    override fun toString(): String = "HistoricMessage(textChars=${text.length}, timestampMillis=$timestampMillis)"
+}
 
 /** A posted notification, stripped of Android. */
 data class MessageNotification(
@@ -20,4 +22,7 @@ data class MessageNotification(
     val isForegroundService: Boolean = false,
     val postTimeMillis: Long,
     val messages: List<HistoricMessage> = emptyList()
-)
+) {
+    override fun toString(): String =
+        "MessageNotification(packageName=$packageName, messages=${messages.size}, postTimeMillis=$postTimeMillis)"
+}

@@ -20,8 +20,12 @@ interface SpeechSynthesizer {
      * immediately (see [TtsAvailability]). The frame is already on the cluster.
      *
      * A null [locale] is the system language.
+     *
+     * [onStart] is called when the voice actually starts, on any thread. Returning without it means
+     * that nothing was heard. True is a phrase said to its end; false, one the engine refused, cut or
+     * failed. An engine may do neither and never answer, so the caller sets the limits.
      */
-    suspend fun speak(text: String, locale: Locale? = null)
+    suspend fun speak(text: String, locale: Locale? = null, onStart: () -> Unit = {}): Boolean
 
     /**
      * Cuts the current utterance. Does not release the engine: re-initializing costs seconds and

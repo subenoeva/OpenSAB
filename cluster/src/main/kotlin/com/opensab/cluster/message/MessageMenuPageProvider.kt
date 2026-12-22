@@ -21,6 +21,7 @@ import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.message.MessageMenuAccess
 import com.opensab.domain.message.MessageMenuGates
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -100,11 +101,13 @@ class MessageMenuPageProvider(
         var isFirst = true
         combine(cursor, _gates.filterNotNull()) { index, gates ->
             val list = mutableListOf<SpeechRequest>()
-            if (isFirst) {
+            val opening = isFirst
+            if (opening) {
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_MESSAGES))
                 isFirst = false
             }
             list += speechForRow(items[index.coerceAtMost(items.lastIndex)], gates)
+            if (opening) list += SpeechRequest.helpOnly(SpeechHelp.LIST)
             list
         }.collect { emit(it) }
     }

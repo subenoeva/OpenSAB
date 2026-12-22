@@ -6,6 +6,7 @@ import com.opensab.cluster.PageProvider
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -58,11 +59,13 @@ class NavMenuPageProvider(
         var isFirst = true
         cursor.collect {
             val list = mutableListOf<SpeechRequest>()
-            if (isFirst) {
+            val opening = isFirst
+            if (opening) {
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_NAVIGATION))
                 isFirst = false
             }
             list += SpeechRequest(SpeechToken.NAV_MENU_VOICE)
+            if (opening) list += listHelp(items.size)
             emit(list)
         }
     }

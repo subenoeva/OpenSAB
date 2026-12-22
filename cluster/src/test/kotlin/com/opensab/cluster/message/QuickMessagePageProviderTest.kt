@@ -12,6 +12,7 @@ import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -201,7 +203,7 @@ class QuickMessagePageProviderTest {
     fun `reads out the recipient and the text before sending`() = testScope.runTest {
         val h = Harness()
         val spoken = mutableListOf<SpeechRequest>()
-        backgroundScope.launch { h.page.speech.collect { spoken += it } }
+        backgroundScope.launch { h.page.speech.collect { spoken += it.filter { said -> said.token != SpeechToken.HELP_ONLY } } }
 
         h.press(FunctionId.SELECT, FunctionId.SELECT)
 
@@ -425,5 +427,54 @@ class QuickMessagePageProviderTest {
     @Test
     fun `menu always leaves`() {
         assertEquals(NavigationAction.Reset, Harness().press(FunctionId.MENU))
+    }
+
+    @Test
+    fun `each list says how to move and leave once, and only if there is where to move`() = testScope.runTest {
+        for ((contacts, phrases, help) in listOf(
+            Triple(listOf(ana, ana), listOf("On my way", "Leaving now"), SpeechHelp.LIST),
+            Triple(listOf(ana), listOf("On my way"), SpeechHelp.LEAVE)
+        )) {
+            val h = Harness(contacts = contacts, phrases = phrases)
+            val spoken = mutableListOf<List<SpeechRequest>>()
+            backgroundScope.launch { h.page.speech.collect { spoken += it } }
+
+            h.press(FunctionId.SELECT)
+            assertEquals(listOf(help, help), spoken.map { it.last().help })
+
+            if (help == SpeechHelp.LIST) {
+                h.press(FunctionId.NEXT)
+                assertEquals("moving does not repeat it", 1, spoken.last().size)
+            }
+        }
+    }
+
+    @Test
+    fun `a failed message only offers the review while its phrases are still the ones in Settings`() = testScope.runTest {
+        val h = Harness(FailingSender())
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT, FunctionId.SELECT)
+        val request = h.page.speech.first().single()
+        assertEquals(SpeechToken.QUICK_MESSAGE_NOT_SENT, request.token)
+        assertEquals(null, h.page.helpNow(request).help)
+        var redraws = 0
+        backgroundScope.launch { h.page.invalidations.collect { redraws++ } }
+
+        h.settings.value = listOf("Almost there")
+
+        assertEquals(SpeechHelp.LEAVE, h.page.helpNow(request).help)
+        assertEquals("the voice has to hear about it", 1, redraws)
+    }
+
+    @Test
+    fun `an unconfirmed message says how to get out`() = testScope.runTest {
+        val h = Harness(MockSmsSender(nextResult = false))
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT, FunctionId.SELECT)
+
+        val request = h.page.speech.first().single()
+
+        assertEquals(SpeechToken.QUICK_MESSAGE_UNCONFIRMED, request.token)
+        assertEquals(SpeechHelp.LEAVE, request.help)
     }
 }

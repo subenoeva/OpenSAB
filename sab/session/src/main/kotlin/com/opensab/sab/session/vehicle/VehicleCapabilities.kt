@@ -11,7 +11,9 @@ import com.opensab.logging.Log
  */
 data class VehicleCapabilities(
     val segmentDisplay: Boolean = false,
-    val declaredCapabilities: Set<Int> = emptySet()
+    val declaredCapabilities: Set<Int> = emptySet(),
+    /** What the panel is known to paint, or null to treat it as any other: see [MeasuredCluster]. */
+    val measured: MeasuredCluster? = null
 ) {
 
     /** A segment cluster has no palette to address. */
@@ -54,7 +56,8 @@ data class VehicleCapabilities(
 
         fun from(vehicle: KnownVehicle) = VehicleCapabilities(
             segmentDisplay = vehicle.clusterDisplay == ClusterDisplay.SEGMENT,
-            declaredCapabilities = declaredFrom(vehicle.vehicleInfo.displayCapability)
+            declaredCapabilities = declaredFrom(vehicle.vehicleInfo.displayCapability),
+            measured = MeasuredCluster.of(vehicle)
         )
     }
 }
@@ -75,12 +78,13 @@ class VehicleCapabilitiesHolder {
         // that degradation was in force before the first frame went out. It has to appear above
         // "Starting projection engine loop" in the trace; below it means the frame beat the policy.
         Log.i(
-            "Cluster capabilities for %s: display=%s declared=%s color=%s modals=%s",
+            "Cluster capabilities for %s: display=%s declared=%s color=%s modals=%s measured=%s",
             vehicle.displayName,
             vehicle.clusterDisplay,
             adopted.declaredCapabilities.joinToString(",") { "0x%02X".format(it) },
             adopted.supportsColor,
-            adopted.supportsModals
+            adopted.supportsModals,
+            adopted.measured
         )
     }
 

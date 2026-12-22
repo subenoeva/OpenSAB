@@ -30,10 +30,18 @@ class FakeInputDispatcher : InputDispatcher {
     private val _screenGrant = MutableStateFlow(ScreenGrant.NONE)
     override val screenGrant: StateFlow<ScreenGrant> = _screenGrant.asStateFlow()
 
+    private val _screenHold = MutableStateFlow(ScreenHold())
+    override val screenHold: StateFlow<ScreenHold> = _screenHold.asStateFlow()
+
+    private fun grant(next: ScreenGrant) {
+        _screenHold.value = _screenHold.value.movedTo(next)
+        _screenGrant.value = next
+    }
+
     /** Like the real one, minus the per-session memory: the test decides when it is legitimate. */
     override fun assumeSabMode(): Boolean {
         if (_screenGrant.value != ScreenGrant.NONE) return false
-        _screenGrant.value = ScreenGrant.ASSUMED
+        grant(ScreenGrant.ASSUMED)
         return true
     }
 
@@ -47,38 +55,48 @@ class FakeInputDispatcher : InputDispatcher {
     /** Every functionId handed to [injectMirrorPress], refusals included. */
     val injectedPresses = mutableListOf<FunctionId>()
 
-    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> {
+    /** A tap delivered the moment it is made. */
+    suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long? = null): Result<Unit> =
+        injectMirrorPress(functionId, renderToken, pressedAt = System.nanoTime())
+
+    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?, pressedAt: Long): Result<Unit> {
         injectedPresses += functionId
         if (_screenGrant.value == ScreenGrant.NONE) {
             return Result.failure(
                 IllegalStateException("The cluster has not granted SAB_MODE")
             )
         }
-        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken))
+        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken, pressedAt = pressedAt))
         return Result.success(Unit)
     }
 
     /** Every selection handed to [injectMirrorSelection], refusals included. */
     val injectedSelections = mutableListOf<Int>()
 
-    override suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit> {
+    /** A touch delivered the moment it is made. */
+    suspend fun injectMirrorSelection(index: Int, renderToken: Long): Result<Unit> =
+        injectMirrorSelection(index, renderToken, pressedAt = System.nanoTime())
+
+    override suspend fun injectMirrorSelection(index: Int, renderToken: Long, pressedAt: Long): Result<Unit> {
         injectedSelections += index
         if (_screenGrant.value == ScreenGrant.NONE) {
             return Result.failure(
                 IllegalStateException("The cluster has not granted SAB_MODE")
             )
         }
-        _events.emit(HandlebarEvent.ItemSelected(index, renderToken))
+        _events.emit(HandlebarEvent.ItemSelected(index, renderToken, pressedAt))
         return Result.success(Unit)
     }
 
     suspend fun enterMode(mode: DashboardMode) {
         _currentMode.value = mode
-        _screenGrant.value = when {
-            mode == DashboardMode.SAB_MODE -> ScreenGrant.CONFIRMED
-            _screenGrant.value == ScreenGrant.ASSUMED -> ScreenGrant.ASSUMED
-            else -> ScreenGrant.NONE
-        }
+        grant(
+            when {
+                mode == DashboardMode.SAB_MODE -> ScreenGrant.CONFIRMED
+                _screenGrant.value == ScreenGrant.ASSUMED -> ScreenGrant.ASSUMED
+                else -> ScreenGrant.NONE
+            }
+        )
         _events.emit(HandlebarEvent.ModeChanged(mode))
     }
 
@@ -88,4 +106,7 @@ class FakeInputDispatcher : InputDispatcher {
     ) {
         _events.emit(HandlebarEvent.ButtonPressed(functionId, source))
     }
+
+    /** Hands over a [press] made earlier: one that waited in the queue behind something slower. */
+    suspend fun deliver(press: HandlebarEvent.ButtonPressed) = _events.emit(press)
 }

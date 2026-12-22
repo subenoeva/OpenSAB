@@ -64,6 +64,7 @@ import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.MockSpeechSynthesizer
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechTextResolver
+import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.DefaultSessionPipeline
@@ -178,6 +179,7 @@ class SessionHarness(
      * wrong — which phrase, with which arguments, in which order.
      */
     val speechResolver = SpeechTextResolver { request ->
+        if (request.token == SpeechToken.HELP_ONLY) return@SpeechTextResolver ""
         val args = request.args.joinToString(", ") { arg ->
             when (arg) {
                 is SpeechArg.Text -> arg.value

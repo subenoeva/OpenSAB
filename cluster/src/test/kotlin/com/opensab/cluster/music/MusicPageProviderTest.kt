@@ -228,6 +228,7 @@ class MusicPageProviderTest {
     @Test
     fun `speech emits MUSIC_LIVE once on mount and does not emit on subsequent state changes`() = runTest {
         val musicManager = RecordingMusicManager()
+        musicManager.state.value = MusicState(status = PlaybackStatus.PLAYING)
         val provider = MusicPageProvider(musicManager.currentState, englishClusterText, volumeControlOn, musicAutoReturnOff, musicManager)
 
         provider.speech.test {

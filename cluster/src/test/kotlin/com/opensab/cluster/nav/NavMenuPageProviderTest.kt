@@ -11,6 +11,8 @@ import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
 import com.opensab.sab.protocol.assignment.ColorId
@@ -117,10 +119,11 @@ class NavMenuPageProviderTest {
         val page = provider()
         page.speech.test {
             val script = awaitItem()
-            assertEquals(2, script.size)
+            assertEquals(3, script.size)
             assertEquals(SpeechToken.MENU_TITLE, script[0].token)
             assertEquals(listOf(SpeechArg.Word(SpeechWord.MENU_NAVIGATION)), script[0].args)
             assertEquals(SpeechToken.NAV_MENU_VOICE, script[1].token)
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LEAVE), script[2])
             cancelAndIgnoreRemainingEvents()
         }
     }

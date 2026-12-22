@@ -16,6 +16,7 @@ interface PageProviderFactory {
     // Engine entry points
     fun createRootMenuPage(): RootMenuPageProvider
     fun createInterruptSource(): InterruptSource
+    val holdDownShortcut: HoldDownShortcut
 
     // Live pages retain session identity. Call menus and weather pages start fresh.
     fun callPage(): CallPageProvider

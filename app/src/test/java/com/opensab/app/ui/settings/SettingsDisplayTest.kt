@@ -4,7 +4,7 @@ import com.opensab.app.R
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.settings.AppSettings
-import com.opensab.domain.settings.RootMenuEntry
+import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.Tunable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,8 +102,8 @@ class SettingsDisplayTest {
 
     @Test
     fun countsTheVisibleRootMenuEntries() {
-        val all = RootMenuEntry.entries.size
-        val settings = AppSettings(rootMenuHidden = setOf(RootMenuEntry.entries.last().name))
+        val all = FACTORY_ROOT_MENU.size
+        val settings = AppSettings(rootMenuHidden = setOf(FACTORY_ROOT_MENU.last().name))
 
         assertEquals(all - 1 to all, settings.rootMenuCounts())
     }

@@ -14,6 +14,7 @@ import com.opensab.domain.music.RecordingMusicManager
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -88,4 +89,4 @@ class RecordingDoubles(
 }
 
 /** The factory layout, every entry visible: what the carousel shows before the rider touches it. */
-fun allRootMenuEntries(): StateFlow<List<RootMenuEntry>> = MutableStateFlow(RootMenuEntry.entries.toList())
+fun allRootMenuEntries(): StateFlow<List<RootMenuEntry>> = MutableStateFlow(FACTORY_ROOT_MENU)

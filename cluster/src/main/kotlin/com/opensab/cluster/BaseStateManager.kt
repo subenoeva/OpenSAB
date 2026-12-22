@@ -3,6 +3,7 @@ package com.opensab.cluster
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorState
@@ -69,6 +70,8 @@ class BaseStateManager(
      * the decorator that reads the setting, so nothing here knows the setting exists.
      */
     private val cuePlayer: CuePlayer,
+    /** What holding ▼ opens when the rider gave that press a job of its own. */
+    private val holdDownShortcut: HoldDownShortcut = HoldDownShortcut.None,
     popUpQueue: PopUpQueue = PopUpQueue()
 ) {
 
@@ -174,7 +177,7 @@ class BaseStateManager(
     private class Render(
         val page: PageProvider,
         val frame: ProjectionFrame,
-        val subjects: List<Any>,
+        val subjects: Map<FunctionId, Any>,
         val token: Long,
         val hold: ScreenHold
     )
@@ -192,7 +195,7 @@ class BaseStateManager(
     private class AcceptedFrame(
         val page: PageProvider,
         val content: ProjectionFrame,
-        val subjects: List<Any>,
+        val subjects: Map<FunctionId, Any>,
         val hold: ScreenHold,
         val since: Long
     )
@@ -492,6 +495,10 @@ class BaseStateManager(
         }
 
         val page = stack.peek() ?: return
+        if (functionId == FunctionId.VOLUME_MUTE && holdDownLabelOn(page) != null) {
+            openHoldDownShortcut(page)
+            return
+        }
         if (page.commitsOn(functionId) && !wasReading(page, press)) {
             Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
             // A lost frame would leave the key dead until the page changed.
@@ -499,6 +506,37 @@ class BaseStateManager(
             return
         }
         apply(page.onInput(functionId))
+    }
+
+    /**
+     * What holding ▼ does on [page] when it is not the page's own mute, or null when it is.
+     *
+     * A page that claimed the screen keeps every key: any press cancels a crash countdown, and mute
+     * silences a call. A live call keeps it too when the rider opened it from the carousel.
+     */
+    private fun holdDownLabelOn(page: PageProvider): MirrorActionToken? =
+        holdDownShortcut.label.takeUnless {
+            stack.hasInterrupt || (page is CallPageProvider && page.isLive)
+        }
+
+    /** Lands right above the root, so BACK and MENU lead out of it as from the carousel. */
+    private fun openHoldDownShortcut(from: PageProvider) {
+        val target = holdDownShortcut.pageFrom(from)
+        // The cluster may repeat the key while it is held.
+        if (target === from) return
+        stack.resetToRoot()
+        apply(NavigationAction.Next(target))
+    }
+
+    /** The mirror's mute zone emits the same key, so it has to name what that key does now. */
+    private fun mirrorOf(page: PageProvider): MirrorPage {
+        val mirrored = page.mirror()
+        val label = holdDownLabelOn(page) ?: return mirrored
+        return mirrored.copy(
+            actions = mirrored.actions.map {
+                if (it.functionId == FunctionId.VOLUME_MUTE) it.copy(token = label) else it
+            }
+        )
     }
 
     private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
@@ -647,7 +685,7 @@ class BaseStateManager(
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
-        val twin = page.mirror()
+        val twin = mirrorOf(page)
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name })
         nextRender = Render(page, frame, twin.subjects(), token, hold)
         if (writerJob?.isActive != true) {
@@ -681,8 +719,13 @@ class BaseStateManager(
     }
 }
 
-/** What the committing actions of this page are about, for those that say so. */
-private fun MirrorPage.subjects(): List<Any> = actions.filter { it.commits }.mapNotNull { it.subject }
+/** What each committing key of this page is about, for those that say so, whatever order they come in. */
+private fun MirrorPage.subjects(): Map<FunctionId, Any> = buildMap {
+    for (action in actions) {
+        val subject = action.subject.takeIf { action.commits } ?: continue
+        for (key in action.aliases + action.functionId) put(key, subject)
+    }
+}
 
 private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
     is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)

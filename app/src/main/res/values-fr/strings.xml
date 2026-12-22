@@ -435,6 +435,7 @@
     <string name="mirror_action_cancel_dictation">Annuler</string>
     <string name="mirror_action_dismiss_message">Ignorer</string>
     <string name="mirror_action_dismiss">Ignorer</string>
+    <string name="mirror_action_cancel_alert">Annuler l\'alerte</string>
 
     <!-- Dashboard mirror: the four visual states of the card -->
     <string name="mirror_state_idle_title">Miroir désactivé</string>
@@ -459,6 +460,39 @@
     <string name="cd_mirror_card">Miroir du tableau de bord de la moto</string>
     <string name="cd_mirror_action">%1$s. Envoie l\'appui au tableau de bord.</string>
     <string name="cd_mirror_action_disabled">%1$s. Indisponible pour le moment.</string>
+
+    <!-- Riding mode -->
+    <string name="riding_open">Mode conduite</string>
+    <string name="riding_title">Menu OpenSAB</string>
+    <string name="riding_subtitle">Suit la croix directionnelle du guidon</string>
+    <string name="riding_close">Fermer le mode conduite</string>
+    <string name="riding_disconnected_title">Aucune moto connectée</string>
+    <string name="riding_disconnected_body">Le menu revient tout seul dès que la connexion est rétablie.</string>
+    <string name="riding_connecting_title">Connexion…</string>
+    <string name="riding_connecting_body">Le menu s\'ouvrira dès que la moto sera prête.</string>
+    <string name="riding_dash_screen_title">Le tableau de bord affiche son propre écran</string>
+    <string name="riding_dash_screen_body">Demande l\'écran pour utiliser le menu OpenSAB d\'ici et au guidon.</string>
+    <string name="riding_waiting_body">Le menu s\'ouvre quand le tableau de bord cède son écran.</string>
+    <string name="riding_dash_unconfirmed">Le tableau de bord n\'a pas confirmé qu\'il affiche ce menu</string>
+    <string name="riding_dash_behind">Le tableau de bord affiche peut-être encore la page précédente</string>
+    <string name="riding_arrival">Arrivée %1$s</string>
+    <string name="riding_muted">Son coupé</string>
+    <string name="riding_call_ringing">Appel entrant</string>
+    <string name="riding_call_active">En communication</string>
+    <string name="riding_call_ended">Appel terminé</string>
+    <string name="riding_cancel_sos">Annuler le SOS</string>
+    <string name="riding_cancel_test">Annuler le test</string>
+    <string name="riding_garage_handlebar">Pour l\'ouvrir, confirme au guidon</string>
+    <string name="riding_back_to_phone">Retour au téléphone</string>
+    <string name="riding_hold_reject">Maintiens pour refuser</string>
+    <string name="riding_confirm_reject">Appuie encore pour refuser</string>
+    <string name="riding_hold_hang_up">Maintiens pour raccrocher</string>
+    <string name="riding_confirm_hang_up">Appuie encore pour raccrocher</string>
+    <string name="riding_more">Plus</string>
+    <string name="riding_back">Retour</string>
+    <string name="riding_volume">Volume</string>
+    <string name="riding_list_previous">Voir les entrées précédentes</string>
+    <string name="riding_list_next">Voir les entrées suivantes</string>
 
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
     <string name="speech_pause">.</string>

@@ -8,6 +8,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.PhoneKind
 import com.opensab.domain.message.MockSmsSender
+import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.speech.SpeechArg
@@ -41,8 +42,8 @@ class QuickMessagePageProviderTest {
     private val ana = CallTarget("Ana", "600100100", PhoneKind.MOBILE)
     private val luis = CallTarget("Luis", "600200200", PhoneKind.WORK)
 
-    /** Fails before the message leaves the phone, or after the platform rejects it on the spot. */
-    private class RefusingSender(private val afterCommit: Boolean) : SmsSender {
+    /** The phone answers that the message did not go out. */
+    private class FailingSender : SmsSender {
         override suspend fun send(recipientNumber: String, text: String): Boolean = false
 
         override suspend fun send(
@@ -50,18 +51,19 @@ class QuickMessagePageProviderTest {
             text: String,
             tryCommit: () -> Boolean,
             onDispatchRejected: () -> Unit
-        ): Boolean {
-            if (afterCommit && tryCommit()) onDispatchRejected()
-            return false
-        }
+        ): SmsSendResult = SmsSendResult.FAILED
     }
 
-    private inner class Harness(val sender: SmsSender = MockSmsSender()) {
+    private inner class Harness(
+        val sender: SmsSender = MockSmsSender(),
+        contacts: List<CallTarget> = listOf(ana, luis),
+        phrases: List<String> = listOf("Leaving now", "Running late")
+    ) {
         val sms get() = sender as MockSmsSender
         val volume = RecordingVolumeSource()
         val page = QuickMessagePageProvider(
-            contacts = listOf(ana, luis),
-            phrases = listOf("Leaving now", "Running late"),
+            contacts = contacts,
+            phrases = phrases,
             smsSender = sender,
             sentLinger = MutableStateFlow(2.seconds),
             copy = englishClusterText,
@@ -161,16 +163,14 @@ class QuickMessagePageProviderTest {
     }
 
     @Test
-    fun `a message that never left is reviewed again, not resent on one press`() = testScope.runTest {
-        for (afterCommit in listOf(false, true)) {
-            val h = Harness(RefusingSender(afterCommit))
-            h.mount(backgroundScope)
-            h.press(FunctionId.SELECT, FunctionId.SELECT, FunctionId.SELECT)
-            assertEquals(listOf("Not sent"), h.lines)
+    fun `a message that failed is reviewed again, not resent on one press`() = testScope.runTest {
+        val h = Harness(FailingSender())
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT, FunctionId.SELECT)
+        assertEquals(listOf("Not sent"), h.lines)
 
-            h.press(FunctionId.SELECT)
-            assertEquals(listOf("Ana", "Leaving now"), h.lines)
-        }
+        h.press(FunctionId.SELECT)
+        assertEquals(listOf("Ana", "Leaving now"), h.lines)
     }
 
     @Test
@@ -225,6 +225,48 @@ class QuickMessagePageProviderTest {
         h.press(FunctionId.SELECT, FunctionId.SELECT, FunctionId.NEXT)
         assertEquals(1, h.volume.totalCalls)
         assertEquals(listOf("Luis", "Leaving now"), h.lines)
+    }
+
+    /** The engine compares what is rendered, so two people who render alike would pass for one. */
+    @Test
+    fun `favorites the cluster would show alike are told apart by their last digits`() {
+        fun namesOf(vararg contacts: CallTarget): List<String> {
+            val h = Harness(contacts = contacts.toList())
+            return contacts.indices.map { index ->
+                repeat(contacts.size) { h.press(FunctionId.PREVIOUS) }
+                repeat(index) { h.press(FunctionId.NEXT) }
+                h.press(FunctionId.SELECT, FunctionId.SELECT)
+                h.lines.first().also { h.press(FunctionId.BACK, FunctionId.BACK) }
+            }
+        }
+
+        assertEquals(
+            listOf("Ana 0100", "Ana 0300", "Luis"),
+            namesOf(ana, ana.copy(number = "600 100 300", kind = PhoneKind.WORK), luis)
+        )
+        assertEquals(
+            "as many digits as it takes",
+            listOf("Ana 10100", "Ana 20100"),
+            namesOf(ana.copy(number = "600110100"), ana.copy(number = "600120100"))
+        )
+        val long = "a".repeat(30)
+        assertEquals(
+            "names that only differ past the end of the line",
+            listOf("a".repeat(25) + " 0100", "a".repeat(25) + " 0200"),
+            namesOf(ana.copy(displayName = long + "x"), luis.copy(displayName = long + "y"))
+        )
+    }
+
+    /** A restored backup can hold a phrase the settings screen would have cut. */
+    @Test
+    fun `sends exactly what the confirmation can show`() = testScope.runTest {
+        val h = Harness(phrases = listOf("ñ".repeat(20)))
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT)
+        assertEquals(listOf("Ana", "ñ".repeat(15)), h.lines)
+
+        h.press(FunctionId.SELECT)
+        assertEquals("ñ".repeat(15), h.sms.sentMessages.single().second)
     }
 
     @Test

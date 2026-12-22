@@ -372,7 +372,9 @@ class MessageComposeE2eTest {
     private val luis = CallTarget("Luis", "+34600333444", PhoneKind.MOBILE)
 
     /** On the confirmation of "Leaving now" to Elena, the first contact and the first phrase. */
-    private suspend fun TestScope.confirmingAQuickMessage(beforeConfirming: (SessionHarness) -> Unit = {}): SessionHarness {
+    private suspend fun TestScope.confirmingAQuickMessage(
+        beforeConfirming: (SessionHarness) -> Unit = {}
+    ): SessionHarness {
         val harness = onTheMessageEntry(open(elena, luis))
         harness.quickMessages.value = listOf("Leaving now", "Running late")
         press(harness, FunctionId.SELECT)
@@ -401,6 +403,9 @@ class MessageComposeE2eTest {
         runCurrent()
 
         assertEquals(emptyList<Pair<String, String>>(), harness.smsSender.sentMessages)
+
+        press(harness, FunctionId.SELECT)
+        assertEquals("once it is on the cluster, it goes", listOf(luis.number to "Running late"), harness.smsSender.sentMessages)
     }
 
     @Test

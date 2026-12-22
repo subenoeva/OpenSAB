@@ -16,9 +16,11 @@ import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.TextBudget
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.PhoneKind
+import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
@@ -28,6 +30,7 @@ import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
+import com.opensab.sab.protocol.projection.ProjectionBuffer
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
@@ -60,7 +63,7 @@ internal sealed interface QuickMessageState {
 
     data object Sent : QuickMessageState
 
-    /** The message never left the phone, so reviewing it again cannot duplicate it. */
+    /** The phone reported a failure, so reviewing it again cannot duplicate it. */
     data class NotSent(val contact: Int, val phrase: Int) : QuickMessageState
 
     /** It was handed to the phone and nothing confirmed it: it may have arrived. */
@@ -78,7 +81,7 @@ internal sealed interface QuickMessageState {
  */
 internal class QuickMessagePageProvider(
     private val contacts: List<CallTarget>,
-    private val phrases: List<String>,
+    phrases: List<String>,
     private val smsSender: SmsSender,
     private val sentLinger: StateFlow<Duration>,
     private val copy: ClusterTextResolver,
@@ -90,6 +93,12 @@ internal class QuickMessagePageProvider(
             "the quick message row does not exist without a contact and a phrase"
         }
     }
+
+    /** Cut to the line that shows them: the rider confirms what they read, so nothing else is sent. */
+    private val phrases: List<String> = phrases.map { fitLine(it) }
+
+    /** What tells each contact apart on the cluster, on the list and on the confirmation alike. */
+    private val labels: List<String> = contacts.map { labelOf(it) }
 
     override val name: String = "QuickMessagePage"
 
@@ -108,7 +117,7 @@ internal class QuickMessagePageProvider(
             is QuickMessageState.ChoosingContact -> listOf(
                 SpeechRequest(
                     SpeechToken.QUICK_MESSAGE_CONTACT,
-                    SpeechArg.Text(contacts[face.contact].displayName)
+                    SpeechArg.Text(labels[face.contact])
                 )
             )
             is QuickMessageState.ChoosingPhrase -> listOf(
@@ -117,7 +126,7 @@ internal class QuickMessagePageProvider(
             is QuickMessageState.Confirming -> listOf(
                 SpeechRequest(
                     SpeechToken.QUICK_MESSAGE_CONFIRM,
-                    SpeechArg.Text(contacts[face.contact].displayName),
+                    SpeechArg.Text(labels[face.contact]),
                     SpeechArg.Text(phrases[face.phrase])
                 )
             )
@@ -157,19 +166,18 @@ internal class QuickMessagePageProvider(
     }
 
     private suspend fun send(face: QuickMessageState.Sending) {
-        var handedOver = false
-        val sent = smsSender.send(
+        val result = smsSender.send(
             contacts[face.contact].number,
             phrases[face.phrase],
-            tryCommit = { handedOver = true; true },
-            onDispatchRejected = { handedOver = false }
+            tryCommit = { true },
+            onDispatchRejected = {}
         )
-        Log.d("Quick message finished: sent=%s, handedOver=%s", sent, handedOver)
-        _cues.tryEmit(if (sent) Cue.SUCCESS else Cue.FAILURE)
-        _state.value = when {
-            sent -> QuickMessageState.Sent
-            handedOver -> QuickMessageState.Unconfirmed(face.contact, face.phrase)
-            else -> QuickMessageState.NotSent(face.contact, face.phrase)
+        Log.d("Quick message finished: %s", result)
+        _cues.tryEmit(if (result == SmsSendResult.SENT) Cue.SUCCESS else Cue.FAILURE)
+        _state.value = when (result) {
+            SmsSendResult.SENT -> QuickMessageState.Sent
+            SmsSendResult.UNCERTAIN -> QuickMessageState.Unconfirmed(face.contact, face.phrase)
+            SmsSendResult.FAILED -> QuickMessageState.NotSent(face.contact, face.phrase)
         }
     }
 
@@ -180,7 +188,7 @@ internal class QuickMessagePageProvider(
                 requestId = requestId,
                 index = face.contact,
                 lastIndex = contacts.lastIndex,
-                line1 = contact.displayName,
+                line1 = labels[face.contact],
                 line2 = copy.resolve(labelFor(contact.kind))
             )
         }
@@ -194,7 +202,7 @@ internal class QuickMessagePageProvider(
 
         is QuickMessageState.Confirming -> liveFrame(
             requestId = requestId,
-            line = contacts[face.contact].displayName,
+            line = labels[face.contact],
             line2 = phrases[face.phrase],
             contentIconId = IconId.REVIEW,
             leftActionIcon = IconId.LIVE_CANCEL_ONE_BUTTON,
@@ -275,6 +283,25 @@ internal class QuickMessagePageProvider(
             contentTextColorIdLine2 = ColorId.PURE_WHITE.takeIf { line2.isNotEmpty() }
         )
     }
+
+    /**
+     * The name, plus the last digits of the number when another contact would read the same. The
+     * engine takes two confirmations that render alike for the same one, and so would the rider.
+     */
+    private fun labelOf(contact: CallTarget): String {
+        val shown = fitLine(contact.displayName)
+        val twins = contacts.filter { it.number != contact.number && fitLine(it.displayName) == shown }
+        if (twins.isEmpty()) return shown
+        val digits = contact.number.filter(Char::isDigit)
+        val length = (MIN_DIGITS..digits.length).firstOrNull { length ->
+            twins.none { it.number.filter(Char::isDigit).takeLast(length) == digits.takeLast(length) }
+        } ?: digits.length
+        val suffix = " " + digits.takeLast(length)
+        return fitLine(shown, TextBudget.LINE.maxBytes - suffix.length) + suffix
+    }
+
+    private fun fitLine(text: String, maxBytes: Int = TextBudget.LINE.maxBytes): String =
+        ProjectionBuffer.truncateUtf8(text, maxBytes).toString(Charsets.UTF_8)
 
     private fun labelFor(kind: PhoneKind): ClusterToken = when (kind) {
         PhoneKind.MOBILE -> ClusterToken.PHONE_KIND_MOBILE
@@ -383,6 +410,7 @@ internal class QuickMessagePageProvider(
     }
 
     private companion object {
+        const val MIN_DIGITS = 4
         val ARROW_TINT = ColorId.PURE_BLACK
     }
 }

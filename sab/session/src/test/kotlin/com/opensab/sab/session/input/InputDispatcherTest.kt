@@ -751,6 +751,36 @@ class InputDispatcherTest {
     }
 
     @Test
+    fun `injectMirrorSelection carries the index, the frame and the moment it was made on`() = testScope.runTest {
+        val (dispatcher, _) = listeningDispatcher()
+        dispatcher.assumeSabMode()
+
+        dispatcher.events.test {
+            assertTrue(dispatcher.injectMirrorSelection(index = 3, renderToken = 7L, pressedAt = 9L).isSuccess)
+            val event = awaitItem() as HandlebarEvent.ItemSelected
+            assertEquals(3, event.index)
+            assertEquals(7L, event.renderToken)
+            assertEquals(9L, event.pressedAt)
+            cancelAndIgnoreRemainingEvents()
+        }
+        dispatcher.stopListening()
+    }
+
+    @Test
+    fun `injectMirrorSelection is refused while the cluster owns the screen`() = testScope.runTest {
+        val (dispatcher, _) = listeningDispatcher()
+
+        dispatcher.events.test {
+            val result = dispatcher.injectMirrorSelection(index = 3, renderToken = 7L, pressedAt = 9L)
+
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        dispatcher.stopListening()
+    }
+
+    @Test
     fun `injectMirrorPress is accepted while the grant is assumed`() = testScope.runTest {
         val (dispatcher, _) = listeningDispatcher()
         dispatcher.assumeSabMode()

@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
@@ -163,14 +164,15 @@ class GarageMenuPageProvider(
                 slot = MirrorSlot.DOWN,
                 aliases = setOf(FunctionId.VOLUME_DOWN)
             ),
-            // Opens a door, which `OPEN` alone does not tell the engine.
+            // Opens a door, which `OPEN` alone does not tell the engine. No plain touch may do it.
             MirrorAction(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
                 enabled = run.value == null && actions.value.isNotEmpty(),
                 commitsHere = true,
-                subject = offer?.let { it.action.id to it.number }
+                subject = offer?.let { it.action.id to it.number },
+                purpose = MirrorPurpose.TriggerGarage(offer?.action?.id.orEmpty())
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)

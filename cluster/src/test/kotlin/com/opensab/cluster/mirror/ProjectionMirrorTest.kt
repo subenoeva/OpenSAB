@@ -9,10 +9,11 @@ import com.opensab.sab.protocol.projection.ReceiptStatus
 import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.ProjectionTimeoutException
+import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 /**
  * Sole owner of the mirrored state.
@@ -43,6 +44,64 @@ class ProjectionMirrorTest {
             MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.RIGHT)
         )
     )
+
+    // -------------------------------------------------------------------------------------------
+    // Earlier drawings
+    // -------------------------------------------------------------------------------------------
+
+    private val mount = Any()
+
+    @Test
+    fun `an earlier drawing of the page that is up says what it had`() {
+        val mirror = ProjectionMirror()
+        val first = mirror.publishPage(page("first"), emptyList(), mount)
+        val second = mirror.publishPage(page("second"), emptyList(), mount)
+
+        assertEquals("first", mirror.drawing(first)?.page?.pageName)
+        assertEquals("second", mirror.drawing(second)?.page?.pageName)
+        assertNull(mirror.drawing(null))
+        assertNull(mirror.drawing(second + 1))
+    }
+
+    @Test
+    fun `another page, screen, session or notice leaves no earlier drawing behind`() {
+        val ends = mapOf<String, ProjectionMirror.() -> Unit>(
+            "page" to { publishPage(page(), emptyList(), Any()) },
+            "screen" to { publishClusterOwnsScreen() },
+            "handover" to { publishHandoverDenied() },
+            "session" to { clear() },
+            "notice" to { publishPopUp(popUp()) }
+        )
+        for ((name, end) in ends) {
+            val mirror = ProjectionMirror()
+            val tokens = List(3) { mirror.publishPage(page(), emptyList(), mount) }
+            mirror.end()
+            assertTrue(name, tokens.all { mirror.drawing(it) == null })
+            mirror.publishPage(page(), emptyList(), mount)
+            assertTrue("$name, once the page is back", tokens.all { mirror.drawing(it) == null })
+        }
+    }
+
+    @Test
+    fun `a notice is remembered until it goes`() {
+        val mirror = ProjectionMirror()
+        mirror.publishPage(page(), emptyList(), mount)
+        mirror.publishPopUp(popUp())
+        val raised = (mirror.state.value as MirrorState.Projecting).renderToken
+        mirror.publishPage(page(), emptyList(), mount)
+        assertEquals(popUp(), mirror.drawing(raised)?.popUp)
+
+        mirror.publishPopUp(null)
+        assertNull(mirror.drawing(raised))
+    }
+
+    @Test
+    fun `only the last drawings are kept`() {
+        val mirror = ProjectionMirror()
+        val tokens = List(40) { mirror.publishPage(page(), emptyList(), mount) }
+
+        assertEquals(tokens.takeLast(16), tokens.filter { mirror.drawing(it) != null })
+    }
 
     // -------------------------------------------------------------------------------------------
     // States

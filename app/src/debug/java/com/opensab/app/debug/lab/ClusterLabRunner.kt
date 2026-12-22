@@ -422,6 +422,7 @@ class ClusterLabRunner(
                         buttons += button
                         recordOverlay(ctx, "OVERLAY_BUTTON", "${step.name} $button", now)
                     }
+                    is HandlebarEvent.ItemSelected -> Unit
                 }
             }
         }

@@ -13,6 +13,8 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -273,8 +275,29 @@ internal class MessageContactSelectPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    /** The number travels with each name: it is what tells two entries of one contact apart. */
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        MessageContactSelectState.Listening -> MirrorContent.Listening
+        is MessageContactSelectState.Confirming -> MirrorContent.Items(
+            entries = face.targets.map { target ->
+                MirrorItem(
+                    title = target.displayName,
+                    lines = listOf(copy.resolve(labelFor(target.kind)), target.number),
+                    icon = IconId.FAVORITE_CONTACT,
+                    accent = ColorId.BLUE,
+                    subject = target
+                )
+            },
+            selectedIndex = face.index
+        )
+        MessageContactSelectState.NothingUnderstood,
+        is MessageContactSelectState.NoMatch,
+        is MessageContactSelectState.Failed -> MirrorContent.Lines
+    }
 
     private fun verticalActions(): List<MirrorAction> =
         if (_state.value is MessageContactSelectState.Confirming) {
@@ -309,7 +332,7 @@ internal class MessageContactSelectPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         MessageContactSelectState.Listening -> listOf(
             MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
         )
@@ -322,10 +345,17 @@ internal class MessageContactSelectPageProvider(
                     MirrorActionToken.GO_BACK
                 },
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = face.targets
             ),
             // The compose page does not show who it writes to, so this is where that is settled.
-            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true)
+            MirrorAction(
+                token = MirrorActionToken.OPEN,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                commitsHere = true,
+                subject = face.targets[face.index]
+            )
         )
 
         MessageContactSelectState.NothingUnderstood,
@@ -346,6 +376,12 @@ internal class MessageContactSelectPageProvider(
             NavigationAction.None
         }
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? MessageContactSelectState.Confirming ?: return NavigationAction.None
+        if (index !in face.targets.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
     }
 
     private fun moveOrRaise(step: Int): NavigationAction {

@@ -10,19 +10,24 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
+import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
-import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
+import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -390,6 +395,9 @@ class DashboardViewModelTest {
                 Result.success(Unit)
             }
         }
+
+        override suspend fun injectMirrorSelection(index: Int, renderToken: Long, pressedAt: Long): Result<Unit> =
+            Result.success(Unit)
     }
 
     private class FakeMusicManager : MusicManager {
@@ -424,6 +432,54 @@ class DashboardViewModelTest {
         }
     }
 
+
+    /** The card shows these zones too, and a tap there is as plain as any other. */
+    @Test
+    fun aTapNeverOpensTheGarageNorReachesADisabledZone() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+
+        val garage = mirror.mountPage(MirrorPurpose.TriggerGarage("a"))
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, garage, pressedAt = 0L))
+        val disabled = mirror.mountPage(enabled = false)
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, disabled, pressedAt = 0L))
+        runCurrent()
+
+        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
+    }
+
+    /** Cancelling names the alert that was drawn. A press does not, so it cancels nothing. */
+    @Test
+    fun aPressOnTheAlertZoneNeitherCancelsNorReachesTheEngine() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val crash = crashController(MockSmsSender())
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher, crashAlertController = crash)
+        crash.startCountdown()
+        val token = mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
+        runCurrent()
+
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
+    }
+
+    /** The engine tells whether it is still about the same thing. Here it only has to get there. */
+    @Test
+    fun aTapReachesTheEngineAlthoughThePageWasDrawnAgain() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+        val token = mirror.mountPage()
+        mirror.mountPage()
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
+        runCurrent()
+
+        assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
+    }
 
     @Test
     fun staleTapAfterMirrorClearsIsDropped() = runTest {
@@ -512,8 +568,14 @@ class DashboardViewModelTest {
         assertEquals(1, sms.sendCount)
     }
 
-    private fun ProjectionMirror.mountPage() = publishPage(
-        MirrorPage("Music", null, emptyList(), ColorId.ORANGE, emptyList()),
+    private fun ProjectionMirror.mountPage(
+        purpose: MirrorPurpose = MirrorPurpose.Ordinary,
+        enabled: Boolean = true
+    ) = publishPage(
+        MirrorPage(
+            "Page", null, emptyList(), ColorId.ORANGE,
+            listOf(MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, enabled = enabled, purpose = purpose))
+        ),
         emptyList()
     )
 }

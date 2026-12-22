@@ -12,6 +12,8 @@ import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -359,8 +361,23 @@ class MessageReplyPageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        ReplyState.Listening -> MirrorContent.Listening
+        is ReplyState.Sending -> MirrorContent.Busy
+        is ReplyState.Choosing -> MirrorContent.Items(
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE, subject = it) },
+            selectedIndex = face.index
+        )
+        is ReplyState.Confirming,
+        ReplyState.NothingUnderstood,
+        is ReplyState.Failed,
+        ReplyState.Sent,
+        is ReplyState.NotSent -> MirrorContent.Lines
+    }
 
     /**
      * The two vertical keys, which are the volume on seven faces and the cursor on the eighth.
@@ -402,15 +419,15 @@ class MessageReplyPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         ReplyState.Listening ->
             listOf(
                 MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
             ) + quickListAction()
 
         is ReplyState.Confirming -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
+            sendAction(face.text)
         )
 
         ReplyState.NothingUnderstood,
@@ -422,7 +439,13 @@ class MessageReplyPageProvider(
         // The same key on this face does not dictate again: it sends the same text once more.
         is ReplyState.NotSent ->
             listOf(
-                MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, commitsHere = true)
+                MirrorAction(
+                    token = MirrorActionToken.RETRY_DICTATION,
+                    functionId = FunctionId.BACK,
+                    slot = MirrorSlot.LEFT,
+                    commitsHere = true,
+                    subject = expectedKey to face.text
+                )
             ) + quickListAction()
 
         // A send in flight and a send that landed answer no key of their own, so they declare none:
@@ -431,9 +454,12 @@ class MessageReplyPageProvider(
 
         is ReplyState.Choosing -> listOf(
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.replies[face.index])
         )
     }
+
+    private fun sendAction(text: String) =
+        MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = expectedKey to text)
 
     private fun quickListAction(): List<MirrorAction> =
         if (quickReplies.value.none { it.isNotBlank() }) {
@@ -443,6 +469,13 @@ class MessageReplyPageProvider(
                 MirrorAction(MirrorActionToken.QUICK_REPLIES, FunctionId.SELECT, MirrorSlot.PRIMARY)
             )
         }
+
+    /** Moves the cursor and nothing more: sending stays a press of its own, as on the handlebar. */
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? ReplyState.Choosing ?: return NavigationAction.None
+        if (index !in face.replies.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
+    }
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> onBack()

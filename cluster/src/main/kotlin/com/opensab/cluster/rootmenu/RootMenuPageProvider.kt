@@ -9,9 +9,12 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.icons.iconId
 import com.opensab.cluster.icons.toProjectionIconId
 import com.opensab.cluster.message.messageEntryPage
+import com.opensab.cluster.message.subject
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -30,8 +33,8 @@ import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
-import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherInfo
@@ -136,7 +139,7 @@ class RootMenuPageProvider(
     override val cues: Flow<Cue> = _cues.asSharedFlow()
 
     /**
-     * The one cursor of this page, written only by [onInput]. The frame and the voice both resolve
+     * The one cursor of this page, written only by [onInput] and [onItemSelected]. The frame and the voice both resolve
      * it against the live [entries], so the cluster and the helmet can never name different entries.
      */
     private val focus = MutableStateFlow(RootMenuFocus(item = null, index = 0, seq = 0L))
@@ -188,15 +191,18 @@ class RootMenuPageProvider(
      * the entry until one arrived left a rider with no fix at session start no way to get one.
      */
     private val canEnter: Boolean
-        get() = when (selectedItem) {
-            // If a compose menu is wired, the entry is permanently open. If not wired, it requires an unread message to enter the reader.
-            RootMenuItem.MESSAGE -> currentMessage?.value != null || messageMenuPageFactory != null
-            else -> true
-        }
+        get() = canEnter(selectedItem)
 
-    override fun render(requestId: Int): ProjectionFrame {
-        val item = selectedItem
+    private fun canEnter(item: RootMenuItem): Boolean = when (item) {
+        // If a compose menu is wired, the entry is permanently open. If not wired, it requires an unread message to enter the reader.
+        RootMenuItem.MESSAGE -> currentMessage?.value != null || messageMenuPageFactory != null
+        else -> true
+    }
 
+    override fun render(requestId: Int): ProjectionFrame = frameOf(requestId, selectedItem)
+
+    /** What the cluster shows with [item] under the cursor. The mirror asks it for every entry. */
+    private fun frameOf(requestId: Int, item: RootMenuItem): ProjectionFrame.MenuScreen {
         val preferredIcon = when (item) {
             RootMenuItem.NAVIGATION -> {
                 val instruction = navInstruction?.value
@@ -344,11 +350,37 @@ class RootMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canEnter
+                enabled = canEnter,
+                subject = subjectOf(selectedItem)
             ),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
-        )
+        ),
+        content = MirrorContent.Items(items.map(::mirrorItemOf), selectionIndex)
     )
+
+    /** Read off the frame the entry would project, so the phone and the cluster say the same of it. */
+    private fun mirrorItemOf(item: RootMenuItem): MirrorItem {
+        val frame = frameOf(MIRROR_REQUEST_ID, item)
+        return MirrorItem(
+            title = copy.resolve(item.title),
+            lines = listOfNotNull(frame.contentTextLine1, frame.contentTextLine2).filter { it.isNotEmpty() },
+            icon = item.iconId,
+            accent = item.headerBgColorId,
+            enabled = canEnter(item),
+            subject = subjectOf(item)
+        )
+    }
+
+    /**
+     * What opening [item] leads to, and not only its name: with a message, a call or a route up it is
+     * that one, and without it a menu. Nothing that changes while it stays the same belongs here.
+     */
+    private fun subjectOf(item: RootMenuItem): Any = when (item) {
+        RootMenuItem.MESSAGE -> item to currentMessage?.value?.subject
+        RootMenuItem.CALL -> item to activeCall?.value?.timestamp
+        RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
+        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.GARAGE -> item
+    }
 
     override val invalidations: Flow<Unit> = redrawOn(
         *listOfNotNull(entries, musicState, navInstruction, activeCall, currentWeather, currentMessage)
@@ -396,6 +428,12 @@ class RootMenuPageProvider(
         }
 
         else -> NavigationAction.None
+    }
+
+    override fun onItemSelected(index: Int): NavigationAction {
+        if (index !in items.indices || index == selectionIndex) return NavigationAction.None
+        moveCursor(index - selectionIndex)
+        return NavigationAction.Invalidate
     }
 
     private fun moveCursor(step: Int) {

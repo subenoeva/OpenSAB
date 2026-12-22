@@ -758,7 +758,12 @@ class RootMenuPageProviderTest {
                     MirrorSlot.UP
                 ),
                 MirrorAction(MirrorActionToken.CAROUSEL_NEXT, FunctionId.NEXT, MirrorSlot.DOWN),
-                MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY),
+                MirrorAction(
+                    MirrorActionToken.OPEN,
+                    FunctionId.SELECT,
+                    MirrorSlot.PRIMARY,
+                    subject = RootMenuItem.WEATHER
+                ),
                 MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
             ),
             mirror.actions

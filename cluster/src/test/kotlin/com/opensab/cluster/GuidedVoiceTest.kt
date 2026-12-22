@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.music.MusicPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
@@ -30,6 +31,9 @@ import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,15 +43,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Locale
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /** When the button help is said, when it is cut and when it is not repeated. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -272,6 +273,20 @@ class GuidedVoiceTest {
         rig.input.press(FunctionId.VOLUME_UP)
 
         assertEquals(listOf("?MUSIC_LIVE"), rig.voice.cut)
+    }
+
+    /** An entry chosen by touch is explained like one reached with the handlebar. */
+    @Test
+    fun `an entry chosen on the phone cuts the help and gives its own`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "?CAROUSEL" }
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.voice.said.clear()
+
+        rig.input.injectMirrorSelection(1, (rig.mirror.state.value as MirrorState.Projecting).renderToken)
+
+        assertEquals(listOf("?CAROUSEL"), rig.voice.cut)
+        assertEquals(listOf("ROOT_NAVIGATION", "?ROOT_NAVIGATION"), rig.voice.said)
     }
 
     @Test

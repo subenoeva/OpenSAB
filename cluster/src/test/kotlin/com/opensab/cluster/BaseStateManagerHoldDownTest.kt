@@ -180,6 +180,26 @@ class BaseStateManagerHoldDownTest {
         assertEquals(listOf(MirrorActionToken.OPEN_GARAGE), mirroredTokens())
     }
 
+    @Test
+    fun `a tap on the shortcut opens what it was drawn for or nothing`() = test {
+        val chosen = object : HoldDownShortcut {
+            override var label: MirrorActionToken? = MirrorActionToken.OPEN_GARAGE
+            override fun pageFrom(mounted: PageProvider) = target
+        }
+        val engine = engine(chosen)
+        val drawn = (mirror.state.value as MirrorState.Projecting).renderToken
+
+        chosen.label = MirrorActionToken.SWITCH_MUSIC_NAVIGATION
+        input.injectMirrorPress(FunctionId.VOLUME_MUTE, drawn)
+        runCurrent()
+        assertEquals(listOf("Root"), trail(engine))
+
+        input.injectMirrorPress(FunctionId.VOLUME_MUTE, (mirror.state.value as MirrorState.Projecting).renderToken)
+        runCurrent()
+        assertEquals(listOf("Root", "Target"), trail(engine))
+        assertEquals(emptyList<FunctionId>(), root.pressed)
+    }
+
     private fun mirroredTokens() =
         (mirror.state.value as MirrorState.Projecting).page.actions.map { it.token }
 }

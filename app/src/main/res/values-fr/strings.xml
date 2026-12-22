@@ -473,6 +473,7 @@
     <string name="mirror_action_cancel_dictation">Annuler</string>
     <string name="mirror_action_dismiss_message">Ignorer</string>
     <string name="mirror_action_dismiss">Ignorer</string>
+    <string name="mirror_action_cancel_alert">Annuler l\'alerte</string>
 
     <!-- Dashboard mirror: the four visual states of the card -->
     <string name="mirror_state_idle_title">Miroir désactivé</string>

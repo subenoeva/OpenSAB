@@ -12,6 +12,8 @@ import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -321,8 +323,23 @@ internal class MessageComposePageProvider(
                 functionId = FunctionId.MENU,
                 slot = MirrorSlot.HEADER
             )
-        )
+        ),
+        content = mirrorContent()
     )
+
+    private fun mirrorContent(): MirrorContent = when (val face = _state.value) {
+        MessageComposeState.Listening -> MirrorContent.Listening
+        is MessageComposeState.Sending -> MirrorContent.Busy
+        is MessageComposeState.Choosing -> MirrorContent.Items(
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE, subject = it) },
+            selectedIndex = face.index
+        )
+        is MessageComposeState.Confirming,
+        MessageComposeState.NothingUnderstood,
+        is MessageComposeState.Failed,
+        MessageComposeState.Sent,
+        is MessageComposeState.NotSent -> MirrorContent.Lines
+    }
 
     private fun verticalActions(): List<MirrorAction> =
         if (_state.value is MessageComposeState.Choosing) {
@@ -357,15 +374,15 @@ internal class MessageComposePageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         MessageComposeState.Listening ->
             listOf(
                 MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
             ) + quickListAction()
 
         is MessageComposeState.Confirming -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
+            sendAction(face.text)
         )
 
         MessageComposeState.NothingUnderstood,
@@ -378,14 +395,17 @@ internal class MessageComposePageProvider(
 
         is MessageComposeState.Choosing -> listOf(
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.replies[face.index])
         )
 
         is MessageComposeState.NotSent -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
+            sendAction(face.text)
         )
     }
+
+    private fun sendAction(text: String) =
+        MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = target to text)
 
     private fun quickListAction(): List<MirrorAction> =
         if (quickReplies.value.none { it.isNotBlank() }) {
@@ -395,6 +415,13 @@ internal class MessageComposePageProvider(
                 MirrorAction(MirrorActionToken.QUICK_REPLIES, FunctionId.SELECT, MirrorSlot.PRIMARY)
             )
         }
+
+    /** Moves the cursor and nothing more: sending stays a press of its own, as on the handlebar. */
+    override fun onItemSelected(index: Int): NavigationAction {
+        val face = _state.value as? MessageComposeState.Choosing ?: return NavigationAction.None
+        if (index !in face.replies.indices || index == face.index) return NavigationAction.None
+        return moveOrRaise(index - face.index)
+    }
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> onBack()

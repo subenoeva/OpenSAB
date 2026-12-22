@@ -476,6 +476,7 @@
     <string name="mirror_action_cancel_dictation">Cancelar</string>
     <string name="mirror_action_dismiss_message">Descartar</string>
     <string name="mirror_action_dismiss">Descartar</string>
+    <string name="mirror_action_cancel_alert">Cancelar la alerta</string>
 
     <!-- Espejo del cuadro: los cuatro estados visuales de la tarjeta -->
     <string name="mirror_state_idle_title">Espejo apagado</string>

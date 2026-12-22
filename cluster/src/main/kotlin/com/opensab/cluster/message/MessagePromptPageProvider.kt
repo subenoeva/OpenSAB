@@ -9,6 +9,7 @@ import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -139,13 +140,15 @@ class MessagePromptPageProvider(
             MirrorAction(
                 token = MirrorActionToken.DISMISS_MESSAGE,
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = currentMessage.value?.subject
             ),
             MirrorAction(
                 token = MirrorActionToken.READ_MESSAGE,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = currentMessage.value != null
+                enabled = currentMessage.value != null,
+                subject = currentMessage.value?.subject
             ),
             MirrorAction(
                 token = MirrorActionToken.VOLUME_UP,
@@ -167,9 +170,13 @@ class MessagePromptPageProvider(
             MirrorAction(
                 token = MirrorActionToken.OPEN_ROOT_MENU,
                 functionId = FunctionId.MENU,
-                slot = MirrorSlot.HEADER
+                slot = MirrorSlot.HEADER,
+                subject = currentMessage.value?.subject
             )
-        )
+        ),
+        content = currentMessage.value
+            ?.let { MirrorContent.Message(it.sender, it.appName, body = null) }
+            ?: MirrorContent.Lines
     )
 
     override val invalidations: Flow<Unit> = redrawOn(currentMessage)

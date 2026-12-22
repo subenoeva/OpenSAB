@@ -50,6 +50,7 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
@@ -91,11 +92,15 @@ fun ClusterMirrorCard(
                 onRequestHandover = onRequestHandover
             )
 
-            is MirrorState.Projecting -> ProjectingContent(
-                state = state,
-                onAction = onAction,
-                onCancelAlert = onCancelAlert
-            )
+            // A finger that went down on one page lifts on nothing in the next. An alert is the same one
+            // however many times its page goes up, and its Cancel has to keep working.
+            is MirrorState.Projecting -> key(state.page.alertRun ?: state.mount) {
+                ProjectingContent(
+                    state = state,
+                    onAction = onAction,
+                    onCancelAlert = onCancelAlert
+                )
+            }
         }
     }
 }
@@ -268,11 +273,13 @@ private fun MirrorHeader(
             color = Color.White
         )
         page.actions.firstOrNull { it.slot == MirrorSlot.HEADER }?.let { action ->
-            ZoneButton(
-                action = action,
-                enabled = enabled && action.enabled,
-                onAction = onAction
-            )
+            key(action.target) {
+                ZoneButton(
+                    action = action,
+                    enabled = enabled && action.isTouchable,
+                    onAction = onAction
+                )
+            }
         }
     }
 }
@@ -338,12 +345,14 @@ private fun ZoneRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         present.forEach { action ->
-            ZoneButton(
-                action = action,
-                enabled = pageEnabled && action.enabled,
-                onAction = onAction,
-                modifier = Modifier.weight(1f)
-            )
+            key(action.target) {
+                ZoneButton(
+                    action = action,
+                    enabled = pageEnabled && action.isTouchable,
+                    onAction = onAction,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -361,7 +370,9 @@ private fun ZoneButton(
     modifier: Modifier = Modifier
 ) {
     val ui = action.token.ui()
-    val label = stringResource(ui.labelRes)
+    val label = stringResource(
+        if (action.purpose == MirrorPurpose.CancelCrash) R.string.mirror_action_cancel_alert else ui.labelRes
+    )
     val description = stringResource(
         if (enabled) R.string.cd_mirror_action else R.string.cd_mirror_action_disabled,
         label
@@ -416,12 +427,14 @@ private fun ModalLayer(
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 popUp.actions.forEach { action ->
-                    ZoneButton(
-                        action = action,
-                        enabled = action.enabled,
-                        onAction = onAction,
-                        modifier = Modifier.weight(1f)
-                    )
+                    key(action.target) {
+                        ZoneButton(
+                            action = action,
+                            enabled = action.isTouchable,
+                            onAction = onAction,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -483,7 +496,7 @@ private fun DeliveryRow(delivery: MirrorDelivery) {
 }
 
 /** The header colour the cluster received, as the panel would have painted it. */
-private fun ColorId.toComposeColor(): Color {
+internal fun ColorId.toComposeColor(): Color {
     val (red, green, blue) = defaultRgb
     return Color(red = red, green = green, blue = blue)
 }

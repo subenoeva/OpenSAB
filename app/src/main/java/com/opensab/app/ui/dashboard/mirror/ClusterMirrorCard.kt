@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,7 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.TouchInstant
 import com.opensab.app.ui.common.openSabBorder
+import com.opensab.app.ui.common.touchInstant
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
@@ -61,7 +64,7 @@ import com.opensab.sab.protocol.projection.ActiveIndicator
 @Composable
 fun ClusterMirrorCard(
     state: MirrorState,
-    onAction: (FunctionId) -> Unit,
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
     onRequestHandover: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -165,7 +168,7 @@ private fun ClusterOwnsScreenContent(
 @Composable
 private fun ProjectingContent(
     state: MirrorState.Projecting,
-    onAction: (FunctionId) -> Unit
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     // While a modal is up, PopupManager.onInput swallows the press before the page ever sees it,
     // so the page zones have to be inert here too.
@@ -231,7 +234,7 @@ private fun ProjectingContent(
 private fun MirrorHeader(
     page: MirrorPage,
     enabled: Boolean,
-    onAction: (FunctionId) -> Unit
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     val accent = page.accent.toComposeColor()
     Row(
@@ -285,7 +288,7 @@ private fun IndicatorBar(indicators: Set<ActiveIndicator>) {
 private fun ZoneGrid(
     actions: List<MirrorAction>,
     pageEnabled: Boolean,
-    onAction: (FunctionId) -> Unit
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     val bySlot = actions.associateBy { it.slot }
 
@@ -310,7 +313,7 @@ private fun ZoneRow(
     slots: List<MirrorSlot>,
     bySlot: Map<MirrorSlot, MirrorAction>,
     pageEnabled: Boolean,
-    onAction: (FunctionId) -> Unit
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     val present = slots.mapNotNull { bySlot[it] }
     if (present.isEmpty()) return
@@ -338,7 +341,7 @@ private fun ZoneRow(
 private fun ZoneButton(
     action: MirrorAction,
     enabled: Boolean,
-    onAction: (FunctionId) -> Unit,
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ui = action.token.ui()
@@ -348,10 +351,14 @@ private fun ZoneButton(
         label
     )
 
+    val touch = remember { TouchInstant() }
+
     OutlinedButton(
-        onClick = { onAction(action.functionId) },
+        onClick = { onAction(action.functionId, touch.take()) },
         enabled = enabled,
-        modifier = modifier.semantics { contentDescription = description }
+        modifier = modifier
+            .touchInstant(touch)
+            .semantics { contentDescription = description }
     ) {
         Icon(
             imageVector = ui.icon,
@@ -371,7 +378,7 @@ private fun ZoneButton(
 @Composable
 private fun ModalLayer(
     popUp: MirrorPopUp,
-    onAction: (FunctionId) -> Unit
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     Surface(
         shape = OpenSabShapes.Control,

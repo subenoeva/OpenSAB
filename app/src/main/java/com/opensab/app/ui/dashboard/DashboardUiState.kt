@@ -25,8 +25,15 @@ data class DashboardUiState(
 sealed interface DashboardUiIntent {
     data object Disconnect : DashboardUiIntent
 
-    /** A tap on a mirrored zone, carrying the very press that zone stands for. */
-    data class MirrorAction(val functionId: FunctionId, val renderToken: Long) : DashboardUiIntent
+    /**
+     * A tap on a mirrored zone, carrying the very press that zone stands for. [pressedAt] is when
+     * the finger went down, on the clock of [System.nanoTime].
+     */
+    data class MirrorAction(
+        val functionId: FunctionId,
+        val renderToken: Long,
+        val pressedAt: Long
+    ) : DashboardUiIntent
 
     /** The rider asking the cluster to hand the screen over. Never implicit. */
     data object RequestHandover : DashboardUiIntent

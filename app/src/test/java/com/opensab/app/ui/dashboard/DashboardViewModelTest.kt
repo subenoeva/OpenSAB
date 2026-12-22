@@ -178,10 +178,24 @@ class DashboardViewModelTest {
         val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
         val token = mirror.mountPage()
 
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token))
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
+    }
+
+    /** The intent queues behind whatever this ViewModel is doing, and the finger does not wait. */
+    @Test
+    fun `a tap is dated by the finger and not by its delivery`() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+        val token = mirror.mountPage()
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 7L))
+        runCurrent()
+
+        assertEquals(listOf(7L), dispatcher.pressedAt)
     }
 
     /**
@@ -196,7 +210,7 @@ class DashboardViewModelTest {
         val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
         val token = mirror.mountPage()
 
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token))
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
@@ -348,6 +362,7 @@ class DashboardViewModelTest {
         override fun assumeSabMode(): Boolean = false
 
         val injected = mutableListOf<FunctionId>()
+        val pressedAt = mutableListOf<Long>()
         var refuse = false
 
         override suspend fun startListening(transport: GattTransport, scope: CoroutineScope) = Unit
@@ -355,8 +370,9 @@ class DashboardViewModelTest {
         override suspend fun requestSabMode(transport: GattTransport, requestId: Int): Result<Unit> =
             Result.success(Unit)
 
-        override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> {
+        override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?, pressedAt: Long): Result<Unit> {
             injected += functionId
+            this.pressedAt += pressedAt
             return if (refuse) {
                 Result.failure(IllegalStateException("The cluster has not granted SAB_MODE"))
             } else {
@@ -406,7 +422,7 @@ class DashboardViewModelTest {
         val token = mirror.mountPage()
         mirror.clear()
         mirror.mountPage()
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token))
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
         runCurrent()
         assertEquals(emptyList<FunctionId>(), dispatcher.injected)
     }

@@ -47,14 +47,18 @@ class FakeInputDispatcher : InputDispatcher {
     /** Every functionId handed to [injectMirrorPress], refusals included. */
     val injectedPresses = mutableListOf<FunctionId>()
 
-    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> {
+    /** A tap delivered the moment it is made. */
+    suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long? = null): Result<Unit> =
+        injectMirrorPress(functionId, renderToken, pressedAt = System.nanoTime())
+
+    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?, pressedAt: Long): Result<Unit> {
         injectedPresses += functionId
         if (_screenGrant.value == ScreenGrant.NONE) {
             return Result.failure(
                 IllegalStateException("The cluster has not granted SAB_MODE")
             )
         }
-        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken))
+        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken, pressedAt = pressedAt))
         return Result.success(Unit)
     }
 

@@ -10,6 +10,7 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -42,6 +43,16 @@ class PopupManager(
 
     var activePopUp: QueuedPopUp? = null
         private set
+
+    /**
+     * Whether the cluster may be showing a modal over the page: from the moment one goes up until
+     * the cluster answers its dismissal. Longer than [activePopUp], which is who owns the presses.
+     */
+    var coversPage = false
+        private set
+
+    /** The last dismissal got no answer, so nothing will lower [coversPage] but asking again. */
+    private var dismissalLost = false
 
     private var scope: CoroutineScope? = null
     private var expiryJob: Job? = null
@@ -161,13 +172,7 @@ class PopupManager(
         stopExpiryWatchdog()
         projectionMirror.publishPopUp(null)
 
-        inFlight++
-        try {
-            screenProjector.dismissActivePopUp()
-                .onFailure { Log.w(it, "Could not dismiss popup %s", active.id) }
-        } finally {
-            inFlight--
-        }
+        takeDown()
         if (started != generation) return
 
         val next = queue.poll()
@@ -178,10 +183,34 @@ class PopupManager(
         }
     }
 
+    /** Asks again for the dismissal nobody answered, if there is one. */
+    suspend fun retryLostDismissal() {
+        if (dismissalLost && !suspended) takeDown()
+    }
+
+    private suspend fun takeDown() {
+        dismissalLost = false
+        inFlight++
+        val result = try {
+            screenProjector.dismissActivePopUp()
+        } finally {
+            inFlight--
+        }
+        result.onFailure { Log.w(it, "Could not dismiss the popup") }
+        // Another one went up while this one was going down.
+        if (activePopUp != null) return
+        // A rejection is an answer: asking again would only be rejected again, and leave the page
+        // unable to commit anything for the rest of the session.
+        dismissalLost = result.isFailure && result.exceptionOrNull() !is ProjectionRejectedException
+        coversPage = dismissalLost
+    }
+
     fun clear() {
         suspended = false
         generation++
         activePopUp = null
+        coversPage = false
+        dismissalLost = false
         cancelTimers()
         scope = null
         queue.clear()
@@ -208,6 +237,8 @@ class PopupManager(
     private suspend fun present(popUp: QueuedPopUp) {
         val started = generation
         activePopUp = popUp
+        coversPage = true
+        dismissalLost = false
         projectionMirror.publishPopUp(popUp.toMirror())
         screenProjector.postPopUp(popUp)
             .onFailure { Log.w(it, "Could not project popup %s", popUp.id) }

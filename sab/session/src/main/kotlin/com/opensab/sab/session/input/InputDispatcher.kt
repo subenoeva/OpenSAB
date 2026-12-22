@@ -71,8 +71,11 @@ interface InputDispatcher {
      * The press enters through the same [events] flow a handlebar notification does, so the engine
      * cannot tell the two apart — which is what makes divergence between the app and the cluster
      * impossible by construction rather than by discipline.
+     *
+     * @param pressedAt when the finger touched the phone; see [HandlebarEvent.ButtonPressed.pressedAt].
+     *   Without a default on purpose: the moment of this call is the wrong answer.
      */
-    suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long? = null): Result<Unit>
+    suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long? = null, pressedAt: Long): Result<Unit>
 }
 
 class DefaultInputDispatcher(
@@ -221,7 +224,7 @@ class DefaultInputDispatcher(
      * because the failure it prevents — a frame written while the cluster paints the native
      * tachometer — is not observable from the app.
      */
-    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> {
+    override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?, pressedAt: Long): Result<Unit> {
         if (_screenGrant.value == ScreenGrant.NONE) {
             Log.w("Refusing mirror press %s: the cluster has not granted SAB_MODE", functionId)
             return Result.failure(
@@ -231,7 +234,7 @@ class DefaultInputDispatcher(
             )
         }
         Log.d("Injecting mirror press %s", functionId)
-        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken))
+        _events.emit(HandlebarEvent.ButtonPressed(functionId, InputSource.MIRROR, renderToken = renderToken, pressedAt = pressedAt))
         return Result.success(Unit)
     }
 }

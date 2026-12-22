@@ -38,14 +38,23 @@ import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.Receipt
+import com.opensab.sab.protocol.projection.ReceiptStatus
 import com.opensab.sab.protocol.projection.RequestIdGenerator
+import com.opensab.sab.session.ble.MockGattTransport
+import com.opensab.sab.session.input.DefaultInputDispatcher
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.DefaultControlPointGateway
+import com.opensab.sab.session.projection.DefaultScreenProjector
 import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.ProjectionTimeoutException
+import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -53,6 +62,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -88,6 +98,16 @@ class ConfirmWhatIsShownTest {
             waiting = CompletableDeferred()
         }
 
+        /** Set to keep the modal up: the dismissal is written and gets no answer until completed. */
+        var dismissal: CompletableDeferred<Result<Unit>>? = null
+        var dismissals = 0
+            private set
+
+        override suspend fun dismissActivePopUp(): Result<Unit> {
+            dismissals++
+            return dismissal?.await() ?: recording.dismissActivePopUp()
+        }
+
         override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> {
             if (answer == Answer.NONE_YET) waiting.await()
             if (answer == Answer.REJECT) return Result.failure(ProjectionRejectedException(0x0C))
@@ -119,11 +139,19 @@ class ConfirmWhatIsShownTest {
             cuePlayer = NoCuePlayer
         )
 
+        val shown: MirrorState.Projecting get() = mirror.state.value as MirrorState.Projecting
+
         suspend fun press(vararg keys: FunctionId) {
             for (key in keys) {
                 input.press(key)
                 scope.runCurrent()
             }
+        }
+
+        /** Presses made one after the other before the engine gets to the first. */
+        suspend fun pressAtOnce(vararg keys: FunctionId) {
+            for (key in keys) input.press(key)
+            scope.runCurrent()
         }
     }
 
@@ -481,20 +509,358 @@ class ConfirmWhatIsShownTest {
         assertTrue(open.copy(token = MirrorActionToken.SEND_MESSAGE).commits)
     }
 
+    /** The phone queues taps too: this one was made on Ana, and gets here once Luis is accepted. */
+    @Test
+    fun `a tap counts from when the finger made it`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        rig.cluster.answer = Answer.NONE_YET
+        rig.press(FunctionId.NEXT)
+
+        val token = rig.shown.renderToken
+        val pressedAt = System.nanoTime()
+        rig.cluster.acceptWaiting()
+        runCurrent()
+        assertEquals("Luis", rig.cluster.reads)
+        rig.input.injectMirrorPress(FunctionId.SELECT, token, pressedAt)
+        runCurrent()
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken, System.nanoTime())
+        runCurrent()
+
+        assertEquals(1, dialer.placeCalls)
+    }
+
+    /** The finger was already down when the alert came up, and lifts on its Cancel. */
+    @Test
+    fun `a tap that cancels the SOS counts however long ago the finger went down`() = runTest {
+        val crash = crashAlert()
+        val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
+        val pressedAt = System.nanoTime()
+        crash.startCountdown(isSimulation = true)
+        rig.claims.value = CrashCountdownPageProvider(crash)
+        runCurrent()
+
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken, pressedAt)
+        runCurrent()
+
+        assertEquals(CrashAlertState.Idle, crash.state.value)
+    }
+
+    /**
+     * Same order on the wire, through the real input and write paths: the press arrives, then the
+     * Receipt, and only then does the session get to run.
+     */
+    @Test
+    fun `a handlebar press that arrived before the Receipt does not count after it`() = runTest {
+        val dialer = MockCallDialer()
+        var lastFrame = ByteArray(0)
+        val transport = MockGattTransport(onCharacteristicWrite = { _, frame -> lastFrame = frame }).apply { connect() }
+        val gateway = DefaultControlPointGateway()
+        val input = DefaultInputDispatcher(gateway)
+        val projector = DefaultScreenProjector(RequestIdGenerator(), gateway)
+        val engine = BaseStateManager(
+            screenProjector = projector,
+            requestIdGenerator = RequestIdGenerator(),
+            rootPageFactory = { dialPage(dialer) },
+            capabilities = VehicleCapabilitiesHolder(),
+            activeIndicators = ActiveIndicatorsPublisher(projector),
+            projectionMirror = ProjectionMirror(),
+            interruptSource = object : InterruptSource {
+                override val interrupting: Flow<PageProvider?> = MutableStateFlow(null)
+            },
+            pageVoice = null,
+            cuePlayer = NoCuePlayer
+        )
+        suspend fun notify(vararg bytes: Int) = transport.emitNotification(
+            SabGattUuids.SERVICE_DATA_COMM,
+            SabGattUuids.CHAR_FUNCTION_NOTIFICATION,
+            ByteArray(bytes.size) { bytes[it].toByte() }
+        )
+        suspend fun acceptLastFrame() = transport.emitNotification(
+            SabGattUuids.SERVICE_DATA_COMM,
+            SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
+            byteArrayOf(lastFrame[0], lastFrame[1], ReceiptStatus.SUCCESS.code.toByte())
+        )
+        input.startListening(transport, backgroundScope)
+        projector.start(transport, input.currentMode, backgroundScope)
+        engine.start(input, backgroundScope)
+        runCurrent()
+        notify(0x09)
+        runCurrent()
+
+        notify(FunctionId.SELECT.value)
+        acceptLastFrame()
+        runCurrent()
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+        notify(FunctionId.SELECT.value)
+        runCurrent()
+
+        assertEquals(1, dialer.placeCalls)
+    }
+
+    // --- Something covering the page --------------------------------------------------------
+
+    private val notice = QueuedPopUp(
+        id = "notice",
+        message = "Notice",
+        icon = IconId.INCOMING_MESSAGE,
+        duration = 5.seconds
+    )
+
+    @Test
+    fun `two presses queued on a popup close it and nothing else`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        rig.engine.popupManager.post(notice)
+
+        rig.pressAtOnce(FunctionId.SELECT, FunctionId.SELECT)
+
+        assertEquals(null, rig.shown.popUp)
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+        rig.press(FunctionId.SELECT)
+        assertEquals("the page works again once it is back", 1, dialer.placeCalls)
+    }
+
+    @Test
+    fun `a page back from under a popup commits nothing until the cluster accepts it again`() =
+        whileTheNextFrameIsNotShown { notShown ->
+            val dialer = MockCallDialer()
+            val rig = started(dialPage(dialer))
+            rig.engine.popupManager.post(notice)
+
+            rig.cluster.answer = notShown
+            rig.press(FunctionId.SELECT, FunctionId.SELECT)
+
+            assertEquals(emptyList<String>(), dialer.placedNumbers)
+        }
+
+    /** The page redraws underneath, and the cluster takes the frame, but nobody can read it. */
+    @Test
+    fun `a page redrawn under a popup is not one the rider has read`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        rig.engine.popupManager.post(notice)
+        rig.engine.invalidate()
+        rig.cluster.dismissal = CompletableDeferred()
+
+        testScheduler.advanceTimeBy(notice.duration)
+        runCurrent()
+        rig.press(FunctionId.SELECT)
+
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+    }
+
+    @Test
+    fun `an expired popup still on the cluster covers the page`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        val dismissal = CompletableDeferred<Result<Unit>>()
+        rig.cluster.dismissal = dismissal
+        rig.engine.popupManager.post(notice)
+        val overPopUp = rig.shown.renderToken
+
+        testScheduler.advanceTimeBy(notice.duration)
+        runCurrent()
+        assertEquals(1, rig.cluster.dismissals)
+        rig.press(FunctionId.SELECT)
+        rig.input.injectMirrorPress(FunctionId.SELECT, overPopUp)
+        runCurrent()
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken)
+        runCurrent()
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+
+        dismissal.complete(Result.success(Unit))
+        runCurrent()
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+        rig.press(FunctionId.SELECT)
+        assertEquals(1, dialer.placeCalls)
+    }
+
+    /** Dismiss on the phone is BACK, which would otherwise leave or hang up what is underneath. */
+    @Test
+    fun `a tap on a popup never reaches the page under it`() = runTest {
+        val telecom = RecordingTelecomAdapter()
+        val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
+        telecom.setIncomingCall(CallInfo("Alice", "600000003"))
+        rig.claims.value = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
+        runCurrent()
+        rig.cluster.dismissal = CompletableDeferred()
+        rig.engine.popupManager.post(notice)
+        val overPopUp = rig.shown.renderToken
+
+        testScheduler.advanceTimeBy(notice.duration)
+        runCurrent()
+        rig.input.injectMirrorPress(FunctionId.BACK, overPopUp)
+        runCurrent()
+
+        assertEquals(0, telecom.rejectCalls)
+    }
+
+    @Test
+    fun `a tap on the page does not close a popup that came up meanwhile`() = runTest {
+        val rig = started(dialPage(MockCallDialer()))
+        val overPage = rig.shown.renderToken
+        rig.engine.popupManager.post(notice)
+
+        rig.input.injectMirrorPress(FunctionId.SELECT, overPage)
+        runCurrent()
+
+        assertEquals("Notice", rig.shown.popUp?.message)
+    }
+
+    /** The modal may still be there. One press asks again, whatever the answer, and the next counts. */
+    @Test
+    fun `a popup whose dismissal got no answer still covers the page`() {
+        val answers = listOf(Result.success(Unit), Result.failure(ProjectionRejectedException(0x0C)))
+        for (secondAnswer in answers) runTest {
+            val dialer = MockCallDialer()
+            val rig = started(dialPage(dialer))
+            rig.cluster.dismissal = CompletableDeferred(Result.failure(ProjectionTimeoutException("no answer")))
+            rig.engine.popupManager.post(notice)
+            rig.press(FunctionId.SELECT)
+
+            rig.cluster.dismissal = CompletableDeferred(secondAnswer)
+            rig.press(FunctionId.SELECT)
+            assertEquals(emptyList<String>(), dialer.placedNumbers)
+            assertEquals(2, rig.cluster.dismissals)
+            rig.press(FunctionId.SELECT)
+
+            assertEquals(1, dialer.placeCalls)
+            assertEquals(2, rig.cluster.dismissals)
+        }
+    }
+
+    @Test
+    fun `a page back from under a call or an SOS needs a press made after it is back`() = runTest {
+        val telecom = RecordingTelecomAdapter().apply { setIncomingCall(CallInfo("Alice", "600000003")) }
+        val covers = listOf(
+            CallPageProvider(telecom.currentCall, englishClusterText, telecom, null),
+            CrashCountdownPageProvider(crashAlert())
+        )
+        for (cover in covers) {
+            val dialer = MockCallDialer()
+            val rig = started(dialPage(dialer))
+            val beforeCover = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+            rig.claims.value = cover
+            runCurrent()
+            val overCover = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+            rig.claims.value = null
+            runCurrent()
+
+            rig.input.deliver(beforeCover)
+            rig.input.deliver(overCover)
+            runCurrent()
+            assertEquals(cover.name, emptyList<String>(), dialer.placedNumbers)
+            rig.press(FunctionId.SELECT)
+
+            assertEquals(cover.name, 1, dialer.placeCalls)
+            rig.engine.stop()
+        }
+    }
+
+    /** The answer lands with the native tachometer on, and says nothing about the page once back. */
+    @Test
+    fun `a frame accepted after the cluster took the screen back does not count on return`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        rig.cluster.answer = Answer.NONE_YET
+        backgroundScope.launch { rig.engine.invalidate() }
+        runCurrent()
+        rig.input.enterMode(DashboardMode.HU_MODE)
+        runCurrent()
+        rig.cluster.acceptWaiting()
+        runCurrent()
+
+        rig.cluster.answer = Answer.NONE_YET
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        runCurrent()
+        val press = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+        rig.cluster.acceptWaiting()
+        runCurrent()
+        rig.input.deliver(press)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+    }
+
+    /** Until the 0x09, a Receipt says nothing about what is on the screen. */
+    @Test
+    fun `a frame accepted on an assumed grant does not count once it is confirmed`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = Rig(this, dialPage(dialer))
+        rig.engine.start(rig.input, backgroundScope)
+        rig.input.assumeSabMode()
+        runCurrent()
+        val press = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        runCurrent()
+        rig.input.deliver(press)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+    }
+
+    @Test
+    fun `a new session starts with nothing read`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        val overOldSession = rig.shown.renderToken
+        val press = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+        rig.engine.stop()
+        rig.engine.start(rig.input, backgroundScope)
+        runCurrent()
+
+        rig.input.deliver(press)
+        rig.input.injectMirrorPress(FunctionId.SELECT, overOldSession)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+    }
+
     // --- What is never held back ------------------------------------------------------------
+
+    private fun TestScope.crashAlert() = CrashAlertController(
+        smsSender = MockSmsSender(),
+        cuePlayer = NoCuePlayer,
+        clockMillis = { testScheduler.currentTime },
+        currentSettings = {
+            CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009", countdownSeconds = 15)
+        }
+    ).apply { attach(backgroundScope) }
+
+    /** Between a popup expiring and the cluster saying it is gone. */
+    @Test
+    fun `cancelling the SOS and rejecting a call do not wait for a popup to be gone`() = runTest {
+        val crash = crashAlert()
+        val telecom = RecordingTelecomAdapter().apply { setIncomingCall(CallInfo("Alice", "600000003")) }
+        val pages = listOf(
+            CrashCountdownPageProvider(crash),
+            CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
+        )
+        crash.startCountdown(isSimulation = true)
+        for (page in pages) {
+            val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
+            rig.claims.value = page
+            runCurrent()
+            rig.cluster.dismissal = CompletableDeferred()
+            rig.engine.popupManager.post(notice)
+            testScheduler.advanceTimeBy(notice.duration)
+            runCurrent()
+
+            rig.press(FunctionId.BACK)
+            rig.engine.stop()
+        }
+
+        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertEquals(1, telecom.rejectCalls)
+    }
 
     @Test
     fun `cancelling the SOS never waits for the cluster`() = whileTheNextFrameIsNotShown { notShown ->
         for (key in listOf(FunctionId.SELECT, FunctionId.BACK, FunctionId.NEXT, FunctionId.MENU)) {
-            val crash = CrashAlertController(
-                smsSender = MockSmsSender(),
-                cuePlayer = NoCuePlayer,
-                clockMillis = { testScheduler.currentTime },
-                currentSettings = {
-                    CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009", countdownSeconds = 15)
-                }
-            )
-            crash.attach(backgroundScope)
+            val crash = crashAlert()
             val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
 
             rig.cluster.answer = notShown

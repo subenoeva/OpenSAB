@@ -53,7 +53,9 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * it sends, calls, answers, opens a door, or settles who the next page is about without that page
  * saying so. The engine drops such a press, from the handlebar and from the phone alike, unless the
  * last frame of the page was accepted by the cluster before the press was made and the page still
- * renders exactly that. The rider presses again once they see the new content.
+ * renders exactly that. A popup, a call or the native screen over the page starts that over: what
+ * was accepted before does not count once it is back. The rider presses again once they see the new
+ * content. A page needs to do nothing about any of this but declare its action.
  *
  * Tokens that always mean one of those things commit by themselves. **A page that gives another
  * token such an effect has to set [commitsHere]**: `OPEN` on a garage door, `RETRY_DICTATION` on a

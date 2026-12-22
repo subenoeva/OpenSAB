@@ -579,12 +579,13 @@ class InputDispatcherTest {
             runCurrent()
 
             dispatcher.events.test {
-                val result = dispatcher.injectMirrorPress(FunctionId.SELECT)
+                val result = dispatcher.injectMirrorPress(FunctionId.SELECT, pressedAt = 7L)
 
                 assertTrue(result.isSuccess)
                 val event = awaitItem() as HandlebarEvent.ButtonPressed
                 assertEquals(FunctionId.SELECT, event.functionId)
                 assertEquals(InputSource.MIRROR, event.source)
+                assertEquals("dated by the finger", 7L, event.pressedAt)
                 cancelAndIgnoreRemainingEvents()
             }
 
@@ -609,7 +610,7 @@ class InputDispatcherTest {
         val collector = backgroundScope.launch { dispatcher.events.collect { emitted += it } }
         runCurrent()
 
-        val result = dispatcher.injectMirrorPress(FunctionId.SELECT)
+        val result = dispatcher.injectMirrorPress(FunctionId.SELECT, pressedAt = 7L)
         runCurrent()
         collector.cancel()
 
@@ -735,7 +736,7 @@ class InputDispatcherTest {
         dispatcher.assumeSabMode()
 
         dispatcher.events.test {
-            assertTrue(dispatcher.injectMirrorPress(FunctionId.SELECT).isSuccess)
+            assertTrue(dispatcher.injectMirrorPress(FunctionId.SELECT, pressedAt = 7L).isSuccess)
             assertEquals(FunctionId.SELECT, (awaitItem() as HandlebarEvent.ButtonPressed).functionId)
             cancelAndIgnoreRemainingEvents()
         }

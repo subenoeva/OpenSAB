@@ -4,8 +4,10 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
 
@@ -45,6 +47,9 @@ internal fun ridingStageOf(session: SabSessionState, mirror: MirrorState): Ridin
 internal sealed interface RidingBack {
     data class Press(val functionId: FunctionId, val renderToken: Long) : RidingBack
     data object Close : RidingBack
+
+    /** Taken and ignored: leaving by accident would hide what the rider has to answer. */
+    data object Stay : RidingBack
 }
 
 /** The actions that leave what is on screen, whichever button carries them. */
@@ -56,18 +61,28 @@ private val leavingTokens = setOf(
 )
 
 /**
- * Chosen by what the action means and not by the BACK button: BACK pauses the music and hangs up a
- * call, and the gesture must do neither. A page with no way out of its own goes to the menu, and
- * the root of the carousel closes the screen.
+ * Chosen by what the action means and not by the BACK button: BACK pauses the music, hangs up a call
+ * and cancels a crash alert, and the gesture must do none of them. On an alert or a live call it does
+ * nothing at all. A page with no way out of its own goes to the menu, and the root of the carousel
+ * closes the screen.
  */
 internal fun RidingStage.back(): RidingBack {
     val mirror = (this as? RidingStage.Live)?.mirror ?: return RidingBack.Close
+    if (mirror.crashAction() != null) return RidingBack.Stay
+    if (mirror.popUp == null && mirror.page.content.isLiveCall) return RidingBack.Stay
     val leave = (mirror.popUp?.actions ?: mirror.page.actions)
-        .firstOrNull { it.enabled && it.token in leavingTokens }
+        .firstOrNull { it.enabled && it.purpose == MirrorPurpose.Ordinary && it.token in leavingTokens }
         ?: mirror.menuAction()
         ?: return RidingBack.Close
     return RidingBack.Press(leave.functionId, mirror.renderToken)
 }
+
+/** Not null while a crash alert has the screen, whether it can be cancelled or not. */
+internal fun MirrorState.Projecting.crashAction(): MirrorAction? =
+    page.actions.firstOrNull { it.purpose == MirrorPurpose.CancelCrash }
+
+internal val MirrorContent.isLiveCall: Boolean
+    get() = this is MirrorContent.Call && (status == CallStatus.RINGING || status == CallStatus.ACTIVE)
 
 /** What touching an entry of the list does. */
 internal sealed interface RidingTap {
@@ -81,12 +96,37 @@ internal sealed interface RidingTap {
  */
 internal fun MirrorState.Projecting.tapOn(index: Int): RidingTap? {
     val items = page.content as? MirrorContent.Items ?: return null
-    if (popUp != null) return null
+    if (popUp != null || index !in items.entries.indices) return null
     if (index != items.selectedIndex) return RidingTap.Select(index)
     return page.actions
-        .firstOrNull { it.token == MirrorActionToken.OPEN && it.enabled }
+        .firstOrNull { it.token == MirrorActionToken.OPEN && it.enabled && it.purpose == MirrorPurpose.Ordinary }
         ?.let { RidingTap.Press(it.functionId) }
 }
+
+/**
+ * What a finger is aiming at when it lands on [action]. A touch that began on one target must not
+ * act on another, so the screen gives up the gesture when this changes under it. Figures that tick
+ * on their own, like the distance to the next turn, are left out: they would eat good presses.
+ */
+internal data class RidingTarget(
+    val trail: List<String>,
+    val popUpId: String?,
+    val action: MirrorAction,
+    val subject: Any?
+)
+
+internal fun MirrorState.Projecting.targetOf(action: MirrorAction): RidingTarget = RidingTarget(
+    trail = trail,
+    popUpId = popUp?.id,
+    action = action,
+    subject = when (val content = page.content) {
+        is MirrorContent.Items -> content.selectedIndex to content.entries.getOrNull(content.selectedIndex)?.title
+        is MirrorContent.Call, is MirrorContent.Message -> content
+        MirrorContent.Lines -> page.lines
+        is MirrorContent.Music, is MirrorContent.Volume, is MirrorContent.Navigation,
+        is MirrorContent.Weather, MirrorContent.Listening, MirrorContent.Busy -> null
+    }
+)
 
 /** The way back to the carousel, when there is somewhere to come back from. */
 internal fun MirrorState.Projecting.menuAction(): MirrorAction? =
@@ -105,10 +145,14 @@ private val volumeOrder =
 
 private val cursorTokens = setOf(MirrorActionToken.CAROUSEL_PREVIOUS, MirrorActionToken.CAROUSEL_NEXT)
 
-/** Previous and next are left out over a list, where touching an entry reaches it directly. */
+/**
+ * Previous and next are left out over a list, where touching an entry reaches it directly. So is
+ * everything a plain touch must not do: a button here is a plain touch.
+ */
 internal fun ridingPadOf(page: MirrorPage): RidingPad {
-    val primary = page.actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
-    val rest = page.actions.filter { action ->
+    val actions = page.actions.filter { it.purpose == MirrorPurpose.Ordinary }
+    val primary = actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
+    val rest = actions.filter { action ->
         action !== primary && action.slot != MirrorSlot.HEADER &&
             !(page.content is MirrorContent.Items && action.token in cursorTokens)
     }

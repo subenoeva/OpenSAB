@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,7 +58,9 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 
@@ -78,10 +81,12 @@ fun RidingModeScreen(
         Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val live = (state.stage as? RidingStage.Live)?.mirror
+                // An alert leaves one thing to do: nothing else may be within reach of a glove.
+                val alerting = live?.crashAction() != null
                 TopRow(
-                    menu = live?.menuAction(),
+                    menu = live?.takeUnless { alerting }?.menuAction(),
                     onMenu = { action -> live?.let { onIntent(RidingModeUiIntent.Press(action.functionId, it.renderToken)) } },
-                    onClose = { onIntent(RidingModeUiIntent.Close) }
+                    onClose = { onIntent(RidingModeUiIntent.Close) }.takeUnless { alerting }
                 )
                 Spacer(Modifier.height(8.dp))
                 when (val stage = state.stage) {
@@ -101,7 +106,8 @@ fun RidingModeScreen(
                     RidingStage.WaitingForDash ->
                         Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body, busy = true)
 
-                    is RidingStage.Live -> LivePage(stage.mirror, onIntent)
+                    is RidingStage.Live ->
+                        if (alerting) AlertPage(stage.mirror, state.alert, onIntent) else LivePage(stage.mirror, onIntent)
                 }
             }
         }
@@ -109,7 +115,7 @@ fun RidingModeScreen(
 }
 
 @Composable
-private fun TopRow(menu: MirrorAction?, onMenu: (MirrorAction) -> Unit, onClose: () -> Unit) {
+private fun TopRow(menu: MirrorAction?, onMenu: (MirrorAction) -> Unit, onClose: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (menu != null) PadButton(menu, height = 64.dp, enabled = true, onPress = { onMenu(menu) })
         Column(modifier = Modifier.weight(1f)) {
@@ -128,10 +134,45 @@ private fun TopRow(menu: MirrorAction?, onMenu: (MirrorAction) -> Unit, onClose:
                 overflow = TextOverflow.Ellipsis
             )
         }
-        FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(64.dp)) {
-            Icon(Icons.Filled.Close, stringResource(R.string.riding_close), Modifier.size(32.dp))
+        if (onClose != null) {
+            FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(64.dp)) {
+                Icon(Icons.Filled.Close, stringResource(R.string.riding_close), Modifier.size(32.dp))
+            }
         }
     }
+}
+
+/**
+ * The page of a crash alert, with the one button that ends it. The button talks to the controller of
+ * the alert and says what it cancels, so it survives the page being redrawn on every second.
+ */
+@Composable
+private fun AlertPage(
+    mirror: MirrorState.Projecting,
+    alert: CrashAlertState,
+    onIntent: (RidingModeUiIntent) -> Unit
+) {
+    Column {
+        RidingPage(mirror.page, canTapEntry = { false }, onTapEntry = {}, modifier = Modifier.weight(1f))
+        val label = alert.cancelLabelRes() ?: return@Column
+        key(label) {
+            Button(
+                onClick = { onIntent(RidingModeUiIntent.CancelAlert(alert)) },
+                shape = OpenSabShapes.Card,
+                modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 120.dp)
+            ) {
+                Text(stringResource(label), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** Null when there is nothing left to cancel: once it is being sent, nobody can call it back. */
+@StringRes
+private fun CrashAlertState.cancelLabelRes(): Int? = when (this) {
+    is CrashAlertState.Countdown -> if (isSimulation) R.string.riding_cancel_test else R.string.riding_cancel_sos
+    is CrashAlertState.SosSent, CrashAlertState.SosFailed -> R.string.mirror_action_dismiss
+    CrashAlertState.Idle, CrashAlertState.SosSending -> null
 }
 
 @Composable
@@ -146,6 +187,7 @@ private fun LivePage(mirror: MirrorState.Projecting, onIntent: (RidingModeUiInte
             } else {
                 RidingPage(
                     page = mirror.page,
+                    canTapEntry = { index -> mirror.tapOn(index) != null },
                     onTapEntry = { index ->
                         when (val tap = mirror.tapOn(index)) {
                             is RidingTap.Select -> onIntent(RidingModeUiIntent.Select(tap.index, mirror.renderToken))
@@ -162,7 +204,11 @@ private fun LivePage(mirror: MirrorState.Projecting, onIntent: (RidingModeUiInte
         // Under a notice the page hears nothing, so the only button left is the one that clears it.
         val shown = mirror.popUp?.let { RidingPad(it.actions.firstOrNull(), emptyList(), emptyList()) }
             ?: ridingPadOf(mirror.page)
-        Pad(shown, press, padModifier)
+        Pad(shown, mirror::targetOf, press, padModifier) {
+            if (mirror.popUp == null && mirror.page.actions.any { it.purpose is MirrorPurpose.TriggerGarage }) {
+                Text(stringResource(R.string.riding_garage_handlebar), style = MaterialTheme.typography.titleLarge)
+            }
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -209,23 +255,41 @@ private fun DeliveryNotice(delivery: MirrorDelivery) {
 }
 
 @Composable
-private fun Pad(pad: RidingPad, onPress: (FunctionId) -> Unit, modifier: Modifier = Modifier) {
+private fun Pad(
+    pad: RidingPad,
+    targetOf: (MirrorAction) -> RidingTarget,
+    onPress: (FunctionId) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: @Composable () -> Unit
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        hint()
         pad.primary?.let {
-            PadButton(it, height = 96.dp, enabled = it.enabled, main = true, modifier = Modifier.fillMaxWidth()) { onPress(it.functionId) }
+            // A finger that came down on one target must not act on the one that took its place.
+            key(targetOf(it)) {
+                PadButton(it, height = 96.dp, enabled = it.enabled, main = true, modifier = Modifier.fillMaxWidth()) { onPress(it.functionId) }
+            }
         }
-        PadRow(pad.side, height = 80.dp, labelled = true, onPress = onPress)
-        PadRow(pad.volume, height = 72.dp, labelled = false, onPress = onPress)
+        PadRow(pad.side, targetOf, height = 80.dp, labelled = true, onPress = onPress)
+        PadRow(pad.volume, targetOf, height = 72.dp, labelled = false, onPress = onPress)
     }
 }
 
 @Composable
-private fun PadRow(actions: List<MirrorAction>, height: Dp, labelled: Boolean, onPress: (FunctionId) -> Unit) {
+private fun PadRow(
+    actions: List<MirrorAction>,
+    targetOf: (MirrorAction) -> RidingTarget,
+    height: Dp,
+    labelled: Boolean,
+    onPress: (FunctionId) -> Unit
+) {
     if (actions.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         actions.forEach { action ->
-            PadButton(action, height, enabled = action.enabled, labelled = labelled, modifier = Modifier.weight(1f)) {
-                onPress(action.functionId)
+            key(targetOf(action)) {
+                PadButton(action, height, enabled = action.enabled, labelled = labelled, modifier = Modifier.weight(1f)) {
+                    onPress(action.functionId)
+                }
             }
         }
     }

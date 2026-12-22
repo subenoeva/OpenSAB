@@ -68,9 +68,10 @@ interface InputDispatcher {
      * Emits a synthetic press from the in-app mirror. Refused while [screenGrant] is
      * [ScreenGrant.NONE].
      *
-     * The press enters through the same [events] flow a handlebar notification does, so the engine
-     * cannot tell the two apart — which is what makes divergence between the app and the cluster
-     * impossible by construction rather than by discipline.
+     * The press enters through the same [events] flow a handlebar notification does, and has
+     * the same effect — which is what makes divergence between the app and the cluster impossible by
+     * construction rather than by discipline. The one difference is that the engine refuses it where a
+     * plain touch is not enough: cancelling a crash alert and opening a door.
      */
     suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long? = null): Result<Unit>
 

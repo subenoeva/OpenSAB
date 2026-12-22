@@ -6,15 +6,25 @@ import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.message.MockSmsSender
+import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
+import com.opensab.sab.session.projection.PopUpPriority
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -38,6 +48,12 @@ class RidingModeViewModelTest {
     private val mirror = ProjectionMirror()
     private val input = FakeInputDispatcher()
     private var handovers = 0
+    private val crash = CrashAlertController(
+        smsSender = MockSmsSender(),
+        cuePlayer = NoCuePlayer,
+        clockMillis = { 0L },
+        currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009") }
+    )
 
     private val viewModel by lazy {
         mainDispatcherRule.register(
@@ -47,6 +63,7 @@ class RidingModeViewModelTest {
                 },
                 projectionMirror = mirror,
                 inputDispatcher = input,
+                crashAlertController = crash,
                 handoverCoordinator = object : ClusterHandoverCoordinator {
                     override suspend fun requestClusterHandover(): Result<Unit> {
                         handovers++
@@ -62,8 +79,14 @@ class RidingModeViewModelTest {
         runCurrent()
     }
 
-    private fun mount(vararg actions: MirrorAction, trail: List<String> = listOf("RootMenu", "Page")) =
-        mirror.publishPage(MirrorPage("Page", "Title", emptyList(), ColorId.BLUE, actions.toList()), trail)
+    private val open = MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
+    private val items = MirrorContent.Items(List(3) { MirrorItem("Entry $it", accent = ColorId.BLUE) }, 0)
+
+    private fun mount(
+        vararg actions: MirrorAction,
+        trail: List<String> = listOf("RootMenu", "Page"),
+        content: MirrorContent = MirrorContent.Lines
+    ) = mirror.publishPage(MirrorPage("Page", "Title", emptyList(), ColorId.BLUE, actions.toList(), content), trail)
 
     @Test
     fun `the stage follows the session and the mirror`() = runTest {
@@ -82,13 +105,134 @@ class RidingModeViewModelTest {
     fun `presses and selections go through the same dispatcher as the handlebar`() = runTest {
         observe()
         input.enterMode(DashboardMode.SAB_MODE)
+        val token = mount(open, content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, renderToken = 1))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 3, renderToken = 1))
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
-        assertEquals(listOf(3), input.injectedSelections)
+        assertEquals(listOf(2), input.injectedSelections)
+    }
+
+    @Test
+    fun `an order made on a frame already replaced is dropped`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        val old = mount(open, content = items)
+        mount(open, content = items)
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old))
+        runCurrent()
+
+        assertNothingReachedTheMotorcycle()
+    }
+
+    @Test
+    fun `an order under a notice, out of range or on a disabled action is dropped`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        val token = mount(open.copy(enabled = false), content = items)
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 3, renderToken = token))
+        mirror.publishPopUp(MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList()))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token))
+        runCurrent()
+
+        assertNothingReachedTheMotorcycle()
+    }
+
+    @Test
+    fun `an order for a session that is gone is dropped`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        val token = mount(open)
+        session.value = SabSessionState.Disconnected
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token))
+        runCurrent()
+
+        assertNothingReachedTheMotorcycle()
+    }
+
+    @Test
+    fun `an ordinary press never opens the garage nor cancels an alert`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        crash.startCountdown(overrideScope = backgroundScope)
+
+        for (purpose in listOf(MirrorPurpose.TriggerGarage("a"), MirrorPurpose.CancelCrash)) {
+            viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose))))
+        }
+        runCurrent()
+
+        assertNothingReachedTheMotorcycle()
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    @Test
+    fun `back on an alert presses nothing, closes nothing and cancels nothing`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        crash.startCountdown(overrideScope = backgroundScope)
+        mount(open.copy(token = MirrorActionToken.DISMISS, purpose = MirrorPurpose.CancelCrash))
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(RidingModeUiIntent.Back)
+            runCurrent()
+            expectNoEvents()
+        }
+
+        assertNothingReachedTheMotorcycle()
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    @Test
+    fun `the labelled button cancels the alert through its controller`() = runTest {
+        observe()
+        crash.startCountdown(overrideScope = backgroundScope)
+        runCurrent()
+        val shown = viewModel.uiState.value.alert
+        assertTrue(shown is CrashAlertState.Countdown)
+
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(shown))
+        runCurrent()
+
+        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertNothingReachedTheMotorcycle()
+    }
+
+    /** The rider meant to end the test, and a real crash took its place meanwhile. */
+    @Test
+    fun `cancelling a test does not cancel the real alert that replaced it`() = runTest {
+        observe()
+        crash.startCountdown(isSimulation = true, overrideScope = backgroundScope)
+        runCurrent()
+        val shown = viewModel.uiState.value.alert
+        crash.startCountdown(overrideScope = backgroundScope)
+
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(shown))
+        runCurrent()
+
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    @Test
+    fun `dismissing a result does not cancel a new countdown`() = runTest {
+        observe()
+        crash.startCountdown(overrideScope = backgroundScope)
+
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(CrashAlertState.SosFailed))
+        runCurrent()
+
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    private fun assertNothingReachedTheMotorcycle() {
+        assertEquals(emptyList<FunctionId>(), input.injectedPresses)
+        assertEquals(emptyList<Int>(), input.injectedSelections)
     }
 
     @Test

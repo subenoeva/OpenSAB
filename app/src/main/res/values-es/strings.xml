@@ -437,6 +437,7 @@
     <string name="mirror_action_cancel_dictation">Cancelar</string>
     <string name="mirror_action_dismiss_message">Descartar</string>
     <string name="mirror_action_dismiss">Descartar</string>
+    <string name="mirror_action_cancel_alert">Cancelar la alerta</string>
 
     <!-- Espejo del cuadro: los cuatro estados visuales de la tarjeta -->
     <string name="mirror_state_idle_title">Espejo apagado</string>
@@ -481,6 +482,9 @@
     <string name="riding_call_ringing">Llamada entrante</string>
     <string name="riding_call_active">En llamada</string>
     <string name="riding_call_ended">Llamada finalizada</string>
+    <string name="riding_cancel_sos">Cancelar SOS</string>
+    <string name="riding_cancel_test">Cancelar prueba</string>
+    <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
 
     <!-- Voz: una frase por SpeechToken, resuelta por la plataforma -->
     <string name="speech_pause">.</string>

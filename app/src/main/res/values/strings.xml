@@ -436,6 +436,7 @@
     <string name="mirror_action_cancel_dictation">Cancel</string>
     <string name="mirror_action_dismiss_message">Dismiss</string>
     <string name="mirror_action_dismiss">Dismiss</string>
+    <string name="mirror_action_cancel_alert">Cancel the alert</string>
 
     <!-- Dashboard mirror: the four visual states of the card -->
     <string name="mirror_state_idle_title">Mirror off</string>
@@ -480,6 +481,9 @@
     <string name="riding_call_ringing">Incoming call</string>
     <string name="riding_call_active">On a call</string>
     <string name="riding_call_ended">Call ended</string>
+    <string name="riding_cancel_sos">Cancel SOS</string>
+    <string name="riding_cancel_test">Cancel test</string>
+    <string name="riding_garage_handlebar">To open it, confirm on the handlebar</string>
 
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
     <string name="speech_pause">.</string>

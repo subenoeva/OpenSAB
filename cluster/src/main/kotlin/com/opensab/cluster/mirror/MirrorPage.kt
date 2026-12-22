@@ -42,6 +42,24 @@ enum class MirrorActionToken {
 enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
 
 /**
+ * What an action is for, when a plain touch on the phone is not enough to do it.
+ *
+ * The page declares it, because only the page knows: `DISMISS` clears a notice in one place and
+ * stops an SOS in another. The engine refuses a touch on anything but [Ordinary], so a mistake in a
+ * screen cannot get past it; the handlebar is not affected.
+ */
+sealed interface MirrorPurpose {
+
+    data object Ordinary : MirrorPurpose
+
+    /** Stops a crash alert. The phone does it through the alert's own controller. */
+    data object CancelCrash : MirrorPurpose
+
+    /** Opens a door or fires a webhook. [reference] names the action and means nothing else. */
+    data class TriggerGarage(val reference: String) : MirrorPurpose
+}
+
+/**
  * One touch target of the mirror. A tap emits exactly [functionId] as a synthetic handlebar press.
  *
  * [aliases] holds the other FunctionIds that the page routes to the same effect — several pages
@@ -54,7 +72,8 @@ data class MirrorAction(
     val functionId: FunctionId,
     val slot: MirrorSlot,
     val aliases: Set<FunctionId> = emptySet(),
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val purpose: MirrorPurpose = MirrorPurpose.Ordinary
 )
 
 /**

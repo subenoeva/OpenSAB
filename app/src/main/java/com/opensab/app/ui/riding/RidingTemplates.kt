@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -61,10 +62,15 @@ import java.util.Date
 
 /** One template per kind of content. A page that only has its lines still gets them in full size. */
 @Composable
-internal fun RidingPage(page: MirrorPage, onTapEntry: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun RidingPage(
+    page: MirrorPage,
+    canTapEntry: (Int) -> Boolean,
+    onTapEntry: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val accent = page.accent.toComposeColor()
     when (val content = page.content) {
-        is MirrorContent.Items -> EntryList(content, onTapEntry, modifier)
+        is MirrorContent.Items -> EntryList(content, canTapEntry, onTapEntry, modifier)
 
         is MirrorContent.Music -> Template(Icons.Filled.MusicNote, accent, modifier) {
             Headline(content.title.ifBlank { page.title.orEmpty() })
@@ -126,7 +132,12 @@ internal fun RidingPage(page: MirrorPage, onTapEntry: (Int) -> Unit, modifier: M
  * touch asks for it to move and the list follows whatever comes back, as it does for the handlebar.
  */
 @Composable
-private fun EntryList(items: MirrorContent.Items, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun EntryList(
+    items: MirrorContent.Items,
+    canTap: (Int) -> Boolean,
+    onTap: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val listState = rememberLazyListState()
     LaunchedEffect(items.selectedIndex, items.entries.size) {
         val visible = listState.layoutInfo.visibleItemsInfo
@@ -144,16 +155,21 @@ private fun EntryList(items: MirrorContent.Items, onTap: (Int) -> Unit, modifier
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         itemsIndexed(items.entries) { index, entry ->
-            Entry(entry, active = index == items.selectedIndex, onTap = { onTap(index) })
+            val active = index == items.selectedIndex
+            // A touch that began on this entry dies with it instead of acting on what replaced it.
+            key(entry.title, active) {
+                Entry(entry, active, enabled = canTap(index), onTap = { onTap(index) })
+            }
         }
     }
 }
 
 @Composable
-private fun Entry(entry: MirrorItem, active: Boolean, onTap: () -> Unit) {
+private fun Entry(entry: MirrorItem, active: Boolean, enabled: Boolean, onTap: () -> Unit) {
     val accent = entry.accent.toComposeColor()
     Surface(
         onClick = onTap,
+        enabled = enabled,
         shape = OpenSabShapes.Card,
         color = if (active) accent.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,

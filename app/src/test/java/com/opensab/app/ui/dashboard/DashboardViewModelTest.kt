@@ -10,14 +10,23 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
+import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
+import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -273,6 +282,7 @@ class DashboardViewModelTest {
         launcher: SessionLauncher = RecordingSessionLauncher(),
         projectionMirror: ProjectionMirror = ProjectionMirror(),
         inputDispatcher: InputDispatcher = RecordingMirrorInputDispatcher(),
+        crashAlertController: CrashAlertController = crashAlertController(),
         permissionEntries: List<PermissionEntry> = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader: PermissionStatusReader = FakePermissionStatusReader(
             fallback = PermissionStatus.GRANTED
@@ -285,6 +295,7 @@ class DashboardViewModelTest {
             sessionLauncher = launcher,
             projectionMirror = projectionMirror,
             inputDispatcher = inputDispatcher,
+            crashAlertController = crashAlertController,
             permissionEntries = permissionEntries,
             permissionStatusReader = permissionStatusReader
         )
@@ -411,6 +422,46 @@ class DashboardViewModelTest {
         }
     }
 
+    /** The card shows these zones too, and a tap there is as plain as any other. */
+    @Test
+    fun aTapNeverOpensTheGarageNorReachesADisabledZone() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+
+        val garage = mirror.mountPage(MirrorPurpose.TriggerGarage("a"))
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, garage))
+        val disabled = mirror.mountPage(enabled = false)
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, disabled))
+        runCurrent()
+
+        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
+    }
+
+    /** The engine refuses the press, so the zone has to go straight to whoever owns the alert. */
+    @Test
+    fun theAlertZoneCancelsThroughTheController() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val crash = crashAlertController()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher, crashAlertController = crash)
+        crash.startCountdown(overrideScope = backgroundScope)
+        val token = mirror.mountPage(MirrorPurpose.CancelCrash)
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token))
+        runCurrent()
+
+        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
+    }
+
+    private fun crashAlertController() = CrashAlertController(
+        smsSender = MockSmsSender(),
+        cuePlayer = NoCuePlayer,
+        clockMillis = { 0L },
+        currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009") }
+    )
+
     @Test
     fun staleTapAfterMirrorClearsIsDropped() = runTest {
         val dispatcher = RecordingMirrorInputDispatcher()
@@ -425,8 +476,14 @@ class DashboardViewModelTest {
     }
 
 
-    private fun ProjectionMirror.mountPage() = publishPage(
-        MirrorPage("Music", null, emptyList(), ColorId.ORANGE, emptyList()),
+    private fun ProjectionMirror.mountPage(
+        purpose: MirrorPurpose = MirrorPurpose.Ordinary,
+        enabled: Boolean = true
+    ) = publishPage(
+        MirrorPage(
+            "Page", null, emptyList(), ColorId.ORANGE,
+            listOf(MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, enabled = enabled, purpose = purpose))
+        ),
         emptyList()
     )
 }

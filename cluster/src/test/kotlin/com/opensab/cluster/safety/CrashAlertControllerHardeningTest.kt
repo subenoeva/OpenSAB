@@ -1,6 +1,7 @@
 package com.opensab.cluster.safety
 
 import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.message.SmsSender
@@ -242,6 +243,7 @@ class CrashAlertControllerHardeningTest {
         assertEquals(false, controller.cancel())
         val page = CrashCountdownPageProvider(controller)
         assertEquals(IconId.IC_NONE, page.render(1).leftActionIconId)
+        assertEquals(MirrorPurpose.CancelCrash to false, page.mirror().actions.single().let { it.purpose to it.enabled })
         assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
         assertEquals(CrashAlertState.SosSending, controller.state.value)
         assertTrue(Cue.LEAVE !in cues)

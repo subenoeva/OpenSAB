@@ -465,6 +465,7 @@ class SessionHarness(
         sessionLauncher = sessionLauncher,
         projectionMirror = mirror,
         inputDispatcher = inputDispatcher,
+        crashAlertController = crashAlertController,
         permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)
     ).also { viewModelStore.put(DASHBOARD_KEY, it) }

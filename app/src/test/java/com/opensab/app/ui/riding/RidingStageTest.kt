@@ -1,5 +1,6 @@
 package com.opensab.app.ui.riding
 
+import com.opensab.app.ui.dashboard.mirror.actionOn
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -8,14 +9,18 @@ import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.domain.call.CallStatus
+import com.opensab.domain.nav.ManeuverType
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.projection.PopUpPriority
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -29,6 +34,10 @@ class RidingStageTest {
     private val up = MirrorAction(MirrorActionToken.VOLUME_UP, FunctionId.PREVIOUS, MirrorSlot.UP)
     private val down = MirrorAction(MirrorActionToken.VOLUME_DOWN, FunctionId.NEXT, MirrorSlot.DOWN)
     private val mute = MirrorAction(MirrorActionToken.VOLUME_MUTE, FunctionId.VOLUME_MUTE, MirrorSlot.RIGHT)
+
+    private val cancelCrash = MirrorAction(
+        MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.PRIMARY, purpose = MirrorPurpose.CancelCrash
+    )
 
     private fun live(
         vararg actions: MirrorAction,
@@ -98,14 +107,34 @@ class RidingStageTest {
         assertEquals(RidingBack.Close, RidingStage.Live(live(open, menu, trail = listOf("RootMenu"))).back())
     }
 
-    /** On the music page BACK is play/pause, and on a call it hangs up: neither is a way out. */
+    /** On the music page BACK is play/pause, which is not a way out. */
     @Test
     fun `back goes to the menu when BACK does something else`() {
         val pause = MirrorAction(MirrorActionToken.PAUSE, FunctionId.BACK, MirrorSlot.PRIMARY)
-        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
 
         assertEquals(RidingBack.Press(FunctionId.MENU, 7), RidingStage.Live(live(pause, menu)).back())
-        assertEquals(RidingBack.Press(FunctionId.MENU, 7), RidingStage.Live(live(hangUp, menu)).back())
+    }
+
+    @Test
+    fun `back on a crash alert does nothing, cancellable or not`() {
+        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, listOf(back))
+
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, menu)).back())
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash.copy(enabled = false))).back())
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, popUp = popUp)).back())
+    }
+
+    @Test
+    fun `back on a live call does nothing and leads to the menu once it ended`() {
+        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
+        fun call(status: CallStatus) = MirrorContent.Call("Alice", "1", status)
+
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(hangUp, menu, content = call(CallStatus.RINGING))).back())
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(hangUp, menu, content = call(CallStatus.ACTIVE))).back())
+        assertEquals(
+            RidingBack.Press(FunctionId.MENU, 7),
+            RidingStage.Live(live(hangUp, menu, content = call(CallStatus.DISCONNECTED))).back()
+        )
     }
 
     @Test
@@ -147,12 +176,73 @@ class RidingStageTest {
     }
 
     @Test
+    fun `touching an entry that opens a door does nothing`() {
+        val garage = open.copy(purpose = MirrorPurpose.TriggerGarage("a"))
+
+        assertNull(live(garage, content = items(1)).tapOn(1))
+    }
+
+    @Test
+    fun `an entry that is not there cannot be touched`() {
+        assertNull(live(open, content = items(1)).tapOn(3))
+        assertNull(live(open, content = items(1)).tapOn(-1))
+    }
+
+    @Test
     fun `a notice makes the list inert`() {
         val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
         assertNull(live(open, content = items(0), popUp = popUp).tapOn(2))
     }
 
+    // --- What a finger already on the glass may still do ---
+
+    @Test
+    fun `a redraw that changes nothing the rider aimed at keeps the touch`() {
+        val far = MirrorContent.Navigation(ManeuverType.TURN_LEFT, "300 m", "Turn left", "Main Street", null)
+
+        assertEquals(live(open, content = far).targetOf(open), live(open, content = far.copy(distance = "290 m")).targetOf(open))
+    }
+
+    @Test
+    fun `another action, page, entry, message or notice voids the touch`() {
+        val aimed = live(open, content = items(1)).targetOf(open)
+        val message = MirrorContent.Message("Alice", "Chat", "Hi")
+        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
+
+        assertNotEquals(aimed, live(open, content = items(1)).targetOf(open.copy(token = MirrorActionToken.SEND_MESSAGE)))
+        assertNotEquals(aimed, live(open, content = items(1), trail = listOf("RootMenu")).targetOf(open))
+        assertNotEquals(aimed, live(open, content = items(2)).targetOf(open))
+        assertNotEquals(aimed, live(open, content = items(1), popUp = popUp).targetOf(open))
+        assertNotEquals(
+            live(open, content = message).targetOf(open),
+            live(open, content = message.copy(sender = "Bob")).targetOf(open)
+        )
+    }
+
+    // --- Which action a press reaches ---
+
+    @Test
+    fun `a press reaches only an enabled action of the layer on top`() {
+        val dismiss = MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT)
+        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, listOf(dismiss))
+
+        assertEquals(open, live(open).actionOn(FunctionId.SELECT))
+        assertNull(live(open.copy(enabled = false)).actionOn(FunctionId.SELECT))
+        assertNull(live(open).actionOn(FunctionId.NEXT))
+        assertNull(live(open, popUp = popUp).actionOn(FunctionId.SELECT))
+        assertEquals(dismiss, live(open, popUp = popUp).actionOn(FunctionId.BACK))
+    }
+
     // --- The button pad ---
+
+    @Test
+    fun `the pad never offers a door nor the cancelling of an alert`() {
+        val garage = open.copy(purpose = MirrorPurpose.TriggerGarage("a"))
+
+        assertNull(ridingPadOf(live(garage, back).page).primary)
+        assertEquals(listOf(back), ridingPadOf(live(garage, back).page).side)
+        assertNull(ridingPadOf(live(cancelCrash).page).primary)
+    }
 
     @Test
     fun `the pad keeps every action of the page, volume apart and in a fixed order`() {

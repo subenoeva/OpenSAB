@@ -1,6 +1,7 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallPageProvider
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
@@ -8,7 +9,9 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.input.InputSource
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.ScreenGrant
@@ -166,7 +169,7 @@ class BaseStateManager(
             inputDispatcher.events.collect { event ->
                 when (event) {
                     is HandlebarEvent.ButtonPressed ->
-                        if (isForMountedPage(event.sequence, event.renderToken)) onButtonPressed(event.functionId)
+                        if (isForMountedPage(event.sequence, event.renderToken)) onButtonPressed(event)
 
                     is HandlebarEvent.ItemSelected ->
                         if (isForMountedPage(event.sequence, event.renderToken)) onItemSelected(event.index)
@@ -349,7 +352,16 @@ class BaseStateManager(
         apply(page.onItemSelected(index))
     }
 
-    private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
+    /**
+     * Whether a plain touch may do what [functionId] does here. Read off the page as it is now and
+     * not off the screen that sent the touch: this is the check that holds if that screen is wrong.
+     */
+    private fun PageProvider.acceptsTouch(functionId: FunctionId): Boolean = mirror().actions
+        .filter { it.functionId == functionId || functionId in it.aliases }
+        .all { it.enabled && it.purpose == MirrorPurpose.Ordinary }
+
+    private suspend fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
+        val functionId = press.functionId
         if (suspended) return
         if (grant == ScreenGrant.NONE) {
             return
@@ -359,6 +371,10 @@ class BaseStateManager(
         }
 
         val page = stack.peek() ?: return
+        if (press.source == InputSource.MIRROR && !page.acceptsTouch(functionId)) {
+            Log.w("Touch %s refused on page %s", functionId, page.name)
+            return
+        }
         apply(page.onInput(functionId))
     }
 

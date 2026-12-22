@@ -46,6 +46,7 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.protocol.assignment.ColorId
@@ -321,7 +322,7 @@ private fun ZoneRow(
         present.forEach { action ->
             ZoneButton(
                 action = action,
-                enabled = pageEnabled && action.enabled,
+                enabled = pageEnabled && action.isTouchable,
                 onAction = onAction,
                 modifier = Modifier.weight(1f)
             )
@@ -342,7 +343,9 @@ private fun ZoneButton(
     modifier: Modifier = Modifier
 ) {
     val ui = action.token.ui()
-    val label = stringResource(ui.labelRes)
+    val label = stringResource(
+        if (action.purpose == MirrorPurpose.CancelCrash) R.string.mirror_action_cancel_alert else ui.labelRes
+    )
     val description = stringResource(
         if (enabled) R.string.cd_mirror_action else R.string.cd_mirror_action_disabled,
         label

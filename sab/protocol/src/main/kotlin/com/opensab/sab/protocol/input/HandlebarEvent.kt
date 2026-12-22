@@ -13,8 +13,9 @@ enum class DashboardMode {
 }
 
 /**
- * Where a press came from, for the log and diagnostics only. **`BaseStateManager` never reads it**:
- * if it did there would be two dispatch paths, and the app and the cluster could disagree.
+ * Where a press came from. `BaseStateManager` reads it for one thing only: to refuse a touch that
+ * would cancel a crash alert or open a door. **It never picks a different effect by source**: if it
+ * did there would be two dispatch paths, and the app and the cluster could disagree.
  */
 enum class InputSource { HANDLEBAR, MIRROR }
 

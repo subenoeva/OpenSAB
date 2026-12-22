@@ -3,12 +3,15 @@ package com.opensab.app.ui.dashboard
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.app.ui.dashboard.mirror.actionOn
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.domain.music.MusicManager
 import com.opensab.sab.session.SabSessionState
@@ -30,6 +33,7 @@ class DashboardViewModel @Inject constructor(
     private val sessionLauncher: SessionLauncher,
     private val projectionMirror: ProjectionMirror,
     private val inputDispatcher: InputDispatcher,
+    private val crashAlertController: CrashAlertController,
     private val permissionEntries: List<PermissionEntry>,
     private val permissionStatusReader: PermissionStatusReader
 ) : BaseViewModel<DashboardUiState, DashboardUiIntent, DashboardUiEvent>(DashboardUiState()) {
@@ -90,8 +94,16 @@ class DashboardViewModel @Inject constructor(
                 // simply arrived too late would be the worse failure.
                 val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
                 if (current.renderToken != intent.renderToken) return
-                inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
-                    Timber.w(error, "Mirror press %s was refused", intent.functionId)
+                val action = current.actionOn(intent.functionId) ?: return
+                when (action.purpose) {
+                    MirrorPurpose.Ordinary ->
+                        inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
+                            Timber.w(error, "Mirror press %s was refused", intent.functionId)
+                        }
+
+                    MirrorPurpose.CancelCrash -> crashAlertController.cancel()
+
+                    is MirrorPurpose.TriggerGarage -> Timber.w("A tap cannot open the garage")
                 }
             }
             is DashboardUiIntent.RequestHandover -> {

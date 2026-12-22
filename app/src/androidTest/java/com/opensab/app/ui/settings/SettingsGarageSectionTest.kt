@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,9 +48,10 @@ class SettingsGarageSectionTest {
         composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText(hubTitle))
         composeTestRule.onNodeWithText(hubTitle).performClick()
 
-        composeTestRule.onNodeWithText("Home Garage").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Home Garage").performScrollTo().assertIsDisplayed()
         composeTestRule
             .onNodeWithText(context.getString(R.string.settings_garage_test_button))
+            .performScrollTo()
             .performClick()
 
         assertTrue(intents.any { it is SettingsUiIntent.TestGarageAction && it.action.id == "g1" })

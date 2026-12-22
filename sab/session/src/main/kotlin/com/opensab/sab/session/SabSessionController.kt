@@ -1,5 +1,6 @@
 package com.opensab.sab.session
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.ble.DeviceBonder
 import com.opensab.sab.session.coroutines.isCancellationOfTheCaller
@@ -168,7 +169,7 @@ class SabSessionController(
                 Log.i(
                     "Session command %s ignored: %s",
                     "START",
-                    "already live or connecting for ${command.macAddress}"
+                    "already live or connecting for ${DeviceAlias.of(command.macAddress)}"
                 )
                 return
             }
@@ -176,7 +177,7 @@ class SabSessionController(
             closeAndPublishDisconnected(current, CloseReason.REPLACED)
         }
         if (cancelPendingRetry()) {
-            Log.i("Pending retry dropped: a START for %s arrived first", command.macAddress)
+            Log.i("Pending retry dropped: a START for %s arrived first", DeviceAlias.of(command.macAddress))
         }
         retriesUsed = 0
         openSession(command.macAddress, command.origin)
@@ -240,12 +241,12 @@ class SabSessionController(
         val wait = reconnect.delayBefore(number)
         if (wait == null) {
             if (reconnect.maxRetries > 0) {
-                Log.w("Giving up on %s after %d retries", failed.macAddress, reconnect.maxRetries)
+                Log.w("Giving up on %s after %d retries", DeviceAlias.of(failed.macAddress), reconnect.maxRetries)
             }
             return false
         }
         if (!presence.linked(failed.macAddress).first()) {
-            Log.i("Not retrying %s: the motorcycle is not linked", failed.macAddress)
+            Log.i("Not retrying %s: the motorcycle is not linked", DeviceAlias.of(failed.macAddress))
             return false
         }
         retriesUsed = number
@@ -256,7 +257,7 @@ class SabSessionController(
             "Retry %d of %d for %s in %d ms, while the motorcycle stays linked",
             number,
             reconnect.maxRetries,
-            failed.macAddress,
+            DeviceAlias.of(failed.macAddress),
             wait.inWholeMilliseconds
         )
         retry.timer = scope.launch {
@@ -273,7 +274,7 @@ class SabSessionController(
             abandon(retry)
             return
         }
-        Log.i("Retry %d of %d for %s starting", retry.number, reconnect.maxRetries, retry.macAddress)
+        Log.i("Retry %d of %d for %s starting", retry.number, reconnect.maxRetries, DeviceAlias.of(retry.macAddress))
         openSession(retry.macAddress, retry.origin)
     }
 
@@ -284,7 +285,7 @@ class SabSessionController(
     }
 
     private fun abandon(retry: PendingRetry) {
-        Log.i("Retry %d for %s abandoned: the motorcycle is no longer linked", retry.number, retry.macAddress)
+        Log.i("Retry %d for %s abandoned: the motorcycle is no longer linked", retry.number, DeviceAlias.of(retry.macAddress))
         _state.value = SabSessionState.Error(retry.cause)
     }
 

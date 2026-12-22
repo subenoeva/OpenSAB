@@ -5,6 +5,7 @@ import com.opensab.domain.ride.RideSessionInfo
 import com.opensab.cluster.indicators.IndicatorTranslator
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.shouldAutoPause
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionOrigin
@@ -84,7 +85,7 @@ class KnownVehicleParticipant(
         val vehicle = session.connected?.vehicle ?: return
         session.scope.launch {
             runCatchingCancellable { vehicleRepository.saveVehicle(vehicle) }
-                .onFailure { Log.e(it, "Could not persist the paired vehicle ${vehicle.macAddress}") }
+                .onFailure { Log.e(it, "Could not persist the paired vehicle ${DeviceAlias.of(vehicle.macAddress)}") }
         }
     }
 

@@ -3,6 +3,7 @@ package com.opensab.app.service
 import com.opensab.domain.autoconnect.AutoConnectDecision
 import com.opensab.domain.autoconnect.AutoConnectEvaluator
 import com.opensab.domain.settings.AppSettings
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,14 +53,14 @@ class AclBroadcastHandler(
                 autoDisconnectEnabled = appSettings.autoDisconnect
             )
             decision = decided
-            Log.d("BluetoothDeviceStateReceiver: action=$action, device=[redacted] ($deviceAddress) -> decision=$decided")
+            Log.d("BluetoothDeviceStateReceiver: action=$action, device=${DeviceAlias.of(deviceAddress)} -> decision=$decided")
             when (decided) {
                 is AutoConnectDecision.Connect -> {
-                    Log.i("Auto-connecting to known vehicle: ${decided.macAddress}")
+                    Log.i("Auto-connecting to known vehicle: ${DeviceAlias.of(decided.macAddress)}")
                     connect(decided.macAddress).join()
                 }
                 is AutoConnectDecision.Disconnect -> {
-                    Log.i("Auto-disconnecting motorcycle session: ${decided.macAddress}")
+                    Log.i("Auto-disconnecting motorcycle session: ${DeviceAlias.of(decided.macAddress)}")
                     disconnect()
                 }
                 AutoConnectDecision.Ignore -> Unit
@@ -67,7 +68,7 @@ class AclBroadcastHandler(
         }
         if (finished == null) {
             if (decision == null) {
-                Log.w("BluetoothDeviceStateReceiver: action=$action, device=[redacted] ($deviceAddress) gave up after $budget without a decision")
+                Log.w("BluetoothDeviceStateReceiver: action=$action, device=${DeviceAlias.of(deviceAddress)} gave up after $budget without a decision")
             } else {
                 Log.w("BluetoothDeviceStateReceiver: session start still pending after $budget; releasing the broadcast, the bootstrapper fallback keeps running")
             }

@@ -549,7 +549,7 @@ private fun SettingsHubContent(
                     onClick = { onOpenSubScreen(SettingsSubScreen.SAFETY) },
                 )
                 SettingsHubDivider()
-                val garageSummary = if (!settings.garage.enabled) {
+                val garageSummary = if (!settings.garage.enabled && !settings.garage.inRootMenu) {
                     stringResource(R.string.settings_hub_garage_off)
                 } else {
                     stringResource(R.string.settings_hub_garage_on, settings.garage.actions.size)

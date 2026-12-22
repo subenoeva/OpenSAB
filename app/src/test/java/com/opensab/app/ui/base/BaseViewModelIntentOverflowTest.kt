@@ -37,9 +37,11 @@ class BaseViewModelIntentOverflowTest {
     @After
     fun uproot() = Timber.uproot(tree)
 
-    private class StuckViewModel : BaseViewModel<Int, String, Nothing>(0) {
+    private data class Press(val note: String)
+
+    private class StuckViewModel : BaseViewModel<Int, Press, Nothing>(0) {
         val release = CompletableDeferred<Unit>()
-        override suspend fun handleIntent(intent: String) {
+        override suspend fun handleIntent(intent: Press) {
             release.await()
         }
     }
@@ -48,14 +50,15 @@ class BaseViewModelIntentOverflowTest {
     fun anIntentRefusedByAFullBufferIsLoggedAsAnError() {
         val viewModel = mainDispatcherRule.register(StuckViewModel())
 
-        viewModel.sendIntent("in-flight")
-        repeat(INTENT_BUFFER) { viewModel.sendIntent("queued-$it") }
+        viewModel.sendIntent(Press("in-flight"))
+        repeat(INTENT_BUFFER) { viewModel.sendIntent(Press("queued-$it")) }
         assertEquals("nothing is lost while the buffer has room", emptyList<String>(), tree.errors)
 
-        viewModel.sendIntent("overflow")
+        viewModel.sendIntent(Press("overflow"))
 
         assertEquals(1, tree.errors.size)
-        assertTrue(tree.errors.single(), "overflow" in tree.errors.single())
+        assertTrue(tree.errors.single(), "Press" in tree.errors.single())
+        assertTrue("the content stays out of the log", "overflow" !in tree.errors.single())
         viewModel.release.complete(Unit)
     }
 

@@ -1143,6 +1143,27 @@
         <item quantity="other">Mancano %1$d giorni (%2$s)</item>
     </plurals>
 
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Mostra nel menu del cruscotto</string>
+    <string name="settings_garage_root_menu_desc">Aggiunge una voce Garage per scegliere e attivare i tuoi webhook dal manubrio. Compare quando hai almeno un\'azione</string>
+    <string name="settings_hold_down_title">Tieni premuto ▼</string>
+    <string name="settings_hold_down_desc">Cosa fa una pressione lunga verso il basso sul manubrio</string>
+    <string name="settings_hold_down_garage_empty">Serve un\'azione webhook. Finché non la aggiungi, continua a silenziare</string>
+    <string name="settings_hold_down_mute_label">Muto</string>
+    <string name="settings_hold_down_garage_label">Garage</string>
+    <string name="settings_hold_down_switch_label">Musica / Nav</string>
+    <string name="cluster_header_garage">Garage</string>
+    <string name="cluster_garage_sending">Invio...</string>
+    <string name="cluster_garage_done">Fatto</string>
+    <string name="cluster_garage_failed">Errore</string>
+    <string name="cluster_garage_uncertain">Vedi la porta</string>
+    <string name="speech_root_garage">Garage</string>
+    <string name="speech_root_garage_help">Premi %1$s per scegliere un\'azione.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Premi %1$s per attivarla.</string>
+    <string name="mirror_action_open_garage">Garage</string>
+    <string name="mirror_action_switch_music_navigation">Musica / Nav</string>
+
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Aggiornamenti dell\'app</string>
     <string name="settings_updates_current">Versione attuale · %s</string>

@@ -114,7 +114,7 @@ class AndroidMediaLibraryBrowser(private val context: Context) : MediaLibraryBro
                     }
 
                     override fun onError(parentId: String) {
-                        Log.w("Library browse error under $parentId")
+                        Log.w("Library browse error")
                         try {
                             active.unsubscribe(parentId)
                         } catch (_: Throwable) {}

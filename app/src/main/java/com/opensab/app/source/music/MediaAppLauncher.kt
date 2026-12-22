@@ -152,7 +152,7 @@ class AndroidMediaAppLauncher(
             return
         }
 
-        Log.i("Level 2: Browsable container detected (${container.mediaId}). Drilling down...")
+        Log.i("Level 2: Browsable container detected (#$index). Drilling down...")
         connection.subscribe(container.mediaId, object : MediaBrowserSubscriptionCallback {
             override fun onChildrenLoaded(parentId: String, children: List<MediaBrowserItem>) {
                 if (!isBrowsing(attempt)) return
@@ -160,10 +160,10 @@ class AndroidMediaAppLauncher(
 
                 val track = children.firstOrNull { it.isPlayable }
                 if (track != null) {
-                    Log.i("Level 2: Recent track found (${track.mediaId}). Playing.")
+                    Log.i("Level 2: Recent track found. Playing.")
                     connection.playFromMediaId(track.mediaId)
                 } else {
-                    Log.i("Level 2: Container ${container.mediaId} holds no playable track. Trying next.")
+                    Log.i("Level 2: Container #$index holds no playable track. Trying next.")
                     drillInto(attempt, connection, containers, index + 1)
                 }
             }
@@ -251,7 +251,7 @@ class AndroidMediaAppLauncher(
 
                 connectionWatchdogJob?.cancel()
                 connectionWatchdogJob = null
-                Log.i("Level 2: MediaBrowserCompat connected successfully to $packageName with root ${ready.rootId}")
+                Log.i("Level 2: MediaBrowserCompat connected successfully to $packageName")
 
                 // Already playing; finish immediately without modifying playlist
                 if (ready.initialState == 3 /* PlaybackStateCompat.STATE_PLAYING */) {
@@ -269,7 +269,7 @@ class AndroidMediaAppLauncher(
                             browseTree(ready)
                             return@launch
                         }
-                        Log.i("Level 2: Dispatching pinned media ID ($pinnedMediaId) for $packageName")
+                        Log.i("Level 2: Dispatching pinned media ID for $packageName")
                         connection.playFromMediaId(pinnedMediaId)
 
                         // The pinned branch subscribes to nothing, so it has to arm the deadline
@@ -312,7 +312,7 @@ class AndroidMediaAppLauncher(
 
                         val playable = children.firstOrNull { it.isPlayable }
                         if (playable != null) {
-                            Log.i("Level 2: Direct playable track found (${playable.mediaId}). Playing.")
+                            Log.i("Level 2: Direct playable track found. Playing.")
                             connection.playFromMediaId(playable.mediaId)
                             return
                         }

@@ -1,6 +1,7 @@
 package com.opensab.domain.ride.store
 
 import com.opensab.domain.ride.RideSummary
+import com.opensab.logging.DeviceAlias
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -28,7 +29,9 @@ data class SegmentDocument(
     val fixCount: Int = 0,
     val endLatitude: Double? = null,
     val endLongitude: Double? = null,
-)
+) {
+    override fun toString(): String = "SegmentDocument(id=$id, closeKind=$closeKind, fixCount=$fixCount)"
+}
 
 /**
  * One segment's distance and the motorcycle that recorded it, which joining rides never changes: a
@@ -41,7 +44,10 @@ data class SegmentMileage(
     val meters: Double = 0.0,
     /** Null until the segment closes and is measured. */
     val endMillis: Long? = null,
-)
+) {
+    override fun toString(): String =
+        "SegmentMileage(segmentId=$segmentId, vehicle=${DeviceAlias.of(vehicleAddress)}, meters=$meters)"
+}
 
 /** `ride.json`: what the rider edits plus the derived summary. Every field has a default, so old files read. */
 @Serializable
@@ -59,6 +65,9 @@ data class RideDocument(
     /** Read through [mileageBySegment]: a ride from an older version has none until it is measured again. */
     val mileage: List<SegmentMileage> = emptyList(),
 ) {
+    override fun toString(): String =
+        "RideDocument(id=$id, vehicle=${DeviceAlias.of(vehicleAddress)}, segmentIds=$segmentIds)"
+
     /** One entry per segment. A segment with none on file belongs to the ride's motorcycle. */
     fun mileageBySegment(): List<SegmentMileage> {
         val known = mileage.associateBy { it.segmentId }

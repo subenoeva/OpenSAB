@@ -4,4 +4,4 @@ package com.opensab.sab.session
 class TransportUnreachableException(
     val macAddress: String,
     cause: Throwable?
-) : Exception("Could not open a transport to $macAddress", cause)
+) : Exception("Could not open a transport to the motorcycle", cause)

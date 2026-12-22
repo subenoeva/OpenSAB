@@ -50,6 +50,11 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.REPLY_SENT -> R.string.cluster_reply_sent
     ClusterToken.REPLY_NOT_SENT -> R.string.cluster_reply_not_sent
     ClusterToken.VOLUME_MUTE -> R.string.cluster_volume_mute
+    ClusterToken.HEADER_GARAGE -> R.string.cluster_header_garage
+    ClusterToken.GARAGE_SENDING -> R.string.cluster_garage_sending
+    ClusterToken.GARAGE_DONE -> R.string.cluster_garage_done
+    ClusterToken.GARAGE_FAILED -> R.string.cluster_garage_failed
+    ClusterToken.GARAGE_UNCERTAIN -> R.string.cluster_garage_uncertain
     ClusterToken.NAV_MENU_VOICE_SEARCH -> R.string.cluster_nav_menu_voice_search
     ClusterToken.NAV_VOICE_LISTENING -> R.string.cluster_nav_voice_listening
     ClusterToken.NAV_LAUNCHING -> R.string.cluster_nav_launching

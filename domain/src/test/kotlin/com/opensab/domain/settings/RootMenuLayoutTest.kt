@@ -17,7 +17,7 @@ class RootMenuLayoutTest {
     private fun rows(vararg pairs: Pair<RootMenuEntry, Boolean>) =
         pairs.map { (entry, visible) -> RootMenuRow(entry, visible) }
 
-    private val factory = RootMenuEntry.entries.map { RootMenuRow(it, visible = true) }
+    private val factory = FACTORY_ROOT_MENU.map { RootMenuRow(it, visible = true) }
 
     @Test
     fun `nothing stored is the factory order with every entry visible`() {
@@ -47,7 +47,7 @@ class RootMenuLayoutTest {
         val resolved = resolveRootMenu(listOf("RADIO", "MUSIC"), setOf("RADIO"))
 
         assertEquals(MUSIC, resolved.first().entry)
-        assertEquals(RootMenuEntry.entries.size, resolved.size)
+        assertEquals(FACTORY_ROOT_MENU.size, resolved.size)
     }
 
     /** An entry shipped after the rider saved his order appears, at the end, visible. */
@@ -71,20 +71,20 @@ class RootMenuLayoutTest {
         val resolved = resolveRootMenu(listOf("CALL", "MUSIC", "CALL"), emptySet())
 
         assertEquals(listOf(CALL, MUSIC), resolved.take(2).map { it.entry })
-        assertEquals(RootMenuEntry.entries.size, resolved.size)
+        assertEquals(FACTORY_ROOT_MENU.size, resolved.size)
     }
 
     /** A stored value can be corrupt; the resolved one never is. */
     @Test
     fun `everything hidden resolves with the first entry visible`() {
-        val resolved = resolveRootMenu(listOf("CALL", "MUSIC"), RootMenuEntry.entries.map { it.name }.toSet())
+        val resolved = resolveRootMenu(listOf("CALL", "MUSIC"), FACTORY_ROOT_MENU.map { it.name }.toSet())
 
         assertEquals(listOf(CALL), resolved.visibleEntries())
     }
 
     @Test
     fun `no stored combination resolves to zero visible entries`() {
-        val names = RootMenuEntry.entries.map { it.name }
+        val names = FACTORY_ROOT_MENU.map { it.name }
         // Every subset of hidden names, over the factory order and its reverse.
         for (mask in 0 until (1 shl names.size)) {
             val hidden = names.filterIndexed { i, _ -> mask and (1 shl i) != 0 }.toSet()

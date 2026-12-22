@@ -47,7 +47,8 @@ class DataStoreWeatherCache(
         return try {
             json.decodeFromString<WeatherInfo>(raw)
         } catch (e: Exception) {
-            Log.w(e, "Corrupted weather JSON in DataStore, ignoring it")
+            // The decoder quotes its input in the message, and the reading says where it was taken.
+            Log.w("Corrupted weather JSON in DataStore, ignoring it: %s", e.javaClass.simpleName)
             null
         }
     }

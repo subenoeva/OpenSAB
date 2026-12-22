@@ -29,6 +29,9 @@ data class AppSettings(
     val handlebarVolumeControl: Boolean = true,
     val muteAction: MuteAction = MuteAction.PAUSE_MUSIC,
 
+    /** What holding ▼ does. The default is the one it always had: whatever [muteAction] says. */
+    val holdDownAction: HoldDownAction = HoldDownAction.MUTE,
+
     /** Stored as written; [MusicAutoReturn] normalizes it on read, never on write. */
     val musicAutoReturnSeconds: Int = MusicAutoReturn.DEFAULT_SECONDS,
 
@@ -142,6 +145,10 @@ data class AppSettings(
     /** Whether OpenSAB checks GitHub Releases automatically on startup when not riding. */
     val autoCheckUpdates: Boolean = true,
 ) {
+    override fun toString(): String =
+        "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +
+            "quickMessages=${quickMessages.size})"
+
     constructor(interceptIncomingCalls: Boolean) : this(
         inboundCallMode = if (interceptIncomingCalls) InboundCallMode.ALERT else InboundCallMode.IGNORE
     )

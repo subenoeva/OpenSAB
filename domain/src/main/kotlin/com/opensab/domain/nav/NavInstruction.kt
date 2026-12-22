@@ -54,4 +54,6 @@ data class NavInstruction(
     val maneuver: ManeuverType,
     val etaFormatted: String? = null,
     val timestamp: Long = System.currentTimeMillis()
-)
+) {
+    override fun toString(): String = "NavInstruction(maneuver=$maneuver, distance=$distanceFormatted)"
+}

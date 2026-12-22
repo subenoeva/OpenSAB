@@ -2,12 +2,14 @@ package com.opensab.app.ui.settings
 
 import androidx.annotation.StringRes
 import com.opensab.app.R
+import com.opensab.cluster.text.TextBudget
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.Tunable
 import com.opensab.domain.settings.resolveQuickReplies
 import com.opensab.domain.settings.resolveRootMenu
+import com.opensab.sab.protocol.projection.ProjectionBuffer
 import java.util.Locale
 
 /** Null for the system default, and for a player that is no longer installed. */
@@ -29,6 +31,13 @@ fun SettingsUiState.isLibraryRefused(): Boolean = libraryUnavailableFor == setti
 /** Null while the defaults are in use, so the row can say so rather than show a count. */
 fun AppSettings.quickRepliesInUse(defaults: List<String>): Int? =
     if (quickReplies.isEmpty()) null else resolveQuickReplies(quickReplies, defaults).size
+
+/**
+ * Cuts a quick message to what one cluster line shows. The confirmation is the last look before it
+ * is sent, so what the rider cannot see there must not be sent.
+ */
+fun fitQuickMessage(text: String): String =
+    ProjectionBuffer.truncateUtf8(text, TextBudget.LINE.maxBytes).toString(Charsets.UTF_8)
 
 /** The three strings of a tunable's row; [value] takes the number in the tunable's own unit. */
 data class TunableTexts(

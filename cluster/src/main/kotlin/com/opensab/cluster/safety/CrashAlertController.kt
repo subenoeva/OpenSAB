@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 /** Live state of an active crash alert countdown or SOS dispatch. */
 sealed interface CrashAlertState {
@@ -57,18 +58,19 @@ sealed interface CrashAlertState {
  *
  * A real alert runs on [alertScope], which outlives the Bluetooth session: losing the motorcycle is
  * what a crash looks like, and neither a lost link nor a requested disconnect may silence an alert
- * that already started. Only [cancel] stops one. A simulation may run on the scope of the screen
- * that asked for it.
+ * that already started. Only [cancelIfCurrent] and [cancel] stop one. A simulation may run on the
+ * scope of the screen that asked for it.
  *
- * Any handlebar press or the phone's Cancel stops it immediately via [cancel]; if the countdown
- * reaches zero without cancellation, dispatches the SOS SMS (unless it is a simulation).
+ * Any handlebar press stops it immediately via [cancel]. A Cancel on the phone goes through
+ * [cancelIfCurrent], which only reaches the alert it was drawn for. If the countdown reaches zero
+ * without cancellation, dispatches the SOS SMS (unless it is a simulation).
  *
- * All transitions of [countdownJob], [activeRunId], [lastRealSos] and [_state] are serialized under
+ * All transitions of [countdownJob], [lastRealSos], [_alert] and [_state] are serialized under
  * [lock] because UI simulations run on the main thread while monitoring runs on [alertScope].
  *
  * Each real countdown job owns its own bounded wake lease through SMS dispatch.
  *
- * [CrashAlertController] owns both acceptance of [cancel] and the SMS commitment decision.
+ * [CrashAlertController] owns both acceptance of a cancellation and the SMS commitment decision.
  * The sender requests commitment immediately before dispatch. Under [lock] the current run
  * commits the cooldown and enters [CrashAlertState.SosSending], which a rider press cannot cancel.
  *
@@ -95,13 +97,19 @@ class CrashAlertController(
     private val postSosCooldownMillis: Long = DEFAULT_POST_SOS_COOLDOWN_MILLIS,
     private val holdAwake: (timeoutMillis: Long) -> AutoCloseable? = { null },
 ) {
-    private data class SosCommit(val runId: Long, val atMillis: Long)
+    private data class SosCommit(val runId: AlertRunId, val atMillis: Long)
+
+    private val _alert = MutableStateFlow(AlertSnapshot.NONE)
+
+    /** The state together with the run it belongs to. What a surface with a Cancel has to observe. */
+    val alert: StateFlow<AlertSnapshot> = _alert.asStateFlow()
 
     private val _state = MutableStateFlow<CrashAlertState>(CrashAlertState.Idle)
+
+    /** [alert] without its identity, for whoever only shows or waits. */
     val state: StateFlow<CrashAlertState> = _state.asStateFlow()
 
     private val lock = Any()
-    private var activeRunId: Long = 0L
     private var countdownJob: Job? = null
     private var lastRealSos: SosCommit? = null
 
@@ -132,9 +140,9 @@ class CrashAlertController(
             }
 
             val deadlineMillis = clockMillis() + totalSeconds * 1_000L
-            val runId = ++activeRunId
+            val runId = AlertRunId(UUID.randomUUID().toString())
             jobToCancel = countdownJob
-            _state.value = CrashAlertState.Countdown(totalSeconds, isSimulation = isSimulation)
+            publishLocked(runId, CrashAlertState.Countdown(totalSeconds, isSimulation = isSimulation))
             val job = targetScope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val wakeLease = if (isSimulation) null else holdAwakeBestEffort(
@@ -198,16 +206,38 @@ class CrashAlertController(
         }
     }
 
-    fun cancel(playCue: Boolean = true, simulationOnly: Boolean = false): Boolean {
+    /**
+     * Cancels the alert [runId] was shown for, and only that one: false when it already ended, was
+     * replaced by another, or has nothing left to prevent because its SMS was committed or it only
+     * shows an outcome. The check and the cancellation are one step under the same [lock] as the
+     * commitment, so true means that no SMS will leave.
+     *
+     * This is the way in for anything drawn on a screen, whose press can arrive late. With
+     * [simulationOnly] a real alert is refused even if the identity matches.
+     */
+    fun cancelIfCurrent(runId: AlertRunId, simulationOnly: Boolean = false, playCue: Boolean = true): Boolean =
+        cancelWhen(playCue) { shown ->
+            shown.runId == runId && shown.state.isCancellable &&
+                (!simulationOnly || shown.state.isSimulationState())
+        }
+
+    /**
+     * Cancels whatever alert there is, or dismisses its outcome. For the handlebar, where any press
+     * counts, and for the end of a session. A screen uses [cancelIfCurrent].
+     */
+    fun cancel(playCue: Boolean = true, simulationOnly: Boolean = false): Boolean = cancelWhen(playCue) { shown ->
+        shown.state !is CrashAlertState.Idle && shown.state !is CrashAlertState.SosSending &&
+            (!simulationOnly || shown.state.isSimulationState())
+    }
+
+    private inline fun cancelWhen(playCue: Boolean, accepts: (AlertSnapshot) -> Boolean): Boolean {
         val (jobToCancel, preventedSos) = synchronized(lock) {
-            val current = _state.value
-            if (current is CrashAlertState.Idle || current is CrashAlertState.SosSending) return false
-            if (simulationOnly && !current.isSimulationState()) return false
-            ++activeRunId
+            val current = _alert.value
+            if (!accepts(current)) return false
             val job = countdownJob
             countdownJob = null
-            _state.value = CrashAlertState.Idle
-            job to current.isCancellable
+            publishLocked(null, CrashAlertState.Idle)
+            job to current.state.isCancellable
         }
         jobToCancel?.cancel()
         if (preventedSos) {
@@ -217,6 +247,13 @@ class CrashAlertController(
         return true
     }
 
+    private fun publishLocked(runId: AlertRunId?, next: CrashAlertState) {
+        _alert.value = AlertSnapshot(runId, next)
+        _state.value = next
+    }
+
+    private fun isCurrentLocked(runId: AlertRunId): Boolean = _alert.value.runId == runId
+
     /**
      * Sends the SOS, and sends it again only while every attempt definitely failed. Returns the final
      * state, or null when the run was cancelled meanwhile.
@@ -224,7 +261,7 @@ class CrashAlertController(
      * The CPU is held awake for the whole wait: `delay` does not count deep sleep, and a phone lying
      * next to a crash has nothing else to wake it up.
      */
-    private suspend fun sendUntilSettled(runId: Long, phone: String, vehicleName: String?): CrashAlertState? {
+    private suspend fun sendUntilSettled(runId: AlertRunId, phone: String, vehicleName: String?): CrashAlertState? {
         attempt(runId, phone, vehicleName)?.let { return it }
         val giveUpAt = clockMillis() + SOS_RETRY_WINDOW_MILLIS
         return holdAwakeBestEffort(SOS_RETRY_WINDOW_MILLIS + SOS_DISPATCH_WAKE_BUDGET_MILLIS).use {
@@ -241,7 +278,7 @@ class CrashAlertController(
     }
 
     /** One send with a fresh position. Null when nothing left the phone, so it is safe to repeat. */
-    private suspend fun attempt(runId: Long, phone: String, vehicleName: String?): CrashAlertState? {
+    private suspend fun attempt(runId: AlertRunId, phone: String, vehicleName: String?): CrashAlertState? {
         val pos = resolvePositionBestEffort()
         val sms = EmergencySmsFormatter.format(
             latitude = pos?.first,
@@ -259,7 +296,7 @@ class CrashAlertController(
      * [alertScope] has no parent to report to, so a sender that throws is a result and not a crash.
      * After the commitment nobody knows how far it got.
      */
-    private suspend fun dispatch(runId: Long, phone: String, sms: String): SmsSendResult = try {
+    private suspend fun dispatch(runId: AlertRunId, phone: String, sms: String): SmsSendResult = try {
         smsSender.send(
             phone,
             sms,
@@ -281,19 +318,19 @@ class CrashAlertController(
         }
     }
 
-    private fun tryCommitSos(runId: Long): Boolean = synchronized(lock) {
-        if (activeRunId != runId || !_state.value.isCancellable) return false
+    private fun tryCommitSos(runId: AlertRunId): Boolean = synchronized(lock) {
+        if (!isCurrentLocked(runId) || !_state.value.isCancellable) return false
         lastRealSos = SosCommit(runId, clockMillis())
-        _state.value = CrashAlertState.SosSending
+        publishLocked(runId, CrashAlertState.SosSending)
         true
     }
 
     /** Whether the attempt in progress was committed and not rejected since. */
-    private fun isCommitted(runId: Long): Boolean = synchronized(lock) {
+    private fun isCommitted(runId: AlertRunId): Boolean = synchronized(lock) {
         _state.value is CrashAlertState.SosSending && lastRealSos?.runId == runId
     }
 
-    private fun rollbackSosCommit(runId: Long) {
+    private fun rollbackSosCommit(runId: AlertRunId) {
         synchronized(lock) {
             if (lastRealSos?.runId == runId) lastRealSos = null
         }
@@ -304,17 +341,17 @@ class CrashAlertController(
         return clockMillis() - sentAt < postSosCooldownMillis
     }
 
-    private fun updateStateIfCurrent(runId: Long, next: CrashAlertState): Boolean = synchronized(lock) {
-        if (activeRunId != runId) return false
-        _state.value = next
+    private fun updateStateIfCurrent(runId: AlertRunId, next: CrashAlertState): Boolean = synchronized(lock) {
+        if (!isCurrentLocked(runId)) return false
+        publishLocked(runId, next)
         true
     }
 
-    private fun resetIfCurrent(runId: Long) {
+    private fun resetIfCurrent(runId: AlertRunId) {
         synchronized(lock) {
-            if (activeRunId == runId) {
+            if (isCurrentLocked(runId)) {
                 countdownJob = null
-                _state.value = CrashAlertState.Idle
+                publishLocked(null, CrashAlertState.Idle)
             }
         }
     }

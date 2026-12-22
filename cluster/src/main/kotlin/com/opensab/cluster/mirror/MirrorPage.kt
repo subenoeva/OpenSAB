@@ -115,6 +115,11 @@ data class MirrorAction(
     val purpose: MirrorPurpose = MirrorPurpose.Ordinary
 ) {
     val commits: Boolean get() = commitsHere || token in COMMITTING_TOKENS
+
+    /** The [subject] can be a contact or a message. */
+    override fun toString(): String =
+        "MirrorAction(token=$token, functionId=$functionId, slot=$slot, enabled=$enabled, commits=$commits, " +
+            "purpose=$purpose, hasSubject=${subject != null})"
 }
 
 /** `REPLY_MESSAGE` is here because the reply page does not show who it answers. */
@@ -144,7 +149,10 @@ data class MirrorPage(
     val actions: List<MirrorAction>,
     val content: MirrorContent = MirrorContent.Lines,
     val alertRun: AlertRunId? = null
-)
+) {
+    override fun toString(): String =
+        "MirrorPage(pageName=$pageName, lines=${lines.size}, actions=$actions, content=$content, alertRun=$alertRun)"
+}
 
 /**
  * Modal layer mirrored above the page. While this is non-null every page action is inert:
@@ -155,7 +163,9 @@ data class MirrorPopUp(
     val message: String,
     val priority: PopUpPriority,
     val actions: List<MirrorAction>
-)
+) {
+    override fun toString(): String = "MirrorPopUp(messageChars=${message.length}, priority=$priority, actions=$actions)"
+}
 
 /**
  * The requestId a page renders with when it is only being read for the mirror.

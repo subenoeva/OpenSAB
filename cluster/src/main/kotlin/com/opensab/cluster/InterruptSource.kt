@@ -4,6 +4,7 @@ import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
+import com.opensab.sab.protocol.input.HandlebarEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -30,6 +31,20 @@ interface InterruptSource {
      * invalidates instead of mounting a second copy.
      */
     val interrupting: Flow<PageProvider?>
+
+    /**
+     * Offers [press] at the instant it is received, before it waits its turn in the engine. True
+     * takes it, and then no page hears it.
+     *
+     * Only for what a delay would falsify: a press waits behind frames the cluster has not answered,
+     * and what it meant may be over by then, or its session closed. It runs on the thread that
+     * received the press, so it must be thread-safe and must not block. The engine is still the one
+     * owner of the press: a source never listens to `InputDispatcher.events` itself.
+     *
+     * A tap on the phone's mirror is never offered: it means what was drawn under the finger, not what
+     * is going on when it arrives.
+     */
+    fun takePress(press: HandlebarEvent.ButtonPressed): Boolean = false
 }
 
 /** Nothing ever claims the screen. The default for an engine wired without a telephony source. */
@@ -133,6 +148,9 @@ internal class PriorityInterruptSource(private vararg val sources: InterruptSour
         combine(sources.map { it.interrupting.onStart { emit(null) } }) { claims ->
             claims.firstNotNullOfOrNull { it }
         }
+
+    override fun takePress(press: HandlebarEvent.ButtonPressed): Boolean =
+        sources.any { it.takePress(press) }
 }
 
 /** Composes multiple [InterruptSource]s in descending priority order (first non-null wins). */

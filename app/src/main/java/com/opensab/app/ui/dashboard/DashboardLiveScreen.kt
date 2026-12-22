@@ -161,6 +161,7 @@ fun DashboardLiveScreen(
                             onIntent(DashboardUiIntent.MirrorAction(functionId, page.renderToken))
                         }
                     },
+                    onCancelAlert = { runId -> onIntent(DashboardUiIntent.CancelCrashAlert(runId)) },
                     onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) }
                 )
 

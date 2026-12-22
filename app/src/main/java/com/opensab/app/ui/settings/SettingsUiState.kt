@@ -2,6 +2,8 @@ package com.opensab.app.ui.settings
 
 import androidx.annotation.StringRes
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.ai.AiModelCatalog
 import com.opensab.domain.ai.AiModelCatalogEntry
@@ -10,6 +12,8 @@ import com.opensab.domain.ai.DeviceAiHardware
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaLibraryNode
+import com.opensab.domain.safety.SosProblem
+import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.update.AppUpdateState
 import com.opensab.sab.session.vehicle.KnownVehicle
@@ -73,11 +77,18 @@ data class SettingsUiState(
     val aiInstalledCatalogId: String? = null,
     val aiInstalledDisplayName: String? = null,
     val aiInstalledSizeBytes: Long? = null,
-    val crashAlertState: CrashAlertState = CrashAlertState.Idle,
+    val crashAlert: AlertSnapshot = AlertSnapshot.NONE,
+
+    /** `SEND_SMS`, read with the rest of the permissions. */
+    val smsAllowed: Boolean = false,
     val garageTestingActionId: String? = null,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
     val appVersionTag: String = "",
-)
+) {
+    val crashAlertState: CrashAlertState get() = crashAlert.state
+
+    val sosProblems: List<SosProblem> get() = settings.safety.sosProblems(smsAllowed)
+}
 
 sealed interface SettingsUiIntent {
     data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : SettingsUiIntent
@@ -112,8 +123,10 @@ sealed interface SettingsUiIntent {
     data object TestAiModel : SettingsUiIntent
 
     data object SimulateCrashAlert : SettingsUiIntent
-    data object CancelSimulatedCrashAlert : SettingsUiIntent
-    data object CancelCrashAlert : SettingsUiIntent
+
+    /** Both name the alert whose button was pressed, and reach no other. */
+    data class CancelSimulatedCrashAlert(val runId: AlertRunId) : SettingsUiIntent
+    data class CancelCrashAlert(val runId: AlertRunId) : SettingsUiIntent
 
     data class SaveGarageAction(val action: GarageAction, val bearerToken: String?) : SettingsUiIntent {
         override fun toString(): String =

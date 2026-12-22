@@ -62,4 +62,21 @@ class CrashDetectorTest {
         assertNull(detector.onSample(sampleG(4.0, 5_000L), CrashSensitivity.HIGH))
         assertNotNull(detector.onSample(sampleG(1.0, 8_100L), CrashSensitivity.HIGH))
     }
+
+    @Test
+    fun anImpactAwaitsConfirmationUntilItIsConfirmedOrDiscarded() {
+        val detector = CrashDetector()
+        detector.onSample(sampleG(1.0, 0L), CrashSensitivity.NORMAL)
+        assertEquals(false, detector.isConfirmingImpact)
+
+        detector.onSample(sampleG(5.2, 1_000L), CrashSensitivity.NORMAL)
+        assertEquals(true, detector.isConfirmingImpact)
+        detector.onSample(sampleG(1.0, 6_000L), CrashSensitivity.NORMAL)
+        assertEquals("Confirmed", false, detector.isConfirmingImpact)
+
+        detector.reset()
+        detector.onSample(sampleG(5.2, 10_000L), CrashSensitivity.NORMAL)
+        detector.onSample(sampleG(2.0, 12_000L), CrashSensitivity.NORMAL)
+        assertEquals("Kept moving", false, detector.isConfirmingImpact)
+    }
 }

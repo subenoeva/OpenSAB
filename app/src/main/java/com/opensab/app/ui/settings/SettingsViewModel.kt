@@ -12,6 +12,7 @@ import com.opensab.app.source.music.MediaAppScanner
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.permissions.PermissionEntry
+import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.garage.GaragePromptController
@@ -26,6 +27,7 @@ import com.opensab.domain.garage.GarageUrlOrigin
 import com.opensab.domain.garage.GarageWebhookClient
 import com.opensab.domain.music.MediaControllerAdapter
 import com.opensab.domain.music.MediaLibraryBrowser
+import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.SessionLogLimit
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.resolveVerboseLogging
@@ -137,8 +139,8 @@ class SettingsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            crashAlertController.state.whileSubscribed().collect { alert ->
-                updateState { copy(crashAlertState = alert) }
+            crashAlertController.alert.whileSubscribed().collect { alert ->
+                updateState { copy(crashAlert = alert) }
             }
         }
 
@@ -147,6 +149,16 @@ class SettingsViewModel @Inject constructor(
                 updateState { copy(appUpdateState = update) }
             }
         }
+    }
+
+    override fun handleAtOnce(intent: SettingsUiIntent): Boolean {
+        when (intent) {
+            is SettingsUiIntent.CancelSimulatedCrashAlert ->
+                crashAlertController.cancelIfCurrent(intent.runId, simulationOnly = true)
+            is SettingsUiIntent.CancelCrashAlert -> crashAlertController.cancelIfCurrent(intent.runId)
+            else -> return false
+        }
+        return true
     }
 
     override suspend fun handleIntent(intent: SettingsUiIntent) {
@@ -242,14 +254,10 @@ class SettingsViewModel @Inject constructor(
                 testAiModel()
             }
             is SettingsUiIntent.SimulateCrashAlert -> {
-                crashAlertController.startCountdown(isSimulation = true, overrideScope = viewModelScope)
+                simulateCrashAlert()
             }
-            is SettingsUiIntent.CancelSimulatedCrashAlert -> {
-                crashAlertController.cancel(simulationOnly = true)
-            }
-            is SettingsUiIntent.CancelCrashAlert -> {
-                crashAlertController.cancel(simulationOnly = false)
-            }
+            is SettingsUiIntent.CancelSimulatedCrashAlert,
+            is SettingsUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
             is SettingsUiIntent.SaveGarageAction -> {
                 saveGarageAction(intent.action, intent.bearerToken)
             }
@@ -425,6 +433,17 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** A test that sounds fine and could not have sent an SMS would be worse than no test. */
+    private suspend fun simulateCrashAlert() {
+        refreshPermissions()
+        val problem = settingsRepository.getSettings().safety.sosProblems(uiState.value.smsAllowed).firstOrNull()
+        if (problem != null) {
+            sendEvent(SettingsUiEvent.ShowToast(problem.testRefusalRes()))
+            return
+        }
+        crashAlertController.startCountdown(isSimulation = true, overrideScope = viewModelScope)
+    }
+
     /**
      * `statusOf` does not suspend, so this runs from `init` too and the row is right in the first
      * state the screen ever sees.
@@ -432,13 +451,17 @@ class SettingsViewModel @Inject constructor(
     private fun refreshPermissions() {
         val statuses = permissionEntries.map(permissionStatusReader::statusOf)
         val grantable = statuses.filter { it != PermissionStatus.UNSUPPORTED }
+        val smsAllowed = permissionEntries.any {
+            it.id == PermissionId.SEND_SMS && permissionStatusReader.statusOf(it) == PermissionStatus.GRANTED
+        }
 
         updateState {
             copy(
                 permissions = PermissionSummary(
                     granted = grantable.count { it == PermissionStatus.GRANTED },
                     total = grantable.size
-                )
+                ),
+                smsAllowed = smsAllowed,
             )
         }
     }

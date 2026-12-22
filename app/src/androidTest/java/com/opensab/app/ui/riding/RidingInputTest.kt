@@ -142,8 +142,8 @@ class RidingInputTest {
         show(live(action(MirrorActionToken.DISMISS), menu))
         fun held(node: SemanticsNodeInteraction, millis: Long) {
             node.performTouchInput { down(center) }
-            composeTestRule.mainClock.advanceTimeBy(millis)
             Thread.sleep(millis)
+            composeTestRule.mainClock.advanceTimeBy(millis)
             composeTestRule.waitForIdle()
             node.performTouchInput { up() }
             composeTestRule.waitForIdle()

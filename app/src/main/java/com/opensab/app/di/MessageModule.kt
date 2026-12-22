@@ -15,6 +15,7 @@ import com.opensab.domain.message.SmsSender
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.Tunable
+import com.opensab.domain.settings.resolveQuickMessages
 import com.opensab.domain.settings.resolveQuickReplies
 import dagger.Module
 import dagger.Provides
@@ -39,6 +40,11 @@ import kotlin.time.Duration
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class QuickReplies
+
+/** The predefined messages for favorites, resolved like [QuickReplies]; empty while switched off. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class QuickMessages
 
 /** How long "Sent" holds the cluster, already clamped to its range. */
 @Qualifier
@@ -80,6 +86,20 @@ object MessageModule {
         return settingsRepository.settingsFlow
             .map { resolveQuickReplies(it.quickReplies, defaults) }
             .stateIn(applicationScope, SharingStarted.Eagerly, defaults)
+    }
+
+    @Provides
+    @Singleton
+    @QuickMessages
+    fun provideQuickMessages(
+        @ApplicationContext context: Context,
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<List<String>> {
+        val defaults = context.resources.getStringArray(R.array.default_quick_messages).toList()
+        return settingsRepository.settingsFlow
+            .map { resolveQuickMessages(it, defaults) }
+            .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
     }
 
     /**

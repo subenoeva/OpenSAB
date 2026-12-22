@@ -112,7 +112,8 @@ class TranslationsTest {
             .associate { it.getInt(null) to it.name }
         val budgets = ClusterToken.entries.associate { names.getValue(it.string()) to it.budget.maxBytes } +
             WmoCaption.entries.associate { names.getValue(it.string()) to TextBudget.LINE.maxBytes - WEATHER_PREFIX_BYTES } +
-            (QUICK_REPLIES to TextBudget.LINE.maxBytes)
+            (QUICK_REPLIES to TextBudget.LINE.maxBytes) +
+            (QUICK_MESSAGES to TextBudget.LINE.maxBytes)
 
         val breaches = problems { name, entry ->
             val budget = budgets[name] ?: return@problems null
@@ -128,7 +129,7 @@ class TranslationsTest {
     fun everyClusterStringSurvivesTheSegmentFold() {
         val sanitizer = AsciiFoldingTextSanitizer()
         val breaches = problems { name, entry ->
-            if (!name.startsWith("cluster_") && name != QUICK_REPLIES) return@problems null
+            if (!name.startsWith("cluster_") && name !in setOf(QUICK_REPLIES, QUICK_MESSAGES)) return@problems null
             entry.texts.values.firstOrNull { '?' !in it && '?' in sanitizer.toAscii(unescape(it)) }
         }
         assertEquals(emptyList<String>(), breaches)
@@ -174,6 +175,7 @@ class TranslationsTest {
         const val WEATHER_PREFIX_BYTES = 7
         const val FIRST_TRANSLATED_ENTRIES = 930
         const val QUICK_REPLIES = "default_quick_replies"
+        const val QUICK_MESSAGES = "default_quick_messages"
         val PLACEHOLDER = Regex("""%(?:\d+\$)?[-+#0,(]*\d*(?:\.\d+)?[a-zA-Z%]""")
     }
 }

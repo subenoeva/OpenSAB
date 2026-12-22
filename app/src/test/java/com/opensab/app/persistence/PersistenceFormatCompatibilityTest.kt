@@ -230,6 +230,8 @@ class PersistenceFormatCompatibilityTest {
             "ai.summarizeLongMessages",
             "ai.contextualQuickReplies",
             "ai.rideSummaries",
+            "quickMessagesEnabled",
+            "quickMessages",
             "autoCheckUpdates",
             "musicAutoReturnSeconds"
         )

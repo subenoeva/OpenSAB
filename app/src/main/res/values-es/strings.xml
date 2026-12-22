@@ -970,7 +970,16 @@
 
     <string name="settings_hub_safety_title">Detección de caídas (eCall)</string>
     <string name="settings_hub_safety_off">Desactivada</string>
-    <string name="settings_hub_safety_no_contact">Activa · Sin contacto de emergencia</string>
+    <string name="settings_hub_safety_no_contact">Sin protección · Sin contacto de emergencia</string>
+    <string name="settings_hub_safety_no_sms">Sin protección · SMS no permitidos</string>
+    <string name="settings_safety_problem_contact">No hay ningún teléfono de emergencia. No se avisaría a nadie.</string>
+    <string name="settings_safety_problem_sms">OpenSAB no tiene permiso para enviar SMS. No se avisaría a nadie.</string>
+    <string name="settings_safety_allow_sms">Permitir SMS</string>
+    <string name="settings_safety_test_no_contact">Prueba no iniciada: añade antes un teléfono de emergencia.</string>
+    <string name="settings_safety_test_no_sms">Prueba no iniciada: permite antes que OpenSAB envíe SMS.</string>
+    <string name="settings_safety_cancel_retry">El SMS ha fallado. Dejar de intentarlo</string>
+    <string name="crash_alert_retrying">No se ha podido enviar el SMS de emergencia. Se volverá a intentar. Cancela si estás bien.</string>
+    <string name="crash_alert_unconfirmed">El teléfono no ha podido confirmar el SMS de emergencia. Es posible que no haya llegado. Pide ayuda.</string>
     <string name="settings_hub_safety_on">Activa · %s</string>
     <string name="settings_safety_enable_title">Detectar caídas en moto</string>
     <string name="settings_safety_enable_desc">Vigila el acelerómetro en marcha e inicia una cuenta atrás cancelable tras un impacto fuerte</string>
@@ -988,6 +997,18 @@
     <string name="settings_safety_cancel_countdown">Cancelar alerta simulada (%ds)</string>
     <string name="settings_safety_sending_sos">Enviando SOS de emergencia</string>
     <string name="settings_safety_cancel_real_countdown">Cancelar SOS de emergencia (%ds)</string>
+    <string name="crash_alert_channel_name">Alertas de caída</string>
+    <string name="crash_alert_channel_desc">La cuenta atrás previa al SMS de emergencia, con un botón para cancelarla</string>
+    <string name="crash_alert_title">Caída detectada</string>
+    <string name="crash_alert_title_test">Prueba de alerta de caída</string>
+    <string name="crash_alert_countdown">SMS de emergencia en %ds. Cancela si estás bien.</string>
+    <string name="crash_alert_countdown_test">Prueba: termina en %ds y no envía ningún SMS.</string>
+    <string name="crash_alert_cancel">Cancelar</string>
+    <string name="crash_alert_sending">Enviando el SMS de emergencia…</string>
+    <string name="crash_alert_sent">SMS de emergencia enviado.</string>
+    <string name="crash_alert_sent_test">Prueba terminada. No se ha enviado ningún SMS.</string>
+    <string name="crash_alert_failed">No se ha podido enviar el SMS de emergencia. Pide ayuda.</string>
+    <string name="notification_crash_alert_text">Alerta de caída en curso</string>
 
     <string name="settings_hub_garage_title">Garaje y webhooks</string>
     <string name="settings_hub_garage_off">Desactivado</string>

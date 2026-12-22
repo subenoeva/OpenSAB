@@ -156,11 +156,12 @@ fun DashboardLiveScreen(
                 // owns that state; this only reads it.
                 ClusterMirrorCard(
                     state = state.mirrorState,
-                    onAction = { functionId ->
+                    onAction = { functionId, pressedAt ->
                         (state.mirrorState as? MirrorState.Projecting)?.let { page ->
-                            onIntent(DashboardUiIntent.MirrorAction(functionId, page.renderToken))
+                            onIntent(DashboardUiIntent.MirrorAction(functionId, page.renderToken, pressedAt))
                         }
                     },
+                    onCancelAlert = { runId -> onIntent(DashboardUiIntent.CancelCrashAlert(runId)) },
                     onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) }
                 )
 

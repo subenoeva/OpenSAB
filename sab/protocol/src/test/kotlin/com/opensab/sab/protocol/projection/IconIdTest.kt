@@ -54,4 +54,10 @@ class IconIdTest {
         assertNotNull(IconId.fromId(44))
         assertNull(IconId.fromId(999))
     }
+
+    /** Ids above 123 are acknowledged and painted as a blank, so none of them belongs in the catalogue. */
+    @Test
+    fun everyIconIsOneTheCentreOfTheScreenPaints() {
+        assertEquals(emptyList<IconId>(), IconId.entries.filter { it.id !in 0..123 })
+    }
 }

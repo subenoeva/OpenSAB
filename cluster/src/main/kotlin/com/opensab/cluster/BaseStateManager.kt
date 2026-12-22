@@ -12,6 +12,8 @@ import com.opensab.cluster.mirror.mirrorDeliveryOf
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -32,7 +34,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
@@ -109,6 +113,21 @@ class BaseStateManager(
      * the mounted page, this job dies and `invokeOnCancellation` stops the engine.
      */
     private var speechJob: Job? = null
+
+    /** Says, once per session, why the cluster may be keeping its screen. See [start]. */
+    private var handoverHintJob: Job? = null
+
+    /** True from [start] until the rider hears the hint or the cluster hands the screen over. */
+    private var handoverHintOwed = false
+
+    /**
+     * The page of the default stack whose help the rider has heard. Mounting it again with no other
+     * one in between is coming back from an interruption, not entering, so it is not repeated.
+     */
+    private var guidedPage: PageProvider? = null
+
+    /** True from such a return until the next press. */
+    private var helpGiven = false
 
     /**
      * The work of the mounted page, and the single owner of it.
@@ -208,6 +227,7 @@ class BaseStateManager(
         this.onPriorityInterrupt = if (suspended) onPriorityInterrupt else null
         this.suspended = suspended
         popupManager.setSuspended(suspended)
+        offerHandoverHint()
         if (suspended) {
             detachFromMountedPage()
         } else {
@@ -250,6 +270,9 @@ class BaseStateManager(
             interruptSource.interrupting.collect { onInterruptChanged(it) }
         }
 
+        handoverHintOwed = true
+        offerHandoverHint()
+
         // The navigation a page's own work asks for, applied from the session and never from the
         // job that produced it: applying it cancels that job (see [workJob]).
         actionJob = scope.launch {
@@ -283,10 +306,13 @@ class BaseStateManager(
         interruptJob = null
         actionJob?.cancel()
         actionJob = null
+        dropHandoverHint()
         detachFromMountedPage()
         writerJob?.cancel()
         writerJob = null
         pageVoice?.stop()
+        guidedPage = null
+        helpGiven = false
         scope = null
         interruptingPage = null
         popupManager.clear()
@@ -323,6 +349,7 @@ class BaseStateManager(
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
                 interruptingPage = page
+                offerHandoverHint()
                 stack.interrupt(page)
                 projectActivePage()
             }
@@ -334,6 +361,7 @@ class BaseStateManager(
         val withdrawn = interruptingPage ?: return
         Log.i("Page %s no longer claims the screen", withdrawn.name)
         interruptingPage = null
+        offerHandoverHint()
         stack.clearInterrupt()
 
         // A claim raised before the cluster ever handed the screen over leaves nothing on the
@@ -343,6 +371,36 @@ class BaseStateManager(
             stack.installRoot(rootPageFactory())
         }
         projectActivePage()
+    }
+
+    /**
+     * Waits for the moment to say the hint, starting over each time: an interruption cuts
+     * it on the spot and puts it off instead of using it up.
+     *
+     * The mirror already carries the verdict of the wait that ran out, so this adds no timer and no
+     * request.
+     */
+    private fun offerHandoverHint() {
+        handoverHintJob?.cancel()
+        handoverHintJob = null
+        val voice = pageVoice ?: return
+        if (!handoverHintOwed || interruptingPage != null || suspended) return
+        handoverHintJob = scope?.launch {
+            voice.inCall.distinctUntilChanged().collectLatest { inCall ->
+                if (inCall) return@collectLatest
+                projectionMirror.state.first { it is MirrorState.ClusterOwnsScreen && it.grantOverdue }
+                voice.say(
+                    listOf(SpeechRequest.helpOnly(SpeechHelp.CLUSTER_KEEPS_SCREEN)),
+                    onHelpHeard = ::dropHandoverHint
+                )
+            }
+        }
+    }
+
+    private fun dropHandoverHint() {
+        handoverHintOwed = false
+        handoverHintJob?.cancel()
+        handoverHintJob = null
     }
 
     /**
@@ -375,6 +433,7 @@ class BaseStateManager(
         val lost = next.losses != hold.losses
         val granted = next.grant
         hold = next
+        if (lost || granted != ScreenGrant.NONE) dropHandoverHint()
         if (suspended) return
         if (lost || granted == ScreenGrant.NONE) {
             Log.i("Cluster returned to HU_MODE: suspending frame emission")
@@ -424,6 +483,8 @@ class BaseStateManager(
     private fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
         val functionId = press.functionId
         if (suspended) return
+        pageVoice?.skipHelp()
+        helpGiven = false
         if (grant == ScreenGrant.NONE) {
             return
         }
@@ -564,15 +625,28 @@ class BaseStateManager(
             mountedAt = System.nanoTime()
             renderedPage = page
             redrawJob = s.launch {
-                page.invalidations.collect { invalidate() }
+                page.invalidations.collect {
+                    pageVoice?.pageChanged()
+                    invalidate()
+                }
             }
 
             // The voice lives and dies with the mount, next to the redraw. `collectLatest` and not
             // `collect`: a second script is a repeat, so it cancels the one still being said
             // instead of queueing behind it.
             speechJob?.cancel()
+            val interrupting = stack.hasInterrupt
+            helpGiven = !interrupting && page === guidedPage
+            if (!interrupting && !helpGiven) guidedPage = null
             speechJob = if (page is SpeakingPage && pageVoice != null) {
-                s.launch { page.speech.collectLatest { pageVoice.say(it) } }
+                s.launch {
+                    page.speech.collectLatest { script ->
+                        pageVoice.say(script, withHelp = !helpGiven, helpNow = page::helpNow) {
+                            if (!interrupting) guidedPage = page
+                            page.onHelpHeard(script)
+                        }
+                    }
+                }
             } else {
                 null
             }

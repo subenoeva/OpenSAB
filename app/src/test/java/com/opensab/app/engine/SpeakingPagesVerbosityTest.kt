@@ -1,7 +1,7 @@
 package com.opensab.app.engine
 
 import kotlinx.coroutines.flow.flowOf
-import com.opensab.app.source.speech.phrases
+import com.opensab.app.source.speech.helpString
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.PageVoice
 import com.opensab.cluster.SpeakingPage
@@ -32,7 +32,7 @@ import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.MockSpeechSynthesizer
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechTextResolver
-import com.opensab.domain.speech.assembleSpeechText
+import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -56,19 +56,9 @@ class SpeakingPagesVerbosityTest {
 
     private class VerbosityTestResolver : SpeechTextResolver {
         override fun resolve(request: SpeechRequest): String =
-            resolve(request, VoiceVerbosity.STANDARD)
+            if (request.token == SpeechToken.HELP_ONLY) "" else "essential:${request.token.name}"
 
-        override fun resolve(request: SpeechRequest, verbosity: VoiceVerbosity): String {
-            if (verbosity == VoiceVerbosity.NONE) return ""
-            val token = request.token
-            val phrases = token.phrases()
-            val essential = "essential:${token.name}"
-            if (verbosity == VoiceVerbosity.STANDARD || phrases.help == null) {
-                return essential
-            }
-            val help = "help:${token.name}"
-            return assembleSpeechText(essential, "... ", help)
-        }
+        override fun help(request: SpeechRequest): String? = request.helpString()?.let { "help:${request.token.name}" }
     }
 
     private data class PageHarness(
@@ -290,15 +280,11 @@ class SpeakingPagesVerbosityTest {
                 focus.requests
             )
 
-            val text = synthesizer.utterances.first().text
-            assertTrue(
-                "$name utterance must contain essential text: '$text'",
-                text.contains("essential:")
-            )
-            assertTrue(
-                "$name utterance must contain help text in ADVANCED mode: '$text'",
-                text.contains("help:")
-            )
+            val texts = synthesizer.utterances.map { it.text }
+            val firstHelp = texts.indexOfFirst { it.startsWith("help:") }
+            assertTrue("$name must start with the information: $texts", texts.first().startsWith("essential:"))
+            assertTrue("$name must add help in ADVANCED mode: $texts", firstHelp > 0)
+            assertTrue("$name must keep the help for the end: $texts", texts.drop(firstHelp).all { it.startsWith("help:") })
             collector.cancel()
         }
     }

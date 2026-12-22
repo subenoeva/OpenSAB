@@ -11,8 +11,8 @@ enum class VoiceVerbosity {
     STANDARD,
 
     /**
-     * Essential information plus a short pause and contextual handlebar instructions
-     * (e.g. "Press Select to reply. Press Back to dismiss.").
+     * Essential information and then what the buttons do on this page
+     * (e.g. "Press right to reply, or left to close it."). The default.
      */
     ADVANCED
 }

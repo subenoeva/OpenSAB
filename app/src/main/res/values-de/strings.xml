@@ -1068,6 +1068,46 @@
     <string name="settings_garage_deleted_toast">Webhook-Aktion gelöscht</string>
     <string name="settings_garage_test_success">Webhook ausgelöst</string>
     <string name="settings_garage_test_failed">Webhook-Anfrage fehlgeschlagen</string>
+    <string name="settings_garage_test_uncertain">Gesendet, aber es kam keine Antwort. Sieh nach dem Tor, bevor du es noch mal versuchst</string>
+    <string name="settings_garage_local_network_denied">Erlaube OpenSAB in den Android-Einstellungen „Geräte in der Nähe“, um dein lokales Netzwerk zu erreichen</string>
+
+    <!-- Maintenance reminders -->
+    <string name="maintenance_title">Wartung</string>
+    <string name="maintenance_hub_desc">Erinnert an Kette, Öl, Reifen und HU</string>
+    <string name="maintenance_enabled_desc">Erinnert dich am Handy, Stunden nach deiner letzten Fahrt. Im Cockpit erscheint nichts.</string>
+    <string name="maintenance_log_off">Das Fahrtenbuch ist aus, deshalb wird die Strecke nicht gezählt. Schalte es ein oder trage den Kilometerstand von Hand nach.</string>
+    <string name="maintenance_odometer">Kilometerstand</string>
+    <string name="maintenance_odometer_unset">Nicht eingetragen. Tippe, um den Stand deines Motorrads einzugeben.</string>
+    <string name="maintenance_odometer_help">Gib ein, was dein Motorrad anzeigt. Aufgezeichnete Fahrten kommen ab dann dazu. Weicht der Stand ab, korrigiere ihn hier.</string>
+    <string name="maintenance_chain">Kette schmieren</string>
+    <string name="maintenance_oil">Ölwechsel</string>
+    <string name="maintenance_tires">Reifen</string>
+    <string name="maintenance_inspection">Hauptuntersuchung</string>
+    <string name="maintenance_distance_left">Noch %1$s</string>
+    <string name="maintenance_distance_over">%1$s überfällig</string>
+    <string name="maintenance_due_today">Heute fällig</string>
+    <string name="maintenance_due_since">Fällig seit %1$s</string>
+    <string name="maintenance_no_limit">Kein Limit. Tippe, um eine Strecke oder ein Datum festzulegen.</string>
+    <string name="maintenance_task_off">Aus</string>
+    <string name="maintenance_done">Erledigt</string>
+    <string name="maintenance_done_confirm">Ab heute und dem aktuellen Kilometerstand wird neu gezählt.</string>
+    <string name="maintenance_task_enabled">Erinnern</string>
+    <string name="maintenance_task_enabled_desc">Nach Strecke, nach Datum oder was zuerst eintritt</string>
+    <string name="maintenance_every_distance">Alle (Strecke)</string>
+    <string name="maintenance_every_months">Alle (Monate)</string>
+    <string name="maintenance_last_service">Stand bei der letzten Wartung</string>
+    <string name="maintenance_next_date">Nächster Termin</string>
+    <string name="maintenance_no_date">Kein Datum</string>
+    <string name="maintenance_clear_date">Entfernen</string>
+    <string name="maintenance_channel_name">Wartung</string>
+    <string name="maintenance_channel_desc">Kette, Öl, Reifen und HU, nie während der Fahrt</string>
+    <string name="maintenance_notice_title">%1$s: Wartung</string>
+    <string name="maintenance_notice_due">%1$s: fällig</string>
+    <string name="maintenance_notice_soon">%1$s: bald fällig</string>
+    <plurals name="maintenance_days_left">
+        <item quantity="one">Noch %1$d Tag (%2$s)</item>
+        <item quantity="other">Noch %1$d Tage (%2$s)</item>
+    </plurals>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">App-Updates</string>

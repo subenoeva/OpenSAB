@@ -753,8 +753,8 @@
     <string name="rides_delete_body">La suppression du téléphone est immédiate. Il n\'y a pas de corbeille.</string>
     <string name="rides_delete_single_title">Supprimer ce trajet ?</string>
     <string name="rides_export_failed">Échec de l\'exportation</string>
-    <string name="rides_delete_failed">Certains trajets n\'ont pas pu être supprimés. Vérifiez l\'espace libre du téléphone.</string>
-    <string name="rides_change_failed">Les trajets n\'ont pas pu être modifiés. Vérifiez l\'espace libre du téléphone.</string>
+    <string name="rides_delete_failed">Certains trajets n\'ont pas pu être supprimés. Vérifie l\'espace libre du téléphone.</string>
+    <string name="rides_change_failed">Les trajets n\'ont pas pu être modifiés. Vérifie l\'espace libre du téléphone.</string>
     <string name="rides_live_recording">Enregistrement · %1$s · %2$s</string>
     <string name="rides_live_waiting">Enregistrement · en attente du GPS</string>
     <string name="rides_live_needs_app">Ouvre l\'appli une fois pour enregistrer ce trajet</string>
@@ -1068,6 +1068,46 @@
     <string name="settings_garage_deleted_toast">Action webhook supprimée</string>
     <string name="settings_garage_test_success">Webhook déclenché</string>
     <string name="settings_garage_test_failed">Échec de la requête webhook</string>
+    <string name="settings_garage_test_uncertain">Envoyé, mais aucune réponse n\'est arrivée. Vérifie la porte avant de réessayer</string>
+    <string name="settings_garage_local_network_denied">Autorise les appareils à proximité pour OpenSAB dans les paramètres Android afin d\'accéder à ton réseau local</string>
+
+    <!-- Maintenance reminders -->
+    <string name="maintenance_title">Entretien</string>
+    <string name="maintenance_hub_desc">Rappels pour la chaîne, l\'huile, les pneus et le contrôle technique</string>
+    <string name="maintenance_enabled_desc">Te prévient sur le téléphone, des heures après ton dernier trajet. Rien ne s\'affiche sur le tableau de bord.</string>
+    <string name="maintenance_log_off">Le journal de trajets est désactivé, la distance n\'est donc pas comptée. Active-le ou mets à jour le compteur kilométrique à la main.</string>
+    <string name="maintenance_odometer">Compteur kilométrique</string>
+    <string name="maintenance_odometer_unset">Non renseigné. Touche pour saisir ce qu\'affiche ta moto.</string>
+    <string name="maintenance_odometer_help">Saisis ce qu\'affiche ta moto. Les trajets enregistrés s\'ajoutent à partir de là. En cas d\'écart, corrige-le ici.</string>
+    <string name="maintenance_chain">Graissage de la chaîne</string>
+    <string name="maintenance_oil">Vidange d\'huile</string>
+    <string name="maintenance_tires">Pneus</string>
+    <string name="maintenance_inspection">Contrôle technique</string>
+    <string name="maintenance_distance_left">Reste %1$s</string>
+    <string name="maintenance_distance_over">Dépassé de %1$s</string>
+    <string name="maintenance_due_today">À faire aujourd\'hui</string>
+    <string name="maintenance_due_since">En retard depuis le %1$s</string>
+    <string name="maintenance_no_limit">Aucune limite. Touche pour ajouter une distance ou une date.</string>
+    <string name="maintenance_task_off">Désactivé</string>
+    <string name="maintenance_done">Fait</string>
+    <string name="maintenance_done_confirm">Le décompte repart d\'aujourd\'hui et du kilométrage actuel.</string>
+    <string name="maintenance_task_enabled">Me le rappeler</string>
+    <string name="maintenance_task_enabled_desc">Par distance, par date ou selon la première échéance atteinte</string>
+    <string name="maintenance_every_distance">Tous les (distance)</string>
+    <string name="maintenance_every_months">Tous les (mois)</string>
+    <string name="maintenance_last_service">Compteur au dernier entretien</string>
+    <string name="maintenance_next_date">Prochaine date</string>
+    <string name="maintenance_no_date">Aucune date</string>
+    <string name="maintenance_clear_date">Effacer</string>
+    <string name="maintenance_channel_name">Entretien</string>
+    <string name="maintenance_channel_desc">Chaîne, huile, pneus et contrôle technique, jamais pendant que tu roules</string>
+    <string name="maintenance_notice_title">%1$s : entretien</string>
+    <string name="maintenance_notice_due">%1$s : à faire</string>
+    <string name="maintenance_notice_soon">%1$s : à faire bientôt</string>
+    <plurals name="maintenance_days_left">
+        <item quantity="one">Reste %1$d jour (%2$s)</item>
+        <item quantity="other">Reste %1$d jours (%2$s)</item>
+    </plurals>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Mises à jour de l\'appli</string>

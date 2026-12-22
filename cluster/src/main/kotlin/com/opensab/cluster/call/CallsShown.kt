@@ -6,30 +6,33 @@ import com.opensab.domain.call.CallInfo
  * Which call was on a screen, and since when, on the clock of
  * [com.opensab.sab.protocol.input.HandlebarEvent.ButtonPressed.pressedAt].
  *
- * It remembers the last two: a press is dealt with as it arrives, so it is hardly ever older than the
- * last change. One that is older than both is about nothing.
+ * It remembers the last few, for a press that is dealt with after the screen has changed. One that is
+ * older than all of them is about nothing.
  */
 internal class CallsShown {
 
-    private class Entry(val call: CallInfo?, val since: Long)
+    /** [renderToken] names the first drawing of [call]; the ones that followed until the next entry are of it too. */
+    private class Entry(val call: CallInfo?, val since: Long, val renderToken: Long)
 
-    private var now: Entry? = null
-    private var before: Entry? = null
+    private val entries = ArrayDeque<Entry>()
 
     /** The call on the screen as this is asked, or null if it shows something else. */
-    val current: CallInfo? get() = now?.call
+    val current: CallInfo? get() = entries.lastOrNull()?.call
 
     /** [call] is null when what the screen shows is not a call. */
-    fun show(call: CallInfo?, since: Long) {
-        if (now != null && now?.call == call) return
-        before = now
-        now = Entry(call, since)
+    fun show(call: CallInfo?, since: Long, renderToken: Long) {
+        if (entries.isNotEmpty() && current == call) return
+        entries.addLast(Entry(call, since, renderToken))
+        if (entries.size > REMEMBERED) entries.removeFirst()
     }
 
-    fun at(moment: Long): CallInfo? = (now?.takeIf { it.since <= moment } ?: before?.takeIf { it.since <= moment })?.call
+    fun at(moment: Long): CallInfo? = entries.lastOrNull { it.since <= moment }?.call
 
-    fun clear() {
-        now = null
-        before = null
+    fun drawnAs(renderToken: Long): CallInfo? = entries.lastOrNull { it.renderToken <= renderToken }?.call
+
+    fun clear() = entries.clear()
+
+    private companion object {
+        const val REMEMBERED = 8
     }
 }

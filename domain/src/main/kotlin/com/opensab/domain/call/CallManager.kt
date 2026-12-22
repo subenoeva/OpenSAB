@@ -132,24 +132,24 @@ class DefaultCallManager(
     }
 
     override fun acceptCall(shown: CallInfo) {
-        commandsFor(shown, "Answering")?.answer()
+        stillOn(shown, "Answering")?.takeIf { it.call.status == CallStatus.RINGING }?.commands?.answer()
     }
 
     override fun rejectCall(shown: CallInfo) {
-        commandsFor(shown, "Rejecting")?.reject()
+        val found = stillOn(shown, "Rejecting") ?: return
+        // The notification of a call that is up no longer carries the means to decline it.
+        if (found.call.status == CallStatus.ACTIVE) found.commands.disconnect() else found.commands.reject()
     }
 
     override fun endCall(shown: CallInfo) {
-        commandsFor(shown, "Hanging up")?.disconnect()
+        stillOn(shown, "Hanging up")?.commands?.disconnect()
     }
 
-    override fun isOn(call: CallInfo): Boolean =
-        _activeCall.value?.isSameCallAs(call) == true || heldCalls.values.any { it.call.isSameCallAs(call) }
-
-    /** Equal, and not only the same call: a Reject pressed on a call since answered must not hang it up. */
-    private fun commandsFor(shown: CallInfo, what: String): CallCommands? {
-        val found = if (_activeCall.value == shown) commands else heldCalls.values.firstOrNull { it.call == shown }?.commands
-        if (found == null) Log.i("%s dropped: that call is over or has changed", what) else Log.i("%s the call", what)
+    /** That very call as it is now, in front or under another one, or null if it is over. */
+    private fun stillOn(shown: CallInfo, what: String): HeldCall? {
+        val live = _activeCall.value?.let { call -> commands?.let { HeldCall(call, it) } }
+        val found = (listOfNotNull(live) + heldCalls.values).firstOrNull { it.call.isSameCallAs(shown) }
+        if (found == null) Log.i("%s dropped: that call is over", what) else Log.i("%s the call", what)
         return found
     }
 

@@ -420,11 +420,15 @@ class BaseStateManager(
     /**
      * A tap names the drawing it was made on, which is exact. Its moment is not asked as well: only a
      * press that commits depends on it.
+     *
+     * A call page drawn again since does not turn the tap away: it is about the call it was made on, and
+     * another one coming in must not be what stops the rider from hanging up. See [callShownFor].
      */
     private fun isForMountedPage(press: HandlebarEvent.ButtonPressed): Boolean {
         if (renderedPage !== stack.peek()) return false
         val token = press.renderToken ?: return press.pressedAt > mountedAt
-        return token == (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
+        if (token == (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken) return true
+        return renderedPage is CallPageProvider && popupManager.activePopUp == null && callsDrawn.drawnAs(token) != null
     }
 
     private fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
@@ -447,8 +451,9 @@ class BaseStateManager(
             return
         }
         if (page is CallPageProvider) {
-            val shown = callShownFor(page, press)
-            if (shown == null && page.isLive && !isWaitingForReceipt) projectActivePage()
+            val shown = callShownFor(press)
+            // A lost frame would leave the call it was about out of reach of the handlebar.
+            if (page.isLive && callsOnCluster.current != callsDrawn.current && !isWaitingForReceipt) projectActivePage()
             apply(page.onInput(functionId, shown))
         } else {
             apply(page.onInput(functionId))
@@ -456,17 +461,15 @@ class BaseStateManager(
     }
 
     /**
-     * The call [press] is about: the one drawn when it was made, whether or not the cluster has
-     * answered, so a call that comes in can be dealt with at once.
+     * The call [press] is about, which may be over by now. A tap is about the one drawn under the finger.
+     * The handlebar is about the last one the cluster had accepted, even with another coming in.
      *
-     * Unless the cluster was still showing a call that is over. What the handlebar means then is that
-     * one, and there is nothing left to do to it. A tap is made on the phone, which does not lag.
+     * With no call on the cluster there is nothing to mix up, so the one coming in answers to the first
+     * press, whether or not the cluster has accepted its frame.
      */
-    private fun callShownFor(page: CallPageProvider, press: HandlebarEvent.ButtonPressed): CallInfo? {
-        if (press.renderToken != null) return callsDrawn.current
-        val onCluster = callsOnCluster.at(press.pressedAt)
-        if (onCluster != null && !page.isOn(onCluster)) return null
-        return callsDrawn.at(press.pressedAt)
+    private fun callShownFor(press: HandlebarEvent.ButtonPressed): CallInfo? {
+        press.renderToken?.let { return callsDrawn.drawnAs(it) }
+        return callsOnCluster.at(press.pressedAt) ?: callsDrawn.at(press.pressedAt)
     }
 
     private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
@@ -605,7 +608,7 @@ class BaseStateManager(
         val twin = page.mirror()
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name })
         val call = (page as? CallPageProvider)?.drawnCall
-        callsDrawn.show(call, since = System.nanoTime())
+        callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
         nextRender = Render(page, call, frame, twin.subjects(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -626,7 +629,7 @@ class BaseStateManager(
         val result = screenProjector.updateBaseScreen(render.frame)
             .onFailure { Log.w(it, "Could not project page %s", render.page.name) }
         if (result.isSuccess && render.hold == currentHold?.value) {
-            callsOnCluster.show(render.call, since = System.nanoTime())
+            callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token)
         }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()

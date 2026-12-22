@@ -70,20 +70,18 @@ class MockTelecomAdapter : TelecomAdapter {
     fun rejectCall() = currentCall.value?.let(::rejectCall) ?: Unit
     fun endCall() = currentCall.value?.let(::endCall) ?: Unit
 
-    override fun isOn(call: CallInfo): Boolean = currentCall.value?.isSameCallAs(call) == true
-
     override fun acceptCall(shown: CallInfo) {
-        val call = _currentCall.value?.takeIf { it == shown } ?: return
+        val call = _currentCall.value?.takeIf { it.isSameCallAs(shown) } ?: return
         _currentCall.value = call.copy(status = CallStatus.ACTIVE)
     }
 
     override fun rejectCall(shown: CallInfo) {
-        val call = _currentCall.value?.takeIf { it == shown } ?: return
+        val call = _currentCall.value?.takeIf { it.isSameCallAs(shown) } ?: return
         _currentCall.value = call.copy(status = CallStatus.DISCONNECTED)
     }
 
     override fun endCall(shown: CallInfo) {
-        val call = _currentCall.value?.takeIf { it == shown } ?: return
+        val call = _currentCall.value?.takeIf { it.isSameCallAs(shown) } ?: return
         _currentCall.value = call.copy(status = CallStatus.DISCONNECTED)
     }
 }
@@ -124,8 +122,6 @@ class RecordingTelecomAdapter : TelecomAdapter {
 
     /** Answers the call in the test's own setup. */
     fun acceptCall() = currentCall.value?.let(::acceptCall) ?: Unit
-
-    override fun isOn(call: CallInfo): Boolean = delegate.isOn(call)
 
     override fun acceptCall(shown: CallInfo) {
         acceptCalls++

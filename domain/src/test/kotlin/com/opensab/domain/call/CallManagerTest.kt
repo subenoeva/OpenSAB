@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -389,9 +388,31 @@ class CallManagerTest {
         callManager.rejectCall(shown)
 
         assertEquals(0, next.answers + next.rejects)
-        assertFalse(callManager.isOn(shown))
         callManager.rejectCall(callManager.activeCall.value!!)
         assertEquals(1, next.rejects)
+
+        callManager.stop()
+    }
+
+    /** Answered on the headset just as the rider rejects it: they want it over, and only hanging up does that now. */
+    @Test
+    fun rejectingACallSinceAnsweredHangsItUp() = testScope.runTest {
+        val commands = CountingCallCommands()
+        val callManager = manager()
+        callManager.start(backgroundScope)
+        runCurrent()
+        bus.post(ringing(commands = CountingCallCommands()))
+        runCurrent()
+        val shown = callManager.activeCall.value!!
+        bus.post(ringing(callType = 2, commands = commands))
+        runCurrent()
+
+        callManager.acceptCall(shown)
+        assertEquals(0, commands.answers)
+        callManager.rejectCall(shown)
+
+        assertEquals(1, commands.disconnects)
+        assertEquals(0, commands.rejects)
 
         callManager.stop()
     }
@@ -409,7 +430,6 @@ class CallManagerTest {
         bus.post(ringing(key = OTHER_KEY, title = "Marta", commands = waiting))
         runCurrent()
 
-        assertTrue(callManager.isOn(shown))
         callManager.endCall(shown)
 
         assertEquals(1, commands.disconnects)

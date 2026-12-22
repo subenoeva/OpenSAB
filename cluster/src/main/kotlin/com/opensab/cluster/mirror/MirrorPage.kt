@@ -111,7 +111,14 @@ data class MirrorPage(
     val accent: ColorId,
     val actions: List<MirrorAction>,
     val alertRun: AlertRunId? = null
-)
+) {
+    /**
+     * Whether this is the page of a call. A tap on it is about the call that was under the finger, even
+     * if the page has been drawn again since, so a surface passes it on with the token of that drawing.
+     */
+    val isCall: Boolean
+        get() = actions.any { it.token == MirrorActionToken.HANG_UP || it.token == MirrorActionToken.REJECT_CALL }
+}
 
 /**
  * Modal layer mirrored above the page. While this is non-null every page action is inert:

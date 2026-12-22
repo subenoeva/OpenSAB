@@ -57,7 +57,6 @@ import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.signalGreen
 import com.opensab.app.ui.common.toCardUi
 import com.opensab.app.ui.dashboard.mirror.ClusterMirrorCard
-import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 
@@ -156,10 +155,8 @@ fun DashboardLiveScreen(
                 // owns that state; this only reads it.
                 ClusterMirrorCard(
                     state = state.mirrorState,
-                    onAction = { functionId, pressedAt ->
-                        (state.mirrorState as? MirrorState.Projecting)?.let { page ->
-                            onIntent(DashboardUiIntent.MirrorAction(functionId, page.renderToken, pressedAt))
-                        }
+                    onAction = { functionId, renderToken, pressedAt ->
+                        onIntent(DashboardUiIntent.MirrorAction(functionId, renderToken, pressedAt))
                     },
                     onCancelAlert = { runId -> onIntent(DashboardUiIntent.CancelCrashAlert(runId)) },
                     onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) }

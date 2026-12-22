@@ -98,7 +98,8 @@ class DashboardViewModel @Inject constructor(
                 // states crossed. Logged and dropped: taking the dashboard down over a press that
                 // simply arrived too late would be the worse failure.
                 val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
-                if (current.renderToken != intent.renderToken) return
+                // The engine tells whose call an earlier drawing was, and that one can still be hung up.
+                if (current.renderToken != intent.renderToken && !current.page.isCall) return
                 inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken, intent.pressedAt).onFailure { error ->
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }

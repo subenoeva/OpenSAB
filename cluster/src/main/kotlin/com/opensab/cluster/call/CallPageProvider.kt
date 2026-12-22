@@ -53,8 +53,6 @@ class CallPageProvider(
     /** The call this page draws right now. */
     internal val drawnCall: CallInfo? get() = activeCall.value
 
-    internal fun isOn(call: CallInfo): Boolean = telecomAdapter?.isOn(call) == true
-
     override val name: String = "CallPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
@@ -199,7 +197,7 @@ class CallPageProvider(
 
     override fun onInput(functionId: FunctionId): NavigationAction = onInput(functionId, drawnCall)
 
-    /** [shown] is the call the rider was looking at when they pressed, which may no longer be the live one. */
+    /** [shown] is the call the rider was looking at when they pressed, as it was then. It may be over by now. */
     internal fun onInput(functionId: FunctionId, shown: CallInfo?): NavigationAction = when (functionId) {
         FunctionId.BACK -> {
             when (shown?.status) {

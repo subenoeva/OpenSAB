@@ -22,6 +22,7 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -32,20 +33,23 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
- * Two calls at once, through the real call manager and the real engine. A key acts on the call, and
- * does the thing, that the rider had in front of them when they pressed it, or it does nothing.
+ * Two calls at once, through the real call manager and the real engine. A key acts on the call the
+ * rider had in front of them when they pressed it, or it does nothing: from the handlebar that is the
+ * last call the cluster accepted, and on the phone the one drawn under the finger.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallCommandIdentityTest {
 
-    /** Accepts every frame, unless it is told not to answer for a while. */
+    /** Accepts every frame, unless it is told to refuse them or not to answer for a while. */
     private class Cluster(
         private val recording: RecordingScreenProjector = RecordingScreenProjector()
     ) : ScreenProjector by recording {
         private var silence: CompletableDeferred<Unit>? = null
+        private var refusing = false
 
         /** Who the last accepted frame was about. */
         var reads: String? = null
@@ -55,13 +59,19 @@ class CallCommandIdentityTest {
             silence = CompletableDeferred()
         }
 
+        fun refuse() {
+            refusing = true
+        }
+
         fun answer() {
+            refusing = false
             silence?.complete(Unit)
             silence = null
         }
 
         override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> {
             silence?.await()
+            if (refusing) return Result.failure(ProjectionRejectedException(0x0C))
             reads = (frame as ProjectionFrame.LiveScreen).contentTextLine1
             return recording.updateBaseScreen(frame)
         }
@@ -141,31 +151,149 @@ class CallCommandIdentityTest {
         return rig
     }
 
+    /** What each surface has to do, at once and 300 ms late, for a press made between [before] and [meanwhile]. */
+    private class Case(
+        val name: String,
+        val key: FunctionId,
+        val bar: String?,
+        val phone: String?,
+        val meanwhile: suspend Rig.() -> Unit = {},
+        val before: suspend Rig.() -> Unit
+    )
+
+    private fun check(vararg cases: Case) {
+        val wrong = mutableListOf<String>()
+        for (case in cases) for (fromPhone in listOf(false, true)) for (late in listOf(0L, 300L)) runTest {
+            val rig = Rig(this).apply { start() }
+            case.before(rig)
+            val press = rig.press(case.key, fromPhone)
+            case.meanwhile(rig)
+            if (late > 0) rig.pass(late)
+            press()
+            val expected = listOfNotNull(if (fromPhone) case.phone else case.bar)
+            if (rig.done != expected) {
+                wrong += "${case.name}, ${case.key}, ${if (fromPhone) "phone" else "handlebar"}, $late ms: ${rig.done} and not $expected"
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    private fun Rig.anaIsOnTheLine() {
+        talking(ANA)
+        pass(5_000)
+        assertEquals(ANA, cluster.reads)
+    }
+
+    private fun Rig.anaIsRinging() {
+        rings(ANA)
+        pass(1_500)
+        assertEquals(ANA, cluster.reads)
+    }
+
+    /** Whatever is drawn from now on does not reach the cluster, for the reason [how] gives. */
+    private fun Rig.andLuisIsNotShown(how: Cluster.() -> Unit) {
+        cluster.how()
+        rings(LUIS)
+        pass(100)
+        assertEquals(ANA, cluster.reads)
+        assertEquals(LUIS, shown.page.lines.first())
+    }
+
+    @Test
+    fun `1 the handlebar acts on the call the cluster shows and does what that frame offers`() {
+        val notShown = listOf<Pair<String, Cluster.() -> Unit>>("unanswered" to { goSilent() }, "refused" to { refuse() })
+        check(
+            *notShown.flatMap { (why, how) ->
+                listOf(
+                    Case("on Ana, Luis $why", FunctionId.BACK, "hang up $ANA", "reject $LUIS") { anaIsOnTheLine(); andLuisIsNotShown(how) },
+                    Case("on Ana, Luis $why", FunctionId.SELECT, null, "answer $LUIS") { anaIsOnTheLine(); andLuisIsNotShown(how) },
+                    Case("Ana ringing, Luis $why", FunctionId.BACK, "reject $ANA", "reject $LUIS") { anaIsRinging(); andLuisIsNotShown(how) },
+                    Case("Ana ringing, Luis $why", FunctionId.SELECT, "answer $ANA", "answer $LUIS") { anaIsRinging(); andLuisIsNotShown(how) }
+                )
+            }.toTypedArray(),
+            Case("on Ana, Luis shown", FunctionId.BACK, "reject $LUIS", "reject $LUIS") { anaIsOnTheLine(); rings(LUIS); pass(100) },
+            Case("on Ana, Luis shown", FunctionId.SELECT, "answer $LUIS", "answer $LUIS") { anaIsOnTheLine(); rings(LUIS); pass(100) }
+        )
+    }
+
+    @Test
+    fun `2 a press over a call that is over does nothing to another`() {
+        val luisTakesOver: suspend Rig.() -> Unit = { rings(LUIS); ends(ANA) }
+        check(
+            Case("Ana ends after it", FunctionId.BACK, null, null, luisTakesOver) { anaIsOnTheLine() },
+            Case("Ana ends after it", FunctionId.SELECT, null, null, luisTakesOver) { anaIsRinging() },
+            Case("Ana ends after it, unanswered", FunctionId.BACK, null, null, luisTakesOver) { anaIsRinging(); cluster.goSilent() },
+            Case("Ana ends before it", FunctionId.BACK, null, "reject $LUIS") { anaIsOnTheLine(); andLuisIsNotShown { goSilent() }; ends(ANA); pass(100) },
+            Case("Ana ends before it", FunctionId.SELECT, null, "answer $LUIS") { anaIsRinging(); andLuisIsNotShown { refuse() }; ends(ANA); pass(100) }
+        )
+    }
+
+    @Test
+    fun `3 with no call on the cluster the one ringing answers to the first press`() {
+        val ringingUnseen: suspend Rig.() -> Unit = { rings(ANA); pass(0); assertNotEquals(ANA, cluster.reads); assertNotEquals(LUIS, cluster.reads) }
+        check(
+            Case("first call", FunctionId.BACK, "reject $ANA", "reject $ANA") { cluster.goSilent(); ringingUnseen() },
+            Case("first call", FunctionId.SELECT, "answer $ANA", "answer $ANA") { cluster.goSilent(); ringingUnseen() },
+            Case("first call, refused", FunctionId.SELECT, "answer $ANA", "answer $ANA") { cluster.refuse(); ringingUnseen() },
+            Case("after another", FunctionId.BACK, "reject $ANA", "reject $ANA") {
+                rings(LUIS)
+                pass(1_500)
+                ends(LUIS)
+                pass(100)
+                cluster.goSilent()
+                ringingUnseen()
+            }
+        )
+    }
+
+    @Test
+    fun `4 BACK ends a call that goes from ringing to active, whichever of the two is shown`() {
+        val answeredElsewhere: suspend Rig.() -> Unit = { talking(ANA) }
+        check(
+            Case("answered after it", FunctionId.BACK, "hang up $ANA", "hang up $ANA", answeredElsewhere) { anaIsRinging() },
+            Case("answered after it, unanswered", FunctionId.BACK, "hang up $ANA", "hang up $ANA", answeredElsewhere) { anaIsRinging(); cluster.goSilent() },
+            Case("answered before it, unanswered", FunctionId.BACK, "hang up $ANA", "hang up $ANA") { anaIsRinging(); cluster.goSilent(); talking(ANA); pass(100) },
+            Case("answered before it, refused", FunctionId.BACK, "hang up $ANA", "hang up $ANA") { anaIsRinging(); cluster.refuse(); talking(ANA); pass(100) },
+            Case("answered before it", FunctionId.BACK, "hang up $ANA", "hang up $ANA") { anaIsRinging(); talking(ANA); pass(100) },
+            Case("answered after it", FunctionId.SELECT, null, null, answeredElsewhere) { anaIsRinging() },
+            Case("answered before it, unanswered", FunctionId.SELECT, null, null) { anaIsRinging(); cluster.goSilent(); talking(ANA); pass(100) }
+        )
+    }
+
+    /** On the phone the drawing has been replaced by the time the tap is delivered. */
+    @Test
+    fun `5 a press made before another call comes in is for the one that was there`() {
+        val luisRings: suspend Rig.() -> Unit = { rings(LUIS) }
+        check(
+            Case("on Ana", FunctionId.BACK, "hang up $ANA", "hang up $ANA", luisRings) { anaIsOnTheLine() },
+            Case("on Ana", FunctionId.SELECT, null, null, luisRings) { anaIsOnTheLine() },
+            Case("on Ana, unanswered", FunctionId.BACK, "hang up $ANA", "hang up $ANA", luisRings) { anaIsOnTheLine(); cluster.goSilent() },
+            Case("Ana ringing", FunctionId.BACK, "reject $ANA", "reject $ANA", luisRings) { anaIsRinging() },
+            Case("Ana ringing", FunctionId.SELECT, "answer $ANA", "answer $ANA", luisRings) { anaIsRinging() },
+            Case("two come in", FunctionId.BACK, "hang up $ANA", "hang up $ANA", { rings(LUIS); pass(50); rings(MARTA); pass(50) }) { anaIsOnTheLine() },
+            Case("Ana ends too", FunctionId.BACK, null, null, { rings(LUIS); pass(50); ends(ANA); pass(50) }) { anaIsOnTheLine() },
+            Case("nobody was there", FunctionId.BACK, null, null, { rings(LUIS); pass(50) }) {}
+        )
+    }
+
+    /** Refused once and never drawn again, Luis could only be answered from the phone. */
+    @Test
+    fun `a press over the call before paints a refused one again`() = runTest {
+        val rig = Rig(this).apply { start() }
+        rig.anaIsOnTheLine()
+        rig.andLuisIsNotShown { refuse() }
+        rig.cluster.answer()
+
+        rig.press(FunctionId.SELECT, fromPhone = false)()
+        assertEquals(emptyList<String>(), rig.done)
+        assertEquals(LUIS, rig.cluster.reads)
+        rig.press(FunctionId.SELECT, fromPhone = false)()
+
+        assertEquals(listOf("answer $LUIS"), rig.done)
+    }
+
     private fun fromBoth(scenario: suspend TestScope.(fromPhone: Boolean) -> Unit) {
         for (fromPhone in listOf(false, true)) runTest { scenario(fromPhone) }
-    }
-
-    @Test
-    fun `a waiting call is answered or rejected without touching the one before`() = fromBoth { fromPhone ->
-        for ((key, expected) in listOf(FunctionId.BACK to "reject $LUIS", FunctionId.SELECT to "answer $LUIS")) {
-            val rig = luisCallsWhileTalkingToAna()
-            rig.press(key, fromPhone)()
-            assertEquals(listOf(expected), rig.done)
-        }
-    }
-
-    @Test
-    fun `a waiting call can be answered or rejected before the cluster accepts it`() = fromBoth { fromPhone ->
-        for ((key, expected) in listOf(FunctionId.BACK to "reject $LUIS", FunctionId.SELECT to "answer $LUIS")) {
-            val rig = Rig(this).apply { start() }
-            rig.talking(ANA)
-            rig.pass(5_000)
-            rig.cluster.goSilent()
-            rig.rings(LUIS)
-            rig.pass(0)
-            rig.press(key, fromPhone)()
-            assertEquals(listOf(expected), rig.done)
-        }
     }
 
     @Test
@@ -253,37 +381,6 @@ class CallCommandIdentityTest {
         }
     }
 
-    /** It is still on, only under the one coming in, so the press does what the rider asked. */
-    @Test
-    fun `hanging up as another call comes in hangs up the one that was shown`() = runTest {
-        val rig = Rig(this).apply { start() }
-        rig.talking(ANA)
-        rig.pass(5_000)
-        val press = rig.press(FunctionId.BACK, fromPhone = false)
-
-        rig.rings(LUIS)
-        rig.pass(300)
-        press()
-
-        assertEquals(listOf("hang up $ANA"), rig.done)
-    }
-
-    /** Answered on the headset: the rider pressed Reject, and that is no longer what BACK does. */
-    @Test
-    fun `rejecting a call that has just been answered does not hang it up`() = fromBoth { fromPhone ->
-        val rig = Rig(this).apply { start() }
-        rig.rings(LUIS)
-        rig.pass(1_500)
-        val press = rig.press(FunctionId.BACK, fromPhone)
-
-        rig.talking(LUIS)
-        press()
-        assertEquals(emptyList<String>(), rig.done)
-        rig.press(FunctionId.BACK, fromPhone)()
-
-        assertEquals(listOf("hang up $LUIS"), rig.done)
-    }
-
     /** Some diallers keep one notification for whatever call is in front. */
     @Test
     fun `a call that takes over the notification of another is another call`() = fromBoth { fromPhone ->
@@ -306,5 +403,6 @@ class CallCommandIdentityTest {
     private companion object {
         const val ANA = "Ana"
         const val LUIS = "Luis"
+        const val MARTA = "Marta"
     }
 }

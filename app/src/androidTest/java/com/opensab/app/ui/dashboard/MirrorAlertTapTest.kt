@@ -27,7 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A tap on the mirrored Cancel reaches the alert the finger went down on, or none. */
+/** A tap on the mirrored Cancel reaches the alert the finger went down on, or none. One on a call, that call. */
 @RunWith(AndroidJUnit4::class)
 class MirrorAlertTapTest {
 
@@ -37,6 +37,7 @@ class MirrorAlertTapTest {
     private var state by mutableStateOf(drawing(AlertRunId("first"), seconds = 15, token = 1))
     private val cancelled = mutableListOf<AlertRunId>()
     private val pressed = mutableListOf<FunctionId>()
+    private val pressedOn = mutableListOf<Long>()
 
     private fun drawing(run: AlertRunId?, seconds: Int, token: Long) = MirrorState.Projecting(
         page = MirrorPage(
@@ -50,17 +51,31 @@ class MirrorAlertTapTest {
         renderToken = token,
     )
 
-    /** Finger down on what is drawn, then [next] is drawn, then finger up. */
-    private fun tapWhileItTurnsInto(next: MirrorState.Projecting) {
+    private fun call(name: String, back: MirrorActionToken, token: Long) = MirrorState.Projecting(
+        page = MirrorPage(
+            pageName = "CallPage",
+            title = "Phone",
+            lines = listOf(name),
+            accent = ColorId.NEGATIVE,
+            actions = listOf(MirrorAction(back, FunctionId.BACK, MirrorSlot.LEFT)),
+        ),
+        renderToken = token,
+    )
+
+    /** Finger down on [on], then [next] is drawn, then finger up. */
+    private fun tapWhileItTurnsInto(next: MirrorState.Projecting, on: MirrorActionToken = MirrorActionToken.DISMISS) {
         composeTestRule.setContent {
             ClusterMirrorCard(
                 state = state,
-                onAction = { functionId, _ -> pressed += functionId },
+                onAction = { functionId, renderToken, _ ->
+                    pressed += functionId
+                    pressedOn += renderToken
+                },
                 onCancelAlert = { cancelled += it },
                 onRequestHandover = {},
             )
         }
-        val label = ApplicationProvider.getApplicationContext<Context>().getString(MirrorActionToken.DISMISS.ui().labelRes)
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(on.ui().labelRes)
         val button = composeTestRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.center
         composeTestRule.onRoot().performTouchInput { down(button) }
         composeTestRule.runOnIdle { state = next }
@@ -88,6 +103,23 @@ class MirrorAlertTapTest {
     fun aTapThatBeganOnAnotherAlertDoesNothing() {
         tapWhileItTurnsInto(drawing(AlertRunId("second"), seconds = 15, token = 2))
         assertEquals(emptyList<AlertRunId>(), cancelled)
+        assertEquals(emptyList<FunctionId>(), pressed)
+    }
+
+    @Test
+    fun aTapOnACallIsForTheOneTheFingerWentDownOn() {
+        state = call("Ana", MirrorActionToken.HANG_UP, token = 1)
+        tapWhileItTurnsInto(call("Luis", MirrorActionToken.REJECT_CALL, token = 2), on = MirrorActionToken.HANG_UP)
+        assertEquals(listOf(FunctionId.BACK), pressed)
+        assertEquals(listOf(1L), pressedOn)
+    }
+
+    @Test
+    fun aTapThatBeganBeforeTheCallDoesNotTouchIt() {
+        state = drawing(null, seconds = 0, token = 1).let { home ->
+            home.copy(page = home.page.copy(actions = listOf(MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT))))
+        }
+        tapWhileItTurnsInto(call("Luis", MirrorActionToken.REJECT_CALL, token = 2), on = MirrorActionToken.GO_BACK)
         assertEquals(emptyList<FunctionId>(), pressed)
     }
 

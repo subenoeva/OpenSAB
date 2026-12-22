@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -66,7 +67,7 @@ import com.opensab.sab.protocol.projection.ActiveIndicator
 @Composable
 fun ClusterMirrorCard(
     state: MirrorState,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit,
     onCancelAlert: (AlertRunId) -> Unit,
     onRequestHandover: () -> Unit,
     modifier: Modifier = Modifier
@@ -175,7 +176,7 @@ private fun ClusterOwnsScreenContent(
 @Composable
 private fun ProjectingContent(
     state: MirrorState.Projecting,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit,
     onCancelAlert: (AlertRunId) -> Unit
 ) {
     // While a modal is up, PopupManager.onInput swallows the press before the page ever sees it,
@@ -185,6 +186,7 @@ private fun ProjectingContent(
     Column {
         MirrorHeader(
             page = state.page,
+            renderToken = state.renderToken,
             enabled = pageEnabled,
             onAction = onAction
         )
@@ -218,20 +220,28 @@ private fun ProjectingContent(
             // The buttons belong to the crash alert they were drawn for: a finger that went down on
             // another page, or on another alert, lifts on nothing. The seconds passing keep them.
             // They cancel that alert and press nothing on the cluster, so a modal does not stop them.
+            // Those of a call are no other page's either, and stay when another call comes in: the tap
+            // is then for the one it went down on, so it names that drawing and not the last.
             val alertRun = state.page.alertRun
-            key(alertRun) {
+            val isCall = state.page.isCall
+            key(alertRun, isCall) {
                 ZoneGrid(
                     actions = state.page.actions,
+                    renderToken = state.renderToken,
                     pageEnabled = pageEnabled || alertRun != null,
-                    onAction = { functionId, pressedAt ->
-                        if (alertRun != null) onCancelAlert(alertRun) else onAction(functionId, pressedAt)
+                    onAction = { functionId, touched, pressedAt ->
+                        if (alertRun != null) {
+                            onCancelAlert(alertRun)
+                        } else {
+                            onAction(functionId, if (isCall) touched else state.renderToken, pressedAt)
+                        }
                     }
                 )
             }
 
             state.popUp?.let { popUp ->
                 Spacer(modifier = Modifier.height(14.dp))
-                ModalLayer(popUp = popUp, onAction = onAction)
+                ModalLayer(popUp = popUp, renderToken = state.renderToken, onAction = onAction)
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -249,8 +259,9 @@ private fun ProjectingContent(
 @Composable
 private fun MirrorHeader(
     page: MirrorPage,
+    renderToken: Long,
     enabled: Boolean,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit
 ) {
     val accent = page.accent.toComposeColor()
     Row(
@@ -270,8 +281,9 @@ private fun MirrorHeader(
         page.actions.firstOrNull { it.slot == MirrorSlot.HEADER }?.let { action ->
             ZoneButton(
                 action = action,
+                renderToken = renderToken,
                 enabled = enabled && action.enabled,
-                onAction = onAction
+                onAction = { functionId, _, pressedAt -> onAction(functionId, renderToken, pressedAt) }
             )
         }
     }
@@ -303,8 +315,9 @@ private fun IndicatorBar(indicators: Set<ActiveIndicator>) {
 @Composable
 private fun ZoneGrid(
     actions: List<MirrorAction>,
+    renderToken: Long,
     pageEnabled: Boolean,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit
 ) {
     val bySlot = actions.associateBy { it.slot }
 
@@ -312,12 +325,14 @@ private fun ZoneGrid(
         ZoneRow(
             slots = listOf(MirrorSlot.UP, MirrorSlot.DOWN),
             bySlot = bySlot,
+            renderToken = renderToken,
             pageEnabled = pageEnabled,
             onAction = onAction
         )
         ZoneRow(
             slots = listOf(MirrorSlot.LEFT, MirrorSlot.PRIMARY, MirrorSlot.RIGHT),
             bySlot = bySlot,
+            renderToken = renderToken,
             pageEnabled = pageEnabled,
             onAction = onAction
         )
@@ -328,8 +343,9 @@ private fun ZoneGrid(
 private fun ZoneRow(
     slots: List<MirrorSlot>,
     bySlot: Map<MirrorSlot, MirrorAction>,
+    renderToken: Long,
     pageEnabled: Boolean,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit
 ) {
     val present = slots.mapNotNull { bySlot[it] }
     if (present.isEmpty()) return
@@ -340,6 +356,7 @@ private fun ZoneRow(
         present.forEach { action ->
             ZoneButton(
                 action = action,
+                renderToken = renderToken,
                 enabled = pageEnabled && action.enabled,
                 onAction = onAction,
                 modifier = Modifier.weight(1f)
@@ -352,12 +369,15 @@ private fun ZoneRow(
  * One touch target. A tap emits exactly [MirrorAction.functionId] as a synthetic handlebar press;
  * a disabled zone is dimmed and emits nothing, which is how the card shows a control that is
  * declared but leads nowhere right now.
+ *
+ * It answers with the drawing the finger went down on, which [renderToken] may no longer be.
  */
 @Composable
 private fun ZoneButton(
     action: MirrorAction,
+    renderToken: Long,
     enabled: Boolean,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ui = action.token.ui()
@@ -368,9 +388,13 @@ private fun ZoneButton(
     )
 
     val touch = remember { TouchInstant() }
+    SideEffect { touch.drawing = renderToken }
 
     OutlinedButton(
-        onClick = { onAction(action.functionId, touch.ofThisClick()) },
+        onClick = {
+            val touched = touch.drawingOfThisClick()
+            onAction(action.functionId, touched, touch.ofThisClick())
+        },
         enabled = enabled,
         modifier = modifier
             .touchInstant(touch)
@@ -394,7 +418,8 @@ private fun ZoneButton(
 @Composable
 private fun ModalLayer(
     popUp: MirrorPopUp,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
+    renderToken: Long,
+    onAction: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit
 ) {
     Surface(
         shape = OpenSabShapes.Control,
@@ -418,8 +443,9 @@ private fun ModalLayer(
                 popUp.actions.forEach { action ->
                     ZoneButton(
                         action = action,
+                        renderToken = renderToken,
                         enabled = action.enabled,
-                        onAction = onAction,
+                        onAction = { functionId, _, pressedAt -> onAction(functionId, renderToken, pressedAt) },
                         modifier = Modifier.weight(1f)
                     )
                 }

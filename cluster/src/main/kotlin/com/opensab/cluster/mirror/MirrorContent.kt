@@ -69,7 +69,7 @@ sealed interface MirrorContent {
  * One entry of [MirrorContent.Items]. [enabled] is false when opening it leads nowhere right now.
  *
  * [subject] is the object the entry stands for, under the rules of [MirrorAction.subject]. A touch
- * selects the entry only while that object is still in the place where it was touched.
+ * says a place in the list, so it selects the entry only while that object is still in it.
  */
 data class MirrorItem(
     val title: String,

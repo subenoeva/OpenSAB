@@ -489,19 +489,19 @@ class BaseStateManager(
     }
 
     /**
-     * The drawing a touch was made on, or null if it is no longer the one on the phone. The loss of the
-     * screen is asked of the cluster and not of the engine, which may still have to hear of it.
+     * The drawing a touch was made on, or null if the page, the screen or the notice over it are not the
+     * ones there were. The loss of the screen is asked of the cluster and not of the engine, which may
+     * still have to hear of it.
      */
     private fun drawingTouched(renderToken: Long?): MirrorState.Projecting? {
         if (renderedPage !== stack.peek() || currentHold?.value?.losses != hold.losses) return null
-        val drawing = projectionMirror.state.value as? MirrorState.Projecting ?: return null
-        return drawing.takeIf { it.renderToken == renderToken && it.popUp?.id == popupManager.activePopUp?.id }
+        return projectionMirror.drawing(renderToken)?.takeIf { it.popUp?.id == popupManager.activePopUp?.id }
     }
 
     /**
-     * Whether what [touch] acts on is still what was drawn under the finger. The drawing alone does not
-     * tell: the page may have changed and still have to be drawn again. The object is told by
-     * [MirrorAction.subject].
+     * Whether what [touch] acts on is still what was drawn under the finger. The drawing says what that
+     * was, and not whether it holds: the same thing may have been drawn again since, and a page that
+     * changed may still have to be. The object is told by [MirrorAction.subject].
      */
     private fun isStillDrawn(touch: HandlebarEvent.ButtonPressed): Boolean {
         val drawing = drawingTouched(touch.renderToken) ?: return false

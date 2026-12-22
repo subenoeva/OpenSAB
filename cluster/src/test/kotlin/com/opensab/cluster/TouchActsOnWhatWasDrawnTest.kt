@@ -3,8 +3,13 @@ package com.opensab.cluster
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.music.MusicPageProvider
+import com.opensab.cluster.music.musicAutoReturnOff
+import com.opensab.cluster.music.volumeControlOn
+import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
@@ -14,6 +19,14 @@ import com.opensab.domain.call.CallStatus
 import com.opensab.domain.call.RecordingTelecomAdapter
 import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MockMessageSource
+import com.opensab.domain.music.MusicState
+import com.opensab.domain.music.PlaybackStatus
+import com.opensab.domain.music.RecordingMusicManager
+import com.opensab.domain.music.RecordingVolumeSource
+import com.opensab.domain.music.TrackMetadata
+import com.opensab.domain.nav.ManeuverType
+import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.RecordingNavigationManager
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
@@ -47,6 +60,11 @@ class TouchActsOnWhatWasDrawnTest {
 
     private val entries = MutableStateFlow(RootMenuEntry.entries.toList())
     private val opened = mutableListOf<RootMenuItem>()
+    private var menusOpened = 0
+    private val music = RecordingMusicManager()
+    private val guidance = RecordingNavigationManager()
+    private val call = MutableStateFlow<CallInfo?>(null)
+    private val messages = MockMessageSource()
     private val claims = MutableStateFlow<PageProvider?>(null)
     private val input = FakeInputDispatcher()
     private val mirror = ProjectionMirror()
@@ -59,13 +77,16 @@ class TouchActsOnWhatWasDrawnTest {
             StubPageProvider(name = "opened", frame = LiveScreenPresets.idle(0))
         },
         copy = englishClusterText,
-        musicState = null,
-        navInstruction = null,
-        activeCall = null,
+        musicState = music.currentState,
+        navInstruction = guidance.currentInstruction,
+        activeCall = call,
         currentWeather = null,
-        currentMessage = null,
+        currentMessage = messages.currentMessage,
         musicLoadingPageFactory = null,
-        messageMenuPageFactory = null
+        messageMenuPageFactory = {
+            menusOpened++
+            StubPageProvider(name = "menu", frame = LiveScreenPresets.idle(0))
+        }
     )
 
     private val engine = BaseStateManager(
@@ -135,6 +156,168 @@ class TouchActsOnWhatWasDrawnTest {
         assertEquals("the new entry opens once it is drawn", listOf(RootMenuItem.VOLUME), opened)
     }
 
+    /** The object decides and not its place: Music is what was under the finger. */
+    @Test
+    fun `Open opens the entry that was drawn wherever it is by now`() = runTest {
+        start()
+        focusOnMusic()
+        touch(FunctionId.SELECT)
+        entries.value = entries.value.toMutableList().apply { java.util.Collections.swap(this, 2, 4) }
+        runCurrent()
+
+        assertEquals(listOf(RootMenuItem.MUSIC), opened)
+    }
+
+    /** What the entry leads to depends on what is going on, and it is another thing by then. */
+    @Test
+    fun `Open does not open something the entry did not lead to when it was drawn`() {
+        val guiding = NavInstruction("Turn right", "Main Street", "300 m", ManeuverType.TURN_RIGHT)
+        val ana = CallInfo("Ana", "01", CallStatus.RINGING, timestamp = 1L)
+        val changes = listOf<Triple<RootMenuItem, suspend TouchActsOnWhatWasDrawnTest.() -> Unit, suspend TouchActsOnWhatWasDrawnTest.() -> Unit>>(
+            Triple(RootMenuItem.MESSAGE, {}, { messages.setMessage(message("Hello")) }),
+            Triple(RootMenuItem.MESSAGE, { messages.setMessage(message("Hello")) }, { messages.setMessage(message("Another")) }),
+            Triple(RootMenuItem.MESSAGE, { messages.setMessage(message("Hello")) }, { messages.setMessage(null) }),
+            Triple(RootMenuItem.NAVIGATION, {}, { guidance.state.value = guiding }),
+            Triple(RootMenuItem.NAVIGATION, { guidance.state.value = guiding }, { guidance.state.value = null }),
+            Triple(RootMenuItem.CALL, {}, { call.value = ana }),
+            Triple(RootMenuItem.CALL, { call.value = ana }, { call.value = ana.copy(timestamp = 2L) })
+        )
+        for ((index, change) in changes.withIndex()) for (redrawnFirst in listOf(false, true)) runTest {
+            val (item, before, meanwhile) = change
+            with(TouchActsOnWhatWasDrawnTest()) {
+                before()
+                start()
+                input.injectMirrorSelection(item.ordinal, shown.renderToken)
+                runCurrent()
+                val drawn = shown
+                if (redrawnFirst) {
+                    meanwhile()
+                    runCurrent()
+                    input.injectMirrorPress(FunctionId.SELECT, drawn.renderToken)
+                } else {
+                    input.injectMirrorPress(FunctionId.SELECT, drawn.renderToken)
+                    meanwhile()
+                }
+                runCurrent()
+
+                val case = "$item, change $index, redrawn first $redrawnFirst"
+                assertEquals(case, 0, opened.size + menusOpened)
+                val entry = { page: MirrorState.Projecting -> (page.page.content as MirrorContent.Items).entries[item.ordinal].subject }
+                assertNotEquals(case, entry(drawn), entry(shown))
+
+                touch(FunctionId.SELECT)
+                runCurrent()
+                assertEquals("$case, once it is drawn", 1, opened.size + menusOpened)
+            }
+        }
+    }
+
+    // --- The same thing drawn again ---------------------------------------------------------
+
+    /** When the engine gets to the change that happens around a tap. */
+    private enum class Redraw { BEFORE_THE_TAP_ARRIVES, QUEUED_BEFORE_IT, QUEUED_AFTER_IT }
+
+    /** Five taps, a second apart, each one crossing with [change]. */
+    private suspend fun TestScope.fiveTaps(
+        redraw: Redraw,
+        change: (Int) -> Unit,
+        tap: suspend (renderToken: Long) -> Unit
+    ) = repeat(5) { second ->
+        val drawn = shown.renderToken
+        if (redraw == Redraw.QUEUED_AFTER_IT) tap(drawn)
+        change(second)
+        if (redraw == Redraw.BEFORE_THE_TAP_ARRIVES) runCurrent()
+        if (redraw != Redraw.QUEUED_AFTER_IT) tap(drawn)
+        runCurrent()
+        assertNotEquals("the change is drawn", drawn, shown.renderToken)
+        advanceTimeBy(1.seconds)
+    }
+
+    private fun playing(second: Int) = MusicState(TrackMetadata("Title", "Artist $second"), PlaybackStatus.PLAYING)
+
+    @Test
+    fun `five of five taps reach the music while the artist changes every second`() {
+        for (redraw in Redraw.entries) runTest {
+            with(TouchActsOnWhatWasDrawnTest()) {
+                music.state.value = playing(-1)
+                start(
+                    claim = MusicPageProvider(
+                        music.currentState, englishClusterText, volumeControlOn, musicAutoReturnOff, music
+                    )
+                )
+                fiveTaps(redraw, { music.state.value = playing(it) }) { input.injectMirrorPress(FunctionId.SELECT, it) }
+                fiveTaps(redraw, { music.state.value = playing(10 + it) }) { input.injectMirrorPress(FunctionId.PREVIOUS, it) }
+
+                assertEquals("Next, $redraw", 5, music.nextCalls)
+                assertEquals("Volume up, $redraw", 5, music.volUpCalls)
+            }
+        }
+    }
+
+    @Test
+    fun `five of five taps reach the volume while the distance changes every second`() {
+        for (redraw in Redraw.entries) runTest {
+            with(TouchActsOnWhatWasDrawnTest()) {
+                val volume = RecordingVolumeSource()
+                val at = { metres: Int -> NavInstruction("Turn right", "Main Street", "$metres m", ManeuverType.TURN_RIGHT) }
+                guidance.state.value = at(300)
+                start(claim = NavigationPageProvider(guidance.currentInstruction, englishClusterText, guidance, volume))
+                fiveTaps(redraw, { guidance.state.value = at(290 - it) }) { input.injectMirrorPress(FunctionId.PREVIOUS, it) }
+
+                assertEquals("$redraw", 5, volume.raiseCalls)
+            }
+        }
+    }
+
+    @Test
+    fun `five of five taps select Music while the artist changes every second`() {
+        for (redraw in Redraw.entries) runTest {
+            with(TouchActsOnWhatWasDrawnTest()) {
+                music.state.value = playing(-1)
+                start()
+                var selected = 0
+                repeat(5) { second ->
+                    val drawn = shown.renderToken
+                    if (redraw == Redraw.QUEUED_AFTER_IT) input.injectMirrorSelection(RootMenuItem.MUSIC.ordinal, drawn)
+                    music.state.value = playing(second)
+                    if (redraw == Redraw.BEFORE_THE_TAP_ARRIVES) runCurrent()
+                    if (redraw != Redraw.QUEUED_AFTER_IT) input.injectMirrorSelection(RootMenuItem.MUSIC.ordinal, drawn)
+                    runCurrent()
+                    if (root.selectedItem == RootMenuItem.MUSIC) selected++
+                    input.injectMirrorSelection(0, shown.renderToken)
+                    runCurrent()
+                    advanceTimeBy(1.seconds)
+                }
+
+                assertEquals("$redraw", 5, selected)
+            }
+        }
+    }
+
+    @Test
+    fun `a tap on a drawing too old to be remembered does nothing`() = runTest {
+        start()
+        val drawn = shown.renderToken
+        repeat(100) { engine.invalidate() }
+        input.injectMirrorPress(FunctionId.NEXT, drawn)
+        runCurrent()
+
+        assertEquals(0, root.selectionIndex)
+    }
+
+    /** The second tap was on the same drawing, and what it opened has nothing to do with it. */
+    @Test
+    fun `a double tap on Open opens once`() = runTest {
+        start()
+        focusOnMusic()
+        val drawn = shown.renderToken
+        repeat(2) { input.injectMirrorPress(FunctionId.SELECT, drawn) }
+        runCurrent()
+
+        assertEquals(listOf(RootMenuItem.MUSIC), opened)
+        assertEquals(listOf("RootMenu", "opened"), shown.trail)
+    }
+
     // --- Losing the screen or the session ---------------------------------------------------
 
     @Test
@@ -188,6 +371,21 @@ class TouchActsOnWhatWasDrawnTest {
         touch(FunctionId.BACK)
         runCurrent()
         assertEquals("its own Dismiss works", null, shown.popUp)
+    }
+
+    @Test
+    fun `a touch on a notice is not lost when the page under it is drawn again`() = runTest {
+        start()
+        engine.popupManager.post(notice)
+        val overNotice = shown.renderToken
+        music.state.value = playing(1)
+        runCurrent()
+        assertNotEquals(overNotice, shown.renderToken)
+
+        input.injectMirrorPress(FunctionId.BACK, overNotice)
+        runCurrent()
+
+        assertEquals(null, shown.popUp)
     }
 
     @Test

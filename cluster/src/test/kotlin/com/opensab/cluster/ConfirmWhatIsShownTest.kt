@@ -10,6 +10,7 @@ import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
+import com.opensab.cluster.message.QuickMessagePageProvider
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorSlot
@@ -61,6 +62,7 @@ import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -77,7 +79,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * A press that sends, calls or opens something acts on what the cluster accepted, and on nothing
@@ -535,6 +536,87 @@ class ConfirmWhatIsShownTest {
         runCurrent()
 
         assertEquals(emptyList<String>(), source.replied)
+    }
+
+    @Test
+    fun `a tap on an earlier drawing of the same question sends it once`() = runTest {
+        val source = aliceWrote()
+        val rig = started(replyPage(source))
+        rig.press(FunctionId.SELECT)
+
+        val token = rig.shown.renderToken
+        rig.engine.invalidate()
+        runCurrent()
+        assertNotEquals(token, rig.shown.renderToken)
+        repeat(2) { rig.input.injectMirrorPress(FunctionId.SELECT, token) }
+        runCurrent()
+
+        assertEquals(listOf("On my way"), source.replied)
+    }
+
+    @Test
+    fun `a tap on a choice sends nothing once another one is shown, accepted or not`() {
+        for (answer in Answer.entries) runTest {
+            val source = aliceWrote()
+            val rig = started(replyPage(source))
+            rig.press(FunctionId.SELECT)
+
+            val token = rig.shown.renderToken
+            rig.cluster.answer = answer
+            rig.press(FunctionId.NEXT)
+            rig.input.injectMirrorPress(FunctionId.SELECT, token)
+            runCurrent()
+
+            assertEquals("$answer", emptyList<String>(), source.replied)
+        }
+    }
+
+    @Test
+    fun `a tap on Repeat does not discard what was dictated since`() = runTest {
+        val sender = MockSmsSender()
+        val recognizer = listening()
+        val rig = started(composePage(sender, recognizer))
+        recognizer.release("Running late")
+        runCurrent()
+        val token = rig.shown.renderToken
+        rig.press(FunctionId.BACK)
+        recognizer.release("Almost there")
+        runCurrent()
+        val lines = rig.shown.page.lines
+
+        rig.input.injectMirrorPress(FunctionId.BACK, token)
+        runCurrent()
+
+        assertTrue("$lines", lines.any { "Almost there" in it })
+        assertEquals(lines, rig.shown.page.lines)
+    }
+
+    /** The key has one name on every step, and each one leads back to another. */
+    @Test
+    fun `a double tap on Back undoes one step`() = runTest {
+        val rig = started(
+            QuickMessagePageProvider(
+                contacts = listOf(ana),
+                quickMessages = MutableStateFlow(replies),
+                smsSender = MockSmsSender(),
+                sentLinger = MutableStateFlow(2.seconds),
+                copy = englishClusterText,
+                volumeSource = null
+            )
+        )
+        val contacts = rig.shown.page.lines
+        rig.press(FunctionId.SELECT)
+        val phrases = rig.shown.page.lines
+        rig.press(FunctionId.SELECT)
+        assertNotEquals(contacts, phrases)
+
+        val token = rig.shown.renderToken
+        repeat(2) {
+            rig.input.injectMirrorPress(FunctionId.BACK, token)
+            runCurrent()
+        }
+
+        assertEquals(phrases, rig.shown.page.lines)
     }
 
     /** Pages build one action out of another, and the copy must not keep the old answer. */

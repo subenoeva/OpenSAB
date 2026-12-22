@@ -9,6 +9,7 @@ import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.icons.iconId
 import com.opensab.cluster.icons.toProjectionIconId
 import com.opensab.cluster.message.messageEntryPage
+import com.opensab.cluster.message.subject
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -31,8 +32,8 @@ import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
-import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherInfo
@@ -347,7 +348,7 @@ class RootMenuPageProvider(
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
                 enabled = canEnter,
-                subject = selectedItem
+                subject = subjectOf(selectedItem)
             ),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
         ),
@@ -363,8 +364,19 @@ class RootMenuPageProvider(
             icon = item.iconId,
             accent = item.headerBgColorId,
             enabled = canEnter(item),
-            subject = item
+            subject = subjectOf(item)
         )
+    }
+
+    /**
+     * What opening [item] leads to, and not only its name: with a message, a call or a route up it is
+     * that one, and without it a menu. Nothing that changes while it stays the same belongs here.
+     */
+    private fun subjectOf(item: RootMenuItem): Any = when (item) {
+        RootMenuItem.MESSAGE -> item to currentMessage?.value?.subject
+        RootMenuItem.CALL -> item to activeCall?.value?.timestamp
+        RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
+        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME -> item
     }
 
     override val invalidations: Flow<Unit> = redrawOn(

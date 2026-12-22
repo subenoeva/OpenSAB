@@ -426,7 +426,7 @@ class MessageReplyPageProvider(
             ) + quickListAction()
 
         is ReplyState.Confirming -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
             sendAction(face.text)
         )
 

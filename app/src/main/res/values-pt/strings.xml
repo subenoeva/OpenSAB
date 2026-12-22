@@ -48,7 +48,7 @@
     <string name="permission_notifications_desc">Sem isto, o serviço de ligação continua ativo mas sem nada visível em que tocar, por isso não há como voltar à app a partir da barra de estado.</string>
     <string name="permission_location_weather_title">Localização aproximada</string>
     <string name="permission_location_rides_title">Localização exata</string>
-    <string name="permission_location_rides_desc">Para o diário de viagens: enquanto a mota está ligada, o percurso é gravado neste telemóvel e fica aqui, a não ser que o exportes.</string>
+    <string name="permission_location_rides_desc">Para o diário de viagens: enquanto a mota estiver conectada, o percurso é gravado neste telemóvel e fica aqui, a não ser que o exportes.</string>
     <string name="permission_location_weather_desc">Sem isto, a entrada de meteorologia do painel fica vazia: a previsão tem de ser pedida para algum sítio, e esse sítio vem daqui.</string>
     <string name="permission_location_services_title">Localização ligada</string>
     <string name="permission_location_services_desc">Com a localização do sistema desligada, a previsão não tem um sítio de referência, mesmo com a permissão concedida.</string>
@@ -68,7 +68,7 @@
     <string name="settings_category_permissions">Permissões</string>
     <string name="settings_permissions_summary">%1$d de %2$d concedidas · toca para rever</string>
     <string name="scan_permissions_banner_title">Falta a permissão de Bluetooth</string>
-    <string name="scan_permissions_banner_desc">A procura precisa dela. É a única coisa a impedir</string>
+    <string name="scan_permissions_banner_desc">Só a procura precisa dela, mais nada na app. É, por isso, a única coisa a impedir</string>
     <string name="scan_error_permissions_missing">A permissão de Bluetooth foi retirada a meio da procura. Volta a concedê-la no ecrã das permissões.</string>
     <string name="dashboard_open_permissions">Abrir permissões</string>
 
@@ -149,7 +149,7 @@
     <string name="settings_ai_delete_button">Remover modelo</string>
     <string name="settings_ai_features_section">Funcionalidades da IA local</string>
     <string name="settings_ai_enable_title">Ativar a IA local</string>
-    <string name="settings_ai_enable_desc">Funciona só neste dispositivo e liberta a RAM quando a mota se desliga</string>
+    <string name="settings_ai_enable_desc">Funciona só neste dispositivo e liberta a RAM quando termina a ligação à mota</string>
     <string name="settings_ai_summary_title">Resumir mensagens longas</string>
     <string name="settings_ai_summary_desc">Lê no capacete um resumo de 1–2 frases quando chega uma mensagem longa</string>
     <string name="settings_ai_replies_title">Respostas rápidas à medida</string>
@@ -180,7 +180,7 @@
     <string name="settings_category_connectivity">Conectividade e ligação automática</string>
     <string name="settings_auto_connect_title">Ligação automática à mota</string>
     <string name="settings_auto_connect_desc">Inicia a ligação assim que deteta a ligação Bluetooth da Honda</string>
-    <string name="settings_auto_disconnect_title">Desligar automaticamente ao parar</string>
+    <string name="settings_auto_disconnect_title">Terminar a ligação ao desligar a mota</string>
     <string name="settings_auto_disconnect_desc">Para o serviço em segundo plano quando se perde a ligação à mota</string>
     <string name="settings_sab_mode_wait_title">Espera pelo ecrã do painel</string>
     <string name="settings_sab_mode_wait_desc">Quanto tempo a app espera que o painel ceda o ecrã antes de avisar que não o fez</string>
@@ -213,7 +213,7 @@
     <string name="settings_auto_resume_title">Retomar a reprodução automaticamente</string>
     <string name="settings_auto_resume_desc">Retoma a reprodução ao ligar à mota</string>
     <string name="settings_auto_pause_title">Pausa automática ao desligar</string>
-    <string name="settings_auto_pause_desc">Põe a reprodução em pausa quando a mota se desliga</string>
+    <string name="settings_auto_pause_desc">Põe a reprodução em pausa quando termina a ligação à mota</string>
     <string name="settings_handlebar_volume_title">Volume no guiador</string>
     <string name="settings_handlebar_volume_desc">Permite ajustar o volume multimédia com os botões do guiador</string>
     <string name="settings_music_auto_return_title">Voltar ao menu automaticamente</string>
@@ -687,7 +687,7 @@
     </plurals>
     <string name="rides_moving">%s em andamento</string>
     <string name="rides_empty_title">Ainda não há viagens</string>
-    <string name="rides_empty_body">Sempre que a mota se liga, o OpenSAB grava o percurso neste telemóvel. Fica aqui, a não ser que o exportes.</string>
+    <string name="rides_empty_body">Sempre que a mota se conecta, o OpenSAB grava o percurso neste telemóvel. Fica aqui, a não ser que o exportes.</string>
     <string name="rides_empty_off">O diário de viagens está desligado. Liga-o em Definições › Diário de viagens.</string>
     <string name="rides_no_match">Nenhuma viagem corresponde</string>
     <plurals name="rides_selected">
@@ -791,7 +791,7 @@
     <string name="settings_rides_open_on">Ligado: cada sessão grava o seu percurso neste telemóvel</string>
     <string name="settings_rides_open_off">Desligado: nada é gravado</string>
     <string name="settings_rides_enabled">Gravar viagens</string>
-    <string name="settings_rides_enabled_desc">Grava o percurso enquanto a mota está ligada. Fica no telemóvel, a não ser que o exportes. Desligar para a gravação e não elimina nada.</string>
+    <string name="settings_rides_enabled_desc">Grava o percurso enquanto a mota está conectada. Fica no telemóvel, a não ser que o exportes. Ao desligar esta opção, a gravação para e nada é eliminado.</string>
     <string name="settings_rides_gnss">Frequência do GPS</string>
     <string name="settings_rides_gnss_precise">Precisa: a cada segundo, sempre</string>
     <string name="settings_rides_gnss_balanced">Equilibrada: a cada segundo, menos vezes quando parado</string>
@@ -829,13 +829,13 @@
     <string name="settings_rides_street_map">Mostrar ruas nos mapas das viagens</string>
     <string name="settings_rides_street_map_desc">As ruas vêm do OpenFreeMap e as imagens de satélite da EOX, se as escolheres; ambas só são transferidas quando abres um mapa. A gravação nunca transfere nada. Com isto desligado, vês só o traçado.</string>
     <string name="rides_precise_title">As viagens não estão a ser gravadas</string>
-    <string name="rides_precise_ask">Para gravar as tuas viagens enquanto a mota está ligada, o diário precisa da localização exata.</string>
+    <string name="rides_precise_ask">Para gravar as tuas viagens enquanto a mota está conectada, o diário precisa da localização exata.</string>
     <string name="rides_precise_upgrade">A localização está definida como aproximada. Serve para a meteorologia, mas não para desenhar um percurso. Muda para exata para gravares as tuas viagens.</string>
     <string name="rides_precise_settings">O Android não volta a perguntar. Nas definições do OpenSAB, abre Permissões, depois Localização, e ativa Utilizar localização exata.</string>
     <string name="rides_precise_allow">Permitir localização exata</string>
     <string name="rides_precise_open_settings">Abrir definições</string>
     <string name="rides_precise_notice_title">Novidade: diário de viagens</string>
-    <string name="rides_precise_notice">O OpenSAB agora grava as tuas viagens neste telemóvel enquanto a mota está ligada. Nunca saem dele, a não ser que as exportes. Podes desligar isto nas Definições.</string>
+    <string name="rides_precise_notice">O OpenSAB agora grava as tuas viagens neste telemóvel enquanto a mota está conectada. Nunca saem dele, a não ser que as exportes. Podes desligar isto nas Definições.</string>
     <string name="rides_precise_not_now">Agora não</string>
     <string name="rides_detail_split_time">Tempo</string>
     <string name="rides_detail_split_climb">Subida</string>
@@ -951,15 +951,15 @@
     <string name="settings_ai_test_ok">Modelo verificado · respondeu em %1$.1f s</string>
     <string name="settings_ai_test_failed">O modelo não respondeu (verifica a RAM ou o ficheiro)</string>
 
-    <string name="settings_hub_safety_title">Deteção de quedas (eCall)</string>
+    <string name="settings_hub_safety_title">Deteção de acidentes (eCall)</string>
     <string name="settings_hub_safety_off">Desligada</string>
     <string name="settings_hub_safety_no_contact">Ligada · Sem contacto de emergência</string>
     <string name="settings_hub_safety_on">Ligada · %s</string>
-    <string name="settings_safety_enable_title">Detetar quedas de mota</string>
+    <string name="settings_safety_enable_title">Detetar acidentes de mota</string>
     <string name="settings_safety_enable_desc">Vigia o acelerómetro em andamento e, após um impacto forte, inicia uma contagem decrescente SOS que podes cancelar</string>
     <string name="settings_safety_contact_section">Contacto de emergência e limiar</string>
     <string name="settings_safety_contact_name_label">Nome do contacto</string>
-    <string name="settings_safety_contact_phone_label">Número de emergência (SMS)</string>
+    <string name="settings_safety_contact_phone_label">Telefone do contacto de emergência (SMS)</string>
     <string name="settings_safety_sensitivity_title">Sensibilidade ao impacto</string>
     <string name="settings_safety_sensitivity_low">Baixa (6G)</string>
     <string name="settings_safety_sensitivity_normal">Normal (4,5G)</string>
@@ -1055,7 +1055,7 @@
     <string name="update_action_try_again">Tentar de novo</string>
 
     <string name="update_auto_check_title">Verificar automaticamente</string>
-    <string name="update_auto_check_desc">Consulta o GitHub Releases ao abrir a app ou ao desligar após uma viagem, no máximo uma vez por dia e nunca em andamento</string>
+    <string name="update_auto_check_desc">Consulta o GitHub Releases ao abrir a app ou quando termina a ligação após uma viagem, no máximo uma vez por dia e nunca em andamento</string>
     <string name="update_channel_name">Atualizações da app</string>
     <string name="update_channel_desc">Um aviso silencioso quando sai uma nova versão do OpenSAB</string>
     <string name="update_notification_title">OpenSAB %1$s disponível</string>

@@ -68,7 +68,7 @@
     <string name="settings_category_permissions">Autorisations</string>
     <string name="settings_permissions_summary">%1$d sur %2$d accordées · touche pour les vérifier</string>
     <string name="scan_permissions_banner_title">Autorisation Bluetooth manquante</string>
-    <string name="scan_permissions_banner_desc">La recherche en a besoin. C\'est la seule chose qui bloque</string>
+    <string name="scan_permissions_banner_desc">Seule la recherche en a besoin, rien d\'autre dans l\'appli. C\'est donc la seule chose qui bloque</string>
     <string name="scan_error_permissions_missing">L\'autorisation Bluetooth a été retirée pendant la recherche. Accorde-la à nouveau depuis l\'écran des autorisations.</string>
     <string name="dashboard_open_permissions">Ouvrir les autorisations</string>
 
@@ -572,10 +572,10 @@
     <string name="speech_word_nav_straight">continue tout droit</string>
     <string name="speech_word_nav_turn_slight_left">serre à gauche</string>
     <string name="speech_word_nav_turn_left">tourne à gauche</string>
-    <string name="speech_word_nav_turn_sharp_left">tourne franchement à gauche</string>
+    <string name="speech_word_nav_turn_sharp_left">virage serré à gauche</string>
     <string name="speech_word_nav_turn_slight_right">serre à droite</string>
     <string name="speech_word_nav_turn_right">tourne à droite</string>
-    <string name="speech_word_nav_turn_sharp_right">tourne franchement à droite</string>
+    <string name="speech_word_nav_turn_sharp_right">virage serré à droite</string>
     <string name="speech_word_nav_uturn">fais demi-tour</string>
     <string name="speech_word_nav_roundabout">au rond-point</string>
     <string name="speech_word_nav_destination">destination atteinte</string>
@@ -951,15 +951,15 @@
     <string name="settings_ai_test_ok">Modèle vérifié · réponse en %1$.1f s</string>
     <string name="settings_ai_test_failed">Le modèle n\'a pas répondu (vérifie la RAM ou le fichier)</string>
 
-    <string name="settings_hub_safety_title">Détection de chute (eCall)</string>
+    <string name="settings_hub_safety_title">Détection d\'accident (eCall)</string>
     <string name="settings_hub_safety_off">Désactivée</string>
     <string name="settings_hub_safety_no_contact">Activée · Aucun contact d\'urgence</string>
     <string name="settings_hub_safety_on">Activée · %s</string>
-    <string name="settings_safety_enable_title">Détecter les chutes à moto</string>
+    <string name="settings_safety_enable_title">Détecter les accidents de moto</string>
     <string name="settings_safety_enable_desc">Surveille l\'accéléromètre quand tu roules et lance un compte à rebours SOS annulable après un choc violent</string>
     <string name="settings_safety_contact_section">Contact d\'urgence et seuil</string>
     <string name="settings_safety_contact_name_label">Nom du contact</string>
-    <string name="settings_safety_contact_phone_label">Numéro d\'urgence (SMS)</string>
+    <string name="settings_safety_contact_phone_label">Téléphone du contact d\'urgence (SMS)</string>
     <string name="settings_safety_sensitivity_title">Sensibilité aux chocs</string>
     <string name="settings_safety_sensitivity_low">Faible (6G)</string>
     <string name="settings_safety_sensitivity_normal">Normale (4,5G)</string>

@@ -68,7 +68,7 @@
     <string name="settings_category_permissions">Autorizzazioni</string>
     <string name="settings_permissions_summary">%1$d su %2$d concesse · tocca per rivederle</string>
     <string name="scan_permissions_banner_title">Manca l\'autorizzazione Bluetooth</string>
-    <string name="scan_permissions_banner_desc">Serve per la ricerca. È l\'unica cosa che blocca</string>
+    <string name="scan_permissions_banner_desc">Serve solo alla ricerca, a nient\'altro nell\'app. È quindi l\'unica cosa che blocca</string>
     <string name="scan_error_permissions_missing">L\'autorizzazione Bluetooth è stata revocata durante la ricerca. Concedila di nuovo dalla schermata delle autorizzazioni.</string>
     <string name="dashboard_open_permissions">Apri autorizzazioni</string>
 
@@ -951,15 +951,15 @@
     <string name="settings_ai_test_ok">Modello verificato · risposta in %1$.1f s</string>
     <string name="settings_ai_test_failed">Il modello non ha risposto (controlla la RAM o il file)</string>
 
-    <string name="settings_hub_safety_title">Rilevamento cadute (eCall)</string>
+    <string name="settings_hub_safety_title">Rilevamento incidenti (eCall)</string>
     <string name="settings_hub_safety_off">Disattivato</string>
     <string name="settings_hub_safety_no_contact">Attivo · Nessun contatto di emergenza</string>
     <string name="settings_hub_safety_on">Attivo · %s</string>
-    <string name="settings_safety_enable_title">Rileva le cadute in moto</string>
+    <string name="settings_safety_enable_title">Rileva gli incidenti in moto</string>
     <string name="settings_safety_enable_desc">Controlla l\'accelerometro durante la guida e, dopo un forte impatto, avvia un conto alla rovescia SOS che puoi annullare</string>
     <string name="settings_safety_contact_section">Contatto di emergenza e soglia</string>
     <string name="settings_safety_contact_name_label">Nome del contatto</string>
-    <string name="settings_safety_contact_phone_label">Numero di emergenza (SMS)</string>
+    <string name="settings_safety_contact_phone_label">Telefono del contatto di emergenza (SMS)</string>
     <string name="settings_safety_sensitivity_title">Sensibilità all\'impatto</string>
     <string name="settings_safety_sensitivity_low">Bassa (6G)</string>
     <string name="settings_safety_sensitivity_normal">Normale (4,5G)</string>
@@ -969,7 +969,7 @@
     <string name="settings_safety_simulation_desc">Prova il conto alla rovescia e i toni di allarme senza inviare SMS reali.</string>
     <string name="settings_safety_simulate_button">Simula allarme (senza SMS)</string>
     <string name="settings_safety_cancel_countdown">Annulla allarme simulato (%d s)</string>
-    <string name="settings_safety_sending_sos">Invio dell\'SOS di emergenza</string>
+    <string name="settings_safety_sending_sos">Invio SOS di emergenza in corso</string>
     <string name="settings_safety_cancel_real_countdown">Annulla SOS di emergenza (%d s)</string>
 
     <string name="settings_hub_garage_title">Garage e webhook</string>

@@ -39,6 +39,7 @@ internal data class HourlySample(
  * response: the two fields that matter are three levels of optional blocks away, and a schema
  * class would turn every field the API adds into a decoding failure.
  */
+// A decoding failure quotes the response, which carries the coordinates asked for: only its type is logged.
 internal object OpenMeteoResponseParser {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -48,7 +49,7 @@ internal object OpenMeteoResponseParser {
         val root: JsonObject = try {
             json.parseToJsonElement(body).jsonObject
         } catch (e: Exception) {
-            Log.w(e, "Open-Meteo response is not a JSON object")
+            Log.w("Open-Meteo response is not a JSON object: %s", e.javaClass.simpleName)
             return null
         }
 
@@ -73,7 +74,7 @@ internal object OpenMeteoResponseParser {
                 condition = WmoConditionMapper.map(code)
             )
         } catch (e: Exception) {
-            Log.w(e, "Open-Meteo response has no usable current block")
+            Log.w("Open-Meteo response has no usable current block: %s", e.javaClass.simpleName)
             null
         }
     }
@@ -91,7 +92,7 @@ internal object OpenMeteoResponseParser {
         val root: JsonObject = try {
             json.parseToJsonElement(body).jsonObject
         } catch (e: Exception) {
-            Log.w(e, "Open-Meteo response is not a JSON object")
+            Log.w("Open-Meteo response is not a JSON object: %s", e.javaClass.simpleName)
             return emptyList()
         }
 
@@ -118,7 +119,7 @@ internal object OpenMeteoResponseParser {
                 }
             }
         } catch (e: Exception) {
-            Log.w(e, "Open-Meteo response has no usable hourly block")
+            Log.w("Open-Meteo response has no usable hourly block: %s", e.javaClass.simpleName)
             emptyList()
         }
     }

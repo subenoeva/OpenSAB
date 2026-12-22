@@ -28,7 +28,7 @@ class VehicleScanScreenPreviewProvider : PreviewParameterProvider<VehicleScanUiS
         VehicleScanUiState(
             isScanning = false,
             error = ScanError.BondFailed(
-                detail = "Pairing with 02:00:00:11:22:33 failed: UNBOND_REASON_AUTH_FAILED"
+                detail = "Pairing failed: UNBOND_REASON_AUTH_FAILED"
             ),
             scannedDevices = PreviewMockData.sampleScannedDevices,
             knownVehicles = listOf(PreviewMockData.sampleVehicle1)

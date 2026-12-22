@@ -75,7 +75,7 @@ class DefaultNavigationManager(
         ownRouteJob?.cancel()
         busJob = scope.launch {
             notifications.instructions.collectLatest { instruction ->
-                Log.d("Navigation instruction updated: $instruction")
+                Log.d("Navigation instruction updated: ${instruction?.maneuver}")
                 val current = instruction?.takeUnless(::isSilent)
                 choose { fromApp = current }
                 if (current != null) {
@@ -114,9 +114,7 @@ class DefaultNavigationManager(
     private fun isSilent(instruction: NavInstruction): Boolean = age(instruction) >= APP_SILENT_MILLIS
 
     override fun repeatManeuver() {
-        // The points of the rider's own route stay out of the log.
-        val current = _currentInstruction.value
-        Log.i("Repeating navigation maneuver: %s", if (current?.fromOwnRoute == true) "own route" else current)
+        Log.i("Repeating navigation maneuver: %s", _currentInstruction.value?.maneuver)
     }
 
     companion object {

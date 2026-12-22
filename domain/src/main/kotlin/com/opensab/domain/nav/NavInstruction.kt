@@ -56,4 +56,6 @@ data class NavInstruction(
     val timestamp: Long = System.currentTimeMillis(),
     /** Written by OpenSAB's own route follower, not read from a navigation app. */
     val fromOwnRoute: Boolean = false
-)
+) {
+    override fun toString(): String = "NavInstruction(maneuver=$maneuver, distance=$distanceFormatted)"
+}

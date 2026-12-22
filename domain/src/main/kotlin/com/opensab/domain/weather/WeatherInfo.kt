@@ -65,4 +65,7 @@ data class WeatherInfo(
     /** Where the reading was taken; null in a reading stored before it was saved. */
     val latitude: Double? = null,
     val longitude: Double? = null
-)
+) {
+    override fun toString(): String =
+        "WeatherInfo(type=$type, temperature=$temperature, hourly=${hourly.size}, timestamp=$timestamp)"
+}

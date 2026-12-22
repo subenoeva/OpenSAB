@@ -52,7 +52,7 @@ abstract class BaseViewModel<UiState, UiIntent, UiEvent>(initialState: UiState) 
     protected fun sendEvent(event: UiEvent) {
         val result = _uiEvents.trySend(event)
         if (!result.isSuccess) {
-            Timber.e("Dropped UI event %s (channel closed: %b)", event, result.isClosed)
+            Timber.e("Dropped UI event %s (channel closed: %b)", nameOf(event), result.isClosed)
         }
     }
 
@@ -73,9 +73,9 @@ abstract class BaseViewModel<UiState, UiIntent, UiEvent>(initialState: UiState) 
                     // Only the ViewModel's own end is rethrown. A timeout further down is a
                     // CancellationException into a scope that is still alive: a failed intent.
                     currentCoroutineContext().ensureActive()
-                    Timber.e(cancellation, "Intent %s failed", intent)
+                    Timber.e(cancellation, "Intent %s failed", nameOf(intent))
                 } catch (failure: Exception) {
-                    Timber.e(failure, "Intent %s failed", intent)
+                    Timber.e(failure, "Intent %s failed", nameOf(intent))
                 }
             }
         }
@@ -85,9 +85,12 @@ abstract class BaseViewModel<UiState, UiIntent, UiEvent>(initialState: UiState) 
     fun sendIntent(intent: UiIntent) {
         if (handleAtOnce(intent)) return
         if (!uiIntents.tryEmit(intent)) {
-            Timber.e("Dropped UI intent %s: buffer full", intent)
+            Timber.e("Dropped UI intent %s: buffer full", nameOf(intent))
         }
     }
+
+    /** Its content stays out of the log: an intent can carry a name, a note, an address or a place. */
+    private fun nameOf(sent: Any?): String = sent?.javaClass?.simpleName.orEmpty()
 
     /**
      * For an intent that cannot wait behind another one, which may be waiting for the motorcycle, the

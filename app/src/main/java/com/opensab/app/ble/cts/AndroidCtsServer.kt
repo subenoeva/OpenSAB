@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.ble.cts.CtsData
@@ -50,7 +51,7 @@ class AndroidCtsServer(
             offset: Int,
             characteristic: BluetoothGattCharacteristic
         ) {
-            Log.d("CTS onCharacteristicReadRequest: uuid=${characteristic.uuid} from ${device.address}")
+            Log.d("CTS onCharacteristicReadRequest: uuid=${characteristic.uuid} from ${DeviceAlias.of(device.address)}")
             when (characteristic.uuid) {
                 SabGattUuids.CHAR_CTS_CURRENT_TIME -> {
                     val payload = CtsData.buildCurrentTimePayload()
@@ -75,13 +76,13 @@ class AndroidCtsServer(
             offset: Int,
             value: ByteArray?
         ) {
-            Log.d("CTS onDescriptorWriteRequest: uuid=${descriptor.uuid} from ${device.address}")
+            Log.d("CTS onDescriptorWriteRequest: uuid=${descriptor.uuid} from ${DeviceAlias.of(device.address)}")
             if (descriptor.uuid == SabGattUuids.DESCRIPTOR_CCCD) {
                 if (value != null && value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
-                    Log.i("Device ${device.address} subscribed to CTS notifications")
+                    Log.i("Device ${DeviceAlias.of(device.address)} subscribed to CTS notifications")
                     subscribedDevices.add(device)
                 } else if (value != null && value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)) {
-                    Log.i("Device ${device.address} unsubscribed from CTS notifications")
+                    Log.i("Device ${DeviceAlias.of(device.address)} unsubscribed from CTS notifications")
                     subscribedDevices.remove(device)
                 }
                 if (responseNeeded) {
@@ -95,7 +96,7 @@ class AndroidCtsServer(
         }
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
-            Log.d("CTS onConnectionStateChange: device=${device.address}, newState=$newState")
+            Log.d("CTS onConnectionStateChange: device=${DeviceAlias.of(device.address)}, newState=$newState")
             if (newState == BluetoothGatt.STATE_DISCONNECTED) {
                 subscribedDevices.remove(device)
             }
@@ -113,7 +114,7 @@ class AndroidCtsServer(
         try {
             gattServer?.sendResponse(device, requestId, status, offset, value)
         } catch (t: Throwable) {
-            Log.w(t, "Failed to send GATT server response to ${device.address}")
+            Log.w(t, "Failed to send GATT server response to ${DeviceAlias.of(device.address)}")
         }
     }
 
@@ -236,7 +237,7 @@ class AndroidCtsServer(
                     server.notifyCharacteristicChanged(device, char, false)
                 }
             } catch (t: Throwable) {
-                Log.w(t, "Failed to notify CTS time update to ${device.address}")
+                Log.w(t, "Failed to notify CTS time update to ${DeviceAlias.of(device.address)}")
             }
         }
     }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -180,7 +181,7 @@ class AclBroadcastHandlerTest {
     }
 
     @Test
-    fun deviceNameIsRedactedFromLogs() = runTest {
+    fun deviceNameAndAddressNeverReachTheLogs() = runTest {
         val recorded = mutableListOf<String>()
         val sink = object : com.opensab.logging.LogSink {
             override fun log(priority: Int, t: Throwable?, message: String?, args: Array<out Any?>) {
@@ -194,9 +195,9 @@ class AclBroadcastHandlerTest {
             val secretDeviceName = "Maria Personal Headphones"
             handlerOver(bootstrapper(backgroundScope, overlay = false))
                 .handle(AutoConnectEvaluator.ACTION_ACL_CONNECTED, secretDeviceName, mac)
-            assert(recorded.none { it.contains(secretDeviceName) }) {
-                "Bluetooth device name leaked into logs: $recorded"
-            }
+            handler(activeSessionMac = mac).handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, secretDeviceName, mac)
+            assertTrue("nothing was recorded", recorded.isNotEmpty())
+            assertEquals(emptyList<String>(), recorded.filter { it.contains(secretDeviceName) || it.contains(mac) })
         } finally {
             com.opensab.logging.Log.uninstall(sink)
         }

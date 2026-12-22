@@ -213,7 +213,7 @@ open class SessionSummarizer {
             return SessionSummary(
                 summarizerVersion = SUMMARIZER_VERSION,
                 baseName = baseName,
-                failure = SummaryFailure(current, failedEntry?.firstLine.orEmpty(), e.toString()),
+                failure = SummaryFailure(current, failedEntry?.firstLine.orEmpty(), e.javaClass.name),
                 attention = listOf(Attention.SUMMARY_FAILED),
             )
         }

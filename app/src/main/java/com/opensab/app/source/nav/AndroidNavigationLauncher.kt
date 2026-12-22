@@ -96,12 +96,13 @@ class AndroidNavigationLauncher(
             )
             started
         } catch (e: Exception) {
-            Log.e(e, "Error launching navigation via PendingIntent, falling back to direct startActivity")
+            // Neither failure is logged whole: the system quotes the intent, and the intent is the destination.
+            Log.e("Error launching navigation via PendingIntent (%s), falling back to direct startActivity", e.javaClass.simpleName)
             try {
                 context.startActivity(intent)
                 started
             } catch (fallbackError: Exception) {
-                Log.e(fallbackError, "Direct startActivity also failed")
+                Log.e("Direct startActivity also failed: %s", fallbackError.javaClass.simpleName)
                 NavigationLaunch.NotStarted
             }
         }

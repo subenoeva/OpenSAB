@@ -6,7 +6,9 @@ import kotlinx.serialization.Serializable
 
 /** A circle whose fixes are recorded but never exported. */
 @Serializable
-data class PrivateZone(val latitude: Double, val longitude: Double, val radiusMeters: Int)
+data class PrivateZone(val latitude: Double, val longitude: Double, val radiusMeters: Int) {
+    override fun toString(): String = "PrivateZone(radiusMeters=$radiusMeters)"
+}
 
 enum class RideDistanceUnit { KILOMETERS, MILES }
 

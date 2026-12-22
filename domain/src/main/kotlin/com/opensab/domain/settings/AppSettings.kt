@@ -145,6 +145,10 @@ data class AppSettings(
     /** Whether OpenSAB checks GitHub Releases automatically on startup when not riding. */
     val autoCheckUpdates: Boolean = true,
 ) {
+    override fun toString(): String =
+        "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +
+            "quickMessages=${quickMessages.size})"
+
     constructor(interceptIncomingCalls: Boolean) : this(
         inboundCallMode = if (interceptIncomingCalls) InboundCallMode.ALERT else InboundCallMode.IGNORE
     )

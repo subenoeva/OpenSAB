@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
@@ -81,6 +82,7 @@ fun SettingsScreen(
     initialSubScreen: SettingsSubScreen? = null,
     onExitSubScreen: (() -> Unit)? = null,
     onOpenUpdates: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
     clusterLabLauncher: ClusterLabLauncher = NoOpClusterLabLauncher,
     gpxRoute: @Composable () -> Unit = {},
 ) {
@@ -167,6 +169,7 @@ fun SettingsScreen(
                     onIntent = onIntent,
                     onOpenSubScreen = { activeSubScreen = it },
                     onOpenUpdates = onOpenUpdates,
+                    onOpenBackup = onOpenBackup,
                     onOpenCredits = { showCreditsSheet = true },
                     modifier = listModifier,
                     contentPadding = contentPadding,
@@ -432,6 +435,7 @@ private fun SettingsHubContent(
     onIntent: (SettingsUiIntent) -> Unit,
     onOpenSubScreen: (SettingsSubScreen) -> Unit,
     onOpenUpdates: () -> Unit,
+    onOpenBackup: () -> Unit,
     onOpenCredits: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -594,6 +598,13 @@ private fun SettingsHubContent(
                     title = stringResource(R.string.settings_hub_advanced_title),
                     subtitle = advancedSummary,
                     onClick = { onOpenSubScreen(SettingsSubScreen.ADVANCED) },
+                )
+                SettingsHubDivider()
+                SettingsHubRow(
+                    icon = Icons.Default.SaveAlt,
+                    title = stringResource(R.string.backup_title),
+                    subtitle = stringResource(R.string.backup_hub_desc),
+                    onClick = onOpenBackup,
                 )
                 SettingsHubDivider()
                 val versionTag = state.appVersionTag.ifBlank {

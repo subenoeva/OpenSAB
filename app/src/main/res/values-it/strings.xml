@@ -871,6 +871,85 @@
     <string name="rides_chip_needs_precise">Per i giri serve la posizione esatta</string>
     <string name="rides_chip_allow">Consenti</string>
     <string name="rides_chip_cd_switch">Registra i giri</string>
+    <!-- Backup and import -->
+    <string name="backup_title">Backup e importazione</string>
+    <string name="backup_hub_desc">Impostazioni e giri in un solo file · GPX</string>
+    <string name="backup_cd_back">Indietro</string>
+    <string name="backup_export_title">Salva un backup</string>
+    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, con titoli e note e senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni, le moto associate e i dati di manutenzione non sono inclusi. Se non spunti la casella qui sotto, non lo sono nemmeno le risposte e i messaggi rapidi che hai scritto, né la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
+    <string name="backup_sensitive">Includi i dati sensibili</string>
+    <string name="backup_sensitive_desc">Contatto di emergenza, webhook del garage e relativi token, le risposte e i messaggi rapidi che hai scritto, con cosa parte il tuo lettore, oltre al nome e all\'indirizzo Bluetooth della moto di ogni giro. Vale per un solo backup.</string>
+    <string name="backup_sensitive_warning">Il file non è cifrato. Chi lo ottiene può leggere il numero di telefono e le tue frasi, identificare la tua moto e usare i webhook, che forse aprono il tuo garage.</string>
+    <string name="backup_export_action">Salva backup</string>
+    <string name="backup_restore_title">Ripristina un backup</string>
+    <string name="backup_restore_desc">Vedi cosa contiene il file prima che cambi qualcosa. I giri già presenti su questo telefono restano come sono. I giri ripristinati non aggiungono chilometri alla manutenzione.</string>
+    <string name="backup_restore_action">Scegli backup</string>
+    <string name="backup_gpx_title">Importa giri GPX</string>
+    <string name="backup_gpx_desc">Aggiunge al tuo diario giri registrati con altre app. I file devono contenere l\'ora di ogni punto. Non aggiungono chilometri alla manutenzione.</string>
+    <string name="backup_gpx_action">Scegli file GPX</string>
+    <string name="backup_working">Operazione in corso…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d giro di un\'importazione precedente non è ancora nel diario perché il suo posto è occupato. Resta salvato su questo telefono e OpenSAB riprova a ogni avvio.</item>
+        <item quantity="other">%d giri di un\'importazione precedente non sono ancora nel diario perché il loro posto è occupato. Restano salvati su questo telefono e OpenSAB riprova a ogni avvio.</item>
+    </plurals>
+    <string name="backup_confirm_restore_title">Ripristinare questo backup?</string>
+    <string name="backup_confirm_gpx_title">Importare questi giri?</string>
+    <plurals name="backup_confirm_rides">
+        <item quantity="one">Verrà aggiunto %d giro.</item>
+        <item quantity="other">Verranno aggiunti %d giri.</item>
+    </plurals>
+    <plurals name="backup_confirm_present">
+        <item quantity="one">%d giro è già su questo telefono e verrà saltato.</item>
+        <item quantity="other">%d giri sono già su questo telefono e verranno saltati.</item>
+    </plurals>
+    <plurals name="backup_confirm_refused">
+        <item quantity="one">%d file non è utilizzabile e verrà saltato.</item>
+        <item quantity="other">%d file non sono utilizzabili e verranno saltati.</item>
+    </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d azione del garage nel backup è incompleta o sconosciuta a questa versione e verrà saltata.</item>
+        <item quantity="other">%d azioni del garage nel backup sono incomplete o sconosciute a questa versione e verranno saltate.</item>
+    </plurals>
+    <plurals name="backup_confirm_expiring">
+        <item quantity="one">%d giro è più vecchio di quanto conserva il diario e verrà eliminato alla prossima connessione. Per tenerlo, cambia \"Conserva i giri\" o aggiungilo ai preferiti.</item>
+        <item quantity="other">%d giri sono più vecchi di quanto conserva il diario e verranno eliminati alla prossima connessione. Per tenerli, cambia \"Conserva i giri\" o aggiungili ai preferiti.</item>
+    </plurals>
+    <string name="backup_confirm_settings">Le impostazioni del backup sostituiranno quelle di questo telefono.</string>
+    <string name="backup_confirm_not_sensitive">Il contatto di emergenza e le azioni del garage di questo telefono restano come sono.</string>
+    <string name="backup_confirm_no_phrases">Le risposte e i messaggi rapidi che hai scritto su questo telefono, e con cosa parte il tuo lettore, restano come sono.</string>
+    <string name="backup_confirm_no_motorcycle">I giri resteranno senza moto assegnata: questo backup è stato fatto senza dati sensibili.</string>
+    <string name="backup_confirm_contact">Contatto di emergenza: %1$s</string>
+    <string name="backup_confirm_garage">Azioni del garage: %1$s</string>
+    <string name="backup_confirm_trust">Ripristina solo file che hai creato tu.</string>
+    <string name="backup_confirm_restore">Ripristina</string>
+    <string name="backup_confirm_import">Importa</string>
+    <plurals name="backup_done_saved">
+        <item quantity="one">Backup salvato con %d giro.</item>
+        <item quantity="other">Backup salvato con %d giri.</item>
+    </plurals>
+    <plurals name="backup_done_incomplete">
+        <item quantity="one">Non è stato possibile salvare per intero %d giro: è in registrazione o non è leggibile.</item>
+        <item quantity="other">Non è stato possibile salvare per intero %d giri: sono in registrazione o non sono leggibili.</item>
+    </plurals>
+    <string name="backup_done_sensitive">Contiene i dati sensibili.</string>
+    <string name="backup_done_not_sensitive">Non contiene dati sensibili.</string>
+    <string name="backup_done_restored">Backup ripristinato.</string>
+    <string name="backup_done_safety_kept">Il rilevamento incidenti di questo telefono è stato mantenuto.</string>
+    <string name="backup_done_imported">Giri importati.</string>
+    <string name="backup_nothing_new">Tutti i giri di questi file sono già su questo telefono.</string>
+    <string name="backup_error_save">Non è stato possibile salvare il backup. Controlla lo spazio libero e riprova.</string>
+    <string name="backup_error_save_too_large">Il backup non è stato salvato: i tuoi dati superano quanto può contenere. Accorcia i corpi dei webhook o le risposte rapide molto lunghi e riprova.</string>
+    <string name="backup_error_save_check">Il backup non è stato salvato: non ha superato la propria verifica.</string>
+    <string name="backup_error_open">Non è stato possibile leggere il file. Non è cambiato nulla.</string>
+    <string name="backup_error_not_backup">Non è un backup di OpenSAB. Non è cambiato nulla.</string>
+    <string name="backup_error_newer">Questo backup è stato creato con una versione più recente di OpenSAB. Aggiorna l\'app e riprova.</string>
+    <string name="backup_error_damaged">Il backup è danneggiato. Non è cambiato nulla.</string>
+    <string name="backup_error_too_large">Il file è troppo grande per essere importato. Non è cambiato nulla.</string>
+    <string name="backup_error_not_gpx">Non è un file GPX valido. Non è cambiato nulla.</string>
+    <string name="backup_error_gpx_no_track">Il GPX non contiene alcun percorso registrato. Non è cambiato nulla.</string>
+    <string name="backup_error_gpx_no_times">Il GPX non contiene orari: è un itinerario pianificato, non un giro registrato. Non è cambiato nulla.</string>
+    <string name="backup_error_apply">Non è stato possibile completare l\'operazione. Tutto è rimasto com\'era.</string>
+    <string name="backup_error_apply_later">Non è stato possibile completare l\'operazione. OpenSAB rimetterà tutto com\'era al prossimo avvio.</string>
     <string name="settings_rides_title">Diario dei giri</string>
     <string name="settings_rides_open">Impostazioni del diario dei giri</string>
     <string name="settings_rides_open_on">Attivo: ogni sessione registra il suo percorso su questo telefono</string>

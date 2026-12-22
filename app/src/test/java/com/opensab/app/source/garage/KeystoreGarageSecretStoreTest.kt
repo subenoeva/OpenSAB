@@ -1,9 +1,13 @@
 package com.opensab.app.source.garage
 
 import com.opensab.sab.session.crypto.KeyValueStore
+import com.opensab.domain.garage.TokenChange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.concurrent.thread
 
 class KeystoreGarageSecretStoreTest {
 
@@ -46,5 +50,38 @@ class KeystoreGarageSecretStoreTest {
         assertNull(store.getToken("g1", "https://other.local/hook"))
         assertNull(kv.getString("garage_token_g1"))
         assertEquals("tok-g10", store.getToken("g10", "https://ha.local/hook"))
+    }
+
+    @Test
+    fun tokensAreReplacedAllOrNoneAndOnlyIfNobodyChangedThem() {
+        val url = "https://ha.local/hook"
+        val store = KeystoreGarageSecretStore(FakeKeyValueStore())
+        store.setToken("a", url, "a1")
+        val changes = listOf(TokenChange("a", url, "a1", "a2"), TokenChange("b", url, "b1", null))
+
+        store.setToken("b", url, "by the rider")
+        assertFalse(store.replaceTokens(changes))
+        assertEquals("a1", store.getToken("a", url))
+        assertEquals("by the rider", store.getToken("b", url))
+
+        store.setToken("b", url, "b1")
+        assertTrue(store.replaceTokens(changes))
+        assertEquals("a2", store.getToken("a", url))
+        assertNull(store.getToken("b", url))
+        assertTrue("again, after a cut", store.replaceTokens(changes))
+    }
+
+    /** A token saved at any time is the one that stays. */
+    @Test
+    fun aTokenSavedMeanwhileIsNeverLost() {
+        val url = "https://ha.local/hook"
+        repeat(200) {
+            val store = KeystoreGarageSecretStore(FakeKeyValueStore())
+            store.setToken("a", url, "restored")
+            val rider = thread { store.setToken("a", url, "edited") }
+            store.replaceTokens(listOf(TokenChange("a", url, "restored", "mine")))
+            rider.join()
+            assertEquals("edited", store.getToken("a", url))
+        }
     }
 }

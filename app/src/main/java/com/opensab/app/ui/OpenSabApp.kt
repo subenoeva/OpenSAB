@@ -54,6 +54,7 @@ import com.opensab.app.ui.dashboard.DashboardUiEvent
 import com.opensab.app.ui.dashboard.DashboardViewModel
 import com.opensab.app.ui.navigation.AppRoute
 import com.opensab.app.ui.permissions.PermissionsRoute
+import com.opensab.app.ui.backup.BackupRoute
 import com.opensab.app.ui.rides.RideChip
 import com.opensab.app.ui.rides.RideChipState
 import com.opensab.app.ui.rides.RideDetailScreen
@@ -486,6 +487,9 @@ private fun OpenSabNavigation(
 
             MaintenanceScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
+        entry<AppRoute.Backup> {
+            BackupRoute(onBack = { dispatch(TabAction.Pop) }, modifier = Modifier.fillMaxSize())
+        }
         entry<AppRoute.Sessions> {
             val viewModel: SessionsViewModel = hiltViewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -619,6 +623,7 @@ private fun SettingsRoute(
         initialSubScreen = initialSubScreen,
         onExitSubScreen = onExitSubScreen,
         onOpenUpdates = onOpenUpdates,
+        onOpenBackup = { dispatch(TabAction.Push(AppRoute.Backup)) },
         gpxRoute = { GpxRouteRoute() },
     )
 }

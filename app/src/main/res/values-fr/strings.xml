@@ -842,16 +842,16 @@
     <string name="backup_hub_desc">Réglages et trajets dans un seul fichier · GPX</string>
     <string name="backup_cd_back">Retour</string>
     <string name="backup_export_title">Enregistrer une sauvegarde</string>
-    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session, les motos associées et les données d\'entretien ne sont pas inclus et, si tu ne coches pas la case ci-dessous, la moto de chaque trajet non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
+    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, avec leurs titres et notes et sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session, les motos associées et les données d\'entretien ne sont pas inclus. Si tu ne coches pas la case ci-dessous, les réponses et messages rapides que tu as écrits et la moto de chaque trajet ne le sont pas non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
     <string name="backup_sensitive">Inclure les données sensibles</string>
-    <string name="backup_sensitive_desc">Contact d\'urgence, webhooks du garage et leurs jetons, ainsi que le nom et l\'adresse Bluetooth de la moto de chaque trajet. Valable pour une seule sauvegarde.</string>
-    <string name="backup_sensitive_warning">Le fichier n\'est pas chiffré. Quiconque l\'obtient peut lire le numéro de téléphone, identifier ta moto et utiliser les webhooks, qui ouvrent peut-être ton garage.</string>
+    <string name="backup_sensitive_desc">Contact d\'urgence, webhooks du garage et leurs jetons, réponses et messages rapides que tu as écrits, ce que ton lecteur joue en premier, ainsi que le nom et l\'adresse Bluetooth de la moto de chaque trajet. Valable pour une seule sauvegarde.</string>
+    <string name="backup_sensitive_warning">Le fichier n\'est pas chiffré. Quiconque l\'obtient peut lire le numéro de téléphone et tes phrases, identifier ta moto et utiliser les webhooks, qui ouvrent peut-être ton garage.</string>
     <string name="backup_export_action">Enregistrer</string>
     <string name="backup_restore_title">Restaurer une sauvegarde</string>
-    <string name="backup_restore_desc">Tu vois ce que contient le fichier avant tout changement. Les trajets déjà présents sur ce téléphone restent tels quels.</string>
+    <string name="backup_restore_desc">Tu vois ce que contient le fichier avant tout changement. Les trajets déjà présents sur ce téléphone restent tels quels. Les trajets restaurés n\'ajoutent aucune distance à l\'entretien.</string>
     <string name="backup_restore_action">Choisir une sauvegarde</string>
     <string name="backup_gpx_title">Importer des trajets GPX</string>
-    <string name="backup_gpx_desc">Ajoute à ton journal des trajets enregistrés avec d\'autres applis. Les fichiers doivent contenir l\'heure de chaque point.</string>
+    <string name="backup_gpx_desc">Ajoute à ton journal des trajets enregistrés avec d\'autres applis. Les fichiers doivent contenir l\'heure de chaque point. Ils n\'ajoutent aucune distance à l\'entretien.</string>
     <string name="backup_gpx_action">Choisir des fichiers GPX</string>
     <string name="backup_working">En cours…</string>
     <plurals name="backup_waiting">
@@ -876,8 +876,9 @@
         <item quantity="one">%d trajet est plus ancien que ce que conserve le journal et sera supprimé à la prochaine connexion. Pour le garder, change \"Conserver les trajets\" ou ajoute-le aux favoris.</item>
         <item quantity="other">%d trajets sont plus anciens que ce que conserve le journal et seront supprimés à la prochaine connexion. Pour les garder, change \"Conserver les trajets\" ou ajoute-les aux favoris.</item>
     </plurals>
-    <string name="backup_confirm_settings">Tous tes réglages seront remplacés.</string>
+    <string name="backup_confirm_settings">Les réglages de la sauvegarde remplaceront ceux de ce téléphone.</string>
     <string name="backup_confirm_not_sensitive">Le contact d\'urgence et les actions de garage de ce téléphone restent tels quels.</string>
+    <string name="backup_confirm_no_phrases">Les réponses et messages rapides que tu as écrits sur ce téléphone, et ce que ton lecteur joue en premier, restent tels quels.</string>
     <string name="backup_confirm_no_motorcycle">Les trajets n\'auront aucune moto attribuée : cette sauvegarde a été faite sans données sensibles.</string>
     <string name="backup_confirm_contact">Contact d\'urgence : %1$s</string>
     <string name="backup_confirm_garage">Actions de garage : %1$s</string>

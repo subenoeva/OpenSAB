@@ -859,16 +859,16 @@
     <string name="backup_hub_desc">Ajustes y rutas en un archivo · GPX</string>
     <string name="backup_cd_back">Volver</string>
     <string name="backup_export_title">Guardar una copia</string>
-    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye los registros de sesión, las motos emparejadas ni los datos de mantenimiento y, si no marcas la casilla de abajo, tampoco con qué moto se hizo cada ruta: al restaurarlas quedan sin moto asignada.</string>
+    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, con sus títulos y notas y sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye los registros de sesión, las motos emparejadas ni los datos de mantenimiento. Si no marcas la casilla de abajo, tampoco las respuestas y los avisos rápidos que hayas escrito ni con qué moto se hizo cada ruta: al restaurarlas quedan sin moto asignada.</string>
     <string name="backup_sensitive">Incluir datos sensibles</string>
-    <string name="backup_sensitive_desc">Contacto de emergencia, webhooks del garaje y sus tokens, y el nombre y la dirección Bluetooth de la moto de cada ruta. Vale para una sola copia.</string>
-    <string name="backup_sensitive_warning">El archivo no va cifrado. Quien lo consiga podrá leer el teléfono, identificar tu moto y usar los webhooks, que quizá abran tu garaje.</string>
+    <string name="backup_sensitive_desc">Contacto de emergencia, webhooks del garaje y sus tokens, las respuestas y los avisos rápidos que hayas escrito, con qué empieza el reproductor, y el nombre y la dirección Bluetooth de la moto de cada ruta. Vale para una sola copia.</string>
+    <string name="backup_sensitive_warning">El archivo no va cifrado. Quien lo consiga podrá leer el teléfono y tus frases, identificar tu moto y usar los webhooks, que quizá abran tu garaje.</string>
     <string name="backup_export_action">Guardar copia</string>
     <string name="backup_restore_title">Restaurar una copia</string>
-    <string name="backup_restore_desc">Verás qué contiene el archivo antes de cambiar nada. Las rutas que ya están en este móvil se quedan como están.</string>
+    <string name="backup_restore_desc">Verás qué contiene el archivo antes de cambiar nada. Las rutas que ya están en este móvil se quedan como están. Las rutas restauradas no suman kilómetros en Mantenimiento.</string>
     <string name="backup_restore_action">Elegir copia</string>
     <string name="backup_gpx_title">Importar rutas GPX</string>
-    <string name="backup_gpx_desc">Añade a tu diario rutas grabadas con otras apps. Los archivos deben incluir la hora de cada punto.</string>
+    <string name="backup_gpx_desc">Añade a tu diario rutas grabadas con otras apps. Los archivos deben incluir la hora de cada punto. No suman kilómetros en Mantenimiento.</string>
     <string name="backup_gpx_action">Elegir archivos GPX</string>
     <string name="backup_working">Trabajando…</string>
     <plurals name="backup_waiting">
@@ -898,8 +898,9 @@
         <item quantity="many">%d rutas son más antiguas de lo que conserva el diario y se borrarán en la próxima conexión. Para conservarlas, cambia \"Conservar rutas\" o márcalas como favoritas.</item>
         <item quantity="other">%d rutas son más antiguas de lo que conserva el diario y se borrarán en la próxima conexión. Para conservarlas, cambia \"Conservar rutas\" o márcalas como favoritas.</item>
     </plurals>
-    <string name="backup_confirm_settings">Se reemplazarán todos tus ajustes.</string>
+    <string name="backup_confirm_settings">Los ajustes de la copia reemplazarán los de este móvil.</string>
     <string name="backup_confirm_not_sensitive">El contacto de emergencia y las acciones de garaje de este móvil se quedan como están.</string>
+    <string name="backup_confirm_no_phrases">Las respuestas y los avisos rápidos que hayas escrito en este móvil, y con qué empieza el reproductor, se quedan como están.</string>
     <string name="backup_confirm_no_motorcycle">Las rutas quedarán sin moto asignada: esta copia se hizo sin datos sensibles.</string>
     <string name="backup_confirm_contact">Contacto de emergencia: %1$s</string>
     <string name="backup_confirm_garage">Acciones de garaje: %1$s</string>

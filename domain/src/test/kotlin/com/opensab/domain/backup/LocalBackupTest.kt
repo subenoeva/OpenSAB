@@ -4,7 +4,9 @@ import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.garage.InMemoryGarageSecretStore
+import com.opensab.domain.garage.TokenChange
 import com.opensab.domain.geo.LatLon
+import com.opensab.domain.maintenance.OdometerLedger
 import com.opensab.domain.ride.MarkerKind
 import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.T0
@@ -30,6 +32,10 @@ import com.opensab.domain.settings.ThemeMode
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,6 +63,12 @@ class LocalBackupTest {
         permissionsIntroSeen = true,
         safety = CrashAlertSettings(enabled = true, emergencyContactName = "Secret-Name", emergencyContactPhone = "+34 600 secret"),
         garage = GarageSettings(enabled = true, actions = listOf(action)),
+        quickReplies = listOf("Secret-Reply"),
+        quickMessages = listOf("Secret-Message"),
+        coldStartMediaId = "secret:media",
+        coldStartMediaLabel = "Secret-List",
+        coldStartMediaPackage = "player",
+        favoriteMediaPackage = "player",
     )
 
     private inner class Phone(
@@ -98,6 +110,11 @@ class LocalBackupTest {
             step()
             real.setToken(actionId, url, token)
             step()
+        }
+
+        override fun replaceTokens(changes: List<TokenChange>): Boolean {
+            step()
+            return real.replaceTokens(changes).also { step() }
         }
 
         override fun removeToken(actionId: String, url: String) {
@@ -431,25 +448,153 @@ class LocalBackupTest {
         }
     }
 
-    /** Joined rides keep the motorcycle of each segment, in the backup and out of it. */
-    @Test
-    fun aRestoredRideCountsForTheBikesThatRodeIt() = runTest {
-        val old = Phone(this, "old")
-        old.record("s1")
-        old.store.submit(RideCommand.Open("s2", 8, "0A:0B", "Other", T0 + 9_000_000, mergeWindowMillis = 0))
-        old.store.submit(RideCommand.Append("s2", (0 until 20).map { fixAt(9_000L + it, east(LatLon(42.5, -8.8), it * 10.0), speed = 10.0) }, emptyList()))
-        old.store.submit(RideCommand.Close("s2", CloseKind.SESSION_CLOSED, "test", T0 + 9_019_000))
-        old.store.flush()
-        old.store.submit(RideCommand.JoinWithPrevious(old.store.rides.value.first().id))
-        for (sensitive in listOf(true, false)) {
-            old.backup.write(file(), sensitive)
-            val new = Phone(this, "new$sensitive")
-            new.backup.apply(new.backup.read(file()))
-            new.store.flush()
-            val owners = new.store.rides.value.single().mileage.associate { it.segmentId to it.vehicleAddress }
-            assertEquals(if (sensitive) mapOf("s1" to "F8:55", "s2" to "0A:0B") else mapOf("s1" to null, "s2" to null), owners)
-            assertEquals(if (sensitive) 2 else 0, new.store.pendingMileage.value.size)
+    /** Runs [edit] once, right after the undo reads the token of [slot], which it needs to compare. */
+    private class EditedWhileCompared(private val real: GarageSecretStore, private val slot: String, private val edit: () -> Unit) : GarageSecretStore by real {
+        private var left = true
+
+        override fun getToken(actionId: String, url: String): String? = real.getToken(actionId, url).also {
+            if (actionId == slot && left) { left = false; edit() }
         }
+    }
+
+    @Test
+    fun aTokenSavedWhileTheUndoComparesIsNeverOverwritten() = runTest {
+        val old = Phone(this, "old", configured)
+        old.secrets.setToken(action.id, action.url, "restored")
+        old.backup.write(file(), includeSensitive = true)
+        for ((had, before) in mapOf("had it" to configured, "brought by the restore" to AppSettings())) {
+            for (moment in listOf("before", "restore-applied:door", "restore-undo:door")) {
+                val name = "$had, $moment"
+                val secrets = InMemoryGarageSecretStore()
+                if (before == configured) secrets.setToken(action.id, action.url, "mine")
+                val phone = Phone(this, name.replace(':', '-'), before, secrets)
+                val cut = LocalBackup(phone.settings, secrets, phone.store, object : RideImporter by phone.store {
+                    override suspend fun commit(staged: StagedImport) = throw Killed()
+                }, phone.journal, { T0 + 86_400_000L }, StandardTestDispatcher(testScheduler))
+                assertFalse(name, lives { cut.apply(cut.read(file())) })
+
+                val edit = { secrets.setToken(action.id, action.url, "edited") }
+                if (moment == "before") edit()
+                val next = Phone(this, name.replace(':', '-'), secrets = EditedWhileCompared(secrets, moment, edit), settingsStore = phone.settingsStore)
+                assertTrue(name, next.backup.recover())
+                assertEquals(name, "edited", secrets.getToken(action.id, action.url))
+                assertEquals("$name: a token without its action is lost", listOf(action), phone.settingsStore.getSettings().garage.actions)
+                assertEquals("$name: the rest is undone", before.themeMode, phone.settingsStore.getSettings().themeMode)
+            }
+        }
+    }
+
+    /** Changes one setting at a time, so nothing hides behind another. */
+    @Test
+    fun aKeyTheBackupDoesNotHaveChangesNothingHere() = runTest {
+        Phone(this, "old", AppSettings()).backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val mine = configured.copy(
+            quickMessagesEnabled = true,
+            autoConnect = false,
+            safety = protecting.copy(enabled = false),
+            rides = RideSettings(retention = RideRetention.ONE_YEAR, exportTrimMeters = 300),
+        )
+        val settings = Json.parseToJsonElement(good.getValue("settings.json").decodeToString()).jsonObject
+        fun JsonObject.without(path: List<String>): JsonObject = JsonObject(
+            if (path.size == 1) this - path else this + (path[0] to getValue(path[0]).jsonObject.without(path.drop(1))),
+        )
+        val absent = settings.keys.map(::listOf) + listOf("rides", "ai", "safety").flatMap { group -> settings.getValue(group).jsonObject.keys.map { listOf(group, it) } }
+        fun tree(settings: AppSettings) = Json { encodeDefaults = true }.encodeToJsonElement(AppSettings.serializer(), settings)
+        fun at(tree: JsonElement, path: List<String>) = path.fold(tree) { at, key -> at.jsonObject.getValue(key) }
+        for (path in absent) {
+            write(file("less.zip"), good + ("settings.json" to settings.without(path).toString().toByteArray()))
+            val phone = Phone(this, "less " + path.joinToString("."), mine)
+            phone.backup.apply(phone.backup.read(file("less.zip")))
+            assertEquals("$path", at(tree(mine), path), at(tree(phone.settings.getSettings()), path))
+        }
+        write(file("none.zip"), good - "sensitive.json" + ("settings.json" to "{}".toByteArray()))
+        val phone = Phone(this, "none", mine)
+        phone.backup.apply(phone.backup.read(file("none.zip")))
+        assertEquals(mine, phone.settings.getSettings().copy(restoredBy = null))
+    }
+
+    @Test
+    fun aBackupFromBeforeQuickMessagesLeavesThemAsTheyAre() = runTest {
+        Phone(this, "old", AppSettings(themeMode = ThemeMode.DARK)).backup.write(file(), includeSensitive = false)
+        val good = entries(file())
+        val settings = Json.parseToJsonElement(good.getValue("settings.json").decodeToString()).jsonObject
+        write(file("v1.zip"), good + ("settings.json" to JsonObject(settings - listOf("quickMessages", "quickMessagesEnabled")).toString().toByteArray()))
+        val phone = Phone(this, "new", AppSettings(quickMessagesEnabled = true, quickMessages = listOf("Home soon")))
+        phone.backup.apply(phone.backup.read(file("v1.zip")))
+        val now = phone.settings.getSettings()
+        assertEquals(ThemeMode.DARK, now.themeMode)
+        assertEquals(true to listOf("Home soon"), now.quickMessagesEnabled to now.quickMessages)
+    }
+
+    /** What this version cannot read is as good as absent. */
+    @Test
+    fun aValueThisVersionDoesNotKnowChangesNothingHere() = runTest {
+        Phone(this, "old", AppSettings()).backup.write(file(), includeSensitive = false)
+        val good = entries(file())
+        val changed = good.getValue("settings.json").decodeToString().replace("\"themeMode\":\"SYSTEM\"", "\"themeMode\":\"SEPIA\"")
+        assertTrue("SEPIA" in changed)
+        write(file("later.zip"), good + ("settings.json" to changed.toByteArray()))
+        val phone = Phone(this, "new", AppSettings(themeMode = ThemeMode.DARK))
+        phone.backup.apply(phone.backup.read(file("later.zip")))
+        assertEquals(ThemeMode.DARK, phone.settings.getSettings().themeMode)
+    }
+
+    /** Partial sensitive data: a garage without its switch, and an action without its token. */
+    @Test
+    fun whatTheSensitivePartDoesNotHaveChangesNothingHere() = runTest {
+        Phone(this, "old", configured).backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val sensitive = Json.parseToJsonElement(good.getValue("sensitive.json").decodeToString()).jsonObject
+        val garage = sensitive.getValue("garage").jsonObject
+        write(file("less.zip"), good + ("sensitive.json" to JsonObject(sensitive - "tokens" + ("garage" to JsonObject(garage - "enabled"))).toString().toByteArray()))
+        for (on in listOf(true, false)) {
+            val phone = Phone(this, "new$on", AppSettings(garage = GarageSettings(enabled = on)))
+            phone.secrets.setToken(action.id, action.url, "mine")
+            phone.backup.apply(phone.backup.read(file("less.zip")))
+            assertEquals(GarageSettings(on, listOf(action)), phone.settings.getSettings().garage)
+            assertEquals("mine", phone.secrets.getToken(action.id, action.url))
+        }
+    }
+
+    @Test
+    fun theRidersOwnPhrasesGoInOnlyWithTheSensitiveData() = runTest {
+        val old = Phone(this, "old", configured)
+        val mine = AppSettings(quickReplies = listOf("mine"), quickMessages = listOf("my own"))
+        for (sensitive in listOf(false, true)) {
+            old.backup.write(file(), sensitive)
+            val said = entries(file()).values.any { "secret-reply" in it.decodeToString().lowercase() || "secret-message" in it.decodeToString().lowercase() }
+            assertEquals(sensitive, said)
+            val phone = Phone(this, "new$sensitive", mine)
+            phone.backup.apply(phone.backup.read(file()))
+            val now = phone.settings.getSettings()
+            val from = if (sensitive) configured else mine
+            assertEquals(from.quickReplies to from.quickMessages, now.quickReplies to now.quickMessages)
+            assertEquals(from.coldStartMediaId, now.coldStartMediaId)
+        }
+        // A file that holds them outside the sensitive part gets nothing in: the screen says they stay.
+        old.backup.write(file(), includeSensitive = false)
+        val made = entries(file()).let { good ->
+            good + ("settings.json" to good.getValue("settings.json").decodeToString().replaceFirst("{", "{\"quickReplies\":[\"theirs\"],").toByteArray())
+        }
+        write(file("made.zip"), made)
+        val phone = Phone(this, "made", mine)
+        phone.backup.apply(phone.backup.read(file("made.zip")))
+        assertEquals(listOf("mine"), phone.settings.getSettings().quickReplies)
+    }
+
+    /** Maintenance is not in the backup, so its distances are not either: not even which motorcycle made each segment. */
+    @Test
+    fun aRestoredRideAddsNoDistanceToAnyMotorcycle() = runTest {
+        val old = Phone(this, "old").apply { record("s1") }
+        old.backup.write(file(), includeSensitive = true)
+        val new = Phone(this, "new")
+        new.backup.apply(new.backup.read(file()))
+        val ride = new.store.rides.value.single()
+        assertEquals("the ride still says which one it was", "F8:55", ride.vehicleAddress)
+        assertEquals(listOf(null), ride.mileage.map { it.vehicleAddress })
+        assertEquals(0, new.store.pendingMileage.value.size)
+        assertEquals(0.0, OdometerLedger().reconcile("F8:55", new.store.rides.value).totalMeters, 0.0)
     }
 
     @Test
@@ -683,7 +828,7 @@ class LocalBackupTest {
         val huge = "x".repeat(1024 * 1024)
         val body = Phone(this, "body", configured.copy(garage = GarageSettings(actions = listOf(action.copy(body = huge)))))
         val replies = Phone(this, "replies", AppSettings(quickReplies = listOf(huge)))
-        for ((phone, sensitive) in listOf(body to true, replies to false)) {
+        for ((phone, sensitive) in listOf(body to true, replies to true)) {
             try {
                 phone.backup.write(file(), sensitive)
                 fail("written, though it could never be restored")

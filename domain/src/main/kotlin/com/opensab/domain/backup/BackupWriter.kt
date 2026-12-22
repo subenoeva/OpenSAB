@@ -25,7 +25,7 @@ internal class BackupWriter(out: OutputStream, private val nowMillis: Long, priv
     private val written = mutableSetOf<String>()
 
     fun settings(settings: AppSettings) =
-        entry(BackupFormat.SETTINGS, BackupFormat.json.encodeToString(AppSettings.serializer(), BackupSettings.withoutSensitive(settings)).encodeToByteArray())
+        entry(BackupFormat.SETTINGS, BackupSettings.public(settings).toString().encodeToByteArray())
 
     fun sensitive(sensitive: SensitiveSettings) =
         entry(BackupFormat.SENSITIVE, BackupFormat.json.encodeToString(SensitiveSettings.serializer(), sensitive).encodeToByteArray())
@@ -36,7 +36,7 @@ internal class BackupWriter(out: OutputStream, private val nowMillis: Long, priv
      */
     fun ride(ride: LoadedRide, withMotorcycle: Boolean): Boolean {
         val segments = ride.segments.filter { it.document != null && it.readable && it.fixes.isNotEmpty() }
-        val document = ride.document.copy(segmentIds = segments.map { it.document!!.id }, summary = null, unsupported = false)
+        val document = ride.document.copy(segmentIds = segments.map { it.document!!.id }, summary = null, unsupported = false, mileage = emptyList())
             .let { if (withMotorcycle) it else BackupSettings.withoutMotorcycle(it) }
         if (!RideImportRules.accepts(segments.map { it.fixes }, nowMillis)) return false
         if (!RideIds.isValid(document.id) || !document.segmentIds.all(RideIds::isValid)) return false

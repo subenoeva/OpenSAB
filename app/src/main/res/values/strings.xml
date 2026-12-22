@@ -858,16 +858,16 @@
     <string name="backup_hub_desc">Settings and rides in one file · GPX</string>
     <string name="backup_cd_back">Back</string>
     <string name="backup_export_title">Save a backup</string>
-    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs, paired motorcycles and maintenance data are not included, and unless you tick the box below, neither is which motorcycle made each ride: restored rides then have none assigned.</string>
+    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, with their titles and notes and without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs, paired motorcycles and maintenance data are not included. Unless you tick the box below, neither are the quick replies and messages you have written, nor which motorcycle made each ride: restored rides then have none assigned.</string>
     <string name="backup_sensitive">Include sensitive data</string>
-    <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens, and the name and Bluetooth address of the motorcycle of each ride. It applies to one backup only.</string>
-    <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number, identify your motorcycle and use the webhooks, which may open your garage.</string>
+    <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens, the quick replies and messages you have written, what your player starts with, and the name and Bluetooth address of the motorcycle of each ride. It applies to one backup only.</string>
+    <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number and your phrases, identify your motorcycle and use the webhooks, which may open your garage.</string>
     <string name="backup_export_action">Save backup</string>
     <string name="backup_restore_title">Restore a backup</string>
-    <string name="backup_restore_desc">You see what is in the file before anything changes. Rides already on this phone are kept as they are.</string>
+    <string name="backup_restore_desc">You see what is in the file before anything changes. Rides already on this phone are kept as they are. Restored rides do not add distance to Maintenance.</string>
     <string name="backup_restore_action">Choose backup</string>
     <string name="backup_gpx_title">Import GPX rides</string>
-    <string name="backup_gpx_desc">Adds rides recorded by other apps to your ride log. The files need the time of each point.</string>
+    <string name="backup_gpx_desc">Adds rides recorded by other apps to your ride log. The files need the time of each point. They do not add distance to Maintenance.</string>
     <string name="backup_gpx_action">Choose GPX files</string>
     <string name="backup_working">Working…</string>
     <plurals name="backup_waiting">
@@ -892,8 +892,9 @@
         <item quantity="one">%d ride is older than the ride log keeps and will be deleted at the next connection. Change \"Keep rides\" or mark it as a favourite to keep it.</item>
         <item quantity="other">%d rides are older than the ride log keeps and will be deleted at the next connection. Change \"Keep rides\" or mark them as favourites to keep them.</item>
     </plurals>
-    <string name="backup_confirm_settings">All your settings will be replaced.</string>
+    <string name="backup_confirm_settings">The settings in the backup will replace the ones on this phone.</string>
     <string name="backup_confirm_not_sensitive">The emergency contact and garage actions of this phone stay as they are.</string>
+    <string name="backup_confirm_no_phrases">The quick replies and messages you have written on this phone, and what your player starts with, stay as they are.</string>
     <string name="backup_confirm_no_motorcycle">The rides have no motorcycle assigned: this backup was made without sensitive data.</string>
     <string name="backup_confirm_contact">Emergency contact: %1$s</string>
     <string name="backup_confirm_garage">Garage actions: %1$s</string>

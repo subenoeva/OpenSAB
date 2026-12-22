@@ -171,14 +171,14 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun aBackupWithoutSensitiveDataSaysTheRidesComeWithoutAMotorcycle() {
+    fun aBackupWithoutSensitiveDataSaysWhatItLeavesOut() {
         val old = old()
-        val line = BackupLine.Text(R.string.backup_confirm_no_motorcycle)
+        val lines = listOf(R.string.backup_confirm_no_phrases, R.string.backup_confirm_no_motorcycle).map { BackupLine.Text(it) }
         for (sensitive in listOf(false, true)) {
             old.send(BackupUiIntent.SetIncludeSensitive(sensitive)) { it.includeSensitive == sensitive }
             old.send(BackupUiIntent.Export("doc$sensitive")) { "doc$sensitive" in documents && it.result != null }
             val asked = Phone("new$sensitive").send(BackupUiIntent.OpenBackup("doc$sensitive")) { it.confirmation != null }
-            assertEquals(!sensitive, line in asked.confirmation!!.lines)
+            assertEquals(if (sensitive) emptyList() else lines, asked.confirmation!!.lines.filter { it in lines })
         }
     }
 
@@ -208,6 +208,7 @@ class BackupViewModelTest {
         documents["new"] = ByteArray(0)
         documents["older"] = "an older backup".toByteArray()
         for (document in listOf("new", "older")) {
+            phone.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
             val state = phone.send(BackupUiIntent.Export(document)) { it.result != null }
             assertEquals(R.string.backup_error_save_too_large, line(state))
         }

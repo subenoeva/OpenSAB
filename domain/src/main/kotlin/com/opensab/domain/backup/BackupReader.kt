@@ -11,6 +11,8 @@ import com.opensab.domain.ride.store.TrackCodec
 import com.opensab.domain.ride.store.UnsupportedTrackVersionException
 import com.opensab.domain.settings.AppSettings
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
@@ -31,7 +33,8 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
     private val manifest: BackupManifest
     private var unpacked = 0L
 
-    val settings: AppSettings
+    /** Only the keys the backup has, and never a sensitive one. */
+    val settings: JsonObject
     val sensitive: SensitiveSettings?
 
     init {
@@ -46,8 +49,8 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         try {
             manifest = readManifest()
             index()
-            settings = decode(AppSettings.serializer(), BackupFormat.SETTINGS)
-            sensitive = if (BackupFormat.SENSITIVE in entries) decode(SensitiveSettings.serializer(), BackupFormat.SENSITIVE) else null
+            settings = BackupSettings.public(tree(AppSettings.serializer(), BackupFormat.SETTINGS))
+            sensitive = if (BackupFormat.SENSITIVE in entries) sensitive() else null
             if (sensitive?.isValid() == false) throw BackupException(BackupProblem.DAMAGED)
             if (rideIds().size != manifest.rides) throw BackupException(BackupProblem.DAMAGED)
         } catch (e: Throwable) {
@@ -115,7 +118,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
             }
         }
         if (!RideImportRules.accepts(segments.map { it.fixes }, nowMillis)) throw BackupException(BackupProblem.DAMAGED)
-        val clean = document.copy(summary = null, unsupported = false)
+        val clean = document.copy(summary = null, unsupported = false, mileage = emptyList())
         // The motorcycle is sensitive: a file without that part has none to give.
         return RideToImport(if (sensitive == null) BackupSettings.withoutMotorcycle(clean) else clean, segments)
     }
@@ -144,8 +147,19 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         return SegmentToImport(document.copy(endMillis = end), fixes, events)
     }
 
-    private fun <T> decode(serializer: DeserializationStrategy<T>, name: String): T =
-        damagedIfItThrows { BackupFormat.json.decodeFromString(serializer, text(name)) }
+    private fun sensitive(): SensitiveSettings {
+        val tree = tree(SensitiveSettings.serializer(), BackupFormat.SENSITIVE)
+        val read = BackupFormat.json.decodeFromJsonElement(SensitiveSettings.serializer(), tree)
+        var settings = BackupSettings.sensitive(read.settings)
+        // Apart from the actions, so that a backup without it leaves the one here.
+        (tree["garage"] as? JsonObject)?.get("enabled")?.let { settings = JsonObject(settings + ("garage" to JsonObject(mapOf("enabled" to it)))) }
+        return read.copy(settings = settings)
+    }
+
+    /** As it is in the file, which tells what is not there, once it is known that [serializer] can read it. */
+    private fun tree(serializer: DeserializationStrategy<*>, name: String): JsonObject = damagedIfItThrows {
+        BackupFormat.json.parseToJsonElement(text(name)).also { BackupFormat.json.decodeFromJsonElement(serializer, it) }.jsonObject
+    }
 
     private fun <T> damagedIfItThrows(block: () -> T): T = try {
         block()

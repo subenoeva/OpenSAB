@@ -842,16 +842,16 @@
     <string name="backup_hub_desc">Definições e viagens num só ficheiro · GPX</string>
     <string name="backup_cd_back">Voltar</string>
     <string name="backup_export_title">Guardar uma cópia</string>
-    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões, as motas emparelhadas e os dados de manutenção não são incluídos e, se não marcares a caixa abaixo, também não vai a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
+    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, com os títulos e as notas e sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões, as motas emparelhadas e os dados de manutenção não são incluídos. Se não marcares a caixa abaixo, também não vão as respostas e as mensagens rápidas que escreveste nem a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
     <string name="backup_sensitive">Incluir dados sensíveis</string>
-    <string name="backup_sensitive_desc">Contacto de emergência, webhooks da garagem e os respetivos tokens, e o nome e o endereço Bluetooth da mota de cada viagem. Vale para uma só cópia.</string>
-    <string name="backup_sensitive_warning">O ficheiro não está cifrado. Quem o obtiver pode ler o número de telefone, identificar a tua mota e usar os webhooks, que talvez abram a tua garagem.</string>
+    <string name="backup_sensitive_desc">Contacto de emergência, webhooks da garagem e os respetivos tokens, as respostas e as mensagens rápidas que escreveste, com que começa o teu leitor, e o nome e o endereço Bluetooth da mota de cada viagem. Vale para uma só cópia.</string>
+    <string name="backup_sensitive_warning">O ficheiro não está cifrado. Quem o obtiver pode ler o número de telefone e as tuas frases, identificar a tua mota e usar os webhooks, que talvez abram a tua garagem.</string>
     <string name="backup_export_action">Guardar cópia</string>
     <string name="backup_restore_title">Restaurar uma cópia</string>
-    <string name="backup_restore_desc">Vês o que o ficheiro contém antes de algo mudar. As viagens que já estão neste telemóvel ficam como estão.</string>
+    <string name="backup_restore_desc">Vês o que o ficheiro contém antes de algo mudar. As viagens que já estão neste telemóvel ficam como estão. As viagens restauradas não somam quilómetros na Manutenção.</string>
     <string name="backup_restore_action">Escolher cópia</string>
     <string name="backup_gpx_title">Importar viagens GPX</string>
-    <string name="backup_gpx_desc">Adiciona ao teu diário viagens gravadas com outras apps. Os ficheiros têm de incluir a hora de cada ponto.</string>
+    <string name="backup_gpx_desc">Adiciona ao teu diário viagens gravadas com outras apps. Os ficheiros têm de incluir a hora de cada ponto. Não somam quilómetros na Manutenção.</string>
     <string name="backup_gpx_action">Escolher ficheiros GPX</string>
     <string name="backup_working">A processar…</string>
     <plurals name="backup_waiting">
@@ -876,8 +876,9 @@
         <item quantity="one">%d viagem é mais antiga do que o diário conserva e será eliminada na próxima ligação. Para a manteres, altera \"Conservar viagens\" ou marca-a como favorita.</item>
         <item quantity="other">%d viagens são mais antigas do que o diário conserva e serão eliminadas na próxima ligação. Para as manteres, altera \"Conservar viagens\" ou marca-as como favoritas.</item>
     </plurals>
-    <string name="backup_confirm_settings">Todas as tuas definições serão substituídas.</string>
+    <string name="backup_confirm_settings">As definições da cópia vão substituir as deste telemóvel.</string>
     <string name="backup_confirm_not_sensitive">O contacto de emergência e as ações da garagem deste telemóvel ficam como estão.</string>
+    <string name="backup_confirm_no_phrases">As respostas e as mensagens rápidas que escreveste neste telemóvel, e com que começa o teu leitor, ficam como estão.</string>
     <string name="backup_confirm_no_motorcycle">As viagens ficarão sem mota atribuída: esta cópia foi feita sem dados sensíveis.</string>
     <string name="backup_confirm_contact">Contacto de emergência: %1$s</string>
     <string name="backup_confirm_garage">Ações da garagem: %1$s</string>

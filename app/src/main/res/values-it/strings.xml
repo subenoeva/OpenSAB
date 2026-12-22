@@ -842,16 +842,16 @@
     <string name="backup_hub_desc">Impostazioni e giri in un solo file · GPX</string>
     <string name="backup_cd_back">Indietro</string>
     <string name="backup_export_title">Salva un backup</string>
-    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni, le moto associate e i dati di manutenzione non sono inclusi e, se non spunti la casella qui sotto, nemmeno la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
+    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, con titoli e note e senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni, le moto associate e i dati di manutenzione non sono inclusi. Se non spunti la casella qui sotto, non lo sono nemmeno le risposte e i messaggi rapidi che hai scritto, né la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
     <string name="backup_sensitive">Includi i dati sensibili</string>
-    <string name="backup_sensitive_desc">Contatto di emergenza, webhook del garage e relativi token, oltre al nome e all\'indirizzo Bluetooth della moto di ogni giro. Vale per un solo backup.</string>
-    <string name="backup_sensitive_warning">Il file non è cifrato. Chi lo ottiene può leggere il numero di telefono, identificare la tua moto e usare i webhook, che forse aprono il tuo garage.</string>
+    <string name="backup_sensitive_desc">Contatto di emergenza, webhook del garage e relativi token, le risposte e i messaggi rapidi che hai scritto, con cosa parte il tuo lettore, oltre al nome e all\'indirizzo Bluetooth della moto di ogni giro. Vale per un solo backup.</string>
+    <string name="backup_sensitive_warning">Il file non è cifrato. Chi lo ottiene può leggere il numero di telefono e le tue frasi, identificare la tua moto e usare i webhook, che forse aprono il tuo garage.</string>
     <string name="backup_export_action">Salva backup</string>
     <string name="backup_restore_title">Ripristina un backup</string>
-    <string name="backup_restore_desc">Vedi cosa contiene il file prima che cambi qualcosa. I giri già presenti su questo telefono restano come sono.</string>
+    <string name="backup_restore_desc">Vedi cosa contiene il file prima che cambi qualcosa. I giri già presenti su questo telefono restano come sono. I giri ripristinati non aggiungono chilometri alla manutenzione.</string>
     <string name="backup_restore_action">Scegli backup</string>
     <string name="backup_gpx_title">Importa giri GPX</string>
-    <string name="backup_gpx_desc">Aggiunge al tuo diario giri registrati con altre app. I file devono contenere l\'ora di ogni punto.</string>
+    <string name="backup_gpx_desc">Aggiunge al tuo diario giri registrati con altre app. I file devono contenere l\'ora di ogni punto. Non aggiungono chilometri alla manutenzione.</string>
     <string name="backup_gpx_action">Scegli file GPX</string>
     <string name="backup_working">Operazione in corso…</string>
     <plurals name="backup_waiting">
@@ -876,8 +876,9 @@
         <item quantity="one">%d giro è più vecchio di quanto conserva il diario e verrà eliminato alla prossima connessione. Per tenerlo, cambia \"Conserva i giri\" o aggiungilo ai preferiti.</item>
         <item quantity="other">%d giri sono più vecchi di quanto conserva il diario e verranno eliminati alla prossima connessione. Per tenerli, cambia \"Conserva i giri\" o aggiungili ai preferiti.</item>
     </plurals>
-    <string name="backup_confirm_settings">Tutte le tue impostazioni verranno sostituite.</string>
+    <string name="backup_confirm_settings">Le impostazioni del backup sostituiranno quelle di questo telefono.</string>
     <string name="backup_confirm_not_sensitive">Il contatto di emergenza e le azioni del garage di questo telefono restano come sono.</string>
+    <string name="backup_confirm_no_phrases">Le risposte e i messaggi rapidi che hai scritto su questo telefono, e con cosa parte il tuo lettore, restano come sono.</string>
     <string name="backup_confirm_no_motorcycle">I giri resteranno senza moto assegnata: questo backup è stato fatto senza dati sensibili.</string>
     <string name="backup_confirm_contact">Contatto di emergenza: %1$s</string>
     <string name="backup_confirm_garage">Azioni del garage: %1$s</string>

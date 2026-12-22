@@ -200,13 +200,14 @@ internal object BackupPresentation {
                     },
                     actions.takeIf { it.isNotEmpty() }?.let { BackupLine.Text(R.string.backup_confirm_garage, short(it.joinToString { action -> action.name })) },
                 ).ifEmpty { listOf(BackupLine.Text(R.string.backup_confirm_not_sensitive)) }
-                val motorcycle = listOfNotNull(
+                val without = listOfNotNull(
+                    BackupLine.Text(R.string.backup_confirm_no_phrases).takeIf { sensitive == null },
                     BackupLine.Text(R.string.backup_confirm_no_motorcycle).takeIf { sensitive == null && pending.staged.rides.isNotEmpty() },
                 )
                 BackupConfirmation(
                     R.string.backup_confirm_restore_title,
                     R.string.backup_confirm_restore,
-                    listOf(BackupLine.Text(R.string.backup_confirm_settings)) + rides + motorcycle + personal + expiring +
+                    listOf(BackupLine.Text(R.string.backup_confirm_settings)) + rides + without + personal + expiring +
                         BackupLine.Text(R.string.backup_confirm_trust),
                 )
             }

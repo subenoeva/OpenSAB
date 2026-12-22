@@ -2,6 +2,7 @@ package com.opensab.domain.backup
 
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageUrlOrigin
+import com.opensab.domain.garage.TokenChange
 import com.opensab.domain.ride.importer.GpxException
 import com.opensab.domain.ride.importer.GpxProblem
 import com.opensab.domain.ride.importer.GpxReader
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -38,7 +40,7 @@ sealed interface PendingImport {
     class Backup internal constructor(
         override val staged: StagedImport,
         override val expiring: Int,
-        internal val settings: AppSettings,
+        internal val settings: JsonObject,
         val sensitive: SensitiveSettings?,
         /** This phone's crash detection protects the rider: it stays, and the one in the backup is not used. */
         val keepsSafety: Boolean,
@@ -127,17 +129,18 @@ class LocalBackup(
         contactPhone = current.safety.emergencyContactPhone,
         garage = current.garage,
         tokens = current.garage.actions.mapNotNull { action -> secrets.getToken(action.id, action.url)?.let { action.id to it } }.toMap(),
+        settings = BackupSettings.sensitive(current),
     )
 
     /** @throws BackupException when [file] is not a backup this version can bring back whole. */
     suspend fun read(file: File): PendingImport.Backup = withContext(io) {
         requireSettled()
         BackupReader(file, clock()).use { backup ->
-            val keepsSafety = BackupSettings.protects(settings.getSettings().safety)
+            val current = settings.getSettings()
             val staged = importer.stage(backup.rides())
-            val retention = backup.settings.rides.retention
+            val retention = BackupSettings.merge(current, backup.settings, backup.sensitive).rides.retention
             val expiring = (library.rides.value + staged.rides).count { retention.expires(it, clock()) }
-            PendingImport.Backup(staged, expiring, backup.settings, backup.sensitive, keepsSafety)
+            PendingImport.Backup(staged, expiring, backup.settings, backup.sensitive, BackupSettings.protects(current.safety))
         }
     }
 
@@ -202,9 +205,7 @@ class LocalBackup(
         try {
             safetyKept = BackupSettings.protects(writeSettings(pending, slots).safety)
             for (slot in slots) {
-                val current = secrets.getToken(slot.actionId, slot.url)
-                if (current != secrets.getToken(slot.undoId, slot.url)) secrets.setToken(slot.undoId, slot.url, current)
-                secrets.setToken(slot.actionId, slot.url, pending.sensitive?.tokens?.get(slot.actionId))
+                if ((1..ATTEMPTS).none { secrets.replaceTokens(listOf(putAside(slot, pending))) }) throw IOException("A token keeps changing")
             }
             importer.commit(pending.staged)
         } catch (failure: Exception) {
@@ -225,13 +226,12 @@ class LocalBackup(
      * @return the settings it replaced.
      */
     private suspend fun writeSettings(pending: PendingImport.Backup, slots: List<TokenSlot>): AppSettings {
-        repeat(WRITE_ATTEMPTS) {
+        repeat(ATTEMPTS) {
             val before = settings.getSettings()
             val after = BackupSettings.merge(before, pending.settings, pending.sensitive).copy(restoredBy = pending.staged.folder)
             RestoreJournal.save(journal, RestoreJournal(pending.staged.folder, before, after, slots))
             for (slot in slots) {
-                secrets.setToken(slot.undoId, slot.url, secrets.getToken(slot.actionId, slot.url))
-                secrets.setToken(slot.appliedId, slot.url, pending.sensitive?.tokens?.get(slot.actionId))
+                putAside(slot, pending)
             }
             var written = false
             settings.updateSettings {
@@ -241,6 +241,15 @@ class LocalBackup(
             if (written) return before
         }
         throw IOException("The settings keep changing")
+    }
+
+    /** Keeps both ends of the change that [slot] is about to go through. An action the backup has no token for keeps its own. */
+    private fun putAside(slot: TokenSlot, pending: PendingImport.Backup): TokenChange {
+        val current = secrets.getToken(slot.actionId, slot.url)
+        val wanted = pending.sensitive?.tokens?.get(slot.actionId)?.trim()?.ifEmpty { null } ?: current
+        if (secrets.getToken(slot.undoId, slot.url) != current) secrets.setToken(slot.undoId, slot.url, current)
+        if (secrets.getToken(slot.appliedId, slot.url) != wanted) secrets.setToken(slot.appliedId, slot.url, wanted)
+        return TokenChange(slot.actionId, slot.url, from = current, to = wanted)
     }
 
     private suspend fun settleNowOrLater() {
@@ -267,32 +276,35 @@ class LocalBackup(
         settled = true
     }
 
-    /** Only what is still exactly as the restore left it. The settings go last: they say whether there is anything to undo. */
+    /**
+     * Only what is still exactly as the restore left it. The garage and its tokens are one thing: if
+     * the rider has changed any of it since, all of it stays, or a new token would lose its action.
+     * The tokens go back inside the write of the settings, so nothing gets in between.
+     */
     private suspend fun undo(entry: RestoreJournal) {
-        val current = settings.getSettings()
-        if (current.restoredBy != entry.folder) return
-        // A garage the rider has changed since stays, and so do its tokens.
-        if (current.garage == entry.after.garage) {
-            for (slot in entry.replaced) {
-                val had = entry.before.garage.actions.any { it.id == slot.actionId && GarageUrlOrigin.of(it.url) == GarageUrlOrigin.of(slot.url) }
-                if (!had || secrets.getToken(slot.actionId, slot.url) == secrets.getToken(slot.appliedId, slot.url)) {
-                    secrets.setToken(slot.actionId, slot.url, secrets.getToken(slot.undoId, slot.url))
-                }
-            }
+        if (settings.getSettings().restoredBy != entry.folder) return
+        settings.updateSettings {
+            if (it.restoredBy != entry.folder) return@updateSettings it
+            BackupSettings.undo(it, entry.before, entry.after, garage = it.garage == entry.after.garage && tokensGoBack(entry))
         }
-        settings.updateSettings { if (it.restoredBy == entry.folder) BackupSettings.undo(it, entry.before, entry.after) else it }
     }
 
+    /** False, and none has changed, if one is no longer what the restore wrote. */
+    private fun tokensGoBack(entry: RestoreJournal): Boolean = secrets.replaceTokens(
+        entry.replaced.map { slot ->
+            TokenChange(slot.actionId, slot.url, from = secrets.getToken(slot.appliedId, slot.url), to = secrets.getToken(slot.undoId, slot.url))
+        }
+    )
+
     /** Tokens of the actions the backup replaced: nothing on the phone uses them any more. */
-    private fun forgetReplaced(entry: RestoreJournal) {
-        if (entry.replaced.isEmpty()) return
-        val kept = entry.replaced.map { it.actionId to GarageUrlOrigin.of(it.url) }.toSet()
+    private suspend fun forgetReplaced(entry: RestoreJournal) {
+        val kept = (entry.after.garage.actions + settings.getSettings().garage.actions).map { it.id to GarageUrlOrigin.of(it.url) }.toSet()
         for (action in entry.before.garage.actions) {
             if (action.id to GarageUrlOrigin.of(action.url) !in kept) secrets.removeToken(action.id, action.url)
         }
     }
 
     private companion object {
-        const val WRITE_ATTEMPTS = 5
+        const val ATTEMPTS = 5
     }
 }

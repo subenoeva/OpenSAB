@@ -1,5 +1,6 @@
 package com.opensab.app.source.safety
 
+import com.opensab.cluster.cancelShown
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.NoCuePlayer
@@ -27,7 +28,7 @@ class CrashAlertCancelReceiverTest {
         val controller = controller()
         controller.startCountdown()
         val old = controller.alert.value.runId?.value
-        controller.cancel()
+        controller.cancelShown()
         controller.startCountdown()
 
         assertFalse(cancelFromNotification(controller, old, isSimulation = false))

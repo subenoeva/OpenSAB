@@ -1,5 +1,6 @@
 package com.opensab.cluster.safety
 
+import com.opensab.cluster.cancelShown
 import com.opensab.cluster.NavigationAction
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
@@ -69,7 +70,7 @@ class CrashAlertControllerHardeningTest {
         runCurrent()
         assertTrue("Location lookup must be in progress", lookupStarted.isCompleted)
 
-        controller.cancel()
+        controller.cancelShown()
         advanceTimeBy(CrashAlertController.LOCATION_LOOKUP_TIMEOUT_MILLIS + 1_000L)
         runCurrent()
 
@@ -90,7 +91,7 @@ class CrashAlertControllerHardeningTest {
             // The rider's press lands on another thread as the lookup returns, before the message
             // is handed to the SMS sender.
             lastKnownPosition = {
-                controller.cancel(playCue = false)
+                controller.cancelShown()
                 42.0 to -8.0
             },
             resultDisplayMillis = 1_000L,
@@ -135,7 +136,7 @@ class CrashAlertControllerHardeningTest {
         controller.startCountdown(isSimulation = true)
         runCurrent()
         assertEquals(CrashAlertState.Countdown(15, isSimulation = true), controller.state.value)
-        controller.cancel(playCue = false)
+        controller.cancelShown()
 
         nowMillis += 29_000L
         controller.startCountdown(isSimulation = false)
@@ -169,7 +170,7 @@ class CrashAlertControllerHardeningTest {
         advanceTimeBy(16_000L)
         runCurrent()
         assertEquals(CrashAlertState.SosRetryPending, controller.state.value)
-        assertTrue(controller.cancel())
+        assertTrue(controller.cancelShown())
 
         nowMillis += 1_000L
         controller.startCountdown(isSimulation = false)
@@ -212,7 +213,7 @@ class CrashAlertControllerHardeningTest {
         assertEquals(1, dispatchAttempts)
         assertEquals(CrashAlertState.SosRetryPending, controller.state.value)
 
-        assertTrue(controller.cancel())
+        assertTrue(controller.cancelShown())
         controller.startCountdown()
         advanceTimeBy(15_000L)
         runCurrent()
@@ -245,7 +246,7 @@ class CrashAlertControllerHardeningTest {
         runCurrent()
         assertTrue(dispatched.isCompleted)
 
-        assertEquals(false, controller.cancel())
+        assertEquals(false, controller.cancelShown())
         val page = CrashCountdownPageProvider(controller)
         assertEquals(IconId.IC_NONE, page.render(1).leftActionIconId)
         assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
@@ -298,7 +299,7 @@ class CrashAlertControllerHardeningTest {
         runCurrent()
         assertTrue(preparationStarted.isCompleted)
 
-        assertTrue(controller.cancel())
+        assertTrue(controller.cancelShown())
         finishPreparation.complete(Unit)
         runCurrent()
 
@@ -353,7 +354,7 @@ class CrashAlertControllerHardeningTest {
         runCurrent()
         assertTrue(held)
         sleepMillis = 12_000
-        assertTrue(controller.cancel())
+        assertTrue(controller.cancelShown())
         advanceTimeBy(15_000)
         runCurrent()
         assertEquals(CrashAlertState.Idle, controller.state.value)

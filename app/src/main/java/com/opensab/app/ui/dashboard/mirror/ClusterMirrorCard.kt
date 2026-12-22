@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -204,11 +205,15 @@ private fun ProjectingContent(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            ZoneGrid(
-                actions = state.page.actions,
-                pageEnabled = pageEnabled,
-                onAction = onAction
-            )
+            // The buttons belong to the crash alert they were drawn for: a finger that went down on
+            // another page, or on another alert, lifts on nothing. The seconds passing keep them.
+            key(state.page.alertRun) {
+                ZoneGrid(
+                    actions = state.page.actions,
+                    pageEnabled = pageEnabled,
+                    onAction = onAction
+                )
+            }
 
             state.popUp?.let { popUp ->
                 Spacer(modifier = Modifier.height(14.dp))

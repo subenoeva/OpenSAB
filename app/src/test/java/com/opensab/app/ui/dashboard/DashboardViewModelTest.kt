@@ -14,6 +14,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
@@ -348,6 +349,7 @@ class DashboardViewModelTest {
         override fun assumeSabMode(): Boolean = false
 
         val injected = mutableListOf<FunctionId>()
+        val injectedTokens = mutableListOf<Long?>()
         var refuse = false
 
         override suspend fun startListening(transport: GattTransport, scope: CoroutineScope) = Unit
@@ -357,6 +359,7 @@ class DashboardViewModelTest {
 
         override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?): Result<Unit> {
             injected += functionId
+            injectedTokens += renderToken
             return if (refuse) {
                 Result.failure(IllegalStateException("The cluster has not granted SAB_MODE"))
             } else {
@@ -412,8 +415,21 @@ class DashboardViewModelTest {
     }
 
 
-    private fun ProjectionMirror.mountPage() = publishPage(
-        MirrorPage("Music", null, emptyList(), ColorId.ORANGE, emptyList()),
+    /** The alert redraws every second, so a tap can name the render before the current one. */
+    @Test
+    fun aTapOnACrashAlertIsNotDroppedBecauseASecondPassed() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+        val token = mirror.mountPage(alertRun = AlertRunId("first"))
+        mirror.mountPage(alertRun = AlertRunId("first"))
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token))
+        runCurrent()
+        assertEquals(listOf(token), dispatcher.injectedTokens)
+    }
+
+    private fun ProjectionMirror.mountPage(alertRun: AlertRunId? = null) = publishPage(
+        MirrorPage("Music", null, emptyList(), ColorId.ORANGE, emptyList(), alertRun),
         emptyList()
     )
 }

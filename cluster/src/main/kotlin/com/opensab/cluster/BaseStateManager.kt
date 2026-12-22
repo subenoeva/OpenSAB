@@ -208,9 +208,20 @@ class BaseStateManager(
      * here without holding up the next one.
      */
     private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
-        .filterNot { it is HandlebarEvent.ButtonPressed && interruptSource.takePress(it) }
+        .filterNot { it is HandlebarEvent.ButtonPressed && takenOnArrival(it) }
         .buffer(Channel.UNLIMITED)
         .flowOn(Dispatchers.Unconfined)
+
+    /**
+     * A handlebar press is always offered. A tap on the mirror only if it was on a crash alert, and not
+     * on a pop-up drawn over it.
+     */
+    private fun takenOnArrival(press: HandlebarEvent.ButtonPressed): Boolean {
+        val render = press.renderToken ?: return interruptSource.takePress(press)
+        if ((projectionMirror.state.value as? MirrorState.Projecting)?.popUp != null) return false
+        val drawnAlert = projectionMirror.alertDrawnIn(render) ?: return false
+        return interruptSource.takePress(press, drawnAlert)
+    }
 
     fun stop() {
         suspended = false

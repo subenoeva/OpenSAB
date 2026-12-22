@@ -238,7 +238,7 @@ class CrossFeatureInterruptArbitrationTest {
         assertTrue(crashPage.render(1).encode().isNotEmpty())
         crashController.startCountdown(isSimulation = true)
         assertTrue(crashPage.render(2).encode().isNotEmpty())
-        crashController.cancel()
+        crashController.cancelShown()
 
         val garageController = GaragePromptController(
             webhookClient = { _, _ -> GarageTriggerResult.Success(200) },

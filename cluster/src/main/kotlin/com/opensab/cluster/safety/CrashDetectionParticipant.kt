@@ -91,7 +91,7 @@ class CrashDetectionParticipant(
     }
 
     override fun onSessionClosing(session: SabSession) {
-        controller.cancel(playCue = false, simulationOnly = true)
+        controller.alert.value.runId?.let { controller.cancelIfCurrent(it, simulationOnly = true, playCue = false) }
         synchronized(lock) {
             sessionLive = false
             if (_confirmingImpact.value) {
@@ -115,7 +115,7 @@ class CrashDetectionParticipant(
                 // while an impact awaits confirmation.
                 settings
                     .onEach { sensitivity = it.sensitivity }
-                    .map { it.enabled && it.emergencyContactPhone.isNotBlank() }
+                    .map { it.enabled && it.dialablePhone() != null }
                     .distinctUntilChanged()
                     .collectLatest { watching ->
                         if (!restartDetector(id) || !watching) return@collectLatest

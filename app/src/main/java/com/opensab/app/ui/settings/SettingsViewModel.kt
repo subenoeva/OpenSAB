@@ -424,10 +424,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * `statusOf` does not suspend, so this runs from `init` too and the row is right in the first
-     * state the screen ever sees.
-     */
     /** A test that sounds fine and could not have sent an SMS would be worse than no test. */
     private suspend fun simulateCrashAlert() {
         refreshPermissions()
@@ -439,6 +435,10 @@ class SettingsViewModel @Inject constructor(
         crashAlertController.startCountdown(isSimulation = true, overrideScope = viewModelScope)
     }
 
+    /**
+     * `statusOf` does not suspend, so this runs from `init` too and the row is right in the first
+     * state the screen ever sees.
+     */
     private fun refreshPermissions() {
         val statuses = permissionEntries.map(permissionStatusReader::statusOf)
         val grantable = statuses.filter { it != PermissionStatus.UNSUPPORTED }

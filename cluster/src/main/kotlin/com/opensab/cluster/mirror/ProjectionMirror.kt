@@ -1,5 +1,6 @@
 package com.opensab.cluster.mirror
 
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.session.projection.ProjectionRejectedException
@@ -32,6 +33,16 @@ class ProjectionMirror {
      */
     @Volatile
     private var latestIndicators: Set<ActiveIndicator> = emptySet()
+
+    /** The crash alerts drawn by the last renders, by their token. Written only by [publishPage]. */
+    @Volatile
+    private var drawnAlerts: List<Pair<Long, AlertRunId>> = emptyList()
+
+    /**
+     * The crash alert the phone was showing under [renderToken], or null if it was showing something
+     * else. A tap names its render and the page redraws every second, so the last few are remembered.
+     */
+    fun alertDrawnIn(renderToken: Long): AlertRunId? = drawnAlerts.firstOrNull { it.first == renderToken }?.second
 
     /**
      * The native tachometer owns the screen.
@@ -106,6 +117,7 @@ class ProjectionMirror {
      */
     fun publishPage(page: MirrorPage, trail: List<String>): Long {
         val token = renders.incrementAndGet()
+        page.alertRun?.let { drawnAlerts = (drawnAlerts + (token to it)).takeLast(REMEMBERED_ALERT_RENDERS) }
         _state.update { current ->
             val previous = current as? MirrorState.Projecting
             MirrorState.Projecting(
@@ -156,6 +168,9 @@ class ProjectionMirror {
         }
     }
 }
+
+/** One a second while an alert counts down, so far more than a tap can take to arrive. */
+private const val REMEMBERED_ALERT_RENDERS = 16
 
 /**
  * Translates what `ScreenProjector.updateBaseScreen` returned into what the rider is shown about it.

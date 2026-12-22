@@ -18,4 +18,21 @@ class SosProblemTest {
         assertEquals(listOf(SosProblem.SMS_NOT_ALLOWED), withContact.sosProblems(smsAllowed = false))
         assertEquals(listOf(SosProblem.NO_CONTACT, SosProblem.SMS_NOT_ALLOWED), nameOnly.sosProblems(smsAllowed = false))
     }
+
+    private fun problemsOf(phone: String) =
+        CrashAlertSettings(enabled = true, emergencyContactPhone = phone).sosProblems(smsAllowed = true)
+
+    @Test
+    fun aPhoneWithoutEnoughDigitsIsNoContact() {
+        for (phone in listOf("", " ", "+", "12", "+1 2", "Ana", "()-")) {
+            assertEquals("[$phone]", listOf(SosProblem.NO_CONTACT), problemsOf(phone))
+        }
+    }
+
+    @Test
+    fun shortAndInternationalNumbersAreContacts() {
+        for (phone in listOf("112", "0600 11 12 22", "+34 600 111 222", "+1 (555) 010-0199", " 00447700900123 ")) {
+            assertEquals("[$phone]", emptyList<SosProblem>(), problemsOf(phone))
+        }
+    }
 }

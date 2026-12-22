@@ -19,9 +19,9 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Highest-priority interrupt page displayed during an active crash countdown.
  *
- * **Any** handlebar press cancels the countdown immediately so a conscious rider wearing gloves
- * cannot accidentally fail to abort a false alarm. Respects the `LIVE_SCREEN` wire invariant
- * (`contentIconId = IC_NONE` whenever `contentTextLine2` is non-empty).
+ * **Any** handlebar press cancels the countdown immediately, through [CrashInterruptSource], so a
+ * conscious rider wearing gloves cannot accidentally fail to abort a false alarm. Respects the
+ * `LIVE_SCREEN` wire invariant (`contentIconId = IC_NONE` whenever `contentTextLine2` is non-empty).
  */
 class CrashCountdownPageProvider(
     private val controller: CrashAlertController,
@@ -31,18 +31,17 @@ class CrashCountdownPageProvider(
     private val sosFailedLabel: String = "SOS Failed",
     private val sosRetryLabel: String = "Retrying",
     private val sosUnconfirmedLabel: String = "SOS Sent?",
-    /** False when whoever mounts the page already takes the presses, as [CrashInterruptSource] does. */
-    private val cancelsOnInput: Boolean = true,
 ) : PageProvider {
 
     override val name: String = "CrashCountdownPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
-    override val invalidations: Flow<Unit> = redrawOn(controller.state)
+    override val invalidations: Flow<Unit> = redrawOn(controller.alert)
 
-    override fun render(requestId: Int): ProjectionFrame.LiveScreen {
-        val current = controller.state.value
+    override fun render(requestId: Int): ProjectionFrame.LiveScreen = frameOf(requestId, controller.alert.value.state)
+
+    private fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {
         val sending = current is CrashAlertState.SosSending
         val (line1, line2) = when (current) {
             is CrashAlertState.Countdown -> cancelPromptLabel to "${current.secondsRemaining}s"
@@ -81,7 +80,8 @@ class CrashCountdownPageProvider(
     }
 
     override fun mirror(): MirrorPage {
-        val frame = render(MIRROR_REQUEST_ID)
+        val shown = controller.alert.value
+        val frame = frameOf(MIRROR_REQUEST_ID, shown.state)
         return mirrorPageOf(
             pageName = name,
             frame = frame,
@@ -96,9 +96,12 @@ class CrashCountdownPageProvider(
                     ),
                 ),
             ),
-        )
+        ).copy(alertRun = shown.runId)
     }
 
-    override fun onInput(functionId: FunctionId): NavigationAction =
-        if (cancelsOnInput && controller.cancel(playCue = false)) NavigationAction.Pop else NavigationAction.None
+    /**
+     * Nothing. [CrashInterruptSource] takes every press that belongs to an alert as it is received, and
+     * a [functionId] alone cannot tell which alert it was pressed on.
+     */
+    override fun onInput(functionId: FunctionId): NavigationAction = NavigationAction.None
 }

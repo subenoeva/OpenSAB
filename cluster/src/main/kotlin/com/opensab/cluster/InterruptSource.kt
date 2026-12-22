@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.settings.InboundCallMode
@@ -40,8 +41,11 @@ interface InterruptSource {
      * and what it meant may be over by then, or its session closed. It runs on the thread that
      * received the press, so it must be thread-safe and must not block. The engine is still the one
      * owner of the press: a source never listens to `InputDispatcher.events` itself.
+     *
+     * A tap on the phone's mirror means what was drawn under the finger, not what is going on when it
+     * arrives. It is only offered if that was a crash alert, and [drawnAlert] says which.
      */
-    fun takePress(press: HandlebarEvent.ButtonPressed): Boolean = false
+    fun takePress(press: HandlebarEvent.ButtonPressed, drawnAlert: AlertRunId? = null): Boolean = false
 }
 
 /** Nothing ever claims the screen. The default for an engine wired without a telephony source. */
@@ -146,7 +150,8 @@ internal class PriorityInterruptSource(private vararg val sources: InterruptSour
             claims.firstNotNullOfOrNull { it }
         }
 
-    override fun takePress(press: HandlebarEvent.ButtonPressed): Boolean = sources.any { it.takePress(press) }
+    override fun takePress(press: HandlebarEvent.ButtonPressed, drawnAlert: AlertRunId?): Boolean =
+        sources.any { it.takePress(press, drawnAlert) }
 }
 
 /** Composes multiple [InterruptSource]s in descending priority order (first non-null wins). */

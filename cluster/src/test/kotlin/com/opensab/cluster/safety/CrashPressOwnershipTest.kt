@@ -4,6 +4,8 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.StubPageProvider
+import com.opensab.cluster.cancelShown
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.NoCuePlayer
@@ -18,6 +20,7 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -98,6 +101,9 @@ class CrashPressOwnershipTest {
             test.runCurrent()
         }
 
+        /** The render on the phone right now: what a finger going down would be on. */
+        val drawn: Long get() = (mirror.state.value as MirrorState.Projecting).renderToken
+
         fun smsSentAtTheEnd(): Int {
             test.advanceTimeBy(30_000)
             test.runCurrent()
@@ -154,7 +160,7 @@ class CrashPressOwnershipTest {
     fun aPressMadeBetweenTwoAlertsDoesNotCancelTheSecond() = inBothModes { rig ->
         rig.controller.startCountdown()
         runCurrent()
-        rig.controller.cancel()
+        rig.controller.cancelShown()
         rig.input.press(FunctionId.SELECT)
         rig.controller.startCountdown()
 
@@ -214,7 +220,7 @@ class CrashPressOwnershipTest {
         rig.start(DashboardMode.SAB_MODE)
         rig.controller.startCountdown()
         runCurrent()
-        val drawn = (rig.mirror.state.value as MirrorState.Projecting).renderToken
+        val drawn = rig.drawn
         advanceTimeBy(1_001)
         rig.input.injectMirrorPress(FunctionId.SELECT, drawn)
 
@@ -253,5 +259,73 @@ class CrashPressOwnershipTest {
         rig.controller.startCountdown()
 
         assertEquals("The first attempt and one retry", 2, rig.smsSentAtTheEnd())
+    }
+
+    @Test
+    fun aTapDrawnForATestDoesNotCancelTheRealAlertThatReplacesIt() = runTest {
+        val rig = Rig(this)
+        rig.start(DashboardMode.SAB_MODE)
+        rig.controller.startCountdown(isSimulation = true)
+        runCurrent()
+        rig.controller.startCountdown()
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+
+        assertEquals(1, rig.smsSentAtTheEnd())
+    }
+
+    @Test
+    fun aTapDrawnForAnAlertDoesNotCancelTheNextWhileTheClusterDoesNotAnswer() = runTest {
+        val rig = Rig(this)
+        rig.start(DashboardMode.SAB_MODE)
+        rig.controller.startCountdown()
+        runCurrent()
+        rig.cluster.stalled = CompletableDeferred()
+        advanceTimeBy(1_001)
+        rig.controller.cancelShown()
+        rig.controller.startCountdown()
+        advanceTimeBy(2_100)
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+        rig.cluster.stalled?.complete(Unit)
+        rig.cluster.stalled = null
+
+        assertEquals(1, rig.smsSentAtTheEnd())
+    }
+
+    @Test
+    fun aTapDrawnForAnotherPageDoesNotCancelTheAlertThatCoversIt() = runTest {
+        val rig = Rig(this)
+        rig.start(DashboardMode.SAB_MODE)
+        val drawn = rig.drawn
+        rig.controller.startCountdown()
+        rig.input.injectMirrorPress(FunctionId.SELECT, drawn)
+
+        assertEquals(1, rig.smsSentAtTheEnd())
+    }
+
+    /** Both read "15s", so only the identity tells the phone that it has to draw the second. */
+    @Test
+    fun anAlertThatReplacesAnEqualOneCanBeCancelledFromTheMirror() = runTest {
+        val rig = Rig(this)
+        rig.start(DashboardMode.SAB_MODE)
+        rig.controller.startCountdown()
+        runCurrent()
+        rig.controller.cancelShown()
+        rig.controller.startCountdown()
+        runCurrent()
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+
+        assertEquals(0, rig.smsSentAtTheEnd())
+    }
+
+    @Test
+    fun dismissingAPopUpOnTheMirrorLeavesTheAlertBehindIt() = runTest {
+        val rig = Rig(this)
+        rig.start(DashboardMode.SAB_MODE)
+        rig.controller.startCountdown()
+        runCurrent()
+        rig.mirror.publishPopUp(MirrorPopUp("low-battery", "Low battery", PopUpPriority.SYSTEM_NOTIFICATION, emptyList()))
+        rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
+
+        assertEquals(1, rig.smsSentAtTheEnd())
     }
 }

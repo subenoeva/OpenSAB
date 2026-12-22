@@ -1,6 +1,6 @@
 package com.opensab.cluster.safety
 
-import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.cancelShown
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSendResult
@@ -10,6 +10,7 @@ import com.opensab.domain.message.SmsSendResult.UNCERTAIN
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.IconId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -146,13 +147,13 @@ class CrashSosRetryTest {
         val page = CrashCountdownPageProvider(rig.controller)
         expireCountdown(rig)
         assertEquals(IconId.LIVE_CANCEL_ONE_BUTTON, page.render(1).leftActionContentIconId)
-        assertEquals(NavigationAction.Pop, page.onInput(FunctionId.SELECT))
+        assertTrue(rig.controller.takePress(HandlebarEvent.ButtonPressed(FunctionId.SELECT)))
         assertEquals(CrashAlertState.Idle, rig.state)
 
         advanceTimeBy(60_000)
         expireCountdown(rig)
         rig.cues.reset()
-        assertTrue(rig.controller.cancel())
+        assertTrue(rig.controller.cancelShown())
         assertEquals(listOf(Cue.LEAVE), rig.cues.played)
         advanceTimeBy(3_600_000)
         runCurrent()
@@ -170,7 +171,7 @@ class CrashSosRetryTest {
 
         assertEquals(CrashAlertState.SosRetryPending, rig.state)
         assertTrue(rig.state.isRealAlertActive())
-        assertFalse(rig.controller.cancel(simulationOnly = true))
+        assertFalse(rig.controller.cancelShown(simulationOnly = true))
     }
 
     @Test

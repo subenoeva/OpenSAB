@@ -1,5 +1,6 @@
 package com.opensab.cluster.safety
 
+import com.opensab.cluster.cancelShown
 import com.opensab.cluster.NavigationAction
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
@@ -8,6 +9,7 @@ import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.logging.Log
 import com.opensab.logging.LogSink
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.CoroutineScope
@@ -105,7 +107,7 @@ class CrashAlertControllerTest {
     }
 
     @Test
-    fun anyHandlebarPressOnCountdownPageCancelsWithoutSendingSms() = runTest {
+    fun anyHandlebarPressCancelsWithoutSendingSms() = runTest {
         var smsCount = 0
         val smsSender = object : SmsSender {
             override suspend fun send(recipientNumber: String, text: String): Boolean {
@@ -131,7 +133,10 @@ class CrashAlertControllerTest {
 
         val aliases = page.mirror().actions.single().aliases
         assertTrue(aliases.containsAll(setOf(FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN, FunctionId.VOLUME_MUTE)))
-        assertEquals(NavigationAction.Pop, page.onInput(FunctionId.SELECT))
+        // The page has no way to know which alert a key was pressed on.
+        assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
+        assertEquals(CrashAlertState.Countdown(15), controller.state.value)
+        assertTrue(CrashInterruptSource(controller).takePress(HandlebarEvent.ButtonPressed(FunctionId.VOLUME_UP)))
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         advanceTimeBy(20_000L)
@@ -262,7 +267,7 @@ class CrashAlertControllerTest {
             )
             controller.startCountdown(isSimulation = true)
             runCurrent()
-            controller.cancel()
+            controller.cancelShown()
 
             assertTrue("Expected countdown start message in logs, got $logged", logged.any { it.contains("countdown", ignoreCase = true) })
             assertTrue("Expected cancel message in logs, got $logged", logged.any { it.contains("cancel", ignoreCase = true) })
@@ -368,15 +373,15 @@ class CrashAlertControllerTest {
 
         controller.startCountdown(isSimulation = true)
         runCurrent()
-        controller.cancel(simulationOnly = true)
+        controller.cancelShown(simulationOnly = true)
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         controller.startCountdown(isSimulation = false)
         runCurrent()
-        controller.cancel(simulationOnly = true)
+        controller.cancelShown(simulationOnly = true)
         assertEquals(CrashAlertState.Countdown(15, isSimulation = false), controller.state.value)
 
-        controller.cancel(simulationOnly = false)
+        controller.cancelShown(simulationOnly = false)
         assertEquals(CrashAlertState.Idle, controller.state.value)
     }
 }

@@ -1,5 +1,6 @@
 package com.opensab.app.ui.settings
 
+import com.opensab.cluster.cancelShown
 import app.cash.turbine.test
 import com.opensab.app.R
 import com.opensab.app.logging.JournalUsageSource
@@ -946,6 +947,16 @@ class SettingsViewModelTest {
         runCurrent()
         assertEquals(com.opensab.cluster.safety.CrashAlertState.Idle, controller.state.value)
 
+        settings.updateSettings { it.copy(safety = settingsWithContact.safety.copy(emergencyContactPhone = "+")) }
+        runCurrent()
+        assertEquals(
+            R.string.settings_hub_safety_no_contact,
+            with(viewModel.uiState.value) { safetySummary(this.settings.safety.enabled, sosProblems) },
+        )
+        viewModel.sendIntent(SettingsUiIntent.SimulateCrashAlert)
+        runCurrent()
+        assertEquals(com.opensab.cluster.safety.CrashAlertState.Idle, controller.state.value)
+
         settings.updateSettings { settingsWithContact }
         // Revoked behind the screen's back: the test reads it again.
         permissions.fallback = PermissionStatus.DENIED
@@ -955,6 +966,7 @@ class SettingsViewModelTest {
 
         assertEquals(
             listOf<SettingsUiEvent>(
+                SettingsUiEvent.ShowToast(R.string.settings_safety_test_no_contact),
                 SettingsUiEvent.ShowToast(R.string.settings_safety_test_no_contact),
                 SettingsUiEvent.ShowToast(R.string.settings_safety_test_no_sms),
             ),
@@ -1269,7 +1281,7 @@ class SettingsViewModelTest {
             controller.startCountdown(isSimulation = simulation)
             runCurrent()
             val old = viewModel.uiState.value.crashAlert.runId!!
-            controller.cancel()
+            controller.cancelShown()
             controller.startCountdown(isSimulation = simulation)
             runCurrent()
 
@@ -1282,7 +1294,7 @@ class SettingsViewModelTest {
                 com.opensab.cluster.safety.CrashAlertState.Countdown(15, isSimulation = simulation),
                 viewModel.uiState.value.crashAlertState,
             )
-            controller.cancel()
+            controller.cancelShown()
         }
     }
 

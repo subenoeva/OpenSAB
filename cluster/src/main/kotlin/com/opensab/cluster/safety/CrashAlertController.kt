@@ -59,8 +59,8 @@ sealed interface CrashAlertState {
  *
  * A real alert runs on [alertScope], which outlives the Bluetooth session: losing the motorcycle is
  * what a crash looks like, and neither a lost link nor a requested disconnect may silence an alert
- * that already started. Only [cancelIfCurrent], [takePress] and [cancel] stop one. A simulation may
- * run on the scope of the screen that asked for it.
+ * that already started. Only [cancelIfCurrent] and [takePress] stop one, and both need to know which
+ * one. A simulation may run on the scope of the screen that asked for it.
  *
  * Any handlebar press stops it immediately via [takePress]. A Cancel on the phone goes through
  * [cancelIfCurrent], which only reaches the alert it was drawn for. If the countdown reaches zero
@@ -112,6 +112,7 @@ class CrashAlertController(
     val state: StateFlow<CrashAlertState> = _state.asStateFlow()
 
     private val lock = Any()
+
     /** When the current alert started, on the counter that stamps every press as it is received. */
     private var startedAt: Long = 0L
     private var countdownJob: Job? = null
@@ -134,7 +135,7 @@ class CrashAlertController(
         synchronized(lock) {
             val targetScope = if (isSimulation) overrideScope ?: alertScope else alertScope
             if (!targetScope.isActive) return
-            val currentState = _state.value
+            val currentState = _alert.value.state
             val canStart = currentState is CrashAlertState.Idle ||
                 (!isSimulation && currentState.isSimulationState())
             if (!canStart) return
@@ -147,7 +148,6 @@ class CrashAlertController(
             val runId = AlertRunId(UUID.randomUUID().toString())
             startedAt = HandlebarEvent.ButtonPressed.nextSequence()
             jobToCancel = countdownJob
-            publishLocked(runId, CrashAlertState.Countdown(totalSeconds, isSimulation = isSimulation))
             val job = targetScope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val wakeLease = if (isSimulation) null else holdAwakeBestEffort(
@@ -181,9 +181,9 @@ class CrashAlertController(
                             }
                             sound(Cue.SUCCESS)
                         } else {
-                            val phone = settings.emergencyContactPhone.trim()
-                            val outcome = if (phone.isEmpty()) {
-                                Log.w("Crash countdown expired with no emergency phone configured")
+                            val phone = settings.dialablePhone()
+                            val outcome = if (phone == null) {
+                                Log.w("Crash countdown expired with no emergency phone to dial")
                                 CrashAlertState.SosFailed
                             } else {
                                 sendUntilSettled(runId, phone, vehicleName) ?: return@launch
@@ -199,7 +199,9 @@ class CrashAlertController(
                     resetIfCurrent(runId)
                 }
             }
+            // Published once its job is in place, because an observer may cancel it from inside the emission.
             countdownJob = job
+            publishLocked(runId, CrashAlertState.Countdown(totalSeconds, isSimulation = isSimulation))
             job.invokeOnCompletion { resetIfCurrent(runId) }
             jobToStart = job
         }
@@ -228,23 +230,15 @@ class CrashAlertController(
 
     /**
      * Any handlebar press cancels the alert there was when it was made, and no other: one made before
-     * the current alert started is not taken, however late it gets here. False when nothing was
-     * cancelled, and then the press is free for whoever else wants it.
+     * the current alert started is not taken, however late it gets here. A tap on the phone's mirror of
+     * the cluster is held to [drawnAlert] instead, the run it was drawn for. It also dismisses an
+     * outcome. False when nothing was cancelled, and then the press is free for whoever else wants it.
      */
-    fun takePress(press: HandlebarEvent.ButtonPressed): Boolean = cancelWhen(playCue = true) { shown ->
-        shown.state.canBeDismissed && press.sequence > startedAt
-    }
-
-    /**
-     * Cancels whatever alert there is, or dismisses its outcome. For the end of a session. A press
-     * uses [takePress] and a screen [cancelIfCurrent].
-     */
-    fun cancel(playCue: Boolean = true, simulationOnly: Boolean = false): Boolean = cancelWhen(playCue) { shown ->
-        shown.state.canBeDismissed && (!simulationOnly || shown.state.isSimulationState())
-    }
-
-    private val CrashAlertState.canBeDismissed: Boolean
-        get() = this !is CrashAlertState.Idle && this !is CrashAlertState.SosSending
+    fun takePress(press: HandlebarEvent.ButtonPressed, drawnAlert: AlertRunId? = null): Boolean =
+        cancelWhen(playCue = true) { shown ->
+            shown.state !is CrashAlertState.Idle && shown.state !is CrashAlertState.SosSending &&
+                if (press.renderToken == null) press.sequence > startedAt else shown.runId == drawnAlert
+        }
 
     private inline fun cancelWhen(playCue: Boolean, accepts: (AlertSnapshot) -> Boolean): Boolean {
         val (jobToCancel, preventedSos) = synchronized(lock) {
@@ -263,9 +257,13 @@ class CrashAlertController(
         return true
     }
 
+    /**
+     * The one writer of both flows. An observer that runs inside the first emission may publish again
+     * before the second, so [_state] takes what [_alert] holds by then and not what this call brought.
+     */
     private fun publishLocked(runId: AlertRunId?, next: CrashAlertState) {
         _alert.value = AlertSnapshot(runId, next)
-        _state.value = next
+        _state.value = _alert.value.state
     }
 
     private fun isCurrentLocked(runId: AlertRunId): Boolean = _alert.value.runId == runId
@@ -335,7 +333,7 @@ class CrashAlertController(
     }
 
     private fun tryCommitSos(runId: AlertRunId): Boolean = synchronized(lock) {
-        if (!isCurrentLocked(runId) || !_state.value.isCancellable) return false
+        if (!isCurrentLocked(runId) || !_alert.value.state.isCancellable) return false
         lastRealSos = SosCommit(runId, clockMillis())
         publishLocked(runId, CrashAlertState.SosSending)
         true
@@ -343,7 +341,7 @@ class CrashAlertController(
 
     /** Whether the attempt in progress was committed and not rejected since. */
     private fun isCommitted(runId: AlertRunId): Boolean = synchronized(lock) {
-        _state.value is CrashAlertState.SosSending && lastRealSos?.runId == runId
+        _alert.value.state is CrashAlertState.SosSending && lastRealSos?.runId == runId
     }
 
     private fun rollbackSosCommit(runId: AlertRunId) {
@@ -357,10 +355,11 @@ class CrashAlertController(
         return clockMillis() - sentAt < postSosCooldownMillis
     }
 
+    /** Whether the run goes on: it may have been over before, or have ended as this was published. */
     private fun updateStateIfCurrent(runId: AlertRunId, next: CrashAlertState): Boolean = synchronized(lock) {
         if (!isCurrentLocked(runId)) return false
         publishLocked(runId, next)
-        true
+        isCurrentLocked(runId)
     }
 
     private fun resetIfCurrent(runId: AlertRunId) {

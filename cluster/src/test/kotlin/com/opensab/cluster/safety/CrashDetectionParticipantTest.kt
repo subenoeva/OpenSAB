@@ -1,5 +1,6 @@
 package com.opensab.cluster.safety
 
+import com.opensab.cluster.cancelShown
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.AccelSample
@@ -84,7 +85,7 @@ class CrashDetectionParticipantTest {
         assertTrue(controller.state.value is CrashAlertState.Countdown)
 
         // Rider cancels false alarm.
-        controller.cancel()
+        controller.cancelShown()
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         // Calm sample after cancellation must not re-trigger on its own.
@@ -192,7 +193,7 @@ class CrashDetectionParticipantTest {
         runCurrent()
         assertEquals(CrashAlertState.Countdown(15, isSimulation = false), controller.state.value)
 
-        controller.cancel()
+        controller.cancelShown()
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         controller.startCountdown(isSimulation = true)

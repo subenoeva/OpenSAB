@@ -383,6 +383,15 @@ class CrashAlertSessionLossTest {
     }
 
     @Test
+    fun aPhoneThatCannotBeDialledIsNotWatchedFor() = runTest {
+        val rig = Rig(this)
+        rig.settings.value = rig.settings.value.copy(emergencyContactPhone = "+")
+        rig.open()
+
+        assertEquals(0, rig.collectors)
+    }
+
+    @Test
     fun aNewSensitivityAppliesToTheNextImpact() = runTest {
         val rig = Rig(this)
         rig.open()

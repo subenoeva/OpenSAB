@@ -13,12 +13,11 @@ import kotlinx.coroutines.flow.map
  * The page owns redraws while it is mounted.
  *
  * It takes presses the moment they are received, so an alert hears them before its page is mounted,
- * while the tachometer owns the screen and while the engine waits for the cluster. The page itself
- * therefore cancels nothing: a press that gets as far as the page belonged to no alert.
+ * while the tachometer owns the screen and while the engine waits for the cluster.
  */
 class CrashInterruptSource(
     private val controller: CrashAlertController,
-    pageFactory: () -> PageProvider = { CrashCountdownPageProvider(controller, cancelsOnInput = false) },
+    pageFactory: () -> PageProvider = { CrashCountdownPageProvider(controller) },
 ) : InterruptSource {
 
     private val page: PageProvider by lazy(pageFactory)
@@ -27,5 +26,6 @@ class CrashInterruptSource(
         if (state is CrashAlertState.Idle) null else page
     }.distinctUntilChanged()
 
-    override fun takePress(press: HandlebarEvent.ButtonPressed): Boolean = controller.takePress(press)
+    override fun takePress(press: HandlebarEvent.ButtonPressed, drawnAlert: AlertRunId?): Boolean =
+        controller.takePress(press, drawnAlert)
 }

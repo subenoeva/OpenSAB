@@ -1,11 +1,16 @@
 package com.opensab.cluster.safety
 
+import com.opensab.cluster.cancelShown
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,7 +26,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CrashCancelIdentityTest {
 
-    private class Rig(test: TestScope, var result: SmsSendResult = SmsSendResult.SENT) {
+    private class Rig(
+        test: TestScope,
+        var result: SmsSendResult = SmsSendResult.SENT,
+        phone: String = "+34600111222",
+    ) {
         var sent = 0
         var beforeCommit: () -> Unit = {}
         var afterCommit: () -> Unit = {}
@@ -45,7 +54,7 @@ class CrashCancelIdentityTest {
             },
             cuePlayer = cues,
             clockMillis = { test.testScheduler.currentTime },
-            currentSettings = { CrashAlertSettings(true, "Ana", "+34600111222", 15) },
+            currentSettings = { CrashAlertSettings(true, "Ana", phone, 15) },
         )
         val state get() = controller.state.value
 
@@ -62,7 +71,7 @@ class CrashCancelIdentityTest {
         rig.controller.startCountdown()
         runCurrent()
         val old = rig.cancelShownNow()
-        assertTrue(rig.controller.cancel())
+        assertTrue(rig.controller.cancelShown())
         rig.controller.startCountdown()
         runCurrent()
 
@@ -80,7 +89,7 @@ class CrashCancelIdentityTest {
         rig.controller.startCountdown(isSimulation = true)
         runCurrent()
         val old = rig.cancelShownNow()
-        rig.controller.cancel()
+        rig.controller.cancelShown()
         rig.controller.startCountdown(isSimulation = true)
         runCurrent()
 
@@ -200,7 +209,7 @@ class CrashCancelIdentityTest {
         rig.controller.startCountdown()
         advanceTimeBy(30_000)
         runCurrent()
-        rig.controller.cancel()
+        rig.controller.cancelShown()
         runCurrent()
         val first = seen.mapNotNull { it.runId }.distinct().single()
         assertTrue(seen.any { it.state == CrashAlertState.SosRetryPending })
@@ -213,5 +222,75 @@ class CrashCancelIdentityTest {
         val elsewhere = Rig(this)
         elsewhere.controller.startCountdown()
         assertNotEquals("Nor in another process", first, elsewhere.controller.alert.value.runId)
+    }
+
+    /** An observer that runs inside the emission sees the alert before whoever started it returns. */
+    private fun cancellingInsideTheEmission(observed: (CrashAlertController) -> Flow<*>, wanted: (CrashAlertState) -> Boolean) =
+        runTest {
+            val rig = Rig(this)
+            var cancelled = false
+            val observer = backgroundScope.launch(Dispatchers.Unconfined) {
+                observed(rig.controller).collect {
+                    val shown = rig.controller.alert.value
+                    if (wanted(shown.state)) cancelled = rig.controller.cancelIfCurrent(shown.runId!!)
+                }
+            }
+            rig.controller.startCountdown()
+            advanceTimeBy(5_000)
+            runCurrent()
+
+            assertTrue(cancelled)
+            assertEquals(AlertSnapshot.NONE, rig.controller.alert.value)
+            assertEquals(CrashAlertState.Idle, rig.state)
+
+            observer.cancel()
+            advanceTimeBy(60_000)
+            rig.controller.startCountdown()
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals("Only the alert nobody cancelled", 1, rig.sent)
+        }
+
+    @Test
+    fun cancellingAsTheAlertIsPublishedLeavesNothingBehind() =
+        cancellingInsideTheEmission({ it.alert }, { it is CrashAlertState.Countdown })
+
+    @Test
+    fun cancellingAsItsStateIsPublishedLeavesNothingBehind() =
+        cancellingInsideTheEmission({ it.state }, { it is CrashAlertState.Countdown })
+
+    @Test
+    fun cancellingAsASecondIsPublishedLeavesNothingBehind() =
+        cancellingInsideTheEmission({ it.alert }, { it == CrashAlertState.Countdown(13) })
+
+    @Test
+    fun anAlertStartedAsAnotherIsCancelledIsNotCutShort() = runTest {
+        val rig = Rig(this)
+        rig.controller.startCountdown(isSimulation = true)
+        runCurrent()
+        val cancel = rig.cancelShownNow()
+        val observer = backgroundScope.launch(Dispatchers.Unconfined) {
+            rig.controller.alert.drop(1).first { it.state is CrashAlertState.Idle }
+            rig.controller.startCountdown()
+        }
+        assertTrue(cancel())
+        observer.join()
+
+        assertEquals(CrashAlertState.Countdown(15), rig.state)
+        assertEquals(rig.state, rig.controller.alert.value.state)
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(1, rig.sent)
+    }
+
+    @Test
+    fun aPhoneThatCannotBeDialledIsAFailureAndNotAnSms() = runTest {
+        val rig = Rig(this, phone = "+")
+        rig.controller.startCountdown()
+        advanceTimeBy(15_000)
+        runCurrent()
+
+        assertEquals(CrashAlertState.SosFailed, rig.state)
+        assertEquals(0, rig.sent)
     }
 }

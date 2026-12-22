@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.opensab.app.R
+import com.opensab.app.source.safety.CrashAlertText
 import com.opensab.app.theme.Graphite30
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
@@ -76,6 +78,7 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -98,12 +101,15 @@ fun RidingModeScreen(
         Surface(modifier = modifier.fillMaxSize().countingFingers(fingers), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val live = (state.stage as? RidingStage.Live)?.mirror
-                // An alert leaves one thing to do: nothing else may be within reach of a glove.
-                if (live != null && live.crashAction() == null) {
+                // An alert leaves one thing to do: nothing else may be within reach of a glove. It does
+                // not wait for the cluster to show it, nor does it go when the motorcycle is lost.
+                if (state.alert.state !is CrashAlertState.Idle) {
+                    AlertPage(state.alert, wide = maxWidth > maxHeight, onIntent)
+                } else if (live != null && live.page.alertRun == null) {
                     LivePage(live, maxWidth, maxHeight, severalFingers = { fingers.intValue > 1 }, onIntent)
                 } else {
                     Column {
-                        Header(menu = null, exit = if (live == null) Exit.Close else null, onIntent = onIntent)
+                        Header(menu = null, exit = Exit.Close, onIntent = onIntent)
                         Spacer(Modifier.height(HeaderGap))
                         when (val stage = state.stage) {
                             RidingStage.Disconnected ->
@@ -122,7 +128,8 @@ fun RidingModeScreen(
                             RidingStage.WaitingForDash ->
                                 Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body)
 
-                            is RidingStage.Live -> AlertPage(stage.mirror, state.alert, onIntent)
+                            // The page of an alert that is over, until the cluster gets the next one.
+                            is RidingStage.Live -> Unit
                         }
                     }
                 }
@@ -212,36 +219,64 @@ private fun Header(
 }
 
 /**
- * The page of a crash alert, with the one button that ends it. The button talks to the controller of
- * the alert and says what it cancels, so it survives the page being redrawn on every second.
+ * A crash alert, in the words of its notification, and the one button that ends it. The button is
+ * there only while cancelling prevents something, and belongs to the run it was drawn for: the
+ * seconds passing keep it, and a finger that came down on one alert lifts on nothing in the next.
  */
 @Composable
-private fun AlertPage(
-    mirror: MirrorState.Projecting,
-    alert: CrashAlertState,
-    onIntent: (RidingModeUiIntent) -> Unit
-) {
-    Column {
-        RidingPage(mirror.page, canTapEntry = { false }, onTapEntry = {}, modifier = Modifier.weight(1f))
-        val label = alert.cancelLabelRes() ?: return@Column
-        key(label) {
+private fun AlertPage(alert: AlertSnapshot, wide: Boolean, onIntent: (RidingModeUiIntent) -> Unit) {
+    val words = @Composable { modifier: Modifier -> AlertText(alert.state, modifier) }
+    val runId = alert.runId?.takeIf { alert.state.isCancellable }
+    val cancel = @Composable { modifier: Modifier ->
+        if (runId != null) key(runId) {
             Button(
-                onClick = { onIntent(RidingModeUiIntent.CancelAlert(alert)) },
+                onClick = { onIntent(RidingModeUiIntent.CancelAlert(runId)) },
                 shape = OpenSabShapes.Card,
-                modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 120.dp)
+                modifier = modifier.heightIn(min = 120.dp)
             ) {
-                Text(stringResource(label), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(
+                        if (alert.state.isSimulationState()) R.string.riding_cancel_test else R.string.riding_cancel_sos
+                    ),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
             }
+        }
+    }
+    if (wide) {
+        Row(horizontalArrangement = Arrangement.spacedBy(PaneGap), verticalAlignment = Alignment.CenterVertically) {
+            words(Modifier.weight(1f).fillMaxHeight())
+            cancel(Modifier.weight(1f))
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(PaneGap)) {
+            words(Modifier.weight(1f).fillMaxWidth())
+            cancel(Modifier.fillMaxWidth())
         }
     }
 }
 
-/** Null when there is nothing left to cancel: once it is being sent, nobody can call it back. */
-@StringRes
-private fun CrashAlertState.cancelLabelRes(): Int? = when (this) {
-    is CrashAlertState.Countdown -> if (isSimulation) R.string.riding_cancel_test else R.string.riding_cancel_sos
-    is CrashAlertState.SosSent, CrashAlertState.SosFailed -> R.string.mirror_action_dismiss
-    CrashAlertState.Idle, CrashAlertState.SosSending -> null
+@Composable
+private fun AlertText(state: CrashAlertState, modifier: Modifier) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = CrashAlertText.title(context, state),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        if (state is CrashAlertState.Countdown) {
+            Text("${state.secondsRemaining}", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+        }
+        Text(CrashAlertText.body(context, state), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+    }
 }
 
 /**

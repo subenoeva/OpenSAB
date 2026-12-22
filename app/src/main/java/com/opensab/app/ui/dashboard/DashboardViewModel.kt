@@ -10,9 +10,9 @@ import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.ProjectionMirror
-import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.music.MusicManager
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
@@ -82,6 +82,13 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /** Straight to the alert: a pending handover or a cluster that took its screen back cannot stop it. */
+    override fun handleAtOnce(intent: DashboardUiIntent): Boolean {
+        if (intent !is DashboardUiIntent.CancelCrashAlert) return false
+        crashAlertController.cancelIfCurrent(intent.runId)
+        return true
+    }
+
     override suspend fun handleIntent(intent: DashboardUiIntent) {
         when (intent) {
             is DashboardUiIntent.Disconnect -> {
@@ -95,17 +102,15 @@ class DashboardViewModel @Inject constructor(
                 val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
                 if (current.renderToken != intent.renderToken) return
                 val action = current.actionOn(intent.functionId) ?: return
-                when (action.purpose) {
-                    MirrorPurpose.Ordinary ->
-                        inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
-                            Timber.w(error, "Mirror press %s was refused", intent.functionId)
-                        }
-
-                    MirrorPurpose.CancelCrash -> crashAlertController.cancel()
-
-                    is MirrorPurpose.TriggerGarage -> Timber.w("A tap cannot open the garage")
+                if (action.purpose != MirrorPurpose.Ordinary) {
+                    Timber.w("A plain tap cannot do %s", action.token)
+                    return
+                }
+                inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
+                    Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
             }
+            is DashboardUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> {
                 Timber.i("Rider asked the cluster to hand the screen over")
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

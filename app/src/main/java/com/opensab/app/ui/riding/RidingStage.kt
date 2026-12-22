@@ -61,14 +61,18 @@ private val leavingTokens = setOf(
 )
 
 /**
+ * What the gesture does with this on screen. Nothing at all while there is an alert, whatever the
+ * link and the cluster are doing.
+ *
  * Chosen by what the action means and not by the BACK button: BACK pauses the music, hangs up a call
  * and cancels a crash alert, and the gesture must do none of them. On an alert or a live call it does
  * nothing at all. A page with no way out of its own goes to the menu, and the root of the carousel
  * closes the screen.
  */
-internal fun RidingStage.back(): RidingBack {
+internal fun RidingStage.back(alertUp: Boolean = false): RidingBack {
+    if (alertUp) return RidingBack.Stay
     val mirror = (this as? RidingStage.Live)?.mirror ?: return RidingBack.Close
-    if (mirror.crashAction() != null) return RidingBack.Stay
+    if (mirror.page.alertRun != null) return RidingBack.Stay
     if (mirror.popUp == null && mirror.page.content.isLiveCall) return RidingBack.Stay
     val leave = (mirror.popUp?.actions ?: mirror.page.actions)
         .firstOrNull { it.enabled && it.purpose == MirrorPurpose.Ordinary && it.token in leavingTokens }
@@ -76,10 +80,6 @@ internal fun RidingStage.back(): RidingBack {
         ?: return RidingBack.Close
     return RidingBack.Press(leave.functionId, mirror.renderToken)
 }
-
-/** Not null while a crash alert has the screen, whether it can be cancelled or not. */
-internal fun MirrorState.Projecting.crashAction(): MirrorAction? =
-    page.actions.firstOrNull { it.purpose == MirrorPurpose.CancelCrash }
 
 internal val MirrorContent.isLiveCall: Boolean
     get() = this is MirrorContent.Call && (status == CallStatus.RINGING || status == CallStatus.ACTIVE)

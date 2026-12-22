@@ -13,10 +13,14 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
+import com.opensab.domain.message.SmsSendResult
+import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -26,9 +30,11 @@ import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.PopUpPriority
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -48,12 +54,11 @@ class RidingModeViewModelTest {
     private val mirror = ProjectionMirror()
     private val input = FakeInputDispatcher()
     private var handovers = 0
-    private val crash = CrashAlertController(
-        smsSender = MockSmsSender(),
-        cuePlayer = NoCuePlayer,
-        clockMillis = { 0L },
-        currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009") }
-    )
+    private val sms = MockSmsSender()
+    private lateinit var crash: CrashAlertController
+
+    /** What the motorcycle answers when it is asked for its screen, if it does. */
+    private var handoverAnswer: suspend () -> Result<Unit> = { Result.success(Unit) }
 
     private val viewModel by lazy {
         mainDispatcherRule.register(
@@ -67,7 +72,7 @@ class RidingModeViewModelTest {
                 handoverCoordinator = object : ClusterHandoverCoordinator {
                     override suspend fun requestClusterHandover(): Result<Unit> {
                         handovers++
-                        return Result.success(Unit)
+                        return handoverAnswer()
                     }
                 }
             )
@@ -75,6 +80,26 @@ class RidingModeViewModelTest {
     }
 
     private fun TestScope.observe() {
+        crash = CrashAlertController(
+            alertScope = backgroundScope,
+            // A result that is certain, unlike the plain send of the double: only a failure is retried.
+            smsSender = object : SmsSender by sms {
+                override suspend fun send(
+                    recipientNumber: String,
+                    text: String,
+                    tryCommit: () -> Boolean,
+                    onDispatchRejected: () -> Unit
+                ): SmsSendResult = when {
+                    tryCommit() && sms.send(recipientNumber, text) -> SmsSendResult.SENT
+                    else -> SmsSendResult.FAILED
+                }
+            },
+            cuePlayer = NoCuePlayer,
+            clockMillis = { testScheduler.currentTime },
+            currentSettings = {
+                CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009", countdownSeconds = 15)
+            }
+        )
         backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.uiState.collect {} }
         runCurrent()
     }
@@ -161,7 +186,7 @@ class RidingModeViewModelTest {
     fun `an ordinary press never opens the garage nor cancels an alert`() = runTest {
         observe()
         input.enterMode(DashboardMode.SAB_MODE)
-        crash.startCountdown(overrideScope = backgroundScope)
+        crash.startCountdown()
 
         for (purpose in listOf(MirrorPurpose.TriggerGarage("a"), MirrorPurpose.CancelCrash)) {
             viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose))))
@@ -176,7 +201,7 @@ class RidingModeViewModelTest {
     fun `back on an alert presses nothing, closes nothing and cancels nothing`() = runTest {
         observe()
         input.enterMode(DashboardMode.SAB_MODE)
-        crash.startCountdown(overrideScope = backgroundScope)
+        crash.startCountdown()
         mount(open.copy(token = MirrorActionToken.DISMISS, purpose = MirrorPurpose.CancelCrash))
 
         viewModel.uiEvents.test {
@@ -189,18 +214,37 @@ class RidingModeViewModelTest {
         assertTrue(crash.state.value is CrashAlertState.Countdown)
     }
 
+    /** The alert outlives the session, and with it the screen that hides everything else. */
     @Test
-    fun `the labelled button cancels the alert through its controller`() = runTest {
+    fun `back does nothing on an alert that goes on without the motorcycle`() = runTest {
         observe()
-        crash.startCountdown(overrideScope = backgroundScope)
-        runCurrent()
-        val shown = viewModel.uiState.value.alert
-        assertTrue(shown is CrashAlertState.Countdown)
+        crash.startCountdown()
+        session.value = SabSessionState.Disconnected
 
-        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(shown))
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(RidingModeUiIntent.Back)
+            runCurrent()
+            expectNoEvents()
+        }
+
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    @Test
+    fun `cancelling waits neither for the link nor for a handover nobody answers`() = runTest {
+        observe()
+        handoverAnswer = { awaitCancellation() }
+        viewModel.sendIntent(RidingModeUiIntent.RequestHandover)
+        runCurrent()
+        crash.startCountdown()
+        session.value = SabSessionState.Disconnected
         runCurrent()
 
-        assertEquals(CrashAlertState.Idle, crash.state.value)
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(shownRun()))
+        finishTheCountdown()
+
+        assertEquals(1, handovers)
+        assertEquals(0, sms.sendCount)
         assertNothingReachedTheMotorcycle()
     }
 
@@ -208,26 +252,54 @@ class RidingModeViewModelTest {
     @Test
     fun `cancelling a test does not cancel the real alert that replaced it`() = runTest {
         observe()
-        crash.startCountdown(isSimulation = true, overrideScope = backgroundScope)
+        crash.startCountdown(isSimulation = true)
         runCurrent()
-        val shown = viewModel.uiState.value.alert
-        crash.startCountdown(overrideScope = backgroundScope)
+        val drawn = shownRun()
+        crash.startCountdown()
 
-        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(shown))
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(drawn))
+        finishTheCountdown()
+
+        assertEquals(1, sms.sendCount)
+    }
+
+    /** Both are real and read the same, so only their identity tells them apart. */
+    @Test
+    fun `cancelling an alert does not cancel the next one`() = runTest {
+        observe()
+        crash.startCountdown()
         runCurrent()
+        val drawn = shownRun()
+        crash.cancelIfCurrent(drawn)
+        crash.startCountdown()
 
-        assertTrue(crash.state.value is CrashAlertState.Countdown)
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(drawn))
+        finishTheCountdown()
+
+        assertEquals(1, sms.sendCount)
     }
 
     @Test
-    fun `dismissing a result does not cancel a new countdown`() = runTest {
+    fun `the retries of an SMS that did not leave can be cancelled`() = runTest {
         observe()
-        crash.startCountdown(overrideScope = backgroundScope)
+        sms.nextResult = false
+        crash.startCountdown()
+        finishTheCountdown()
+        assertEquals(CrashAlertState.SosRetryPending, viewModel.uiState.value.alert.state)
 
-        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(CrashAlertState.SosFailed))
+        viewModel.sendIntent(RidingModeUiIntent.CancelAlert(shownRun()))
+        advanceTimeBy(60_000)
         runCurrent()
 
-        assertTrue(crash.state.value is CrashAlertState.Countdown)
+        assertEquals(1, sms.sendCount)
+        assertEquals(AlertSnapshot.NONE, viewModel.uiState.value.alert)
+    }
+
+    private fun shownRun(): AlertRunId = viewModel.uiState.value.alert.runId!!
+
+    private fun TestScope.finishTheCountdown() {
+        advanceTimeBy(15_001)
+        runCurrent()
     }
 
     private fun assertNothingReachedTheMotorcycle() {

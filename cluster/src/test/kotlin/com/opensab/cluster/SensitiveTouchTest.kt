@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
+import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -41,10 +42,9 @@ class SensitiveTouchTest {
 
     private val pressable = FunctionId.entries - setOf(FunctionId.MODE_SAB, FunctionId.MODE_HU)
 
-    private class Rig(private val scope: TestScope, claim: PageProvider) {
+    private class Rig(private val scope: TestScope, interruptSource: InterruptSource) {
         val input = FakeInputDispatcher()
         val mirror = ProjectionMirror()
-        val claims = MutableStateFlow<PageProvider?>(claim)
         private val projector = RecordingScreenProjector()
         val engine = BaseStateManager(
             screenProjector = projector,
@@ -53,9 +53,7 @@ class SensitiveTouchTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(projector),
             projectionMirror = mirror,
-            interruptSource = object : InterruptSource {
-                override val interrupting: Flow<PageProvider?> = claims
-            },
+            interruptSource = interruptSource,
             pageVoice = null,
             cuePlayer = NoCuePlayer
         )
@@ -66,14 +64,24 @@ class SensitiveTouchTest {
             scope.runCurrent()
         }
 
+        /** One that names no frame, which only a screen that is wrong would send. */
+        suspend fun touchWithoutFrame(key: FunctionId) {
+            input.injectMirrorPress(key)
+            scope.runCurrent()
+        }
+
         suspend fun handlebar(key: FunctionId) {
             input.press(key)
             scope.runCurrent()
         }
     }
 
-    private suspend fun TestScope.showing(page: PageProvider): Rig {
-        val rig = Rig(this, page)
+    private suspend fun TestScope.showing(page: PageProvider): Rig = showing(object : InterruptSource {
+        override val interrupting: Flow<PageProvider?> = MutableStateFlow(page)
+    })
+
+    private suspend fun TestScope.showing(interruptSource: InterruptSource): Rig {
+        val rig = Rig(this, interruptSource)
         rig.engine.start(rig.input, backgroundScope)
         runCurrent()
         rig.input.enterMode(DashboardMode.SAB_MODE)
@@ -82,13 +90,14 @@ class SensitiveTouchTest {
     }
 
     private fun TestScope.crash() = CrashAlertController(
+        alertScope = backgroundScope,
         smsSender = MockSmsSender(),
         cuePlayer = NoCuePlayer,
         clockMillis = { testScheduler.currentTime },
         currentSettings = {
             CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009", countdownSeconds = 15)
         }
-    ).apply { attach(backgroundScope) }
+    )
 
     private fun TestScope.garage(opened: MutableList<String>) = GaragePromptController(
         webhookClient = { action, _ ->
@@ -107,14 +116,14 @@ class SensitiveTouchTest {
         for (simulation in listOf(true, false)) for (key in pressable) {
             val crash = crash()
             crash.startCountdown(isSimulation = simulation)
-            val rig = showing(CrashCountdownPageProvider(crash))
+            val rig = showing(CrashInterruptSource(crash))
 
             rig.touch(key)
+            rig.touchWithoutFrame(key)
 
             assertTrue("$key, simulation $simulation", crash.state.value is CrashAlertState.Countdown)
             assertEquals("CrashCountdownPage", (rig.mirror.state.value as MirrorState.Projecting).page.pageName)
             rig.engine.stop()
-            crash.detach()
         }
     }
 
@@ -123,7 +132,7 @@ class SensitiveTouchTest {
         for (key in pressable) {
             val crash = crash()
             crash.startCountdown()
-            val rig = showing(CrashCountdownPageProvider(crash))
+            val rig = showing(CrashInterruptSource(crash))
 
             rig.handlebar(key)
 

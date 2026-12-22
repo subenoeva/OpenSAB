@@ -20,6 +20,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.music.MusicManager
@@ -48,6 +49,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -282,7 +285,7 @@ class DashboardViewModelTest {
         launcher: SessionLauncher = RecordingSessionLauncher(),
         projectionMirror: ProjectionMirror = ProjectionMirror(),
         inputDispatcher: InputDispatcher = RecordingMirrorInputDispatcher(),
-        crashAlertController: CrashAlertController = crashAlertController(),
+        crashAlertController: CrashAlertController = crashController(MockSmsSender()),
         permissionEntries: List<PermissionEntry> = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader: PermissionStatusReader = FakePermissionStatusReader(
             fallback = PermissionStatus.GRANTED
@@ -438,29 +441,22 @@ class DashboardViewModelTest {
         assertEquals(emptyList<FunctionId>(), dispatcher.injected)
     }
 
-    /** The engine refuses the press, so the zone has to go straight to whoever owns the alert. */
+    /** Cancelling names the alert that was drawn. A press does not, so it cancels nothing. */
     @Test
-    fun theAlertZoneCancelsThroughTheController() = runTest {
+    fun aPressOnTheAlertZoneNeitherCancelsNorReachesTheEngine() = runTest {
         val dispatcher = RecordingMirrorInputDispatcher()
         val mirror = ProjectionMirror()
-        val crash = crashAlertController()
+        val crash = crashController(MockSmsSender())
         val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher, crashAlertController = crash)
-        crash.startCountdown(overrideScope = backgroundScope)
-        val token = mirror.mountPage(MirrorPurpose.CancelCrash)
+        crash.startCountdown()
+        val token = mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
 
         viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token))
         runCurrent()
 
-        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
         assertEquals(emptyList<FunctionId>(), dispatcher.injected)
     }
-
-    private fun crashAlertController() = CrashAlertController(
-        smsSender = MockSmsSender(),
-        cuePlayer = NoCuePlayer,
-        clockMillis = { 0L },
-        currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009") }
-    )
 
     @Test
     fun staleTapAfterMirrorClearsIsDropped() = runTest {
@@ -475,6 +471,79 @@ class DashboardViewModelTest {
         assertEquals(emptyList<FunctionId>(), dispatcher.injected)
     }
 
+
+    private fun TestScope.crashController(sms: MockSmsSender) = CrashAlertController(
+        alertScope = backgroundScope,
+        smsSender = sms,
+        cuePlayer = NoCuePlayer,
+        clockMillis = { testScheduler.currentTime },
+        currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
+    )
+
+    /** The handover waits for the motorcycle, and the cluster takes its screen back right after the tap. */
+    @Test
+    fun cancellingFromTheMirrorDependsOnNeitherTheHandoverNorTheMode() = runTest {
+        val sms = MockSmsSender()
+        val crash = crashController(sms)
+        val mirror = ProjectionMirror()
+        val dispatcher = RecordingMirrorInputDispatcher().apply { refuse = true }
+        val neverAnswered = object : ClusterHandoverCoordinator {
+            override suspend fun requestClusterHandover(): Result<Unit> = awaitCancellation()
+        }
+        val viewModel = createViewModel(
+            handoverCoordinator = neverAnswered,
+            projectionMirror = mirror,
+            inputDispatcher = dispatcher,
+            crashAlertController = crash,
+        )
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        runCurrent()
+        crash.startCountdown()
+        mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
+        val drawn = (mirror.state.value as MirrorState.Projecting).page.alertRun!!
+
+        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
+        mirror.publishClusterOwnsScreen()
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(0, sms.sendCount)
+        assertEquals("Nor does it reach the page underneath", emptyList<FunctionId>(), dispatcher.injected)
+    }
+
+    @Test
+    fun cancellingFromTheMirrorDoesNotDependOnHowManyTimesItWasRedrawn() = runTest {
+        val sms = MockSmsSender()
+        val crash = crashController(sms)
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, crashAlertController = crash)
+        crash.startCountdown()
+        val page = CrashCountdownPageProvider(crash)
+        val drawn = page.mirror().alertRun!!
+        repeat(20) { mirror.publishPage(page.mirror(), emptyList()) }
+
+        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(0, sms.sendCount)
+    }
+
+    @Test
+    fun cancellingFromTheMirrorDoesNotReachTheNextAlert() = runTest {
+        val sms = MockSmsSender()
+        val crash = crashController(sms)
+        val viewModel = createViewModel(crashAlertController = crash)
+        crash.startCountdown(isSimulation = true)
+        val drawn = CrashCountdownPageProvider(crash).mirror().alertRun!!
+        crash.startCountdown()
+
+        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(1, sms.sendCount)
+    }
 
     private fun ProjectionMirror.mountPage(
         purpose: MirrorPurpose = MirrorPurpose.Ordinary,

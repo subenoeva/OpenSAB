@@ -83,10 +83,17 @@ abstract class BaseViewModel<UiState, UiIntent, UiEvent>(initialState: UiState) 
 
     /** A refused intent is logged like a refused event: a press that does nothing leaves a trace. */
     fun sendIntent(intent: UiIntent) {
+        if (handleAtOnce(intent)) return
         if (!uiIntents.tryEmit(intent)) {
             Timber.e("Dropped UI intent %s: buffer full", intent)
         }
     }
+
+    /**
+     * For an intent that cannot wait behind another one, which may be waiting for the motorcycle, the
+     * network or the disk. True means it is done, and then [handleIntent] never sees it.
+     */
+    protected open fun handleAtOnce(intent: UiIntent): Boolean = false
 
     protected abstract suspend fun handleIntent(intent: UiIntent)
 

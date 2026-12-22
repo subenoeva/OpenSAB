@@ -9,14 +9,15 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.InputDispatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import javax.inject.Inject
 
 /**
  * Riding mode holds no cursor and no page of its own: it paints what the engine mirrors and sends
@@ -33,7 +34,7 @@ class RidingModeViewModel @Inject constructor(
 ) : BaseViewModel<RidingModeUiState, RidingModeUiIntent, RidingModeUiEvent>(
     RidingModeUiState(
         stage = ridingStageOf(sabSessions.state.value, projectionMirror.state.value),
-        alert = crashAlertController.state.value
+        alert = crashAlertController.alert.value
     )
 ) {
 
@@ -44,8 +45,15 @@ class RidingModeViewModel @Inject constructor(
                 .collect { stage -> updateState { copy(stage = stage) } }
         }
         viewModelScope.launch {
-            crashAlertController.state.whileSubscribed().collect { alert -> updateState { copy(alert = alert) } }
+            crashAlertController.alert.whileSubscribed().collect { alert -> updateState { copy(alert = alert) } }
         }
+    }
+
+    /** Straight to the alert: a handover the motorcycle has not answered yet cannot hold it up. */
+    override fun handleAtOnce(intent: RidingModeUiIntent): Boolean {
+        if (intent !is RidingModeUiIntent.CancelAlert) return false
+        crashAlertController.cancelIfCurrent(intent.runId)
+        return true
     }
 
     override suspend fun handleIntent(intent: RidingModeUiIntent) {
@@ -59,13 +67,9 @@ class RidingModeViewModel @Inject constructor(
                 inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken).logRefusal()
             }
 
-            is RidingModeUiIntent.CancelAlert -> {
-                val shown = intent.shown
-                if (shown::class != crashAlertController.state.value::class) return
-                crashAlertController.cancel(simulationOnly = shown.isSimulationState())
-            }
+            is RidingModeUiIntent.CancelAlert -> Unit // Done in handleAtOnce.
 
-            RidingModeUiIntent.Back -> when (val back = currentState.stage.back()) {
+            RidingModeUiIntent.Back -> when (val back = currentState.stage.back(alertUp = isAlertUp())) {
                 is RidingBack.Press -> press(back.functionId, back.renderToken)
                 RidingBack.Close -> sendEvent(RidingModeUiEvent.Close)
                 RidingBack.Stay -> Unit
@@ -79,6 +83,8 @@ class RidingModeViewModel @Inject constructor(
                 }
         }
     }
+
+    private fun isAlertUp(): Boolean = crashAlertController.alert.value.state !is CrashAlertState.Idle
 
     private suspend fun press(functionId: FunctionId, renderToken: Long) {
         val action = mirrorAt(renderToken)?.actionOn(functionId) ?: return

@@ -1,12 +1,13 @@
 package com.opensab.app.ui.riding
 
-import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.sab.protocol.assignment.FunctionId
 
 data class RidingModeUiState(
     val stage: RidingStage = RidingStage.Connecting,
-    /** From the controller that owns it, not from the page: it is what the cancel button acts on. */
-    val alert: CrashAlertState = CrashAlertState.Idle
+    /** From the controller that owns it, not from the page: it goes on when the motorcycle is lost. */
+    val alert: AlertSnapshot = AlertSnapshot.NONE
 )
 
 sealed interface RidingModeUiIntent {
@@ -16,11 +17,8 @@ sealed interface RidingModeUiIntent {
 
     data class Select(val index: Int, val renderToken: Long) : RidingModeUiIntent
 
-    /**
-     * The button that says so, and nothing else, ends an alert. [shown] is what the rider was
-     * looking at: an alert that has moved on to something else is left alone.
-     */
-    data class CancelAlert(val shown: CrashAlertState) : RidingModeUiIntent
+    /** The button that says so, and nothing else, ends an alert: the one it was drawn for. */
+    data class CancelAlert(val runId: AlertRunId) : RidingModeUiIntent
 
     /** The system back gesture. */
     data object Back : RidingModeUiIntent

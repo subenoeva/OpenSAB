@@ -12,6 +12,7 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.sab.protocol.assignment.ColorId
@@ -44,9 +45,10 @@ class RidingStageTest {
         trail: List<String> = listOf("RootMenu", "Page"),
         popUp: MirrorPopUp? = null,
         content: MirrorContent = MirrorContent.Lines,
-        delivery: MirrorDelivery = MirrorDelivery.Confirmed
+        delivery: MirrorDelivery = MirrorDelivery.Confirmed,
+        alertRun: AlertRunId? = null
     ) = MirrorState.Projecting(
-        page = MirrorPage("Page", "Title", emptyList(), ColorId.BLUE, actions.toList(), content),
+        page = MirrorPage("Page", "Title", emptyList(), ColorId.BLUE, actions.toList(), content, alertRun),
         popUp = popUp,
         trail = trail,
         delivery = delivery,
@@ -119,9 +121,17 @@ class RidingStageTest {
     fun `back on a crash alert does nothing, cancellable or not`() {
         val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, listOf(back))
 
-        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, menu)).back())
-        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash.copy(enabled = false))).back())
-        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, popUp = popUp)).back())
+        val run = AlertRunId("run")
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, menu, alertRun = run)).back())
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(alertRun = run)).back())
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, popUp = popUp, alertRun = run)).back())
+    }
+
+    @Test
+    fun `back does nothing under an alert the cluster does not show`() {
+        for (stage in listOf(RidingStage.Disconnected, RidingStage.WaitingForDash, RidingStage.Live(live(back, menu)))) {
+            assertEquals("$stage", RidingBack.Stay, stage.back(alertUp = true))
+        }
     }
 
     @Test

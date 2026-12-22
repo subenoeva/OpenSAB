@@ -35,6 +35,9 @@ import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -133,6 +136,26 @@ class RidingModeScreenTest {
                 node.assertHeightIsAtLeast(64.dp).assertWidthIsAtLeast(64.dp)
             }
             composeTestRule.onNodeWithContentDescription(text(R.string.riding_close)).assertIsDisplayed()
+        }
+    }
+
+    /** The longest texts there are, with the seconds or without them: the button never gives way. */
+    @Test
+    fun theButtonThatCancelsTheSosIsWholeInEverySize() {
+        val run = AlertRunId("run")
+        show(RidingModeUiState(alert = AlertSnapshot(run, CrashAlertState.Countdown(15))))
+        for ((width, height, scale) in listOf(
+            Triple(412, 892, 1f), Triple(892, 412, 1f), Triple(720, 270, 1f), Triple(360, 640, 1f),
+            Triple(412, 892, 2f), Triple(892, 412, 2f), Triple(720, 270, 2f)
+        )) for (alert in listOf(CrashAlertState.Countdown(15), CrashAlertState.SosRetryPending)) {
+            size = DpSize(width.dp, height.dp)
+            fontScale = scale
+            state = RidingModeUiState(alert = AlertSnapshot(run, alert))
+            val button = composeTestRule.onNodeWithText(text(R.string.riding_cancel_sos))
+            val bounds = button.getUnclippedBoundsInRoot()
+            assertTrue("$alert at $width x $height, font $scale: $bounds", button.isDisplayed())
+            assertTrue("$bounds in $width x $height", bounds.right <= width.dp && bounds.bottom <= height.dp)
+            button.assertHeightIsAtLeast(120.dp).assertWidthIsAtLeast(120.dp)
         }
     }
 

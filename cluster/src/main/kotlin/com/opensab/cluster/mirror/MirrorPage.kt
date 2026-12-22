@@ -1,5 +1,6 @@
 package com.opensab.cluster.mirror
 
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
@@ -83,6 +84,9 @@ data class MirrorAction(
  * rider's context, not app copy. Everything the app words itself travels as a token.
  *
  * [content] is what the source knows beyond those strings; see [MirrorContent].
+ *
+ * [alertRun] is the crash alert the page draws, if it draws one. A tap on it can cancel that run and
+ * no other, so a surface must not let a touch that began on one run finish on the next.
  */
 data class MirrorPage(
     val pageName: String,
@@ -90,7 +94,8 @@ data class MirrorPage(
     val lines: List<String>,
     val accent: ColorId,
     val actions: List<MirrorAction>,
-    val content: MirrorContent = MirrorContent.Lines
+    val content: MirrorContent = MirrorContent.Lines,
+    val alertRun: AlertRunId? = null
 )
 
 /**

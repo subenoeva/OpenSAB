@@ -1,7 +1,5 @@
 package com.opensab.domain.speech
 
-import com.opensab.domain.settings.VoiceVerbosity
-
 /**
  * Turns a named phrase into the words the rider hears.
  *
@@ -16,8 +14,13 @@ import com.opensab.domain.settings.VoiceVerbosity
  */
 fun interface SpeechTextResolver {
 
-    /** In the rider's language, with [SpeechRequest.args] already substituted. */
+    /** The essential part, in the rider's language, with [SpeechRequest.args] already substituted. */
     fun resolve(request: SpeechRequest): String
 
-    fun resolve(request: SpeechRequest, verbosity: VoiceVerbosity): String = resolve(request)
+    /**
+     * What the buttons do here, or null when the phrase has nothing to add. Apart from [resolve]
+     * because the two have different lives: a press cuts the help and not the information, and the
+     * help is always in the rider's language even when [SpeechRequest.locale] is not.
+     */
+    fun help(request: SpeechRequest): String? = null
 }

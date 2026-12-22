@@ -246,8 +246,6 @@
     <string name="gpx_route_pick">Datei wählen</string>
     <string name="gpx_route_replace">Datei wechseln</string>
     <string name="gpx_route_clear">Nicht mehr folgen</string>
-    <string name="gpx_route_again">Erneut folgen</string>
-    <string name="gpx_route_remove">Entfernen</string>
     <string name="gpx_route_loading">Wird gelesen...</string>
     <string name="gpx_route_unnamed">Route ohne Namen</string>
     <string name="gpx_route_waiting_bike">Bereit. Es geht los, sobald sich das Motorrad verbindet.</string>
@@ -260,7 +258,7 @@
     <string name="gpx_route_searching">GPS wird gesucht</string>
     <string name="gpx_route_off">Abseits der Route</string>
     <string name="gpx_route_wrong_way">Falsche Richtung</string>
-    <string name="gpx_route_finished">Ende der Route</string>
+    <string name="gpx_route_arrived">Ziel erreicht</string>
     <string name="gpx_route_start">Start</string>
     <string name="gpx_route_end">Ziel</string>
     <string name="gpx_route_north">Norden</string>

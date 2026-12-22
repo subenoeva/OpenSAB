@@ -246,8 +246,6 @@
     <string name="gpx_route_pick">Choisir un fichier</string>
     <string name="gpx_route_replace">Changer de fichier</string>
     <string name="gpx_route_clear">Arrêter le suivi</string>
-    <string name="gpx_route_again">Suivre à nouveau</string>
-    <string name="gpx_route_remove">Retirer</string>
     <string name="gpx_route_loading">Lecture...</string>
     <string name="gpx_route_unnamed">Itinéraire sans nom</string>
     <string name="gpx_route_waiting_bike">Prêt. Le suivi démarre quand la moto se connecte.</string>
@@ -260,7 +258,7 @@
     <string name="gpx_route_searching">Recherche du GPS</string>
     <string name="gpx_route_off">Hors itinéraire</string>
     <string name="gpx_route_wrong_way">Mauvais sens</string>
-    <string name="gpx_route_finished">Fin de l\'itinéraire</string>
+    <string name="gpx_route_arrived">Tu es arrivé</string>
     <string name="gpx_route_start">Début</string>
     <string name="gpx_route_end">Fin</string>
     <string name="gpx_route_north">Nord</string>

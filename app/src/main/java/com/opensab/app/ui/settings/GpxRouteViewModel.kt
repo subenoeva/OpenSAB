@@ -35,7 +35,6 @@ sealed interface GpxRouteUiIntent {
         override fun toString(): String = "Load(<redacted>)"
     }
 
-    data object FollowAgain : GpxRouteUiIntent
     data object Clear : GpxRouteUiIntent
 }
 
@@ -60,7 +59,6 @@ class GpxRouteViewModel @Inject constructor(
                 val result = load(intent.uri)
                 updateState { copy(loading = false, problem = (result as? GpxReadResult.Failure)?.reason?.string()) }
             }
-            GpxRouteUiIntent.FollowAgain -> navigator.followAgain()
             GpxRouteUiIntent.Clear -> {
                 navigator.clear()
                 updateState { copy(problem = null) }

@@ -13,22 +13,11 @@ interface RouteStore {
 
     fun load(): GpxRoute?
 
-    /** The stored route was ridden to its end. It is kept, but not followed again until asked to. */
-    var finished: Boolean
-
     fun clear()
 }
 
-/** [RouteStore] over a private copy of the file. **Sole owner of [file] and of the marker beside it.** Blocking. */
+/** [RouteStore] over a private copy of the file. **Sole owner of [file].** Blocking. */
 class FileRouteStore(private val file: File) : RouteStore {
-
-    private val marker = File(file.path + ".finished")
-
-    override var finished: Boolean
-        get() = marker.exists()
-        set(value) {
-            if (value) marker.writeBytes(ByteArray(0)) else marker.delete()
-        }
 
     override fun save(input: InputStream): GpxReadResult = try {
         val bytes = bounded(input)
@@ -53,7 +42,6 @@ class FileRouteStore(private val file: File) : RouteStore {
 
     override fun clear() {
         file.delete()
-        marker.delete()
     }
 
     private fun bounded(input: InputStream): ByteArray? {
@@ -76,6 +64,5 @@ class FileRouteStore(private val file: File) : RouteStore {
             fresh.delete()
             throw IOException("Could not store the route")
         }
-        marker.delete()
     }
 }

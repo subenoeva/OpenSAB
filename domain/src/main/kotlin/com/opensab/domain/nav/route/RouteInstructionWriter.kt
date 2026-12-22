@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 /** The words the route guidance puts on the cluster. Bearings start at north and go clockwise. */
 enum class RouteWord {
     NORTH, NORTHEAST, EAST, SOUTHEAST, SOUTH, SOUTHWEST, WEST, NORTHWEST,
-    ROUTE_START, ROUTE_END, OFF_ROUTE, WRONG_WAY, SEARCHING_GPS, FINISHED,
+    ROUTE_START, ROUTE_END, OFF_ROUTE, WRONG_WAY, SEARCHING_GPS, ARRIVED,
 }
 
 interface RouteTextResolver {
@@ -26,8 +26,8 @@ class RouteInstructionWriter(private val text: RouteTextResolver) {
     fun searching(): NavInstruction = instruction(title = text.resolve(RouteWord.SEARCHING_GPS))
 
     fun write(guidance: RouteGuidance): NavInstruction {
-        if (guidance.status == RouteStatus.FINISHED) {
-            return instruction(title = text.resolve(RouteWord.FINISHED), maneuver = ManeuverType.DESTINATION)
+        if (guidance.status == RouteStatus.ARRIVED) {
+            return instruction(title = text.resolve(RouteWord.ARRIVED), maneuver = ManeuverType.DESTINATION)
         }
         val bearing = text.resolve(compass(guidance.bearingDegrees))
         val detail = when (guidance.status) {

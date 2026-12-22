@@ -35,7 +35,6 @@ class RouteNavigatorTest {
     private class MemoryStore(var stored: GpxRoute? = null) : RouteStore {
         override fun save(input: InputStream) = GpxRouteReader.read(input).also { if (it is GpxReadResult.Success) stored = it.route }
         override fun load() = stored
-        override var finished = false
         override fun clear() { stored = null }
     }
 
@@ -140,35 +139,25 @@ class RouteNavigatorTest {
     }
 
     @Test
-    fun `the end is shown for a while and the file is kept, but not followed again by itself`() = runTest {
+    fun `arriving closes nothing, and the guidance comes back on riding away`() = runTest {
         val navigator = navigator()
         navigator.start(backgroundScope)
         runCurrent()
         ((0..2000 step 100) + listOf(2000, 2000)).forEach { fixAt(it, after = 5_000) }
         assertEquals(ManeuverType.DESTINATION, navigator.instruction.value?.maneuver)
-        assertEquals("FINISHED", navigator.instruction.value?.title)
-        advanceTimeBy(RouteNavigator.FINISHED_MILLIS + 1)
-        runCurrent()
-        assertNull(navigator.instruction.value)
-        assertEquals(RoutePhase.FINISHED, navigator.state.value.phase)
+        assertEquals("ARRIVED", navigator.instruction.value?.title)
+        repeat(600) { fixAt(2000, after = 1_000) }
+        assertEquals("ARRIVED", navigator.instruction.value?.title)
+        assertEquals(RoutePhase.FOLLOWING, navigator.state.value.phase)
+        fixAt(2100, after = 5_000)
+        assertEquals("100 m", navigator.instruction.value?.title)
+        assertEquals(ManeuverType.UNKNOWN, navigator.instruction.value?.maneuver)
         assertEquals(line, store.stored)
-        assertEquals(0, fixes.subscriptionCount.value)
 
-        // Neither the next connection nor a new process starts over a route that was ridden.
+        // The end of the session takes it off the cluster, not from the phone.
         navigator.stop()
-        assertEquals(RoutePhase.FINISHED, navigator.state.value.phase)
-        val reborn = navigator()
-        reborn.start(backgroundScope)
-        runCurrent()
-        assertEquals(RoutePhase.FINISHED, reborn.state.value.phase)
-        assertNull(reborn.instruction.value)
-
-        reborn.followAgain()
-        runCurrent()
-        assertEquals(RoutePhase.SEARCHING_GPS, reborn.state.value.phase)
-        fixAt(0)
-        assertEquals(RoutePhase.FOLLOWING, reborn.state.value.phase)
-        assertFalse(store.finished)
+        assertNull(navigator.instruction.value)
+        assertEquals(RoutePhase.WAITING_FOR_BIKE, navigator.state.value.phase)
     }
 
     @Test

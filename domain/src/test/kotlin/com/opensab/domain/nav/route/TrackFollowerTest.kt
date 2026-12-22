@@ -31,18 +31,7 @@ class TrackFollowerTest {
         assertGuides(after, RouteStatus.ON_ROUTE, 800, 90)
         assertTrue(after.toEnd)
         rider.ride(M(1000, 220), M(1000, 1000))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
-    }
-
-    @Test
-    fun `it finishes once and stays finished`() {
-        val rider = Rider(RouteFollower.of(track(corner)))
-        rider.ride(M(0, 0), M(1000, 0), M(1000, 1000))
-        rider.stop()
-        rider.ride(M(1000, 1020), M(1000, 2000))
-        val first = rider.seen.indexOfFirst { it.status == RouteStatus.FINISHED }
-        assertTrue(first > 0)
-        assertTrue(rider.seen.drop(first).all { it.status == RouteStatus.FINISHED })
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -51,8 +40,8 @@ class TrackFollowerTest {
             .map { M(2000 * kotlin.math.sin(it), 2000 - 2000 * kotlin.math.cos(it)) }
         val rider = Rider(RouteFollower.of(track(curve)))
         curve.forEach(rider::fix)
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
-        assertTrue(rider.seen.dropWhile { it.status == RouteStatus.ON_ROUTE }.all { it.status == RouteStatus.FINISHED })
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
+        assertTrue(rider.seen.dropWhile { it.status == RouteStatus.ON_ROUTE }.all { it.status == RouteStatus.ARRIVED })
         val bearings = rider.seen.map { it.bearingDegrees }
         assertTrue("starts north: ${bearings.first()}", bearings.first() < 30)
         assertTrue("several targets", rider.seen.zipWithNext().count { (a, b) -> b.distanceMeters > a.distanceMeters + 50 } >= 2)
@@ -66,7 +55,7 @@ class TrackFollowerTest {
         assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 250, 180)
         rider.ride(M(230, 30), M(0, 30), M(0, 60), M(500, 60))
         assertTrue(rider.seen.none { it.status == RouteStatus.OFF_ROUTE || it.status == RouteStatus.WRONG_WAY })
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -75,8 +64,8 @@ class TrackFollowerTest {
         val rider = Rider(RouteFollower.of(track(dense(*loop))))
         assertGuides(rider.fix(M(0, 0)), RouteStatus.ON_ROUTE, 1000, 0)
         rider.ride(*loop)
-        assertTrue(rider.seen.dropLast(3).none { it.status == RouteStatus.FINISHED })
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertTrue(rider.seen.dropLast(3).none { it.status == RouteStatus.ARRIVED })
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -95,8 +84,8 @@ class TrackFollowerTest {
         rider.ride(M(0, 0), M(1000, 0))
         assertGuides(rider.ride(M(980, 0), M(600, 0)), RouteStatus.ON_ROUTE, 600, 180)
         rider.ride(M(580, 0), M(0, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
-        assertTrue(rider.seen.all { it.status == RouteStatus.ON_ROUTE || it.status == RouteStatus.FINISHED })
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
+        assertTrue(rider.seen.all { it.status == RouteStatus.ON_ROUTE || it.status == RouteStatus.ARRIVED })
     }
 
     @Test
@@ -125,7 +114,7 @@ class TrackFollowerTest {
         val rider = Rider(RouteFollower.of(track(dense(*loop))))
         rider.ride(M(0, 0), M(300, 0), M(300, 300), M(0, 300))
         rider.ride(M(0, 300), M(0, 0), M(500, 0))
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(rider.seen.none { it.status == RouteStatus.ARRIVED })
         assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 2500, 0)
     }
 
@@ -144,7 +133,7 @@ class TrackFollowerTest {
         val rider = Rider(RouteFollower.of(track(dense(*loop))))
         rider.ride(*loop.reversedArray().copyOf(3).requireNoNulls())
         assertEquals(RouteStatus.WRONG_WAY, rider.seen.last().status)
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(rider.seen.none { it.status == RouteStatus.ARRIVED })
     }
 
     @Test
@@ -187,7 +176,7 @@ class TrackFollowerTest {
     fun `it works with a receiver that reports no course`() {
         val rider = Rider(RouteFollower.of(track(dense(M(0, 0), M(1000, 0), M(0, 0)))), withCourse = false)
         rider.ride(M(0, 0), M(1000, 0), M(0, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
         assertTrue(rider.seen.none { it.status == RouteStatus.WRONG_WAY || it.status == RouteStatus.OFF_ROUTE })
     }
 
@@ -213,21 +202,14 @@ class TrackFollowerTest {
     fun `riding parallel to the end is not arriving`() {
         val rider = Rider(RouteFollower.of(track(listOf(M(0, 0), M(4000, 0)))))
         rider.ride(M(0, 250), M(4600, 250))
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
-    }
-
-    @Test
-    fun `riding only the last stretch is not having ridden the track`() {
-        val rider = Rider(RouteFollower.of(track(dense(M(0, 0), M(4000, 0)))))
-        rider.ride(M(3700, 0), M(4000, 0))
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(rider.seen.none { it.status == RouteStatus.ARRIVED })
     }
 
     @Test
     fun `joining a third of the way and riding the rest is arriving`() {
         val rider = Rider(RouteFollower.of(track(dense(M(0, 0), M(4000, 0)))))
         rider.ride(M(1300, -300), M(1300, 0), M(4000, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     private val outAndBack = track(dense(M(0, 0), M(2000, 0), M(0, 0)))
@@ -240,9 +222,8 @@ class TrackFollowerTest {
             rider.gap(seconds = 110)
             rider.ride(M(980, 0), M(500, 0))
             assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 500, 180)
-            // Half of the route went unseen, so it does not end by itself.
             rider.ride(M(480, 0), M(0, 0))
-            assertGuidesHome("course reported: $withCourse", rider)
+            assertEquals("course reported: $withCourse", RouteStatus.ARRIVED, rider.stop().status)
         }
     }
 
@@ -252,14 +233,7 @@ class TrackFollowerTest {
         rider.ride(M(0, 0), M(500, 0))
         rider.gap(seconds = 200)
         rider.ride(M(480, 0), M(0, 0))
-        assertGuidesHome("without course", rider)
-    }
-
-    private fun assertGuidesHome(case: String, rider: Rider) {
-        val shown = rider.stop()
-        assertEquals(case, RouteStatus.ON_ROUTE, shown.status)
-        assertTrue(case, shown.toEnd)
-        assertEquals(case, 0.0, shown.distanceMeters, 1.0)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -270,7 +244,7 @@ class TrackFollowerTest {
         rider.ride(M(1000, 400), M(1000, 100), M(1000, 0), M(500, 0))
         assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 500, 180)
         rider.ride(M(480, 0), M(0, 0))
-        assertGuidesHome("after the gap", rider)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -284,7 +258,7 @@ class TrackFollowerTest {
     fun `turning around at the start of a road ridden both ways is not arriving`() {
         val rider = Rider(RouteFollower.of(track(dense(M(0, 0), M(5000, 0), M(0, 0)))))
         rider.ride(M(0, 0), M(500, 0), M(0, 0))
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(rider.seen.none { it.status == RouteStatus.ARRIVED })
         assertGuides(rider.ride(M(0, 0), M(1000, 0)), RouteStatus.ON_ROUTE, 4000, 0)
     }
 
@@ -302,6 +276,6 @@ class TrackFollowerTest {
         assertFalse(seen.any { it.status == RouteStatus.OFF_ROUTE })
         val end = points.last()
         val stopped = (1..3).map { follower.onFix(com.opensab.domain.ride.Fix(105_000L + it * 1_000, end.latitude, end.longitude, horizontalAccuracyMeters = 5.0)) }
-        assertEquals(RouteStatus.FINISHED, stopped.last().status)
+        assertEquals(RouteStatus.ARRIVED, stopped.last().status)
     }
 }

@@ -246,8 +246,6 @@
     <string name="gpx_route_pick">Escolher ficheiro</string>
     <string name="gpx_route_replace">Mudar ficheiro</string>
     <string name="gpx_route_clear">Deixar de seguir</string>
-    <string name="gpx_route_again">Seguir outra vez</string>
-    <string name="gpx_route_remove">Remover</string>
     <string name="gpx_route_loading">A ler...</string>
     <string name="gpx_route_unnamed">Percurso sem nome</string>
     <string name="gpx_route_waiting_bike">Pronto. Começa quando a mota se conectar.</string>
@@ -260,7 +258,7 @@
     <string name="gpx_route_searching">À procura do GPS</string>
     <string name="gpx_route_off">Fora do percurso</string>
     <string name="gpx_route_wrong_way">Sentido contrário</string>
-    <string name="gpx_route_finished">Fim do percurso</string>
+    <string name="gpx_route_arrived">Chegaste</string>
     <string name="gpx_route_start">Início</string>
     <string name="gpx_route_end">Fim</string>
     <string name="gpx_route_north">Norte</string>

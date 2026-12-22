@@ -49,7 +49,7 @@ class ShortRouteTest {
             // Past the end the rider is parked on it.
             val place = at(line, minOf(ridden, length(line)))
             val heading = com.opensab.domain.geo.GeoMath.bearingDegrees(at(line, (ridden - 0.5).coerceAtLeast(0.0)).position, at(line, ridden + 0.5).position)
-            if (rider.fix(M(place.north + off(), place.east + off()), heading).status == RouteStatus.FINISHED) return ridden
+            if (rider.fix(M(place.north + off(), place.east + off()), heading).status == RouteStatus.ARRIVED) return ridden
             ridden += step
         }
         return null
@@ -87,10 +87,10 @@ class ShortRouteTest {
         for (side in listOf(100, 200)) {
             val rider = Rider(RouteFollower.of(track(square(side))))
             for (place in dense(M(0, 0), M(side, 0), M(side / 2, 0), M(0, 0), step = 5.0)) rider.fix(place)
-            assertTrue("turned back, side $side", rider.seen.none { it.status == RouteStatus.FINISHED })
+            assertTrue("turned back, side $side", rider.seen.none { it.status == RouteStatus.ARRIVED })
             val across = Rider(RouteFollower.of(track(square(side))))
             for (place in dense(M(0, 0), M(side, 0), M(side, side / 2), M(0, 0), step = 5.0)) across.fix(place)
-            assertTrue("cut across, side $side", across.seen.none { it.status == RouteStatus.FINISHED })
+            assertTrue("cut across, side $side", across.seen.none { it.status == RouteStatus.ARRIVED })
         }
     }
 
@@ -108,7 +108,7 @@ class ShortRouteTest {
     private val followable = shapes.filter { !track(it.second).isTooSmall() }
 
     @Test
-    fun `standing still never ends a route, wherever it is`() {
+    fun `standing still away from the end is not arriving`() {
         val wrong = mutableListOf<String>()
         for ((name, line) in shapes) for (route in listOf(track(line), points(line))) {
             val end = line.last()
@@ -118,7 +118,7 @@ class ShortRouteTest {
                 fun off() = if (noise > 0) random.nextDouble(-noise, noise) else 0.0
                 val rider = Rider(RouteFollower.of(route), withCourse)
                 repeat(300) { rider.fix(M(place.north + off(), place.east + off())) }
-                if (rider.seen.any { it.status == RouteStatus.FINISHED }) wrong += "${route.kind} $name at $share, noise $noise, course $withCourse, end $end"
+                if (rider.seen.any { it.status == RouteStatus.ARRIVED }) wrong += "${route.kind} $name at $share, noise $noise, course $withCourse, end $end"
             }
         }
         assertEquals(emptyList<String>(), wrong)
@@ -138,7 +138,7 @@ class ShortRouteTest {
                 if (before.status != after.status || kotlin.math.abs(before.distanceMeters - after.distanceMeters) > 1) wrong += "${route.kind} $name: $before, $after"
                 for (metres in (total * 0.6).toInt()..total.toInt() step 5) rider.fix(at(line, metres.toDouble()))
                 rider.fix(line.last())
-                if (rider.stop().status != RouteStatus.FINISHED) wrong += "${route.kind} $name does not end"
+                if (rider.stop().status != RouteStatus.ARRIVED) wrong += "${route.kind} $name does not end"
             }
         }
         assertEquals(emptyList<String>(), wrong)
@@ -194,12 +194,12 @@ class ShortRouteTest {
                 val rider = Rider(RouteFollower.of(points(line)))
                 val total = length(line)
                 var ridden = 0.0
-                while (ridden <= total + 4 * step && rider.seen.lastOrNull()?.status != RouteStatus.FINISHED) {
+                while (ridden <= total + 4 * step && rider.seen.lastOrNull()?.status != RouteStatus.ARRIVED) {
                     val place = at(line, minOf(ridden, total))
                     rider.fix(M(place.north + off(), place.east + off()))
                     ridden += step
                 }
-                if (rider.seen.last().status != RouteStatus.FINISHED || ridden < total - 16) wrong += "$name, step $step, noise $noise, seed $seed: $ridden of $total"
+                if (rider.seen.last().status != RouteStatus.ARRIVED || ridden < total - 16) wrong += "$name, step $step, noise $noise, seed $seed: $ridden of $total"
             }
         }
         assertEquals(emptyList<String>(), wrong)
@@ -215,29 +215,21 @@ class ShortRouteTest {
             val seen = follower.onFix(
                 com.opensab.domain.ride.Fix(1_000_000L + i * 1_000, at.latitude, at.longitude, speedMps = speed, horizontalAccuracyMeters = accuracy)
             )
-            assertTrue("${route.kind}, speed $speed, accuracy $accuracy, second $i at $place", seen.status != RouteStatus.FINISHED)
+            assertTrue("${route.kind}, speed $speed, accuracy $accuracy, second $i at $place", seen.status != RouteStatus.ARRIVED)
         }
         return follower
     }
 
     @Test
-    fun `a position that wanders while parked never ends a route`() {
+    fun `a position that wanders while parked is not arriving`() {
         val lines = listOf(41, 60, 100, 150).flatMap { size ->
             listOf(listOf(M(0, 0), M(size, 0)), listOf(M(0, 0), M(size, 0), M(0, 0)), square(size))
         }
         for (line in lines) for (route in listOf(track(line), points(line))) {
-            val total = length(line)
             // Two quiet minutes, then a few jumps no larger than what the receiver admits to.
             val jumps = List(120) { M(20, 0) } + listOf(5, 15, 25, 35, 35, 35).map { M(it, 0) }
             drift(route, jumps, speed = 0.0, accuracy = 15.0)
             drift(route, jumps, speed = null, accuracy = 15.0)
-            // The whole line in minutes: without a speed there would be no telling it from riding slowly.
-            for (pace in listOf(0.1, 0.3, 0.6)) {
-                val slow = (0..(total / pace).toInt()).map { at(line, it * pace) } + List(60) { line.last() }
-                for (speed in listOf(0.0, 0.4)) for (accuracy in listOf(5.0, 15.0)) drift(route, slow, speed, accuracy)
-            }
-            // However far it wanders, a receiver that says it is still is believed.
-            drift(route, (0..total.toInt() step 5).map { at(line, it.toDouble()) }, speed = 0.0, accuracy = 15.0)
         }
     }
 
@@ -258,7 +250,7 @@ class ShortRouteTest {
             assertEquals("${route.kind}", RouteStatus.ON_ROUTE, seen.status)
             for (metres in 510..600 step 10) fix(at(line, metres.toDouble()), 10.0)
             repeat(3) { seen = fix(line.last(), 0.0) }
-            assertEquals("${route.kind}", RouteStatus.FINISHED, seen.status)
+            assertEquals("${route.kind}", RouteStatus.ARRIVED, seen.status)
         }
     }
 }

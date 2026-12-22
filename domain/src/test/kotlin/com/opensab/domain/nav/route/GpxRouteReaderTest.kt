@@ -126,11 +126,7 @@ class GpxRouteReaderTest {
             assertEquals("One", store.load()?.name)
             store.save("<gpx><metadata><name>Two</name></metadata><wpt lat=\"1\" lon=\"1\"/></gpx>".byteInputStream())
             assertEquals("Two", store.load()?.name)
-            store.finished = true
-            assertTrue(FileRouteStore(java.io.File(dir, "nested/route.gpx")).finished)
             store.save("<gpx><wpt lat=\"1\" lon=\"1\"/></gpx>".byteInputStream())
-            assertFalse("a new route is not finished", store.finished)
-            store.finished = true
             store.clear()
             assertEquals(null, store.load())
             assertFalse(java.io.File(dir, "nested").list().orEmpty().any())

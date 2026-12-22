@@ -35,7 +35,6 @@ class GpxRouteViewModelTest {
         var route: GpxRoute? = null
         override fun save(input: InputStream) = GpxRouteReader.read(input).also { if (it is GpxReadResult.Success) route = it.route }
         override fun load() = route
-        override var finished = false
         override fun clear() { route = null }
     }
     private val navigator = RouteNavigator(

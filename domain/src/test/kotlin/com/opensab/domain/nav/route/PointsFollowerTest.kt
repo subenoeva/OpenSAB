@@ -22,7 +22,7 @@ class PointsFollowerTest {
         assertEquals("C", detour.pointName)
         assertEquals(1700.0, detour.distanceMeters, 20.0)
         rider.ride(M(2000, 320), M(2000, 2000))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
         assertTrue(rider.seen.none { it.status == RouteStatus.OFF_ROUTE || it.status == RouteStatus.WRONG_WAY })
     }
 
@@ -45,14 +45,14 @@ class PointsFollowerTest {
         assertEquals("Pass", rider.ride(M(0, 0), M(100, 0)).pointName)
         assertEquals("Home", rider.ride(M(120, 0), M(2000, 0), M(1000, 0)).pointName)
         rider.ride(M(980, 0), M(0, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
     fun `passing near the last point is not arriving`() {
         val rider = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 0) to "B")))
         rider.ride(M(0, 0), M(1000, 150), M(3000, 150))
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(rider.seen.none { it.status == RouteStatus.ARRIVED })
     }
 
     @Test
@@ -60,10 +60,10 @@ class PointsFollowerTest {
         val trip = route(M(0, 0) to "Home", M(5000, 0) to "Pass", M(0, 0) to "Home")
         val rider = Rider(RouteFollower.of(trip))
         rider.ride(M(0, 0), M(1000, 0), M(0, 0))
-        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(rider.seen.none { it.status == RouteStatus.ARRIVED })
         val approaching = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 0) to "B")))
         approaching.ride(M(3000, 0), M(1500, 0))
-        assertTrue(approaching.seen.none { it.status == RouteStatus.FINISHED })
+        assertTrue(approaching.seen.none { it.status == RouteStatus.ARRIVED })
     }
 
     @Test
@@ -71,7 +71,7 @@ class PointsFollowerTest {
         val rider = Rider(RouteFollower.of(route(M(0, 0) to "Hut")))
         assertEquals(RouteStatus.ON_ROUTE, rider.fix(M(-1000, 0)).status)
         rider.ride(M(-980, 0), M(0, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -82,7 +82,7 @@ class PointsFollowerTest {
         assertEquals("C", last.pointName)
         assertTrue(last.toEnd)
         rider.ride(M(1120, 0), M(2010, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test
@@ -94,9 +94,9 @@ class PointsFollowerTest {
             val rider = Rider(RouteFollower.of(route(*corners.map { it to null }.toTypedArray())))
             val places = dense(*corners, step = step)
             for (place in places) rider.fix(M(place.north + off(), place.east + off()))
-            assertTrue(rider.seen.dropLast(10).none { it.status == RouteStatus.FINISHED })
+            assertTrue(rider.seen.dropLast(10).none { it.status == RouteStatus.ARRIVED })
             rider.fix(places.last())
-            assertEquals("step $step, noise $noise, seed $seed", RouteStatus.FINISHED, rider.stop().status)
+            assertEquals("step $step, noise $noise, seed $seed", RouteStatus.ARRIVED, rider.stop().status)
         }
     }
 
@@ -108,7 +108,7 @@ class PointsFollowerTest {
             val seen = rider.fix(place)
             assertTrue("$place: ${seen.distanceMeters}", seen.distanceMeters <= 110)
         }
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     private fun follow(route: GpxRoute, places: List<M>, speed: Double?, accuracy: Double): List<RouteGuidance> {
@@ -148,7 +148,7 @@ class PointsFollowerTest {
         rider.ride(M(3000, 0), M(2000, 0), M(2000, 3000), M(3000, 3000))
         assertEquals("D", rider.ride(M(3000, 3000), M(3000, 4000), M(6000, 4000)).pointName)
         rider.ride(M(6000, 4000), M(6000, 3000))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertEquals(RouteStatus.ARRIVED, rider.stop().status)
     }
 
     @Test

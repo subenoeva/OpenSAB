@@ -14,7 +14,9 @@ enum class RouteStatus {
 
     /** On the route, riding it backwards. */
     WRONG_WAY,
-    FINISHED,
+
+    /** At the end of the route. It lasts while the rider is there: riding away brings the guidance back. */
+    ARRIVED,
 }
 
 /**
@@ -49,17 +51,16 @@ interface RouteFollower {
  * Leads to one single place.
  *
  * @param canArrive false for a route too small to follow, which [GpxRouteReader] refuses. If one gets
- * here, it only says where it is: it cannot tell when it ends.
+ * here, it only says where it is: it cannot tell the end from the rest.
  */
 private class PlaceFollower(private val place: RoutePoint, private val canArrive: Boolean) : RouteFollower {
     private val arrival = RouteArrival(place.position)
 
     override fun onFix(fix: Fix): RouteGuidance {
-        arrival.onFix(fix, due = canArrive)
         val status = when {
-            arrival.finished -> RouteStatus.FINISHED
-            canArrive -> RouteStatus.ON_ROUTE
-            else -> RouteStatus.APPROACHING
+            !canArrive -> RouteStatus.APPROACHING
+            arrival.isThere(fix) -> RouteStatus.ARRIVED
+            else -> RouteStatus.ON_ROUTE
         }
         return guidanceTo(status, fix.position, place.position, place.name, toEnd = canArrive)
     }

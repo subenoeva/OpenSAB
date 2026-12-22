@@ -33,5 +33,5 @@ internal fun RouteWord.string(): Int = when (this) {
     RouteWord.OFF_ROUTE -> R.string.gpx_route_off
     RouteWord.WRONG_WAY -> R.string.gpx_route_wrong_way
     RouteWord.SEARCHING_GPS -> R.string.gpx_route_searching
-    RouteWord.FINISHED -> R.string.gpx_route_finished
+    RouteWord.ARRIVED -> R.string.gpx_route_arrived
 }

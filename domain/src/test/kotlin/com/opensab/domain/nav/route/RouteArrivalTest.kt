@@ -35,7 +35,7 @@ class RouteArrivalTest {
         GpxRoute(null, RouteKind.POINTS, corners.map { RoutePoint(it.position) }),
     )
 
-    private val RouteGuidance.finished get() = status == RouteStatus.FINISHED
+    private val RouteGuidance.arrived get() = status == RouteStatus.ARRIVED
 
     private fun M.to(other: M) = hypot(north - other.north, east - other.east)
 
@@ -49,10 +49,10 @@ class RouteArrivalTest {
                 val ride = Ride(route, reportsSpeed = reportsSpeed)
                 val seen = ride.along(M(0, 0), turn, end, speed = 5.0) + ride.parked(end, 5)
                 for ((place, shown) in seen) {
-                    if (shown.finished) assertTrue("$case ends at $place", place.to(end) <= 10)
+                    if (shown.arrived) assertTrue("$case ends at $place", place.to(end) <= 10)
                     if (place.north < 980) assertTrue("$case, $place: $shown", !shown.toEnd && abs(shown.distanceMeters - (1000 - place.north)) < 2)
                 }
-                assertTrue("$case ends", seen.last().second.finished)
+                assertTrue("$case ends", seen.last().second.arrived)
             }
         }
     }
@@ -68,7 +68,7 @@ class RouteArrivalTest {
                 ride.along(M(0, 0), turn, speed = 5.0)
                 ride.parked(turn, wait)
                 val wandering = listOf(-16.0, 16.0, 16.0, 0.0) + (0..300).map { 16 * sin(it / 50.0 * PI) }
-                assertTrue("${route.kind}, speed $reportsSpeed, wait $wait", wandering.none { ride.fix(off(it), 0.0).finished })
+                assertTrue("${route.kind}, speed $reportsSpeed, wait $wait", wandering.none { ride.fix(off(it), 0.0).arrived })
             }
         }
     }
@@ -79,9 +79,9 @@ class RouteArrivalTest {
             val ride = Ride(route, accuracy = 3.0, reportsSpeed = reportsSpeed)
             ride.along(M(0, 0), M(950, 0), speed = 5.0)
             repeat(20) {
-                assertTrue(!ride.fix(M(1000, 0), 5.0).finished)
-                assertTrue(!ride.fix(M(1000, 0), 0.0).finished)
-                assertTrue(!ride.fix(M(950, 0), 0.0).finished)
+                assertTrue(!ride.fix(M(1000, 0), 5.0).arrived)
+                assertTrue(!ride.fix(M(1000, 0), 0.0).arrived)
+                assertTrue(!ride.fix(M(950, 0), 0.0).arrived)
             }
         }
     }
@@ -128,7 +128,7 @@ class RouteArrivalTest {
             val ride = Ride(route, reportsSpeed = reportsSpeed)
             ride.along(M(0, 0), M(1000, 0), speed = 5.0)
             ride.along(M(1000, 0), M(1000, 35), speed = 0.8)
-            assertTrue("${route.kind}, speed $reportsSpeed", ride.parked(M(1000, 35), 60).last().second.finished)
+            assertTrue("${route.kind}, speed $reportsSpeed", ride.parked(M(1000, 35), 60).last().second.arrived)
         }
     }
 
@@ -140,7 +140,7 @@ class RouteArrivalTest {
             for ((accuracy, away) in listOf(25.0 to M(1000, 0), 5.0 to M(1000, 40), 5.0 to M(1300, 0))) {
                 val ride = Ride(route, accuracy)
                 val seen = ride.along(M(0, 0), M(940, 0), away, speed = 20.0) + ride.parked(away, 30)
-                assertTrue("${route.kind}, $away", seen.none { it.second.finished })
+                assertTrue("${route.kind}, $away", seen.none { it.second.arrived })
                 for ((place, shown) in seen.takeLast(20)) assertEquals("${route.kind}, $away", place.to(end), shown.distanceMeters, 1.0)
             }
         }
@@ -156,24 +156,68 @@ class RouteArrivalTest {
         }
     }
 
+    /** Rides [way] from where it arrived and back: it stops being said at once, the guidance leads back, and it is said again. */
+    private fun assertLeavesAndComesBack(case: String, ride: Ride, end: M, away: M) {
+        assertTrue("$case arrives", ride.parked(end, 5).last().second.arrived)
+        for ((place, shown) in ride.along(end, away, speed = 5.0).filter { it.first.to(end) > 15 }) {
+            assertTrue("$case, $place: $shown", !shown.arrived)
+            assertEquals("$case, $place", place.to(end), shown.distanceMeters, 1.0)
+            assertEquals("$case, $place", 0.0, GeoMath.angularDelta(GeoMath.bearingDegrees(place.position, end.position), shown.bearingDegrees), 2.0)
+        }
+        ride.along(away, end, speed = 5.0)
+        assertTrue("$case arrives again", ride.parked(end, 5).last().second.arrived)
+    }
+
     @Test
-    fun `what was skipped while the GPS was lost is not ridden`() {
-        val u = arrayOf(M(0, 0), M(500, 0), M(500, 150), M(0, 150))
-        for (reportsSpeed in listOf(true, false)) for (route in both(*u)) for (before in listOf(0, 100, 300)) for (lost in listOf(12, 30, 300)) {
-            val case = "${route.kind}, speed $reportsSpeed, $before m before, $lost s"
+    fun `arriving is said while there, and riding away brings the guidance back`() {
+        val end = M(1000, 1000)
+        for (reportsSpeed in listOf(true, false)) for (away in listOf(M(1000, 1200), M(1200, 1000), M(1000, 800))) {
+            for (route in both(M(0, 0), M(1000, 0), end)) {
+                val ride = Ride(route, reportsSpeed = reportsSpeed)
+                ride.along(M(0, 0), M(1000, 0), end, speed = 10.0)
+                assertLeavesAndComesBack("${route.kind}, speed $reportsSpeed, $away", ride, end, away)
+            }
+        }
+    }
+
+    @Test
+    fun `stopping at a light just before the end does not close the route`() {
+        for (reportsSpeed in listOf(true, false)) for (route in both(M(0, 0), M(1000, 0))) {
             val ride = Ride(route, reportsSpeed = reportsSpeed)
-            if (before > 0) ride.along(M(0, 0), M(before, 0), speed = 10.0) else ride.parked(M(0, 0), 5)
-            ride.gap(lost)
-            val seen = ride.along(M(before, 0), M(before, 150), speed = 10.0) + ride.along(M(before, 150), M(0, 150), speed = 10.0) +
-                ride.parked(M(0, 150), 10)
-            assertTrue(case, seen.none { it.second.finished })
-            val jump = Ride(route, reportsSpeed = reportsSpeed)
-            jump.parked(M(0, 0), 5)
-            jump.gap(lost)
-            assertTrue("$case, straight to the end", jump.parked(M(0, 150), 10).none { it.second.finished })
-            val whole = Ride(route, reportsSpeed = reportsSpeed)
-            whole.along(*u, speed = 10.0)
-            assertTrue("$case, all of it", whole.parked(M(0, 150), 5).last().second.finished)
+            ride.along(M(0, 0), M(990, 0), speed = 10.0)
+            assertTrue("${route.kind}", ride.parked(M(990, 0), 60).last().second.arrived)
+            val seen = ride.along(M(990, 0), M(1300, 0), speed = 10.0).filter { it.first.north > 1015 }
+            assertTrue("${route.kind}", seen.none { it.second.arrived })
+            assertEquals(300.0, seen.last().second.distanceMeters, 1.0)
+        }
+    }
+
+    @Test
+    fun `a circuit does not begin arrived, and leaving its end does not lose the way`() {
+        val circuit = arrayOf(M(0, 0), M(1000, 0), M(1000, 1000), M(0, 1000), M(0, 0))
+        for (reportsSpeed in listOf(true, false)) for (route in both(*circuit)) {
+            val case = "${route.kind}, speed $reportsSpeed"
+            val ride = Ride(route, reportsSpeed = reportsSpeed)
+            assertTrue(case, ride.parked(M(0, 0), 60).none { it.second.arrived || it.second.toEnd })
+            assertTrue(case, ride.along(*circuit, speed = 10.0).dropLast(2).none { it.second.arrived })
+            assertLeavesAndComesBack(case, ride, M(0, 0), M(0, 200))
+        }
+    }
+
+    @Test
+    fun `the short way to the end of a U may say it arrived, but the guidance goes on`() {
+        for (side in listOf(35, 500)) for (reportsSpeed in listOf(true, false)) for (lost in listOf(8, 30)) {
+            val end = M(0, 150)
+            for (route in both(M(0, 0), M(side, 0), M(side, 150), end)) {
+                val ride = Ride(route, reportsSpeed = reportsSpeed)
+                ride.parked(M(0, 0), 5)
+                ride.gap(lost)
+                val case = "${route.kind}, side $side, speed $reportsSpeed, $lost s"
+                val arrived = ride.parked(end, 10).last().second.arrived
+                val back = ride.along(end, M(-200, 150), speed = 5.0).filter { it.first.to(end) > 15 }
+                assertTrue(case, back.none { it.second.arrived })
+                if (arrived) assertEquals(case, 200.0, back.last().second.distanceMeters, 1.0)
+            }
         }
     }
 
@@ -184,7 +228,7 @@ class RouteArrivalTest {
             ride.along(M(0, 0), M(1500, 0), speed = 20.0)
             ride.gap(40)
             ride.along(M(2000, 300), M(2000, 2000), speed = 20.0)
-            assertTrue("${route.kind}", ride.parked(M(2000, 2000), 5).last().second.finished)
+            assertTrue("${route.kind}", ride.parked(M(2000, 2000), 5).last().second.arrived)
         }
     }
 }

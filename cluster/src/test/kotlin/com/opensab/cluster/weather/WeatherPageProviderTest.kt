@@ -12,6 +12,8 @@ import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.domain.music.VolumeLevel
 import com.opensab.domain.music.VolumeSource
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.domain.weather.WeatherConditionType
@@ -29,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -223,9 +226,35 @@ class WeatherPageProviderTest {
         weatherSource.updateWeather(reading())
         val provider = speakingPage(weatherSource)
 
-        provider.speech.first()
+        provider.onHelpHeard(provider.speech.first())
 
         assertNull(withTimeoutOrNull(1.seconds) { provider.speech.first() })
+    }
+
+    @Test
+    fun `a reading that arrives before the help sounds changes the help`() = runTest {
+        val weatherSource = MockWeatherSource()
+        val provider = speakingPage(weatherSource)
+        val help = provider.speech.first().last()
+
+        weatherSource.updateWeather(reading())
+
+        assertEquals(SpeechHelp.WEATHER, provider.helpNow(help).help)
+    }
+
+    /** What a call silenced is still owed: not the forecast, which would start over, but the help. */
+    @Test
+    fun `help nobody heard is offered again, without the forecast`() = runTest {
+        val weatherSource = MockWeatherSource()
+        weatherSource.updateWeather(reading())
+        val provider = speakingPage(weatherSource)
+
+        provider.speech.first()
+
+        assertEquals(
+            listOf(SpeechRequest.helpOnly(SpeechHelp.WEATHER)),
+            withTimeoutOrNull(1.seconds) { provider.speech.first() }
+        )
     }
 
     /**
@@ -244,18 +273,20 @@ class WeatherPageProviderTest {
             listOf(
                 SpeechToken.WEATHER_FORECAST_MESSAGE,
                 SpeechToken.WEATHER_CURRENT_LINE,
-                SpeechToken.WEATHER_FORECAST_LINE
+                SpeechToken.WEATHER_FORECAST_LINE,
+                SpeechToken.HELP_ONLY
             ),
             script.map { it.token }
         )
+        assertEquals(SpeechHelp.WEATHER, script.last().help)
     }
 
-    /** Without a reading there is nothing to say, and a page that says nothing offers nothing. */
+    /** Without a reading there is no forecast to say, only how to ask for one. */
     @Test
-    fun `a page built with no reading offers no script`() = runTest {
+    fun `a page built with no reading offers only help`() = runTest {
         val provider = speakingPage(MockWeatherSource())
 
-        assertNull(withTimeoutOrNull(1.seconds) { provider.speech.first() })
+        assertEquals(listOf(SpeechRequest.helpOnly(SpeechHelp.WEATHER_NO_DATA)), provider.speech.first())
     }
 
     /**
@@ -268,13 +299,12 @@ class WeatherPageProviderTest {
         weatherSource.updateWeather(reading())
         val provider = speakingPage(weatherSource)
 
-        provider.speech.first()
+        provider.onHelpHeard(provider.speech.first())
         provider.onInput(FunctionId.SELECT)
 
-        assertEquals(
-            SpeechToken.WEATHER_FORECAST_MESSAGE,
-            provider.speech.first().first().token
-        )
+        val repeated = provider.speech.first().map { it.token }
+        assertEquals(SpeechToken.WEATHER_FORECAST_MESSAGE, repeated.first())
+        assertTrue("a repeat does not explain itself again", SpeechToken.HELP_ONLY !in repeated)
     }
 
     /**
@@ -304,7 +334,7 @@ class WeatherPageProviderTest {
         val weatherSource = MockWeatherSource()
         weatherSource.updateWeather(reading())
         val provider = speakingPage(weatherSource)
-        provider.speech.first()
+        provider.onHelpHeard(provider.speech.first())
 
         weatherSource.updateWeather(reading(locality = "Santiago"))
 

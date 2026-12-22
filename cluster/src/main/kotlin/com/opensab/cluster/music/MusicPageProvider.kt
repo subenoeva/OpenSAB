@@ -19,6 +19,7 @@ import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -65,8 +66,17 @@ class MusicPageProvider(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    override val speech: Flow<List<SpeechRequest>> = flow {
-        emit(listOf(SpeechRequest(SpeechToken.MUSIC_LIVE)))
+    override val speech: Flow<List<SpeechRequest>> = flow { emit(listOf(liveRequest())) }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = liveRequest()
+
+    private fun liveRequest(): SpeechRequest {
+        val playing = musicState.value.status == PlaybackStatus.PLAYING
+        val help = when {
+            volumeControl.value -> if (playing) null else SpeechHelp.MUSIC_PAUSED
+            else -> if (playing) SpeechHelp.MUSIC_WITHOUT_VOLUME else SpeechHelp.MUSIC_PAUSED_WITHOUT_VOLUME
+        }
+        return SpeechRequest(SpeechToken.MUSIC_LIVE, help = help)
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
@@ -138,7 +148,7 @@ class MusicPageProvider(
         )
     }
 
-    override val invalidations: Flow<Unit> = redrawOn(musicState)
+    override val invalidations: Flow<Unit> = redrawOn(musicState, volumeControl)
 
     /**
      * The inactivity countdown, restarted by every press and by every change of the setting.

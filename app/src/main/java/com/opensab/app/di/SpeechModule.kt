@@ -10,6 +10,7 @@ import com.opensab.cluster.PageVoice
 import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallStatus
+import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.speech.BluetoothVoiceRouter
@@ -95,7 +96,7 @@ object SpeechModule {
         applicationScope: CoroutineScope
     ): StateFlow<VoiceVerbosity> = settingsRepository.settingsFlow
         .map { it.voiceVerbosity }
-        .stateIn(applicationScope, SharingStarted.Eagerly, VoiceVerbosity.STANDARD)
+        .stateIn(applicationScope, SharingStarted.Eagerly, AppSettings().voiceVerbosity)
 
     /**
      * The two ports joined into the one thing the engine is allowed to hold.

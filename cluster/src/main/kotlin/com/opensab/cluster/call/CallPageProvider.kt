@@ -99,7 +99,8 @@ class CallPageProvider(
      * BACK requests rejection or hangup. The live notification owns withdrawal of the controls.
      */
     override fun mirror(): MirrorPage {
-        val status = activeCall.value?.status
+        val call = activeCall.value
+        val status = call?.status
         val backToken = if (status == CallStatus.RINGING) {
             MirrorActionToken.REJECT_CALL
         } else {
@@ -112,13 +113,15 @@ class CallPageProvider(
                 MirrorAction(
                     token = backToken,
                     functionId = FunctionId.BACK,
-                    slot = MirrorSlot.LEFT
+                    slot = MirrorSlot.LEFT,
+                    subject = call?.timestamp
                 ),
                 MirrorAction(
                     token = MirrorActionToken.ACCEPT_CALL,
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
-                    enabled = status == CallStatus.RINGING
+                    enabled = status == CallStatus.RINGING,
+                    subject = call?.timestamp
                 ),
                 MirrorAction(
                     token = MirrorActionToken.VOLUME_UP,

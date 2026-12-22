@@ -3,8 +3,11 @@ package com.opensab.cluster
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
+import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
@@ -14,6 +17,7 @@ import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.input.InputSource
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.InputDispatcher
@@ -233,10 +237,10 @@ class BaseStateManager(
             inputDispatcher.eventsNotTaken().collect { event ->
                 when (event) {
                     is HandlebarEvent.ButtonPressed ->
-                        if (isForMountedPage(event.pressedAt, event.renderToken)) onButtonPressed(event)
+                        if (isForMountedPage(event)) onButtonPressed(event)
 
                     is HandlebarEvent.ItemSelected ->
-                        if (isForMountedPage(event.pressedAt, event.renderToken)) onItemSelected(event.index)
+                        if (isStillDrawn(event)) onItemSelected(event.index)
 
                     is HandlebarEvent.ModeChanged -> Unit
                 }
@@ -271,7 +275,7 @@ class BaseStateManager(
      * was drawn on.
      */
     private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
-        .filterNot { it is HandlebarEvent.ButtonPressed && it.renderToken == null && interruptSource.takePress(it) }
+        .filterNot { it is HandlebarEvent.ButtonPressed && it.source == InputSource.HANDLEBAR && interruptSource.takePress(it) }
         .buffer(Channel.UNLIMITED)
         .flowOn(Dispatchers.Unconfined)
 
@@ -417,14 +421,52 @@ class BaseStateManager(
     }
 
     /**
-     * Whether an input was aimed at what is mounted now. A tap names the drawing it was made on, which
-     * is exact. Its moment is not asked as well: only a press that commits depends on it, and choosing
-     * an entry of a list never does.
+     * Whether a press was aimed at what is mounted now. A touch names the drawing it was made on, which
+     * is exact. Its moment is not asked as well: only a press that commits depends on it.
      */
-    private fun isForMountedPage(pressedAt: Long, renderToken: Long?): Boolean {
-        if (renderedPage !== stack.peek()) return false
-        val token = renderToken ?: return pressedAt > mountedAt
-        return token == (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
+    private fun isForMountedPage(press: HandlebarEvent.ButtonPressed): Boolean = when (press.source) {
+        InputSource.HANDLEBAR -> renderedPage === stack.peek() && press.pressedAt > mountedAt
+        InputSource.MIRROR -> isStillDrawn(press)
+    }
+
+    /**
+     * The drawing a touch was made on, or null if it is no longer the one on the phone. The loss of the
+     * screen is asked of the cluster and not of the engine, which may still have to hear of it.
+     */
+    private fun drawingTouched(renderToken: Long?): MirrorState.Projecting? {
+        if (renderedPage !== stack.peek() || currentHold?.value?.losses != hold.losses) return null
+        val drawing = projectionMirror.state.value as? MirrorState.Projecting ?: return null
+        return drawing.takeIf { it.renderToken == renderToken && it.popUp?.id == popupManager.activePopUp?.id }
+    }
+
+    /**
+     * Whether what [touch] acts on is still what was drawn under the finger. The drawing alone does not
+     * tell: the page may have changed and still have to be drawn again. The object is told by
+     * [MirrorAction.subject].
+     */
+    private fun isStillDrawn(touch: HandlebarEvent.ButtonPressed): Boolean {
+        val drawing = drawingTouched(touch.renderToken) ?: return false
+        if (drawing.popUp != null) return drawing.popUp.actions.any { it.answersTo(touch.functionId) }
+        val drawn = drawing.page.actionOn(touch.functionId) ?: return false
+        // Read off the page and not off the screen that sent the touch: it holds if that screen is wrong.
+        if (drawn.purpose != MirrorPurpose.Ordinary) {
+            Log.w("Touch %s refused on page %s", touch.functionId, drawing.page.pageName)
+            return false
+        }
+        return drawn == stack.peek()?.mirror()?.actionOn(touch.functionId) || redrawInstead(drawing)
+    }
+
+    private fun isStillDrawn(touch: HandlebarEvent.ItemSelected): Boolean {
+        val drawing = drawingTouched(touch.renderToken) ?: return false
+        val drawn = drawing.page.entryAt(touch.index) ?: return false
+        return drawn.subject == stack.peek()?.mirror()?.entryAt(touch.index)?.subject || redrawInstead(drawing)
+    }
+
+    /** The page changed under the touch. It is drawn again, so that the next one is made on what is there. */
+    private fun redrawInstead(drawing: MirrorState.Projecting): Boolean {
+        Log.i("Touch on page %s dropped: what it was made on is no longer there", drawing.page.pageName)
+        projectActivePage()
+        return false
     }
 
     private fun onItemSelected(index: Int) {
@@ -460,7 +502,7 @@ class BaseStateManager(
     }
 
     private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
-        mirror().actions.any { it.commits && (it.functionId == functionId || functionId in it.aliases) }
+        mirror().actions.any { it.commits && it.answersTo(functionId) }
 
     /**
      * Whether [press] was made with the cluster already showing what [page] holds now. The hold is asked
@@ -593,7 +635,7 @@ class BaseStateManager(
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
         val twin = page.mirror()
-        val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name })
+        val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         nextRender = Render(page, frame, twin.subjects(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -628,6 +670,13 @@ class BaseStateManager(
 
 /** What the committing actions of this page are about, for those that say so. */
 private fun MirrorPage.subjects(): List<Any> = actions.filter { it.commits }.mapNotNull { it.subject }
+
+private fun MirrorAction.answersTo(key: FunctionId): Boolean = functionId == key || key in aliases
+
+private fun MirrorPage.actionOn(key: FunctionId): MirrorAction? =
+    actions.firstOrNull { it.enabled && it.answersTo(key) }
+
+private fun MirrorPage.entryAt(index: Int): MirrorItem? = (content as? MirrorContent.Items)?.entries?.getOrNull(index)
 
 private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
     is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)

@@ -8,6 +8,7 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
@@ -83,6 +84,7 @@ class GaragePromptPageProvider(
     override fun mirror(): MirrorPage {
         val prompt = controller.activePrompt.value
         val waiting = prompt?.status == GaragePromptStatus.WAITING_CONFIRM
+        val subject = prompt?.let { it.action.id to it.promptId }
         return mirrorPageOf(
             pageName = name,
             frame = render(MIRROR_REQUEST_ID),
@@ -92,6 +94,7 @@ class GaragePromptPageProvider(
                     functionId = FunctionId.BACK,
                     slot = MirrorSlot.LEFT,
                     aliases = setOf(FunctionId.PREVIOUS),
+                    subject = subject,
                 ),
                 MirrorAction(
                     token = MirrorActionToken.OPEN,
@@ -99,12 +102,14 @@ class GaragePromptPageProvider(
                     slot = MirrorSlot.PRIMARY,
                     enabled = waiting,
                     commitsHere = true,
-                    subject = prompt?.let { it.action.id to it.promptId },
+                    subject = subject,
+                    purpose = MirrorPurpose.TriggerGarage(prompt?.action?.id.orEmpty()),
                 ),
                 MirrorAction(
                     token = MirrorActionToken.OPEN_ROOT_MENU,
                     functionId = FunctionId.MENU,
                     slot = MirrorSlot.HEADER,
+                    subject = subject,
                 ),
             ),
             content = if (controller.activePrompt.value?.status == GaragePromptStatus.SENDING) {

@@ -413,7 +413,7 @@ class PopupManagerTest {
                     )
                 )
             ),
-            mirror.mirroredPopUp
+            mirror.mirroredPopUp?.let { popUp -> popUp.copy(actions = popUp.actions.map { it.copy(subject = null) }) }
         )
     }
 

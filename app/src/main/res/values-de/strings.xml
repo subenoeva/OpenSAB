@@ -435,6 +435,7 @@
     <string name="mirror_action_cancel_dictation">Abbrechen</string>
     <string name="mirror_action_dismiss_message">Verwerfen</string>
     <string name="mirror_action_dismiss">Verwerfen</string>
+    <string name="mirror_action_cancel_alert">Alarm abbrechen</string>
 
     <!-- Dashboard mirror: the four visual states of the card -->
     <string name="mirror_state_idle_title">Spiegelung aus</string>

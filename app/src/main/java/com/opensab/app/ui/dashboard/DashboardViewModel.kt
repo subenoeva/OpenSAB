@@ -3,12 +3,14 @@ package com.opensab.app.ui.dashboard
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.app.ui.dashboard.mirror.actionOn
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.music.MusicManager
@@ -99,6 +101,11 @@ class DashboardViewModel @Inject constructor(
                 // simply arrived too late would be the worse failure.
                 val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
                 if (current.renderToken != intent.renderToken) return
+                val action = current.actionOn(intent.functionId) ?: return
+                if (action.purpose != MirrorPurpose.Ordinary) {
+                    Timber.w("A plain tap cannot do %s", action.token)
+                    return
+                }
                 inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken, intent.pressedAt).onFailure { error ->
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }

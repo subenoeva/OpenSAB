@@ -436,6 +436,7 @@
     <string name="mirror_action_cancel_dictation">Cancel</string>
     <string name="mirror_action_dismiss_message">Dismiss</string>
     <string name="mirror_action_dismiss">Dismiss</string>
+    <string name="mirror_action_cancel_alert">Cancel the alert</string>
 
     <!-- Dashboard mirror: the four visual states of the card -->
     <string name="mirror_state_idle_title">Mirror off</string>

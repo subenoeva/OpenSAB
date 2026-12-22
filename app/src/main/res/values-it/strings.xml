@@ -435,6 +435,7 @@
     <string name="mirror_action_cancel_dictation">Annulla</string>
     <string name="mirror_action_dismiss_message">Ignora</string>
     <string name="mirror_action_dismiss">Ignora</string>
+    <string name="mirror_action_cancel_alert">Annulla l\'allarme</string>
 
     <!-- Dashboard mirror: the four visual states of the card -->
     <string name="mirror_state_idle_title">Specchio disattivato</string>

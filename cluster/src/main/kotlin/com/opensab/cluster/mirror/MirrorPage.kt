@@ -43,6 +43,24 @@ enum class MirrorActionToken {
 enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
 
 /**
+ * What an action is for, when a plain touch on the phone is not enough to do it.
+ *
+ * The page declares it, because only the page knows: `DISMISS` clears a notice in one place and
+ * stops an SOS in another. The engine refuses a touch on anything but [Ordinary], so a mistake in a
+ * screen cannot get past it; the handlebar is not affected.
+ */
+sealed interface MirrorPurpose {
+
+    data object Ordinary : MirrorPurpose
+
+    /** Stops a crash alert. The phone does it through the alert's own controller. */
+    data object CancelCrash : MirrorPurpose
+
+    /** Opens a door or fires a webhook. [reference] names the action and means nothing else. */
+    data class TriggerGarage(val reference: String) : MirrorPurpose
+}
+
+/**
  * One touch target of the mirror. A tap emits exactly [functionId] as a synthetic handlebar press.
  *
  * [aliases] holds the other FunctionIds that the page routes to the same effect — several pages
@@ -67,13 +85,18 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * The comparison is made on the frame, so two choices that render alike count as the same one unless
  * the action names its [subject]: the very object the press would act on, such as a door, a contact or
  * a phrase. The press then also needs the subject to equal the one the accepted frame was drawn for.
- * Set it whenever two objects can read the same, and leave it null when the frame says it all.
+ *
+ * A touch on the phone is held to its subject always, whether or not the action commits: it acts on the
+ * object that was drawn under the finger, and does nothing if the page is about another by the time it
+ * gets here. So set it on every action that acts on something that can be replaced while the page
+ * stays: opening an entry, putting a message away, answering a call. Leave it null when there is no
+ * such object: cursors, volume, going back.
  *
  * A subject is compared with `equals` and never shown or sent to the cluster. Build it from ids, not
  * from names, phone numbers or URLs, and return an equal one for as long as the object is the same: a
  * new instance without `equals` on every [PageProvider.mirror][com.opensab.cluster.PageProvider.mirror]
  * would drop every press. If the same object can be offered again as a new question, include which
- * time it is. It only counts on an action that [commits].
+ * time it is. On the handlebar it only counts on an action that [commits].
  */
 data class MirrorAction(
     val token: MirrorActionToken,
@@ -82,7 +105,8 @@ data class MirrorAction(
     val aliases: Set<FunctionId> = emptySet(),
     val enabled: Boolean = true,
     val commitsHere: Boolean = false,
-    val subject: Any? = null
+    val subject: Any? = null,
+    val purpose: MirrorPurpose = MirrorPurpose.Ordinary
 ) {
     val commits: Boolean get() = commitsHere || token in COMMITTING_TOKENS
 }

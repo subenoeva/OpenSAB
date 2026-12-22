@@ -99,6 +99,7 @@ class CapabilitiesWiringTest {
         navigationLauncher = MockNavigationLauncher(),
         deviceUnlockSource = FakeDeviceUnlockSource(),
         quickReplies = MutableStateFlow(emptyList()),
+        quickMessages = MutableStateFlow(emptyList()),
         sentLinger = MutableStateFlow(2.seconds),
         rootMenuEntries = allRootMenuEntries(),
         handlebarVolumeControl = volumeControlOn,

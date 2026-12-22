@@ -49,6 +49,8 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.CALL_MENU_FAVORITES -> "Favorites"
     ClusterToken.MESSAGE_MENU_BY_VOICE -> "By voice"
     ClusterToken.MESSAGE_MENU_FAVORITES -> "Favorites"
+    ClusterToken.MESSAGE_MENU_QUICK -> "Quick message"
+    ClusterToken.QUICK_MESSAGE_UNCONFIRMED -> "Not confirmed"
     ClusterToken.REPLY_SAY_YOUR_MESSAGE -> "Say your message"
     ClusterToken.REPLY_SENDING -> "Sending..."
     ClusterToken.REPLY_SENT -> "Sent"

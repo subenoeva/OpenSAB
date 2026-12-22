@@ -101,6 +101,7 @@ enum class SpeechToken(val arity: Int) {
     MESSAGE_MENU_VOICE_DISABLED(0),
     MESSAGE_MENU_FAVORITES(0),
     MESSAGE_MENU_FAVORITES_EMPTY(0),
+    MESSAGE_MENU_QUICK(0),
     NAV_MENU_VOICE(0),
 
     // Music & volume
@@ -127,6 +128,17 @@ enum class SpeechToken(val arity: Int) {
     MESSAGE_SENT(0),
     /** Compose page: SELECT resends. */
     MESSAGE_NOT_SENT(0),
+
+    // Quick messages
+    /** {name} — the favorite under the cursor. */
+    QUICK_MESSAGE_CONTACT(1),
+    /** {phrase} — the phrase under the cursor. SELECT reviews it, it does not send it. */
+    QUICK_MESSAGE_PHRASE(1),
+    /** {name, phrase} — both halves of what SELECT is about to send. */
+    QUICK_MESSAGE_CONFIRM(2),
+    QUICK_MESSAGE_NOT_SENT(0),
+    /** Handed to the phone and never confirmed: it may have arrived. */
+    QUICK_MESSAGE_UNCONFIRMED(0),
 
     /** Reply page: BACK resends, and SELECT opens the quick replies instead. */
     REPLY_NOT_SENT(0),

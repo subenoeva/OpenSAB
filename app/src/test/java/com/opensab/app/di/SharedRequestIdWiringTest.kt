@@ -22,6 +22,7 @@ import com.opensab.sab.session.crypto.SecuritySessionManager
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.SabModeFallbacks
 import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.SabModeWatchdog
 import com.opensab.sab.session.projection.QueuedPopUp
@@ -160,6 +161,7 @@ class SharedRequestIdWiringTest {
         override val currentMode: StateFlow<DashboardMode> = _currentMode.asStateFlow()
 
         override val screenGrant: StateFlow<ScreenGrant> = MutableStateFlow(ScreenGrant.NONE)
+        override val screenHold: StateFlow<ScreenHold> = MutableStateFlow(ScreenHold(ScreenGrant.NONE))
 
         override fun assumeSabMode(): Boolean = false
 

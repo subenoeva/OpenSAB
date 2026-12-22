@@ -33,6 +33,18 @@ import kotlin.time.Duration.Companion.seconds
  */
 enum class ScreenGrant { NONE, ASSUMED, CONFIRMED }
 
+/**
+ * One stretch of holding the screen. [losses] goes up each time the cluster takes it back, so losing
+ * it and getting it again is a different hold even for whoever only sees the end of it. What the
+ * cluster answered in one hold says nothing about what it shows in the next.
+ */
+data class ScreenHold(val grant: ScreenGrant = ScreenGrant.NONE, val losses: Int = 0) {
+    fun movedTo(next: ScreenGrant) = ScreenHold(
+        grant = next,
+        losses = if (next == ScreenGrant.NONE && grant != ScreenGrant.NONE) losses + 1 else losses
+    )
+}
+
 interface InputDispatcher {
 
     val events: SharedFlow<HandlebarEvent>
@@ -45,6 +57,9 @@ interface InputDispatcher {
 
     /** What the engine projects by. Equal to [currentMode] unless [assumeSabMode] was called. */
     val screenGrant: StateFlow<ScreenGrant>
+
+    /** [screenGrant], and which time round it is. A loss is counted as its notification is read. */
+    val screenHold: StateFlow<ScreenHold>
 
     /**
      * Lets the engine project although no 0x09 arrived. Refused, returning false, once the BTU has
@@ -88,12 +103,20 @@ class DefaultInputDispatcher(
     private val _currentMode = MutableStateFlow(DashboardMode.HU_MODE)
     override val currentMode: StateFlow<DashboardMode> = _currentMode.asStateFlow()
 
-    /**
-     * Sole owner of the grant. Written from three places, all under [grantLock]: the notification
-     * collector, [assumeSabMode] and [stopListening].
-     */
     private val _screenGrant = MutableStateFlow(ScreenGrant.NONE)
     override val screenGrant: StateFlow<ScreenGrant> = _screenGrant.asStateFlow()
+
+    private val _screenHold = MutableStateFlow(ScreenHold())
+    override val screenHold: StateFlow<ScreenHold> = _screenHold.asStateFlow()
+
+    /**
+     * Sole writer of the grant. Called from three places, all under [grantLock]: the notification
+     * collector, [assumeSabMode] and [stopListening].
+     */
+    private fun grant(next: ScreenGrant) {
+        _screenHold.value = _screenHold.value.movedTo(next)
+        _screenGrant.value = next
+    }
 
     private val grantLock = Any()
 
@@ -166,7 +189,7 @@ class DefaultInputDispatcher(
         _currentMode.value = DashboardMode.HU_MODE
         synchronized(grantLock) {
             grantedThisSession = false
-            _screenGrant.value = ScreenGrant.NONE
+            grant(ScreenGrant.NONE)
         }
     }
 
@@ -177,14 +200,14 @@ class DefaultInputDispatcher(
                     Log.i("0x09 arrived after projecting without it: the assumed grant is now confirmed")
                 }
                 grantedThisSession = true
-                _screenGrant.value = ScreenGrant.CONFIRMED
+                grant(ScreenGrant.CONFIRMED)
             }
 
             DashboardMode.HU_MODE -> {
                 if (_screenGrant.value == ScreenGrant.ASSUMED) {
                     Log.i("HU_MODE notified while projecting without a 0x09: keeping the assumed grant")
                 } else {
-                    _screenGrant.value = ScreenGrant.NONE
+                    grant(ScreenGrant.NONE)
                 }
             }
         }
@@ -196,7 +219,7 @@ class DefaultInputDispatcher(
             return false
         }
         Log.w("Assuming SAB_MODE without a 0x09: frames will be written to a cluster that reported HU_MODE")
-        _screenGrant.value = ScreenGrant.ASSUMED
+        grant(ScreenGrant.ASSUMED)
         true
     }
 

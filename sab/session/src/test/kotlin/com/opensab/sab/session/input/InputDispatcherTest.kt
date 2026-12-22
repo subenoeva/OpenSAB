@@ -23,6 +23,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -648,6 +649,25 @@ class InputDispatcherTest {
         transport.notifyMode(0x0A)
         assertEquals(ScreenGrant.NONE, dispatcher.screenGrant.value)
         dispatcher.stopListening()
+    }
+
+    /** Whoever looks only at the end sees the same grant, and must be able to tell it is another one. */
+    @Test
+    fun losingTheScreenAndGettingItBackIsAnotherHold() = testScope.runTest {
+        val (dispatcher, transport) = listeningDispatcher()
+        transport.notifyMode(0x09)
+        val first = dispatcher.screenHold.value
+
+        transport.notifyMode(0x09)
+        assertEquals("Confirming it again loses nothing", first, dispatcher.screenHold.value)
+        transport.notifyMode(0x0A)
+        transport.notifyMode(0x09)
+
+        assertEquals(first.grant, dispatcher.screenHold.value.grant)
+        assertNotEquals(first, dispatcher.screenHold.value)
+        val second = dispatcher.screenHold.value
+        dispatcher.stopListening()
+        assertEquals("So does the end of the session", second.losses + 1, dispatcher.screenHold.value.losses)
     }
 
     @Test

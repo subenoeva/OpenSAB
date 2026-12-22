@@ -77,9 +77,9 @@ class PopupManager(
     }
 
     /**
-     * Nothing in the app posts a popup today. Before anything does: the handlebar waits while the
-     * cluster answers the dismissal of a modal closed with a press, cancelling an SOS included, and
-     * once a dismissal is lost the page takes presses although the modal may still be up.
+     * Nothing in the app posts a popup today. Before anything does: once a dismissal is lost the page
+     * takes presses although the modal may still be up, and a tap on the mirrored Dismiss that arrives
+     * after the modal expired lands on the page.
      */
     suspend fun post(popUp: QueuedPopUp) {
         if (suspended) return

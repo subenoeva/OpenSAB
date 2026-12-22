@@ -1,6 +1,7 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallDialPageProvider
+import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.garage.GaragePromptController
@@ -18,12 +19,14 @@ import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
+import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.RecordingTelecomAdapter
 import com.opensab.domain.contacts.CallTarget
+import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.contacts.PhoneKind
 import com.opensab.domain.garage.GarageAction
@@ -70,6 +73,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.seconds
@@ -97,6 +102,10 @@ class ConfirmWhatIsShownTest {
         var reads: String? = null
             private set
 
+        /** Base frames written, answered or not. */
+        var written = 0
+            private set
+
         fun acceptWaiting() {
             answer = Answer.ACCEPT
             waiting.complete(Unit)
@@ -114,6 +123,7 @@ class ConfirmWhatIsShownTest {
         }
 
         override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> = wire.withLock {
+            written++
             if (answer == Answer.NONE_YET) waiting.await()
             if (answer == Answer.REJECT) return@withLock Result.failure(ProjectionRejectedException(0x0C))
             reads = when (frame) {
@@ -126,6 +136,8 @@ class ConfirmWhatIsShownTest {
     }
 
     private class Rig(private val scope: TestScope, root: PageProvider) {
+        val sms = MockSmsSender()
+        val crash = scope.crashAlert(sms)
         val cluster = Cluster()
         val input = FakeInputDispatcher()
         val mirror = ProjectionMirror()
@@ -137,9 +149,12 @@ class ConfirmWhatIsShownTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
-            interruptSource = object : InterruptSource {
-                override val interrupting: Flow<PageProvider?> = claims
-            },
+            interruptSource = combineInterruptSources(
+                CrashInterruptSource(crash),
+                object : InterruptSource {
+                    override val interrupting: Flow<PageProvider?> = claims
+                }
+            ),
             pageVoice = null,
             cuePlayer = NoCuePlayer
         )
@@ -522,72 +537,162 @@ class ConfirmWhatIsShownTest {
         assertEquals(1, dialer.placeCalls)
     }
 
-    /** The finger was already down when the alert came up, and lifts on its Cancel. */
+    /** Its page is drawn again every second, and its Cancel does not depend on which drawing it was. */
     @Test
-    fun `a tap that cancels the SOS counts however long ago the finger went down`() = runTest {
-        val crash = crashAlert()
-        val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
-        val pressedAt = System.nanoTime()
-        crash.startCountdown(isSimulation = true)
-        rig.claims.value = CrashCountdownPageProvider(crash)
+    fun `a Cancel tapped on the phone as the last second passes stops the SOS`() = runTest {
+        val rig = started(dialPage(MockCallDialer()))
+        rig.crash.startCountdown()
+        testScheduler.advanceTimeBy(13_999)
+        runCurrent()
+        val drawn = rig.shown
+        testScheduler.advanceTimeBy(1)
+        runCurrent()
+        assertNotEquals("the last second is drawn", drawn.renderToken, rig.shown.renderToken)
+
+        assertTrue(rig.crash.cancelIfCurrent(drawn.page.alertRun!!))
+        testScheduler.advanceTimeBy(20_000)
         runCurrent()
 
-        rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken, pressedAt)
-        runCurrent()
-
-        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertEquals(CrashAlertState.Idle, rig.crash.state.value)
+        assertEquals(0, rig.sms.sendCount)
     }
 
-    /**
-     * Same order on the wire, through the real input and write paths: the press arrives, then the
-     * Receipt, and only then does the session get to run.
-     */
-    @Test
-    fun `a handlebar press that arrived before the Receipt does not count after it`() = runTest {
+    /** The real input and write paths over a simulated link, with the dialler as the root page. */
+    private inner class RealPath(private val scope: TestScope) {
         val dialer = MockCallDialer()
+        val mirror = ProjectionMirror()
         var lastFrame = ByteArray(0)
-        val transport = MockGattTransport(onCharacteristicWrite = { _, frame -> lastFrame = frame }).apply { connect() }
-        val gateway = DefaultControlPointGateway()
+            private set
+        private val transport =
+            MockGattTransport(onCharacteristicWrite = { _, frame -> lastFrame = frame }).apply { connect() }
+        private val gateway = DefaultControlPointGateway()
         val input = DefaultInputDispatcher(gateway)
-        val projector = DefaultScreenProjector(RequestIdGenerator(), gateway)
-        val engine = BaseStateManager(
+        private val projector = DefaultScreenProjector(RequestIdGenerator(), gateway)
+        private val engine = BaseStateManager(
             screenProjector = projector,
             requestIdGenerator = RequestIdGenerator(),
             rootPageFactory = { dialPage(dialer) },
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(projector),
-            projectionMirror = ProjectionMirror(),
+            projectionMirror = mirror,
             interruptSource = object : InterruptSource {
                 override val interrupting: Flow<PageProvider?> = MutableStateFlow(null)
             },
             pageVoice = null,
             cuePlayer = NoCuePlayer
         )
-        suspend fun notify(vararg bytes: Int) = transport.emitNotification(
-            SabGattUuids.SERVICE_DATA_COMM,
-            SabGattUuids.CHAR_FUNCTION_NOTIFICATION,
-            ByteArray(bytes.size) { bytes[it].toByte() }
+
+        suspend fun start() {
+            input.startListening(transport, scope.backgroundScope)
+            projector.start(transport, input.currentMode, scope.backgroundScope)
+            engine.start(input, scope.backgroundScope)
+            scope.runCurrent()
+        }
+
+        suspend fun notify(code: Int) = transport.emitNotification(
+            SabGattUuids.SERVICE_DATA_COMM, SabGattUuids.CHAR_FUNCTION_NOTIFICATION, byteArrayOf(code.toByte())
         )
-        suspend fun acceptLastFrame() = transport.emitNotification(
+
+        suspend fun accept(frame: ByteArray) = transport.emitNotification(
             SabGattUuids.SERVICE_DATA_COMM,
             SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
-            byteArrayOf(lastFrame[0], lastFrame[1], ReceiptStatus.SUCCESS.code.toByte())
+            byteArrayOf(frame[0], frame[1], ReceiptStatus.SUCCESS.code.toByte())
         )
-        input.startListening(transport, backgroundScope)
-        projector.start(transport, input.currentMode, backgroundScope)
-        engine.start(input, backgroundScope)
-        runCurrent()
-        notify(0x09)
+
+        suspend fun select(fromPhone: Boolean) {
+            if (fromPhone) {
+                val shown = mirror.state.value as MirrorState.Projecting
+                input.injectMirrorPress(FunctionId.SELECT, shown.renderToken, System.nanoTime())
+            } else {
+                notify(FunctionId.SELECT.value)
+            }
+            scope.runCurrent()
+        }
+    }
+
+    /** The press arrives, then the Receipt, and only then does the session get to run. */
+    @Test
+    fun `a handlebar press that arrived before the Receipt does not count after it`() = runTest {
+        val path = RealPath(this).apply { start() }
+        path.notify(SAB_MODE)
         runCurrent()
 
-        notify(FunctionId.SELECT.value)
-        acceptLastFrame()
+        path.notify(FunctionId.SELECT.value)
+        path.accept(path.lastFrame)
         runCurrent()
-        assertEquals(emptyList<String>(), dialer.placedNumbers)
-        notify(FunctionId.SELECT.value)
+        assertEquals(emptyList<String>(), path.dialer.placedNumbers)
+        path.select(fromPhone = false)
+
+        assertEquals(1, path.dialer.placeCalls)
+    }
+
+    /**
+     * The screen goes and comes back, and the cluster answers the frame of before somewhere in
+     * between. With [drainedAfter] the engine gets to run after that many of the three; with none, it
+     * never sees that the screen was gone.
+     */
+    @Test
+    fun `an answer to a frame of before the screen was lost confirms nothing once it is back`() {
+        for (answerLast in listOf(false, true)) for (drainedAfter in 0..3) for (fromPhone in listOf(false, true)) runTest {
+            val case = "answerLast=$answerLast, drainedAfter=$drainedAfter, fromPhone=$fromPhone"
+            val path = RealPath(this).apply { start() }
+            path.notify(SAB_MODE)
+            runCurrent()
+            val before = path.lastFrame
+
+            val steps = listOf<suspend () -> Unit>(
+                { path.notify(HU_MODE) }, { path.accept(before) }, { path.notify(SAB_MODE) }
+            ).let { (lost, answered, back) -> if (answerLast) listOf(lost, back, answered) else listOf(lost, answered, back) }
+            steps.forEachIndexed { index, step ->
+                step()
+                if (index + 1 == drainedAfter) runCurrent()
+            }
+            runCurrent()
+            path.select(fromPhone)
+            assertEquals(case, emptyList<String>(), path.dialer.placedNumbers)
+
+            assertNotSame("$case: the page is written again", before, path.lastFrame)
+            path.accept(path.lastFrame)
+            runCurrent()
+            path.select(fromPhone)
+            assertEquals(case, 1, path.dialer.placeCalls)
+        }
+    }
+
+    /** Nothing is in flight, so only the return itself can have the page written again. */
+    @Test
+    fun `a page accepted before the screen was lost is not one the rider has read once it is back`() = runTest {
+        val path = RealPath(this).apply { start() }
+        path.notify(SAB_MODE)
+        runCurrent()
+        path.accept(path.lastFrame)
+        runCurrent()
+        val before = path.lastFrame
+
+        path.notify(HU_MODE)
+        path.notify(SAB_MODE)
+        runCurrent()
+        path.select(fromPhone = false)
+
+        assertEquals(emptyList<String>(), path.dialer.placedNumbers)
+        assertNotSame("the page is written again", before, path.lastFrame)
+    }
+
+    /** The key before it has the engine busy, so it gets to the second one before the loss. */
+    @Test
+    fun `a press the engine hears before the loss of the screen does not count either`() = runTest {
+        val path = RealPath(this).apply { start() }
+        path.notify(SAB_MODE)
+        runCurrent()
+        path.accept(path.lastFrame)
         runCurrent()
 
-        assertEquals(1, dialer.placeCalls)
+        path.notify(FunctionId.VOLUME_UP.value)
+        path.notify(HU_MODE)
+        path.notify(SAB_MODE)
+        path.select(fromPhone = false)
+
+        assertEquals(emptyList<String>(), path.dialer.placedNumbers)
     }
 
     // --- Something covering the page --------------------------------------------------------
@@ -699,7 +804,7 @@ class ConfirmWhatIsShownTest {
         val telecom = RecordingTelecomAdapter().apply { setIncomingCall(CallInfo("Alice", "600000003")) }
         val covers = listOf(
             CallPageProvider(telecom.currentCall, englishClusterText, telecom, null),
-            CrashCountdownPageProvider(crashAlert())
+            CrashCountdownPageProvider(crashAlert(MockSmsSender()))
         )
         for (cover in covers) {
             val dialer = MockCallDialer()
@@ -784,28 +889,31 @@ class ConfirmWhatIsShownTest {
 
     // --- What is never held back ------------------------------------------------------------
 
-    private fun TestScope.crashAlert() = CrashAlertController(
-        smsSender = MockSmsSender(),
-        cuePlayer = NoCuePlayer,
-        clockMillis = { testScheduler.currentTime },
-        currentSettings = {
-            CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009", countdownSeconds = 15)
-        }
-    ).apply { attach(backgroundScope) }
-
     /** Everything that holds a commit back, popups included. */
-    private enum class Trouble { FRAME_REJECTED, FRAME_UNANSWERED, POPUP_NOT_GONE_YET, POPUP_DISMISSAL_LOST }
+    private enum class Trouble {
+        FRAME_REJECTED, FRAME_UNANSWERED, KEY_FRAME_UNANSWERED,
+        POPUP_NOT_GONE_YET, POPUP_CLOSED_BUT_UNANSWERED, POPUP_DISMISSAL_LOST
+    }
 
-    /** Puts [page] on the screen in the middle of [trouble]. */
-    private suspend fun TestScope.claimedDuring(trouble: Trouble, page: PageProvider): Rig {
-        val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
+    /** A session in the middle of [trouble]. */
+    private suspend fun TestScope.inTheMiddleOf(trouble: Trouble): Rig {
+        val rig = started(CallMenuPageProvider(MockCallMenuAccess(), { error("not opened") }, englishClusterText))
         when (trouble) {
             Trouble.FRAME_REJECTED -> rig.cluster.answer = Answer.REJECT
             Trouble.FRAME_UNANSWERED -> rig.cluster.answer = Answer.NONE_YET
+            Trouble.KEY_FRAME_UNANSWERED -> {
+                rig.cluster.answer = Answer.NONE_YET
+                rig.press(FunctionId.NEXT)
+            }
             Trouble.POPUP_NOT_GONE_YET -> {
                 rig.cluster.dismissal = CompletableDeferred()
                 rig.engine.popupManager.post(notice)
                 testScheduler.advanceTimeBy(notice.duration)
+            }
+            Trouble.POPUP_CLOSED_BUT_UNANSWERED -> {
+                rig.cluster.dismissal = CompletableDeferred()
+                rig.engine.popupManager.post(notice)
+                rig.press(FunctionId.SELECT)
             }
             Trouble.POPUP_DISMISSAL_LOST -> {
                 rig.cluster.dismissal = CompletableDeferred(Result.failure(ProjectionTimeoutException("no answer")))
@@ -813,65 +921,73 @@ class ConfirmWhatIsShownTest {
                 rig.press(FunctionId.SELECT)
             }
         }
-        rig.claims.value = page
-        runCurrent()
         return rig
     }
 
-    /** One press of [key] on [page], from the handlebar and from the phone, whatever the trouble. */
-    private fun worksAtTheFirstPress(
+    /** On the phone the Cancel goes to the alert that was drawn and presses nothing. */
+    @Test
+    fun `cancelling the SOS works at the first press`() {
+        for (trouble in Trouble.entries) {
+            for (key in listOf(FunctionId.SELECT, FunctionId.BACK, FunctionId.NEXT, FunctionId.MENU)) runTest {
+                val rig = inTheMiddleOf(trouble)
+                rig.crash.startCountdown()
+                runCurrent()
+                rig.press(key)
+                assertEquals("$key, $trouble", CrashAlertState.Idle, rig.crash.state.value)
+            }
+            runTest {
+                val rig = inTheMiddleOf(trouble)
+                rig.crash.startCountdown()
+                runCurrent()
+                assertTrue("phone, $trouble", rig.crash.cancelIfCurrent(rig.shown.page.alertRun!!))
+            }
+        }
+    }
+
+    /** One press of [key] on a call, from the handlebar and from the phone, whatever the trouble. */
+    private fun callWorksAtTheFirstPress(
         key: FunctionId,
-        page: TestScope.() -> PageProvider,
-        verify: (case: String) -> Unit
+        ringing: Boolean,
+        count: (RecordingTelecomAdapter) -> Int
     ) {
         for (trouble in Trouble.entries) for (fromPhone in listOf(false, true)) runTest {
-            val rig = claimedDuring(trouble, page())
+            val case = "$key, $trouble, fromPhone=$fromPhone"
+            val rig = inTheMiddleOf(trouble)
+            val telecom = RecordingTelecomAdapter().apply {
+                setIncomingCall(CallInfo("Alice", "600000003"))
+                if (!ringing) acceptCall()
+                resetCounts()
+            }
+            rig.claims.value = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
+            runCurrent()
             if (fromPhone) {
                 rig.input.injectMirrorPress(key, rig.shown.renderToken)
                 runCurrent()
             } else {
                 rig.press(key)
             }
-            verify("$key, $trouble, fromPhone=$fromPhone")
+            assertEquals(case, 1, count(telecom))
+            assertEquals(case, 1, telecom.totalCalls)
         }
     }
 
+    /** Nobody waits for the answer, so what changes meanwhile must not pile up on the wire. */
     @Test
-    fun `cancelling the SOS works at the first press`() {
-        for (key in listOf(FunctionId.SELECT, FunctionId.BACK, FunctionId.NEXT, FunctionId.MENU)) {
-            lateinit var crash: CrashAlertController
-            worksAtTheFirstPress(
-                key,
-                page = {
-                    crash = crashAlert().apply { startCountdown(isSimulation = true) }
-                    CrashCountdownPageProvider(crash)
-                },
-                verify = { case -> assertEquals(case, CrashAlertState.Idle, crash.state.value) }
-            )
-        }
-    }
+    fun `whatever changes while a frame is unanswered is written once, as it is by then`() = runTest {
+        val rig = started(CallMenuPageProvider(MockCallMenuAccess(), { error("not opened") }, englishClusterText))
+        rig.cluster.answer = Answer.NONE_YET
+        rig.press(FunctionId.NEXT)
+        val writtenBefore = rig.cluster.written
+        rig.press(FunctionId.NEXT, FunctionId.PREVIOUS, FunctionId.NEXT)
+        rig.crash.startCountdown()
+        runCurrent()
+        assertEquals("one at a time", writtenBefore, rig.cluster.written)
 
-    private fun callWorksAtTheFirstPress(
-        key: FunctionId,
-        ringing: Boolean,
-        count: (RecordingTelecomAdapter) -> Int
-    ) {
-        lateinit var telecom: RecordingTelecomAdapter
-        worksAtTheFirstPress(
-            key,
-            page = {
-                telecom = RecordingTelecomAdapter().apply {
-                    setIncomingCall(CallInfo("Alice", "600000003"))
-                    if (!ringing) acceptCall()
-                    resetCounts()
-                }
-                CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
-            },
-            verify = { case ->
-                assertEquals(case, 1, count(telecom))
-                assertEquals(case, 1, telecom.totalCalls)
-            }
-        )
+        rig.cluster.acceptWaiting()
+        runCurrent()
+
+        assertEquals("the alert comes next", "Crash? Cancel", rig.cluster.reads)
+        assertEquals(writtenBefore + 1, rig.cluster.written)
     }
 
     @Test
@@ -906,5 +1022,21 @@ class ConfirmWhatIsShownTest {
         rig.press(FunctionId.BACK)
 
         assertTrue(page.render(0) is ProjectionFrame.LiveScreen)
+    }
+
+    private companion object {
+        /** FunctionNotification codes. */
+        const val SAB_MODE = 0x09
+        const val HU_MODE = 0x0A
+
+        fun TestScope.crashAlert(sms: MockSmsSender) = CrashAlertController(
+            alertScope = backgroundScope,
+            smsSender = sms,
+            cuePlayer = NoCuePlayer,
+            clockMillis = { testScheduler.currentTime },
+            currentSettings = {
+                CrashAlertSettings(enabled = true, emergencyContactPhone = "600000009", countdownSeconds = 15)
+            }
+        )
     }
 }

@@ -36,6 +36,7 @@ import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -367,6 +368,7 @@ class DashboardViewModelTest {
         override val currentMode: StateFlow<DashboardMode> =
             MutableStateFlow(DashboardMode.SAB_MODE)
         override val screenGrant: StateFlow<ScreenGrant> = MutableStateFlow(ScreenGrant.CONFIRMED)
+        override val screenHold: StateFlow<ScreenHold> = MutableStateFlow(ScreenHold(ScreenGrant.CONFIRMED))
 
         override fun assumeSabMode(): Boolean = false
 

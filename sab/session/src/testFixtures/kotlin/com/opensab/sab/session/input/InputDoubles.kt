@@ -30,10 +30,18 @@ class FakeInputDispatcher : InputDispatcher {
     private val _screenGrant = MutableStateFlow(ScreenGrant.NONE)
     override val screenGrant: StateFlow<ScreenGrant> = _screenGrant.asStateFlow()
 
+    private val _screenHold = MutableStateFlow(ScreenHold())
+    override val screenHold: StateFlow<ScreenHold> = _screenHold.asStateFlow()
+
+    private fun grant(next: ScreenGrant) {
+        _screenHold.value = _screenHold.value.movedTo(next)
+        _screenGrant.value = next
+    }
+
     /** Like the real one, minus the per-session memory: the test decides when it is legitimate. */
     override fun assumeSabMode(): Boolean {
         if (_screenGrant.value != ScreenGrant.NONE) return false
-        _screenGrant.value = ScreenGrant.ASSUMED
+        grant(ScreenGrant.ASSUMED)
         return true
     }
 
@@ -64,11 +72,13 @@ class FakeInputDispatcher : InputDispatcher {
 
     suspend fun enterMode(mode: DashboardMode) {
         _currentMode.value = mode
-        _screenGrant.value = when {
-            mode == DashboardMode.SAB_MODE -> ScreenGrant.CONFIRMED
-            _screenGrant.value == ScreenGrant.ASSUMED -> ScreenGrant.ASSUMED
-            else -> ScreenGrant.NONE
-        }
+        grant(
+            when {
+                mode == DashboardMode.SAB_MODE -> ScreenGrant.CONFIRMED
+                _screenGrant.value == ScreenGrant.ASSUMED -> ScreenGrant.ASSUMED
+                else -> ScreenGrant.NONE
+            }
+        )
         _events.emit(HandlebarEvent.ModeChanged(mode))
     }
 

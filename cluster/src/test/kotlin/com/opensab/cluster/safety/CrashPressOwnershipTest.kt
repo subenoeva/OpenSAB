@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
@@ -284,10 +285,12 @@ class CrashPressOwnershipTest {
         runCurrent()
         rig.cluster.stalled = CompletableDeferred()
         advanceTimeBy(1_001)
+        val drawn = rig.drawnAlert
         rig.controller.cancelShown()
         rig.controller.startCountdown()
         advanceTimeBy(2_100)
-        rig.controller.cancelIfCurrent(rig.drawnAlert)
+        assertNotEquals("The phone does not wait for the cluster to draw the next", drawn, rig.drawnAlert)
+        rig.controller.cancelIfCurrent(drawn)
         rig.cluster.stalled?.complete(Unit)
         rig.cluster.stalled = null
 

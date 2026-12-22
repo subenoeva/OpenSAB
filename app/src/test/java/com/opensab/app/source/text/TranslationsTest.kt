@@ -1,0 +1,171 @@
+package com.opensab.app.source.text
+
+import com.opensab.app.R
+import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.TextBudget
+import com.opensab.domain.weather.WmoCaption
+import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * Every language the app ships, checked against `values/`.
+ *
+ * English and Spanish are written together and [StringResourcesTest] keeps them complete. The rest
+ * may lag behind: a string they do not have yet falls back to English, so it is not a failure here.
+ * What is a failure is a translation that says something the code cannot use, such as a key that no
+ * longer exists, a different set of placeholders, or a cluster line longer than its slot.
+ */
+class TranslationsTest {
+
+    private val base = table("values")
+    private val translations = translatedDirs().associateWith(::table)
+
+    @Test
+    fun everyShippedLanguageIsOfferedInTheSystemLanguagePicker() {
+        val offered = elements(File(resDir(), "xml/locales_config.xml"))
+            .filter { it.tagName == "locale" }
+            .map { it.getAttribute("android:name") }
+
+        assertEquals(listOf("de", "en", "es", "fr", "it", "pt"), offered.sorted())
+        assertEquals(offered.sorted(), (translations.keys.map { it.removePrefix("values-") } + "en").sorted())
+        val manifest = File(resDir().parentFile, "AndroidManifest.xml").readText()
+        assertTrue("android:localeConfig=\"@xml/locales_config\"" in manifest)
+    }
+
+    /** Guards against a truncated file; strings added to `values/` later do not count against it. */
+    @Test
+    fun everyLanguageCoversTheAppAsItWasFirstTranslated() {
+        val short = translations.filterValues { it.size < FIRST_TRANSLATED_ENTRIES }.mapValues { it.value.size }
+        assertEquals(emptyMap<String, Int>(), short)
+    }
+
+    @Test
+    fun noTranslationOutlivesItsEnglishString() {
+        assertEquals(emptyList<String>(), problems { name, _ -> if (name in base) null else "not in values/" })
+    }
+
+    @Test
+    fun noTranslationIsBlank() {
+        assertEquals(
+            emptyList<String>(),
+            problems { _, entry -> "blank".takeIf { entry.texts.values.any(String::isBlank) } }
+        )
+    }
+
+    /** A placeholder lost or retyped in translation crashes `getString` on that language only. */
+    @Test
+    fun everyTranslationKeepsThePlaceholders() {
+        val breaches = problems { name, entry ->
+            val english = base[name] ?: return@problems null
+            if (entry.kind != english.kind) return@problems "${entry.kind} instead of ${english.kind}"
+            entry.texts.entries.firstNotNullOfOrNull { (part, text) ->
+                val expected = placeholders(english.texts["other"] ?: english.texts[part].orEmpty())
+                val actual = placeholders(text)
+                // A singular may leave its number out ("this zone"), as English does.
+                val numberLeftOut = part == "one" && actual.isEmpty()
+                "$part has $actual, not $expected".takeIf { actual != expected && !numberLeftOut }
+            }
+        }
+        assertEquals(emptyList<String>(), breaches)
+    }
+
+    @Test
+    fun everyPluralDeclaresOtherAndEveryArrayKeepsItsLength() {
+        val breaches = problems { name, entry ->
+            when (entry.kind) {
+                "plurals" -> "no other quantity".takeIf { "other" !in entry.texts }
+                "string-array" -> "has ${entry.texts.size} items".takeIf { entry.texts.size != base[name]?.texts?.size }
+                else -> null
+            }
+        }
+        assertEquals(emptyList<String>(), breaches)
+    }
+
+    /** A bare apostrophe breaks the resource merge, and a bare straight quote silently disappears. */
+    @Test
+    fun everyApostropheAndQuoteIsEscaped() {
+        val bare = Regex("""(?<!\\)['"]""")
+        assertEquals(
+            emptyList<String>(),
+            problems { _, entry -> "bare quote".takeIf { entry.texts.values.any(bare::containsMatchIn) } }
+        )
+    }
+
+    /** The budgets of [StringResourcesTest], for every language. Quick replies are painted too. */
+    @Test
+    fun everyClusterStringFitsItsSlot() {
+        val names = R.string::class.java.fields
+            .filter { it.type == Int::class.javaPrimitiveType }
+            .associate { it.getInt(null) to it.name }
+        val budgets = ClusterToken.entries.associate { names.getValue(it.string()) to it.budget.maxBytes } +
+            WmoCaption.entries.associate { names.getValue(it.string()) to TextBudget.LINE.maxBytes - WEATHER_PREFIX_BYTES } +
+            (QUICK_REPLIES to TextBudget.LINE.maxBytes)
+
+        val breaches = problems { name, entry ->
+            val budget = budgets[name] ?: return@problems null
+            entry.texts.values.map { unescape(it).toByteArray(Charsets.UTF_8).size }
+                .firstOrNull { it > budget }
+                ?.let { "$it B > $budget" }
+        }
+        assertEquals(emptyList<String>(), breaches)
+    }
+
+    /** `ß` and `œ` have no decomposition, so a segment cluster would paint a question mark. */
+    @Test
+    fun everyClusterStringSurvivesTheSegmentFold() {
+        val sanitizer = AsciiFoldingTextSanitizer()
+        val breaches = problems { name, entry ->
+            if (!name.startsWith("cluster_") && name != QUICK_REPLIES) return@problems null
+            entry.texts.values.firstOrNull { '?' !in it && '?' in sanitizer.toAscii(unescape(it)) }
+        }
+        assertEquals(emptyList<String>(), breaches)
+    }
+
+    private class Entry(val kind: String, val texts: Map<String, String>)
+
+    private fun problems(check: (name: String, entry: Entry) -> String?): List<String> =
+        translations.flatMap { (dir, table) ->
+            table.mapNotNull { (name, entry) -> check(name, entry)?.let { "$dir/$name: $it" } }
+        }.sorted()
+
+    private fun placeholders(text: String): List<String> =
+        PLACEHOLDER.findAll(text).map { it.value }.sorted().toList()
+
+    private fun unescape(text: String): String = text.replace("\\'", "'").replace("\\\"", "\"")
+
+    private fun translatedDirs(): List<String> =
+        resDir().listFiles().orEmpty()
+            .filter { it.name.startsWith("values-") && File(it, "strings.xml").isFile }
+            .map { it.name }
+
+    private fun table(dir: String): Map<String, Entry> =
+        elements(File(resDir(), "$dir/strings.xml")).associate { element ->
+            val texts = when (element.tagName) {
+                "plurals" -> element.children().associate { it.getAttribute("quantity") to it.textContent }
+                "string-array" -> element.children().withIndex().associate { (index, item) -> "$index" to item.textContent }
+                else -> mapOf("text" to element.textContent)
+            }
+            element.getAttribute("name") to Entry(element.tagName, texts)
+        }
+
+    private fun elements(file: File): List<Element> =
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement.children()
+
+    private fun Element.children(): List<Element> =
+        (0 until childNodes.length).map(childNodes::item).filterIsInstance<Element>()
+
+    private fun resDir(): File =
+        listOf(File("src/main/res"), File("app/src/main/res")).first { it.isDirectory }
+
+    private companion object {
+        const val WEATHER_PREFIX_BYTES = 7
+        const val FIRST_TRANSLATED_ENTRIES = 930
+        const val QUICK_REPLIES = "default_quick_replies"
+        val PLACEHOLDER = Regex("""%(?:\d+\$)?[-+#0,(]*\d*(?:\.\d+)?[a-zA-Z%]""")
+    }
+}

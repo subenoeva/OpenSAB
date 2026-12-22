@@ -113,7 +113,7 @@ class CrashAlertController(
 
     private val lock = Any()
 
-    /** When the current alert started, on the counter that stamps every press as it is received. */
+    /** When the current alert started, on the clock of [HandlebarEvent.ButtonPressed.pressedAt]. */
     private var startedAt: Long = 0L
     private var countdownJob: Job? = null
     private var lastRealSos: SosCommit? = null
@@ -146,7 +146,7 @@ class CrashAlertController(
 
             val deadlineMillis = clockMillis() + totalSeconds * 1_000L
             val runId = AlertRunId(UUID.randomUUID().toString())
-            startedAt = HandlebarEvent.ButtonPressed.nextSequence()
+            startedAt = System.nanoTime()
             jobToCancel = countdownJob
             val job = targetScope.launch(start = CoroutineStart.LAZY) {
                 try {
@@ -236,7 +236,7 @@ class CrashAlertController(
     fun takePress(press: HandlebarEvent.ButtonPressed): Boolean =
         cancelWhen(playCue = true) { shown ->
             shown.state !is CrashAlertState.Idle && shown.state !is CrashAlertState.SosSending &&
-                press.sequence > startedAt
+                press.pressedAt >= startedAt
         }
 
     private inline fun cancelWhen(playCue: Boolean, accepts: (AlertSnapshot) -> Boolean): Boolean {

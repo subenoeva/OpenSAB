@@ -1,10 +1,13 @@
 package com.opensab.sab.session.vehicle
 
 import com.opensab.sab.protocol.vehicle.DestinationId
+import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,10 +15,13 @@ class VehicleCapabilitiesTest {
 
     private fun vehicle(
         cluster: ClusterDisplay = ClusterDisplay.COLOR,
-        capability: ByteArray = byteArrayOf(0x07)
+        capability: ByteArray = byteArrayOf(0x07),
+        seriesCode: String = "0583",
+        firmware: FirmwareVersion? = null
     ) = KnownVehicle(
         macAddress = "02:00:00:12:34:56", displayName = "Honda 0583",
-        vehicleInfo = VehicleInformation(0x01, capability, SwitchType.TYPE_B, 0x01, "0583", DestinationId.EU),
+        vehicleInfo = VehicleInformation(0x01, capability, SwitchType.TYPE_B, 0x01, seriesCode, DestinationId.EU),
+        firmwareVersion = firmware,
         clusterDisplay = cluster
     )
 
@@ -93,5 +99,33 @@ class VehicleCapabilitiesTest {
 
         val unknownBits = VehicleCapabilities.declaredFrom(byteArrayOf(0xF8.toByte()))
         assertTrue("Unknown bits 3..7 produce empty capability set", unknownBits.isEmpty())
+    }
+
+    @Test
+    fun `recognises the series and firmware that were measured`() {
+        val caps = VehicleCapabilities.from(vehicle(seriesCode = "0536", firmware = FirmwareVersion("10", "01")))
+
+        assertNotNull(caps.measured)
+    }
+
+    @Test
+    fun `anything but that exact series and firmware counts as not measured`() {
+        val measured = FirmwareVersion("10", "01")
+
+        assertNull(VehicleCapabilities.Permissive.measured)
+        assertNull(VehicleCapabilities.from(vehicle(seriesCode = "0536", firmware = null)).measured)
+        assertNull(
+            VehicleCapabilities.from(vehicle(seriesCode = "0536", firmware = FirmwareVersion("10", "02"))).measured
+        )
+        assertNull(VehicleCapabilities.from(vehicle(seriesCode = "0583", firmware = measured)).measured)
+    }
+
+    @Test
+    fun `a rider who declares a segment cluster overrules the measurement`() {
+        val caps = VehicleCapabilities.from(
+            vehicle(ClusterDisplay.SEGMENT, seriesCode = "0536", firmware = FirmwareVersion("10", "01"))
+        )
+
+        assertNull(caps.measured)
     }
 }

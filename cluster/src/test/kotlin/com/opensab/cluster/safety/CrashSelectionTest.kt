@@ -119,21 +119,23 @@ class CrashSelectionTest {
         assertEquals(0, rig.root.selectionIndex)
     }
 
+    /** The list answers at once, and so does the alert, on a cluster that answers nothing. */
     @Test
-    fun aSelectionStillQueuedWhenTheAlertTakesTheScreenIsDropped() = runTest {
+    fun aClusterThatDoesNotAnswerHoldsUpNeitherTheListNorTheAlert() = runTest {
         val rig = Rig(this).apply { open() }
-        val answer = CompletableDeferred<Unit>()
-        rig.cluster.stalled = answer
+        rig.cluster.stalled = CompletableDeferred()
         rig.input.press(FunctionId.NEXT)
         runCurrent()
-        rig.input.injectMirrorSelection(4, rig.drawn)
+        val list = rig.drawn
+        rig.select(4, list)
+        assertEquals(4, rig.root.selectionIndex)
+
         rig.crash()
-        rig.cluster.stalled = null
-        answer.complete(Unit)
-        runCurrent()
+        rig.select(2, list)
 
         assertTrue(rig.alerting)
-        assertEquals("Only the press moved it", 1, rig.root.selectionIndex)
+        assertEquals("CrashCountdownPage", (rig.mirror.state.value as MirrorState.Projecting).page.pageName)
+        assertEquals(4, rig.root.selectionIndex)
     }
 
     @Test

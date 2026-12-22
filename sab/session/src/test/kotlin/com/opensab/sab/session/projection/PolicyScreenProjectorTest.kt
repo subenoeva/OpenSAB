@@ -5,6 +5,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.vehicle.DestinationId
+import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.vehicle.ClusterDisplay
@@ -24,7 +25,11 @@ class PolicyScreenProjectorTest {
         holder = holder
     )
 
-    private fun connect(cluster: ClusterDisplay, seriesCode: String = "0583") {
+    private fun connect(
+        cluster: ClusterDisplay,
+        seriesCode: String = "0583",
+        firmware: FirmwareVersion? = null
+    ) {
         holder.adopt(
             KnownVehicle(
                 macAddress = "02:00:00:12:34:56",
@@ -37,6 +42,7 @@ class PolicyScreenProjectorTest {
                     seriesCode = seriesCode,
                     destinationId = DestinationId.EU
                 ),
+                firmwareVersion = firmware,
                 clusterDisplay = cluster
             )
         )
@@ -113,5 +119,24 @@ class PolicyScreenProjectorTest {
         projector.postPopUp(QueuedPopUp(id = "p-test", message = "Presión de Aceite", icon = IconId.DFU_WARNING))
         assertEquals("Presión de Aceite", delegate.popUps.single().message)
     }
-}
 
+    @Test
+    fun `a popup icon the measured cluster leaves blank is not sent`() = runBlocking {
+        connect(ClusterDisplay.COLOR, seriesCode = "0536", firmware = FirmwareVersion("10", "01"))
+
+        projector.postPopUp(QueuedPopUp(id = "call", message = "Jose\u0301", icon = IconId.INCOMING_CALL))
+        projector.postPopUp(QueuedPopUp(id = "turn", message = "Left", icon = IconId.DA_TURN_LEFT))
+
+        assertEquals(listOf(false, true), delegate.popUps.map { it.iconVisible })
+        assertEquals("Jos\u00E9", delegate.popUps.first().message)
+    }
+
+    @Test
+    fun `an unmeasured cluster is still sent every popup icon`() = runBlocking {
+        connect(ClusterDisplay.COLOR)
+
+        projector.postPopUp(QueuedPopUp(id = "call", message = "José", icon = IconId.INCOMING_CALL))
+
+        assertEquals(true, delegate.popUps.single().iconVisible)
+    }
+}

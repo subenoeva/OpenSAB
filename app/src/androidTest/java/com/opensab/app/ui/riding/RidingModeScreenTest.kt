@@ -71,7 +71,7 @@ class RidingModeScreenTest {
                     DeviceConfigurationOverride.ForcedSize(size) then
                     DeviceConfigurationOverride.FontScale(fontScale)
             ) {
-                RidingModeScreen(state = state, onIntent = { intents += it })
+                RidingModeScreen(state = state, onIntent = { intents += it.undated() })
             }
         }
     }
@@ -172,7 +172,7 @@ class RidingModeScreenTest {
         composeTestRule.onNodeWithContentDescription(text(R.string.riding_back)).performClick()
         button(R.string.mirror_action_pause).assertIsDisplayed()
 
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.PREVIOUS, 1)), intents)
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.PREVIOUS, 1, 0L)), intents)
     }
 
     @Test
@@ -192,7 +192,7 @@ class RidingModeScreenTest {
         assertEquals(emptyList<RidingModeUiIntent>(), intents)
 
         button(R.string.mirror_action_accept_call).assertHeightIsAtLeast(96.dp).performClick()
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 1)), intents)
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
     }
 
     @Test
@@ -201,7 +201,7 @@ class RidingModeScreenTest {
         hold(R.string.riding_hold_reject).performTouchInput { down(center) }
         waitOutAHold()
 
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 1)), intents)
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
     }
 
     /** The button that hangs up takes the place of the one that answered, under the same finger. */
@@ -257,7 +257,7 @@ class RidingModeScreenTest {
         assertEquals(emptyList<RidingModeUiIntent>(), intents)
         composeTestRule.onNodeWithText("Entry 11").performClick()
 
-        assertEquals(listOf(RidingModeUiIntent.Select(11, 1)), intents)
+        assertEquals(listOf(RidingModeUiIntent.Select(11, 1, 0L)), intents)
     }
 
     private companion object {

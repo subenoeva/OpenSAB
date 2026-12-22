@@ -106,7 +106,7 @@ class DashboardViewModel @Inject constructor(
                     Timber.w("A plain tap cannot do %s", action.token)
                     return
                 }
-                inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
+                inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken, intent.pressedAt).onFailure { error ->
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
             }

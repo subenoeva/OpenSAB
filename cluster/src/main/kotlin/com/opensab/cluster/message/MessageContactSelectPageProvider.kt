@@ -335,7 +335,8 @@ internal class MessageContactSelectPageProvider(
                 functionId = FunctionId.BACK,
                 slot = MirrorSlot.LEFT
             ),
-            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            // The compose page does not show who it writes to, so this is where that is settled.
+            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true)
         )
 
         MessageContactSelectState.NothingUnderstood,

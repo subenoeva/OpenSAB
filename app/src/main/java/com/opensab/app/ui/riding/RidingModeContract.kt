@@ -12,16 +12,19 @@ data class RidingModeUiState(
 
 sealed interface RidingModeUiIntent {
 
-    /** [renderToken] names the frame the button was painted from; a later one makes it void. */
-    data class Press(val functionId: FunctionId, val renderToken: Long) : RidingModeUiIntent
+    /**
+     * [renderToken] names the frame the button was painted from; a later one makes it void.
+     * [pressedAt] is when the finger went down, on the clock of [System.nanoTime].
+     */
+    data class Press(val functionId: FunctionId, val renderToken: Long, val pressedAt: Long) : RidingModeUiIntent
 
-    data class Select(val index: Int, val renderToken: Long) : RidingModeUiIntent
+    data class Select(val index: Int, val renderToken: Long, val pressedAt: Long) : RidingModeUiIntent
 
     /** The button that says so, and nothing else, ends an alert: the one it was drawn for. */
     data class CancelAlert(val runId: AlertRunId) : RidingModeUiIntent
 
     /** The system back gesture. */
-    data object Back : RidingModeUiIntent
+    data class Back(val pressedAt: Long) : RidingModeUiIntent
 
     /** The close button: leaves the screen without pressing anything on the motorcycle. */
     data object Close : RidingModeUiIntent

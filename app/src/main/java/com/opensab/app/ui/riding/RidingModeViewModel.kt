@@ -58,19 +58,19 @@ class RidingModeViewModel @Inject constructor(
 
     override suspend fun handleIntent(intent: RidingModeUiIntent) {
         when (intent) {
-            is RidingModeUiIntent.Press -> press(intent.functionId, intent.renderToken)
+            is RidingModeUiIntent.Press -> press(intent.functionId, intent.renderToken, intent.pressedAt)
 
             is RidingModeUiIntent.Select -> {
                 val mirror = mirrorAt(intent.renderToken) ?: return
                 val items = mirror.page.content as? MirrorContent.Items ?: return
                 if (mirror.popUp != null || intent.index !in items.entries.indices) return
-                inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken).logRefusal()
+                inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken, intent.pressedAt).logRefusal()
             }
 
             is RidingModeUiIntent.CancelAlert -> Unit // Done in handleAtOnce.
 
-            RidingModeUiIntent.Back -> when (val back = currentState.stage.back(alertUp = isAlertUp())) {
-                is RidingBack.Press -> press(back.functionId, back.renderToken)
+            is RidingModeUiIntent.Back -> when (val back = currentState.stage.back(alertUp = isAlertUp())) {
+                is RidingBack.Press -> press(back.functionId, back.renderToken, intent.pressedAt)
                 RidingBack.Close -> sendEvent(RidingModeUiEvent.Close)
                 RidingBack.Stay -> Unit
             }
@@ -86,10 +86,10 @@ class RidingModeViewModel @Inject constructor(
 
     private fun isAlertUp(): Boolean = crashAlertController.alert.value.state !is CrashAlertState.Idle
 
-    private suspend fun press(functionId: FunctionId, renderToken: Long) {
+    private suspend fun press(functionId: FunctionId, renderToken: Long, pressedAt: Long) {
         val action = mirrorAt(renderToken)?.actionOn(functionId) ?: return
         if (action.purpose != MirrorPurpose.Ordinary) return
-        inputDispatcher.injectMirrorPress(functionId, renderToken).logRefusal()
+        inputDispatcher.injectMirrorPress(functionId, renderToken, pressedAt).logRefusal()
     }
 
     /** What is mounted right now, as long as it is still the frame [renderToken] names. */

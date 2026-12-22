@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Garage webhooks may target `http://` devices on the rider's own network. This format accepts host
+     names but no address ranges, so cleartext is allowed here and OkHttpGarageWebhookClient refuses
+     it for anything that is not local. Every other client uses fixed https URLs and never follows a
+     redirect from https down to http. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

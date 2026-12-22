@@ -29,6 +29,7 @@ class GaragePromptPageProvider(
     private val openHintLabel: String = "Open?",
     private val openedLabel: String = "Opened",
     private val errorLabel: String = "Error",
+    private val uncertainLabel: String = "Check the door",
 ) : PageProvider {
 
     override val name: String = "GaragePromptPage"
@@ -48,6 +49,7 @@ class GaragePromptPageProvider(
             GaragePromptStatus.SENDING -> ""
             GaragePromptStatus.SUCCEEDED -> openedLabel
             GaragePromptStatus.FAILED -> errorLabel
+            GaragePromptStatus.UNCERTAIN -> uncertainLabel
         }
         val contentIcon = if (isSending) IconId.LOADING else IconId.IC_NONE
 
@@ -78,7 +80,8 @@ class GaragePromptPageProvider(
     }
 
     override fun mirror(): MirrorPage {
-        val waiting = controller.activePrompt.value?.status == GaragePromptStatus.WAITING_CONFIRM
+        val prompt = controller.activePrompt.value
+        val waiting = prompt?.status == GaragePromptStatus.WAITING_CONFIRM
         return mirrorPageOf(
             pageName = name,
             frame = render(MIRROR_REQUEST_ID),
@@ -95,6 +98,7 @@ class GaragePromptPageProvider(
                     slot = MirrorSlot.PRIMARY,
                     enabled = waiting,
                     commitsHere = true,
+                    subject = prompt?.let { it.action.id to it.promptId },
                 ),
                 MirrorAction(
                     token = MirrorActionToken.OPEN_ROOT_MENU,

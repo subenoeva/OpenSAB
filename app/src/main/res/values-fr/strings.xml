@@ -726,6 +726,8 @@
     <string name="rides_delete_body">La suppression du téléphone est immédiate. Il n\'y a pas de corbeille.</string>
     <string name="rides_delete_single_title">Supprimer ce trajet ?</string>
     <string name="rides_export_failed">Échec de l\'exportation</string>
+    <string name="rides_delete_failed">Certains trajets n\'ont pas pu être supprimés. Vérifiez l\'espace libre du téléphone.</string>
+    <string name="rides_change_failed">Les trajets n\'ont pas pu être modifiés. Vérifiez l\'espace libre du téléphone.</string>
     <string name="rides_live_recording">Enregistrement · %1$s · %2$s</string>
     <string name="rides_live_waiting">Enregistrement · en attente du GPS</string>
     <string name="rides_live_needs_app">Ouvre l\'appli une fois pour enregistrer ce trajet</string>

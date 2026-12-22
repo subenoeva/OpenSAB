@@ -3,6 +3,7 @@ package com.opensab.cluster.garage
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageFailureReason
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.GarageWebhookClient
@@ -23,11 +24,16 @@ enum class GaragePromptStatus {
     SENDING,
     SUCCEEDED,
     FAILED,
+
+    /** The request went out and no answer came back: only the rider can tell whether the door moved. */
+    UNCERTAIN,
 }
 
+/** [promptId] tells one prompt from the next, even for the same door. */
 data class GaragePromptState(
     val action: GarageAction,
     val status: GaragePromptStatus = GaragePromptStatus.WAITING_CONFIRM,
+    val promptId: Long = 0L,
 )
 
 /**
@@ -58,6 +64,7 @@ class GaragePromptController(
     private var sessionScope: CoroutineScope? = null
     private var triggerJob: Job? = null
     private var presentedAtMillis: Long = 0L
+    private var lastPromptId: Long = 0L
 
     fun attach(scope: CoroutineScope) {
         synchronized(lock) {
@@ -82,7 +89,7 @@ class GaragePromptController(
             val scope = sessionScope ?: return
             if (!scope.isActive) return
             if (_activePrompt.value != null) return
-            val prompt = GaragePromptState(action, GaragePromptStatus.WAITING_CONFIRM)
+            val prompt = GaragePromptState(action, GaragePromptStatus.WAITING_CONFIRM, ++lastPromptId)
             presentedAtMillis = clockMillis()
             _activePrompt.value = prompt
             scope.launch { expire(prompt) }
@@ -157,7 +164,12 @@ class GaragePromptController(
                         }
                         is GarageTriggerResult.Failure -> {
                             Log.w("Garage webhook failed: %s (HTTP %s)", result.reason, result.httpCode ?: "-")
-                            if (!updatePromptIfCurrent(runId, current.copy(status = GaragePromptStatus.FAILED))) {
+                            val status = if (result.reason == GarageFailureReason.ANSWER_LOST) {
+                                GaragePromptStatus.UNCERTAIN
+                            } else {
+                                GaragePromptStatus.FAILED
+                            }
+                            if (!updatePromptIfCurrent(runId, current.copy(status = status))) {
                                 return@launch
                             }
                             cuePlayer.play(Cue.FAILURE)

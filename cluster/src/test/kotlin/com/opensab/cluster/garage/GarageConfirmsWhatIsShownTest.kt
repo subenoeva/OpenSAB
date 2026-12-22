@@ -90,6 +90,41 @@ class GarageConfirmsWhatIsShownTest {
     }
 
     @Test
+    fun pressOnOneDoorNeverOpensAnotherWithTheSameName() = runTest {
+        val twin = gateA.copy(id = "twin", url = "https://ha.local/twin")
+        val rig = rigShowingA()
+        val receipt = CompletableDeferred<Unit>()
+        rig.projector.holdUntil = receipt
+
+        rig.input.press(FunctionId.SELECT)
+        rig.controller.withdraw(gateA)
+        rig.controller.present(twin)
+        runCurrent()
+        receipt.complete(Unit)
+        runCurrent()
+        assertEquals("the press was made on the other door", emptyList<String>(), rig.sent)
+
+        rig.input.press(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("twin"), rig.sent)
+    }
+
+    @Test
+    fun pressOnAWithdrawnPromptNeverConfirmsANewOneForTheSameDoor() = runTest {
+        val rig = rigShowingA()
+
+        rig.input.press(FunctionId.SELECT)
+        rig.controller.withdraw(gateA)
+        rig.controller.present(gateA)
+        runCurrent()
+        assertEquals(emptyList<String>(), rig.sent)
+
+        rig.input.press(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("a"), rig.sent)
+    }
+
+    @Test
     fun pressAfterTheNextPromptIsAcceptedFiresItOnce() = runTest {
         val rig = rigShowingA()
         rig.replaceAWithB()

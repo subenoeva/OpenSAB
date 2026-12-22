@@ -23,6 +23,12 @@ enum class GarageFailureReason {
     TLS,
     CONNECTION,
 
+    /**
+     * The request went out and no answer came back. The server may have acted on it, so this is an
+     * unknown outcome and never a reason to send again without the rider asking.
+     */
+    ANSWER_LOST,
+
     /** The server answered with a non-2xx status. */
     HTTP_STATUS,
 }

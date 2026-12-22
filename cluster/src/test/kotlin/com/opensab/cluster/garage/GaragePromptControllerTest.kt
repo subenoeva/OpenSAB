@@ -366,4 +366,31 @@ class GaragePromptControllerTest {
         runCurrent()
         assertNull(controller.activePrompt.value)
     }
+
+    @Test
+    fun lostAnswerAsksTheRiderToCheckTheDoorAndIsNeverRetried() = runTest {
+        var calls = 0
+        val controller = GaragePromptController(
+            webhookClient = { _, _ ->
+                calls++
+                GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST)
+            },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = recordingCues(mutableListOf()),
+        )
+        controller.attach(backgroundScope)
+        val page = GaragePromptPageProvider(controller)
+        controller.present(action)
+        controller.confirm()
+        runCurrent()
+
+        assertEquals(GaragePromptStatus.UNCERTAIN, controller.activePrompt.value?.status)
+        assertEquals("Check the door", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+
+        page.onInput(FunctionId.SELECT)
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(1, calls)
+        assertNull(controller.activePrompt.value)
+    }
 }

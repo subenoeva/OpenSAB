@@ -61,9 +61,11 @@ class QuickMessagePageProviderTest {
     ) {
         val sms get() = sender as MockSmsSender
         val volume = RecordingVolumeSource()
+        val settings = MutableStateFlow(phrases)
         val page = QuickMessagePageProvider(
             contacts = contacts,
             phrases = phrases,
+            quickMessages = settings,
             smsSender = sender,
             sentLinger = MutableStateFlow(2.seconds),
             copy = englishClusterText,
@@ -255,6 +257,60 @@ class QuickMessagePageProviderTest {
             listOf("a".repeat(25) + " 0100", "a".repeat(25) + " 0200"),
             namesOf(ana.copy(displayName = long + "x"), luis.copy(displayName = long + "y"))
         )
+    }
+
+    @Test
+    fun `no two favorites ever share a label`() {
+        val long = "a".repeat(30)
+        val lists = listOf(
+            // The digits added to the first one spell the name of the third.
+            listOf("Elena" to "600111222", "Elena" to "600333444", "Elena 1222" to "600555666"),
+            listOf("Elena 1222" to "600555666", "Elena" to "600333444", "Elena" to "600111222"),
+            // Every length is taken by somebody's name, or there are no digits to add.
+            listOf("Elena" to "1222", "Elena" to "3444", "Elena 1222" to "600555666"),
+            listOf("Elena" to "", "Elena" to "", "Elena (1)" to "600555666"),
+            // The same collision, made by the cut at the end of the line.
+            listOf(long to "600111222", long + "b" to "600333444", "a".repeat(25) + " 1222" to "600555666")
+        )
+        for (people in lists) {
+            val h = Harness(contacts = people.map { (name, number) -> CallTarget(name, number, PhoneKind.MOBILE) })
+            val labels = people.indices.map { index ->
+                if (index > 0) h.press(FunctionId.NEXT)
+                h.lines.first()
+            }
+            assertEquals("$labels", people.size, labels.toSet().size)
+            assertTrue("$labels", labels.all { it.toByteArray().size <= 30 })
+        }
+    }
+
+    @Test
+    fun `phrases edited under a confirmation send nothing and ask again`() = testScope.runTest {
+        val h = Harness()
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT)
+
+        // The phrase on screen is still among them, word for word.
+        h.settings.value = listOf("Almost there", "Leaving now")
+        h.press(FunctionId.SELECT)
+        assertEquals(0, h.sms.sendCount)
+        assertEquals("the phrases as they are now", listOf("Almost there"), h.lines)
+
+        h.press(FunctionId.NEXT, FunctionId.SELECT)
+        assertEquals(listOf("Ana", "Leaving now"), h.lines)
+        h.press(FunctionId.SELECT)
+        assertEquals(listOf(ana.number to "Leaving now"), h.sms.sentMessages)
+    }
+
+    @Test
+    fun `quick messages switched off under a confirmation send nothing and leave`() = testScope.runTest {
+        val h = Harness()
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT)
+
+        h.settings.value = emptyList()
+
+        assertEquals(NavigationAction.Pop, h.press(FunctionId.SELECT))
+        assertEquals(0, h.sms.sendCount)
     }
 
     /** A restored backup can hold a phrase the settings screen would have cut. */

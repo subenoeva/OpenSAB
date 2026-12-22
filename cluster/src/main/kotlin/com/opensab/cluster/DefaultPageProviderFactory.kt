@@ -262,6 +262,7 @@ class DefaultPageProviderFactory(
         QuickMessagePageProvider(
             contacts = contacts,
             phrases = phrases,
+            quickMessages = quickMessages,
             smsSender = smsSender,
             sentLinger = sentLinger,
             copy = presentation.text,

@@ -347,6 +347,7 @@ class PageProviderConstructionContractTest {
                 QuickMessagePageProvider(
                     contacts = listOf(composeTarget),
                     phrases = listOf("Running late"),
+                    quickMessages = MutableStateFlow(listOf("Running late")),
                     smsSender = composeSender,
                     sentLinger = composeLinger,
                     copy = englishClusterText,

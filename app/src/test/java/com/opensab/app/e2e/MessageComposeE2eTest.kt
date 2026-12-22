@@ -408,6 +408,27 @@ class MessageComposeE2eTest {
         assertEquals("once it is on the cluster, it goes", listOf(luis.number to "Running late"), harness.smsSender.sentMessages)
     }
 
+    /** Two called Elena and a third whose name is what the first one becomes with its digits. */
+    @Test
+    fun `phrases edited under a confirmation send nothing, whatever the names look like`() = testScope.runTest {
+        val harness = onTheMessageEntry(
+            open(elena, luis.copy(displayName = "Elena"), CallTarget("Elena 1222", "+34600555666", PhoneKind.MOBILE))
+        )
+        harness.quickMessages.value = listOf("Leaving now")
+        press(harness, FunctionId.SELECT)
+        repeat(2) { press(harness, FunctionId.NEXT) }
+        repeat(3) { press(harness, FunctionId.SELECT) }
+        assertTrue(harness.painted().payload.containsAscii("Elena 11222"))
+        assertTrue(harness.painted().payload.containsAscii("Leaving now"))
+
+        harness.quickMessages.value = listOf("Leaving now", "Running late")
+        press(harness, FunctionId.SELECT)
+        assertTrue(harness.smsSender.sentMessages.isEmpty())
+
+        repeat(2) { press(harness, FunctionId.SELECT) }
+        assertEquals(listOf(elena.number to "Leaving now"), harness.smsSender.sentMessages)
+    }
+
     @Test
     fun `a quick message confirmation the cluster rejected cannot be accepted`() = testScope.runTest {
         val harness = confirmingAQuickMessage {

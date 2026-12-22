@@ -82,6 +82,7 @@ internal sealed interface QuickMessageState {
 internal class QuickMessagePageProvider(
     private val contacts: List<CallTarget>,
     phrases: List<String>,
+    private val quickMessages: StateFlow<List<String>>,
     private val smsSender: SmsSender,
     private val sentLinger: StateFlow<Duration>,
     private val copy: ClusterTextResolver,
@@ -94,11 +95,16 @@ internal class QuickMessagePageProvider(
         }
     }
 
+    /** The settings the phrases on screen come from. A confirmation is only good while they stand. */
+    @Volatile
+    private var offered: List<String> = phrases
+
     /** Cut to the line that shows them: the rider confirms what they read, so nothing else is sent. */
-    private val phrases: List<String> = phrases.map { fitLine(it) }
+    @Volatile
+    private var phrases: List<String> = phrases.map { fitLine(it) }
 
     /** What tells each contact apart on the cluster, on the list and on the confirmation alike. */
-    private val labels: List<String> = contacts.map { labelOf(it) }
+    private val labels: List<String> = uniqueLabels()
 
     override val name: String = "QuickMessagePage"
 
@@ -285,19 +291,25 @@ internal class QuickMessagePageProvider(
     }
 
     /**
-     * The name, plus the last digits of the number when another contact would read the same. The
-     * engine takes two confirmations that render alike for the same one, and so would the rider.
+     * The names, plus the last digits of the number for those that would read the same, or an ordinal
+     * when no digits are free. No two are equal, not even once cut to the line: the engine takes two
+     * confirmations that render alike for the same one, and so would the rider.
      */
-    private fun labelOf(contact: CallTarget): String {
-        val shown = fitLine(contact.displayName)
-        val twins = contacts.filter { it.number != contact.number && fitLine(it.displayName) == shown }
-        if (twins.isEmpty()) return shown
-        val digits = contact.number.filter(Char::isDigit)
-        val length = (MIN_DIGITS..digits.length).firstOrNull { length ->
-            twins.none { it.number.filter(Char::isDigit).takeLast(length) == digits.takeLast(length) }
-        } ?: digits.length
-        val suffix = " " + digits.takeLast(length)
-        return fitLine(shown, TextBudget.LINE.maxBytes - suffix.length) + suffix
+    private fun uniqueLabels(): List<String> {
+        val names = contacts.map { fitLine(it.displayName) }
+        val digits = contacts.map { it.number.filter(Char::isDigit) }
+        val taken = names.toMutableSet()
+        return contacts.indices.map { index ->
+            val twins = contacts.indices.filter { it != index && names[it] == names[index] }
+            if (twins.isEmpty()) return@map names[index]
+            val byNumber = (MIN_DIGITS..minOf(digits[index].length, MAX_DIGITS)).asSequence()
+                .filter { length -> twins.none { digits[it].takeLast(length) == digits[index].takeLast(length) } }
+                .map { " " + digits[index].takeLast(it) }
+            val byOrder = generateSequence(1) { it + 1 }.map { " ($it)" }
+            (byNumber + byOrder)
+                .map { suffix -> fitLine(names[index], TextBudget.LINE.maxBytes - suffix.length) + suffix }
+                .first(taken::add)
+        }
     }
 
     private fun fitLine(text: String, maxBytes: Int = TextBudget.LINE.maxBytes): String =
@@ -358,7 +370,7 @@ internal class QuickMessagePageProvider(
         when (functionId) {
             FunctionId.BACK -> return onBack()
             FunctionId.MENU -> return NavigationAction.Reset
-            FunctionId.SELECT -> onSelect()
+            FunctionId.SELECT -> return onSelect()
             FunctionId.PREVIOUS, FunctionId.VOLUME_UP -> moveOrRaise(-1)
             FunctionId.NEXT, FunctionId.VOLUME_DOWN -> moveOrRaise(+1)
             FunctionId.VOLUME_MUTE -> volumeSource?.toggleMute()
@@ -367,16 +379,28 @@ internal class QuickMessagePageProvider(
         return NavigationAction.None
     }
 
-    private fun onSelect() {
-        _state.value = when (val face = _state.value) {
+    private fun onSelect(): NavigationAction {
+        val shown = _state.value
+        if (shown is QuickMessageState.Confirming && quickMessages.value != offered) return askAgain(shown.contact)
+        _state.value = when (val face = shown) {
             is QuickMessageState.ChoosingContact -> QuickMessageState.ChoosingPhrase(face.contact, 0)
             is QuickMessageState.ChoosingPhrase -> QuickMessageState.Confirming(face.contact, face.phrase)
             is QuickMessageState.Confirming -> QuickMessageState.Sending(face.contact, face.phrase)
             is QuickMessageState.NotSent -> QuickMessageState.Confirming(face.contact, face.phrase)
             is QuickMessageState.Sending,
             QuickMessageState.Sent,
-            is QuickMessageState.Unconfirmed -> return
+            is QuickMessageState.Unconfirmed -> face
         }
+        return NavigationAction.None
+    }
+
+    /** The phrases changed under the confirmation: nothing is sent and the rider picks from the new ones. */
+    private fun askAgain(contact: Int): NavigationAction {
+        offered = quickMessages.value
+        if (offered.isEmpty()) return NavigationAction.Pop
+        phrases = offered.map { fitLine(it) }
+        _state.value = QuickMessageState.ChoosingPhrase(contact, 0)
+        return NavigationAction.None
     }
 
     private fun onBack(): NavigationAction {
@@ -411,6 +435,7 @@ internal class QuickMessagePageProvider(
 
     private companion object {
         const val MIN_DIGITS = 4
+        const val MAX_DIGITS = 15
         val ARROW_TINT = ColorId.PURE_BLACK
     }
 }

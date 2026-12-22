@@ -299,7 +299,15 @@ class DashboardLiveScreenTest {
         fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
         val layout = layouts.single()
         val text = layout.layoutInput.text.text
-        assertFalse("'$text' is cut", layout.hasVisualOverflow)
+        // Not hasVisualOverflow: it is also true of a line narrower than the width it was offered.
+        assertFalse("'$text' is cut in height", layout.didOverflowHeight)
+        for (line in 0 until layout.lineCount) {
+            assertTrue(
+                "'$text' is cut: line $line ends at ${layout.getLineRight(line)} of ${layout.size.width}",
+                layout.getLineLeft(line) >= -1f && layout.getLineRight(line) <= layout.size.width + 1f
+            )
+            assertFalse("'$text' ends in dots", layout.isLineEllipsized(line))
+        }
         for (line in 0 until layout.lineCount - 1) {
             val end = layout.getLineEnd(line)
             assertTrue("'$text' breaks inside a word", text[end - 1].isWhitespace() || text[end - 1] == '-')

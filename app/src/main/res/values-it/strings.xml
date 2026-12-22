@@ -254,6 +254,11 @@
     <string name="settings_quick_replies_desc">Le risposte fisse che offre il cruscotto quando non puoi parlare</string>
     <string name="settings_quick_replies_hint">Risposta %1$d</string>
     <string name="settings_quick_replies_empty">In uso quelle predefinite</string>
+    <string name="settings_quick_messages_title">Messaggi rapidi ai preferiti</string>
+    <string name="settings_quick_messages_desc">Aggiunge una voce in Messaggi sul cruscotto per inviare via SMS una frase predefinita a un contatto preferito, senza dettare. Chiede sempre conferma. Il tuo operatore può addebitare l\'SMS.</string>
+    <string name="settings_quick_messages_edit_title">Frasi dei messaggi rapidi</string>
+    <string name="settings_quick_messages_edit_desc">Fino a 30 caratteri ciascuna, meno con accenti o emoji, così il cruscotto mostra tutto il testo prima dell\'invio</string>
+    <string name="settings_quick_messages_hint">Messaggio %1$d</string>
     <string name="settings_reply_linger_title">Durata di «Inviato» sullo schermo</string>
     <string name="settings_reply_linger_desc">Per quanto tempo il cruscotto mostra «Inviato» prima di liberare lo schermo</string>
     <string name="settings_tunable_value_seconds">%1$d s</string>
@@ -553,6 +558,7 @@
     <string name="speech_message_menu_favorites">Preferiti</string>
     <string name="speech_message_menu_favorites_help">Premi Seleziona per scegliere un contatto.</string>
     <string name="speech_message_menu_favorites_empty">Preferiti, vuoto</string>
+    <string name="speech_message_menu_quick">Messaggio rapido</string>
     <string name="speech_nav_menu_voice">Ricerca vocale</string>
     <string name="speech_nav_menu_voice_help">Premi Seleziona e di\' la destinazione.</string>
 
@@ -586,6 +592,14 @@
     <string name="speech_message_not_sent">Impossibile inviare il messaggio</string>
     <string name="speech_message_not_sent_help">Premi Seleziona per riprovare.</string>
     <string name="speech_reply_not_sent_help">Premi Indietro per riprovare.</string>
+    <string name="speech_quick_message_contact">%1$s</string>
+    <string name="speech_quick_message_contact_help">Premi Seleziona per scegliere questo contatto.</string>
+    <string name="speech_quick_message_phrase">%1$s</string>
+    <string name="speech_quick_message_phrase_help">Premi Seleziona per controllarlo prima di inviare.</string>
+    <string name="speech_quick_message_confirm">A %1$s: %2$s</string>
+    <string name="speech_quick_message_confirm_help">Premi Seleziona per inviare. Premi Indietro per cambiarlo.</string>
+    <string name="speech_quick_message_not_sent_help">Premi Seleziona per controllarlo di nuovo.</string>
+    <string name="speech_quick_message_unconfirmed">Il telefono non ha confermato il messaggio. Potrebbe essere stato inviato.</string>
     <string name="speech_nav_no_app_available">Nessuna app di mappe disponibile</string>
     <string name="speech_nav_no_app_available_help">Premi Indietro per uscire.</string>
     <string name="speech_nav_ambiguous_query">Non riesco a trovare quella destinazione</string>
@@ -637,6 +651,12 @@
         <item>OK</item>
         <item>Ti chiamo dopo</item>
     </string-array>
+    <string-array name="default_quick_messages">
+        <item>Parto adesso</item>
+        <item>Sono in ritardo</item>
+        <item>Sono arrivato</item>
+        <item>Faccio una pausa</item>
+    </string-array>
 
     <string name="cluster_header_weather">Meteo</string>
     <string name="cluster_header_navigation">Navigazione</string>
@@ -665,6 +685,8 @@
     <string name="cluster_call_menu_favorites">Preferiti</string>
     <string name="cluster_message_menu_by_voice">A voce</string>
     <string name="cluster_message_menu_favorites">Preferiti</string>
+    <string name="cluster_message_menu_quick">Messaggio rapido</string>
+    <string name="cluster_quick_message_unconfirmed">Non confermato</string>
     <string name="cluster_reply_say_your_message">Detta il messaggio</string>
     <string name="cluster_reply_sending">Invio...</string>
     <string name="cluster_reply_sent">Inviato</string>

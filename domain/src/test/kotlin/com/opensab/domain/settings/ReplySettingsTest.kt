@@ -53,6 +53,16 @@ class ReplySettingsTest {
         assertEquals(defaults, resolveQuickReplies(listOf("", "  "), defaults))
     }
 
+    @Test
+    fun `offers no quick messages until the rider switches them on`() {
+        val written = AppSettings(quickMessages = listOf("Running late", " "))
+
+        assertEquals(emptyList<String>(), resolveQuickMessages(AppSettings(), defaults))
+        assertEquals(emptyList<String>(), resolveQuickMessages(written, defaults))
+        assertEquals(listOf("Running late"), resolveQuickMessages(written.copy(quickMessagesEnabled = true), defaults))
+        assertEquals(defaults, resolveQuickMessages(AppSettings(quickMessagesEnabled = true), defaults))
+    }
+
     // -------------------------------------------------------------------------------------------
     // How long "Sent" holds the screen
     // -------------------------------------------------------------------------------------------

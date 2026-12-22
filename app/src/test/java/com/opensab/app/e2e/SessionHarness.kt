@@ -283,6 +283,7 @@ class SessionHarness(
     /** Plugged in: LINK_UP sounds as soon as the link is up, as it did before it waited. */
     val headset = FakeHeadsetPresence(connected = true)
     val quickReplies = MutableStateFlow(listOf("On my way", "Can't talk now"))
+    val quickMessages = MutableStateFlow(emptyList<String>())
     val sentLinger = MutableStateFlow(2.seconds)
     val contactDirectory = MockContactDirectory()
     val callDialer = MockCallDialer()
@@ -315,6 +316,7 @@ class SessionHarness(
         navigationLauncher = navLauncher,
         deviceUnlockSource = FakeDeviceUnlockSource(),
         quickReplies = quickReplies,
+        quickMessages = quickMessages,
         sentLinger = sentLinger,
         rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, sessionScope),
         handlebarVolumeControl = volumeControlOn,

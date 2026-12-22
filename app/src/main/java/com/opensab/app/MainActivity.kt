@@ -94,7 +94,9 @@ class MainActivity : ComponentActivity() {
         // it has to happen before the window is created to have anything to swap.
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
+        // Coming back through the recent apps repeats the intent of a notification already attended to.
+        val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) {
             rideToOpen.value = intent?.getStringExtra(RideSavedNotifier.EXTRA_RIDE_ID)
             openUpdateSheet.value = intent?.getBooleanExtra(AppUpdateNotifier.EXTRA_OPEN_UPDATE, false) == true
             openMaintenance.value = intent?.getBooleanExtra(MaintenanceReminder.EXTRA_OPEN_MAINTENANCE, false) == true

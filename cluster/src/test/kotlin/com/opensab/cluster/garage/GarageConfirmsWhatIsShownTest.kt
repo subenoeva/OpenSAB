@@ -78,6 +78,18 @@ class GarageConfirmsWhatIsShownTest {
     }
 
     @Test
+    fun pressQueuedOnOnePromptNeverFiresTheOneThatReplacedIt() = runTest {
+        val rig = rigShowingA()
+
+        // The press reaches the engine first, but the geofence swaps the prompt before it is read.
+        rig.input.press(FunctionId.SELECT)
+        rig.replaceAWithB()
+        runCurrent()
+
+        assertEquals("the press was made on A", emptyList<String>(), rig.sent)
+    }
+
+    @Test
     fun pressAfterTheNextPromptIsAcceptedFiresItOnce() = runTest {
         val rig = rigShowingA()
         rig.replaceAWithB()

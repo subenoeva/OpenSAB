@@ -10,7 +10,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.time.Duration.Companion.milliseconds
 
 class VehicleCapabilitiesTest {
 
@@ -128,13 +127,5 @@ class VehicleCapabilitiesTest {
         )
 
         assertNull(caps.measured)
-    }
-
-    @Test
-    fun `every measured refresh rate stays between two and four per second`() {
-        assertTrue(MeasuredCluster.entries.isNotEmpty())
-        MeasuredCluster.entries.forEach {
-            assertTrue(it.name, it.refreshInterval in 250.milliseconds..500.milliseconds)
-        }
     }
 }

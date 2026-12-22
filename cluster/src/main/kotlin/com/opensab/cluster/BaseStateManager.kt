@@ -19,8 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -40,7 +38,7 @@ class BaseStateManager(
     private val screenProjector: ScreenProjector,
     private val requestIdGenerator: RequestIdGenerator,
     private val rootPageFactory: () -> PageProvider,
-    private val capabilities: VehicleCapabilitiesHolder,
+    capabilities: VehicleCapabilitiesHolder,
     private val activeIndicators: ActiveIndicatorsPublisher,
     private val projectionMirror: ProjectionMirror,
     private val interruptSource: InterruptSource,
@@ -77,13 +75,6 @@ class BaseStateManager(
     private var indicatorJob: Job? = null
     private var interruptJob: Job? = null
     private var redrawJob: Job? = null
-
-    /**
-     * Runs for as long as the cluster would drop another base frame, counted from the last one.
-     * Only a [ReadoutPage] repainting itself waits for it (see [repaintAsPageChanges]); everything
-     * else writes straight away and starts it again.
-     */
-    private var refreshCooldown: Job? = null
 
     /**
      * The voice of the mounted page, and the single owner of it.
@@ -219,8 +210,6 @@ class BaseStateManager(
         actionJob?.cancel()
         actionJob = null
         detachFromMountedPage()
-        refreshCooldown?.cancel()
-        refreshCooldown = null
         pageVoice?.stop()
         scope = null
         interruptingPage = null
@@ -397,35 +386,6 @@ class BaseStateManager(
         }
     }
 
-    /**
-     * Repaints [page] each time it changes, and a [ReadoutPage] no faster than a measured cluster
-     * can show.
-     *
-     * A change that comes too soon waits for the cooldown, and the ones after it join that same
-     * repaint: a page renders what it holds at that instant, so the last value always gets painted.
-     * One repaint at a time, because the projector only recognises an unchanged frame once the one
-     * before it has its Receipt. The wait happens here and not at the ControlPoint, where it would
-     * hold up everybody else's frames.
-     */
-    private suspend fun repaintAsPageChanges(page: PageProvider) {
-        if (page !is ReadoutPage || capabilities.state.value.measured == null) {
-            page.invalidations.collect { invalidate() }
-            return
-        }
-        coroutineScope {
-            val changed = Channel<Unit>(Channel.CONFLATED)
-            launch {
-                for (change in changed) {
-                    while (refreshCooldown?.isActive == true) refreshCooldown?.join()
-                    // Whatever changed during the wait is in the frame about to be rendered.
-                    changed.tryReceive()
-                    invalidate()
-                }
-            }
-            page.invalidations.collect { changed.trySend(Unit) }
-        }
-    }
-
     private suspend fun projectActivePage() {
         if (suspended) return
         val projectingOn = grant
@@ -445,7 +405,9 @@ class BaseStateManager(
             mount = Any()
             mountGeneration = HandlebarEvent.ButtonPressed.nextSequence()
             renderedPage = page
-            redrawJob = s.launch { repaintAsPageChanges(page) }
+            redrawJob = s.launch {
+                page.invalidations.collect { invalidate() }
+            }
 
             // The voice lives and dies with the mount, next to the redraw. `collectLatest` and not
             // `collect`: a second script is a repeat, so it cancels the one still being said
@@ -488,9 +450,6 @@ class BaseStateManager(
 
         val frame = page.render(requestIdGenerator.nextId())
         Log.i("Emitting projection frame for page %s (requestId=%d)", page.name, frame.requestId)
-
-        refreshCooldown?.cancel()
-        refreshCooldown = capabilities.state.value.measured?.let { scope?.launch { delay(it.refreshInterval) } }
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.

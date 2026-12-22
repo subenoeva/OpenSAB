@@ -20,6 +20,7 @@ import com.opensab.domain.music.VolumeLevel
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechQuantity
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -43,12 +44,17 @@ class VolumePageProvider(
 
     override val speech: Flow<List<SpeechRequest>> = flow {
         val state = volumeLevel.value
+        val arrowsWork = volumeControl.value
         val request = if (state.isMuted) {
-            SpeechRequest(SpeechToken.VOLUME_MUTED)
+            SpeechRequest(
+                SpeechToken.VOLUME_MUTED,
+                help = if (arrowsWork) null else SpeechHelp.VOLUME_MUTED_WITHOUT_ARROWS
+            )
         } else {
             SpeechRequest(
                 SpeechToken.VOLUME_LEVEL,
-                SpeechArg.Quantity(SpeechQuantity.PERCENT, state.percent)
+                listOf(SpeechArg.Quantity(SpeechQuantity.PERCENT, state.percent)),
+                help = if (arrowsWork) null else SpeechHelp.VOLUME_WITHOUT_ARROWS
             )
         }
         emit(listOf(request))

@@ -7,6 +7,7 @@ import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechSynthesizer
 import com.opensab.domain.speech.SpeechTextResolver
+import com.opensab.domain.speech.SpeechToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -37,6 +38,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * for the focus and giving it back on each would make the music pump under a fast scroll. A script
  * that starts inside the window keeps the lease it finds.
  *
+ * **The information first and the help after.** In [VoiceVerbosity.ADVANCED] the whole script is
+ * followed by what the buttons do, as utterances of their own, so [skipHelp] can cut them without
+ * touching the information: turning the volume up must not silence the message being read.
+ *
  * With [inCall] true nothing is said and the lease goes back at once: over SCO the helmet
  * microphone would carry the narration into the conversation. A ringing call does not count.
  *
@@ -63,11 +68,21 @@ class PageVoice(
     /** Only the latest script may release the shared lease. */
     private var generation = 0L
 
-    /** Suspends until the whole script has been said, or until the caller is cancelled. */
-    suspend fun say(script: List<SpeechRequest>) {
-        if (script.isEmpty()) return
+    /** The help of the latest script, waiting for its turn or being said. */
+    @Volatile
+    private var helpJob: Job? = null
+
+    /**
+     * Suspends until the whole script has been said, or until the caller is cancelled.
+     *
+     * @param withHelp false when the rider has already been told what the buttons do here.
+     */
+    suspend fun say(script: List<SpeechRequest>, withHelp: Boolean = true) {
         val currentVerbosity = verbosity()
         if (currentVerbosity == VoiceVerbosity.NONE) return
+        val helping = withHelp && currentVerbosity == VoiceVerbosity.ADVANCED
+        // Before asking for the focus: a script that is only help must not duck the music for nothing.
+        if (script.none { helping || it.token != SpeechToken.HELP_ONLY }) return
 
         if (inCall.first()) {
             withContext(NonCancellable) { leaseMutex.withLock { releaseNow() } }
@@ -86,15 +101,27 @@ class PageVoice(
         var interrupted = false
         try {
             coroutineScope {
+                val help = launch(start = CoroutineStart.LAZY) {
+                    for (request in script) {
+                        if (inCall.first()) {
+                            interrupted = true
+                            break
+                        }
+                        val text = resolver.help(request)
+                        if (!text.isNullOrBlank()) synthesizer.speak(text)
+                    }
+                }
+                helpJob = help
                 val speech = launch(start = CoroutineStart.LAZY) {
                     for (request in script) {
                         if (inCall.first()) {
                             interrupted = true
                             break
                         }
-                        val text = resolver.resolve(request, currentVerbosity)
+                        val text = resolver.resolve(request)
                         if (text.isNotBlank()) synthesizer.speak(text, request.locale)
                     }
+                    if (helping && !interrupted) help.join()
                 }
                 val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
                     if (inCall.firstOrNull { it } == true) {
@@ -103,6 +130,7 @@ class PageVoice(
                     }
                 }
                 speech.join()
+                help.cancel()
                 watcher.cancel()
             }
         } finally {
@@ -117,6 +145,11 @@ class PageVoice(
                 }
             }
         }
+    }
+
+    /** The rider pressed something: whatever help is pending or being said is no longer needed. */
+    fun skipHelp() {
+        helpJob?.cancel()
     }
 
     /**

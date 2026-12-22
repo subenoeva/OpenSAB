@@ -15,6 +15,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -24,6 +25,7 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRecognitionException
 import com.opensab.domain.speech.SpeechRecognizer
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.logging.Log
@@ -40,7 +42,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -119,14 +120,17 @@ class MessageReplyPageProvider(
      * while a redraw is neither.
      */
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is ReplyState.Confirming -> listOf(SpeechRequest(SpeechToken.MESSAGE_CONFIRM, SpeechArg.Text(face.text)))
                 ReplyState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is ReplyState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))
                 is ReplyState.Choosing -> {
                     val reply = face.replies[face.index]
-                    listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)))
+                    listOfNotNull(
+                        SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)),
+                        SpeechRequest.helpOnly(SpeechHelp.LIST).takeIf { opened }
+                    )
                 }
                 ReplyState.Sent -> listOf(SpeechRequest(SpeechToken.MESSAGE_SENT))
                 is ReplyState.NotSent -> listOf(SpeechRequest(SpeechToken.REPLY_NOT_SENT))

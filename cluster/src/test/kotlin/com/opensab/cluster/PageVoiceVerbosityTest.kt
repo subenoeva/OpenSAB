@@ -29,19 +29,11 @@ class PageVoiceVerbosityTest {
     )
 
     private class RecordingVerbosityResolver : SpeechTextResolver {
-        val resolvedModes = mutableListOf<VoiceVerbosity>()
+        val asked = mutableListOf<String>()
 
-        override fun resolve(request: SpeechRequest): String =
-            resolve(request, VoiceVerbosity.STANDARD)
+        override fun resolve(request: SpeechRequest): String = "The weather in Vigo".also { asked += "words" }
 
-        override fun resolve(request: SpeechRequest, verbosity: VoiceVerbosity): String {
-            resolvedModes.add(verbosity)
-            return when (verbosity) {
-                VoiceVerbosity.NONE -> ""
-                VoiceVerbosity.STANDARD -> "The weather in Vigo"
-                VoiceVerbosity.ADVANCED -> "The weather in Vigo. Press Select for forecast."
-            }
-        }
+        override fun help(request: SpeechRequest): String = "Press Select for forecast.".also { asked += "help" }
     }
 
     @Test
@@ -62,7 +54,7 @@ class PageVoiceVerbosityTest {
 
         assertTrue("synthesizer must not be called in NONE mode", synthesizer.utterances.isEmpty())
         assertTrue("audio focus must not be requested in NONE mode", focus.requests.isEmpty())
-        assertTrue("resolver must not be called in NONE mode", resolver.resolvedModes.isEmpty())
+        assertTrue("resolver must not be called in NONE mode", resolver.asked.isEmpty())
     }
 
     @Test
@@ -83,7 +75,7 @@ class PageVoiceVerbosityTest {
 
         assertEquals(listOf(AudioFocusKind.TRANSIENT_MAY_DUCK), focus.requests)
         assertEquals(listOf("The weather in Vigo"), synthesizer.utterances.map { it.text })
-        assertEquals(listOf(VoiceVerbosity.STANDARD), resolver.resolvedModes)
+        assertEquals(listOf("words"), resolver.asked)
     }
 
     @Test
@@ -104,10 +96,10 @@ class PageVoiceVerbosityTest {
 
         assertEquals(listOf(AudioFocusKind.TRANSIENT_MAY_DUCK), focus.requests)
         assertEquals(
-            listOf("The weather in Vigo. Press Select for forecast."),
+            listOf("The weather in Vigo", "Press Select for forecast."),
             synthesizer.utterances.map { it.text }
         )
-        assertEquals(listOf(VoiceVerbosity.ADVANCED), resolver.resolvedModes)
+        assertEquals(listOf("words", "help"), resolver.asked)
     }
 
     @Test
@@ -130,10 +122,9 @@ class PageVoiceVerbosityTest {
 
         currentMode = VoiceVerbosity.ADVANCED
         voice.say(listOf(header))
-        assertEquals(1, synthesizer.utterances.size)
         assertEquals(
-            "The weather in Vigo. Press Select for forecast.",
-            synthesizer.utterances.single().text
+            listOf("The weather in Vigo", "Press Select for forecast."),
+            synthesizer.utterances.map { it.text }
         )
     }
 

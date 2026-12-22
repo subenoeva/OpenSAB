@@ -12,10 +12,11 @@ class VehicleCapabilitiesTest {
 
     private fun vehicle(
         cluster: ClusterDisplay = ClusterDisplay.COLOR,
-        capability: ByteArray = byteArrayOf(0x07)
+        capability: ByteArray = byteArrayOf(0x07),
+        switchType: SwitchType = SwitchType.TYPE_B
     ) = KnownVehicle(
         macAddress = "02:00:00:12:34:56", displayName = "Honda 0583",
-        vehicleInfo = VehicleInformation(0x01, capability, SwitchType.TYPE_B, 0x01, "0583", DestinationId.EU),
+        vehicleInfo = VehicleInformation(0x01, capability, switchType, 0x01, "0583", DestinationId.EU),
         clusterDisplay = cluster
     )
 
@@ -93,5 +94,14 @@ class VehicleCapabilitiesTest {
 
         val unknownBits = VehicleCapabilities.declaredFrom(byteArrayOf(0xF8.toByte()))
         assertTrue("Unknown bits 3..7 produce empty capability set", unknownBits.isEmpty())
+    }
+
+    /** Only the declaration of the one handlebar whose gestures were checked on a motorcycle. */
+    @Test
+    fun onlyTheCheckedHandlebarIsAFourWayPad() {
+        val pads = SwitchType.entries.filter { VehicleCapabilities.from(vehicle(switchType = it)).fourWayPad }
+
+        assertEquals(listOf(SwitchType.RESERVED), pads)
+        assertFalse(VehicleCapabilities.Permissive.fourWayPad)
     }
 }

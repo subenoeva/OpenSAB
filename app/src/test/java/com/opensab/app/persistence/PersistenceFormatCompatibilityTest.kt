@@ -199,6 +199,7 @@ class PersistenceFormatCompatibilityTest {
             "sessionJournalEnabled",
             "muteAction",
             "verboseLoggingChoice",
+            "voiceVerbosityChoice",
             "weatherRefreshMinutes",
             "sabModeWaitSeconds",
             "sabModeRerequestOnHuMode",
@@ -234,7 +235,7 @@ class PersistenceFormatCompatibilityTest {
         )
 
         /** Keys the fixture carries that the current adapter no longer writes. */
-        val RETIRED_KEYS = setOf("clusterProfile", "distanceUnit", "verboseLogging")
+        val RETIRED_KEYS = setOf("clusterProfile", "distanceUnit", "verboseLogging", "voiceVerbosity")
 
         val FIXTURE_SETTINGS = AppSettings(
             inboundCallMode = InboundCallMode.IGNORE,

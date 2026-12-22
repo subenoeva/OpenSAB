@@ -11,6 +11,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -261,6 +262,10 @@ class NavigationPageProviderTest {
         assertEquals("[EMPTY_NAVIGATION]", frame.contentTextLine1)
     }
 
+    /** What SELECT asked for, past the button help of the mount. */
+    private suspend fun NavigationPageProvider.repeated() =
+        speech.first { script -> script.any { it.token != SpeechToken.HELP_ONLY } }
+
     private fun maneuverPart(arg: SpeechArg) = SpeechRequest(SpeechToken.NAV_MANEUVER, arg)
 
     /** SELECT on the navigation page repeats the current maneuver out loud. */
@@ -285,7 +290,7 @@ class NavigationPageProviderTest {
                 maneuverPart(SpeechArg.Word(SpeechWord.NAV_TURN_LEFT)),
                 maneuverPart(SpeechArg.Text("Calle Mayor"))
             ),
-            provider.speech.first()
+            provider.repeated()
         )
     }
 
@@ -305,7 +310,7 @@ class NavigationPageProviderTest {
 
         provider.onInput(FunctionId.SELECT)
 
-        assertEquals(listOf(maneuverPart(SpeechArg.Text("1.2 km"))), provider.speech.first())
+        assertEquals(listOf(maneuverPart(SpeechArg.Text("1.2 km"))), provider.repeated())
     }
 
     /** The new maneuvers reuse the words the page already has. */
@@ -332,7 +337,7 @@ class NavigationPageProviderTest {
             assertEquals(
                 "$maneuver",
                 listOf(maneuverPart(SpeechArg.Text("100 m")), maneuverPart(SpeechArg.Word(word))),
-                provider.speech.first()
+                provider.repeated()
             )
         }
     }
@@ -347,15 +352,15 @@ class NavigationPageProviderTest {
         assertNull(withTimeoutOrNull(1.seconds) { provider.speech.first() })
     }
 
-    /** Mounting the page is not a request to hear it: only SELECT speaks. */
+    /** Mounting the page is not a request to hear the maneuver: it only explains the buttons. */
     @Test
-    fun `mounting the page says nothing`() = runTest {
+    fun `mounting the page only offers help`() = runTest {
         val navManager = RecordingNavigationManager()
         navManager.updateInstruction(
             NavInstruction("250 m", "Calle Mayor", "250 m", ManeuverType.TURN_RIGHT)
         )
         val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
 
-        assertNull(withTimeoutOrNull(1.seconds) { provider.speech.first() })
+        assertEquals(listOf(SpeechRequest.helpOnly(SpeechHelp.NAVIGATION)), provider.speech.first())
     }
 }

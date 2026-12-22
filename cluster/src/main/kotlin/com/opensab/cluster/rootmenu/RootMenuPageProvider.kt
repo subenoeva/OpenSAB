@@ -30,6 +30,7 @@ import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechQuantity
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherInfo
@@ -137,11 +138,20 @@ class RootMenuPageProvider(
      */
     private val focus = MutableStateFlow(RootMenuFocus(item = null, index = 0, seq = 0L))
 
+    /**
+     * Whether the rider has been told how the carousel works. This page is the root of one session,
+     * so once per instance is once per session.
+     */
+    private var introduced = false
+
     override val speech: Flow<List<SpeechRequest>> = combine(focus, entries) { focus, entryList ->
         val list = itemsOf(entryList)
         list[focus.indexIn(list)] to focus.seq
     }.distinctUntilChanged().map { (item, _) ->
-        listOf(speechFor(item))
+        val request = speechFor(item)
+        val introducing = !introduced
+        introduced = true
+        listOf(if (introducing) request.copy(help = SpeechHelp.CAROUSEL) else request)
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN

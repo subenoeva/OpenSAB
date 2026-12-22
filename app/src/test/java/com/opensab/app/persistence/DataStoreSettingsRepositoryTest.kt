@@ -285,8 +285,8 @@ class DataStoreSettingsRepositoryTest {
     // -------------------------------------------------------------------------------------------
 
     @Test
-    fun `should default voice verbosity to STANDARD`() {
-        assertEquals(VoiceVerbosity.STANDARD, AppSettings().voiceVerbosity)
+    fun `should default voice verbosity to ADVANCED`() {
+        assertEquals(VoiceVerbosity.ADVANCED, AppSettings().voiceVerbosity)
     }
 
     @Test
@@ -302,7 +302,7 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
-    fun `should read legacy document without voice verbosity as STANDARD`() = runBlocking {
+    fun `should read legacy document without voice verbosity as ADVANCED`() = runBlocking {
         val store = FakePreferencesDataStore()
         val legacy = """{"autoConnect":false,"permissionsIntroSeen":true}"""
         store.updateData { preferences ->
@@ -312,9 +312,44 @@ class DataStoreSettingsRepositoryTest {
         }
 
         val settings = DataStoreSettingsRepository(store).getSettings()
-        assertEquals(VoiceVerbosity.STANDARD, settings.voiceVerbosity)
+        assertEquals(VoiceVerbosity.ADVANCED, settings.voiceVerbosity)
         assertFalse(settings.autoConnect)
         assertTrue(settings.permissionsIntroSeen)
+    }
+
+    /** Every save used to write the default of the time, so an old STANDARD is not a choice. */
+    @Test
+    fun `should carry over only the legacy verbosity the rider must have chosen`() = runBlocking {
+        val expected = mapOf(
+            "STANDARD" to VoiceVerbosity.ADVANCED,
+            "NONE" to VoiceVerbosity.NONE,
+            "ADVANCED" to VoiceVerbosity.ADVANCED,
+        )
+        for ((legacy, mode) in expected) {
+            val repo = repositoryHolding("""{"autoConnect":false,"voiceVerbosity":"$legacy"}""")
+
+            assertEquals(legacy, mode, repo.getSettings().voiceVerbosity)
+            repo.updateSettings { it.copy(autoConnect = true) }
+            assertEquals("$legacy after a save", mode, repo.getSettings().voiceVerbosity)
+        }
+    }
+
+    @Test
+    fun `should keep STANDARD once chosen under the new default`() = runBlocking {
+        val repo = repositoryHolding("""{"voiceVerbosity":"STANDARD"}""")
+
+        repo.updateSettings { it.copy(voiceVerbosity = VoiceVerbosity.STANDARD) }
+        repo.updateSettings { it.copy(autoConnect = false) }
+
+        assertEquals(VoiceVerbosity.STANDARD, repo.getSettings().voiceVerbosity)
+    }
+
+    private suspend fun repositoryHolding(document: String): DataStoreSettingsRepository {
+        val store = FakePreferencesDataStore()
+        store.updateData { preferences ->
+            preferences.toMutablePreferences().apply { set(stringPreferencesKey("app_settings_v1"), document) }
+        }
+        return DataStoreSettingsRepository(store)
     }
 
     // -------------------------------------------------------------------------------------------

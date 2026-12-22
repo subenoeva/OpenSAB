@@ -1,8 +1,10 @@
 package com.opensab.app.source.speech
 
+import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import com.opensab.app.R
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
@@ -16,6 +18,8 @@ import com.opensab.domain.speech.SpeechWord
  * vehicle of the session, not to the request; `VehicleCapabilitiesHolder` owns that fact.
  *
  * The single-resource constructor is the "does not diverge" case, so no string is duplicated.
+ *
+ * A wording of [Resources.ID_NULL] is a phrase that is only help, and [help] takes the [HandlebarNames] as arguments.
  */
 data class SpeechPhrases(
     @StringRes val tft: Int,
@@ -35,10 +39,8 @@ data class SpeechPhrases(
  * engine must not compile until somebody has given it a phrase, in `values/` and `values-es/`.
  */
 fun SpeechToken.phrases(): SpeechPhrases = when (this) {
-    SpeechToken.WEATHER_FORECAST_MESSAGE -> SpeechPhrases(
-        both = R.string.speech_weather_forecast_message,
-        help = R.string.speech_weather_forecast_message_help
-    )
+    SpeechToken.HELP_ONLY -> SpeechPhrases(Resources.ID_NULL)
+    SpeechToken.WEATHER_FORECAST_MESSAGE -> SpeechPhrases(R.string.speech_weather_forecast_message)
     SpeechToken.WEATHER_FORECAST_LINE -> SpeechPhrases(R.string.speech_weather_forecast_line)
     SpeechToken.WEATHER_CURRENT_LINE -> SpeechPhrases(R.string.speech_weather_current_line)
     SpeechToken.MESSAGE_READ -> SpeechPhrases(
@@ -153,7 +155,10 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_music_live,
         help = R.string.speech_music_live_help
     )
-    SpeechToken.MUSIC_LOADING -> SpeechPhrases(R.string.speech_music_loading)
+    SpeechToken.MUSIC_LOADING -> SpeechPhrases(
+        both = R.string.speech_music_loading,
+        help = R.string.speech_music_loading_help
+    )
     SpeechToken.MUSIC_ERROR -> SpeechPhrases(
         both = R.string.speech_music_error,
         help = R.string.speech_music_error_help
@@ -184,7 +189,10 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_voice_failed,
         help = R.string.speech_nav_failed_help
     )
-    SpeechToken.VOICE_MIC_NEEDS_APP -> SpeechPhrases(both = R.string.speech_voice_mic_needs_app)
+    SpeechToken.VOICE_MIC_NEEDS_APP -> SpeechPhrases(
+        both = R.string.speech_voice_mic_needs_app,
+        help = R.string.speech_voice_mic_needs_app_help
+    )
     SpeechToken.VOICE_NO_MATCH -> SpeechPhrases(
         both = R.string.speech_voice_no_match,
         help = R.string.speech_voice_no_match_help
@@ -218,6 +226,61 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_nav_unlock_phone,
         help = R.string.speech_nav_unlock_phone_help
     )
+}
+
+/** Exhaustive over [SpeechHelp] and deliberately without an `else` branch, like the phrase table. */
+@StringRes
+fun SpeechHelp.string(): Int = when (this) {
+    SpeechHelp.CAROUSEL -> R.string.speech_help_carousel
+    SpeechHelp.MUSIC_WITHOUT_VOLUME -> R.string.speech_help_music_without_volume
+    SpeechHelp.VOLUME_WITHOUT_ARROWS -> R.string.speech_help_volume_without_arrows
+    SpeechHelp.VOLUME_MUTED_WITHOUT_ARROWS -> R.string.speech_help_volume_muted_without_arrows
+    SpeechHelp.WEATHER -> R.string.speech_weather_forecast_message_help
+    SpeechHelp.WEATHER_NO_DATA -> R.string.speech_help_weather_no_data
+    SpeechHelp.NAVIGATION -> R.string.speech_help_navigation
+    SpeechHelp.LEAVE -> R.string.speech_help_leave
+    SpeechHelp.LIST -> R.string.speech_help_list
+    SpeechHelp.VOICE_RESULTS -> R.string.speech_help_voice_results
+    SpeechHelp.VOICE_RESULT -> R.string.speech_help_voice_result
+    SpeechHelp.MESSAGE_RECIPIENT -> R.string.speech_help_message_recipient
+    SpeechHelp.CLUSTER_KEEPS_SCREEN -> R.string.speech_help_cluster_keeps_screen
+}
+
+/** The help this request ends with, if any: its own, or else the one of its token. */
+@StringRes
+fun SpeechRequest.helpString(): Int? = help?.string() ?: token.phrases().help
+
+/**
+ * What the help calls the buttons. Every help string gets them in this order: `%1$s` SELECT,
+ * `%2$s` BACK, `%3$s` how to reach MENU, `%4$s` the buttons as a whole.
+ */
+enum class HandlebarNames(
+    @StringRes val select: Int,
+    @StringRes val back: Int,
+    @StringRes val menu: Int,
+    @StringRes val buttons: Int
+) {
+    /** The rider's own view of the pad: where each press goes. */
+    FOUR_WAY_PAD(
+        select = R.string.speech_button_pad_select,
+        back = R.string.speech_button_pad_back,
+        menu = R.string.speech_button_pad_menu,
+        buttons = R.string.speech_button_pad_all
+    ),
+
+    /** Any other layout, or one nobody has checked: the names of the functions. */
+    GENERIC(
+        select = R.string.speech_button_select,
+        back = R.string.speech_button_back,
+        menu = R.string.speech_button_menu,
+        buttons = R.string.speech_button_all
+    );
+
+    val inOrder: List<Int> get() = listOf(select, back, menu, buttons)
+
+    companion object {
+        fun of(fourWayPad: Boolean): HandlebarNames = if (fourWayPad) FOUR_WAY_PAD else GENERIC
+    }
 }
 
 /**

@@ -15,6 +15,8 @@ import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.PhoneKind
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
 import com.opensab.sab.protocol.assignment.ColorId
@@ -404,10 +406,11 @@ class CallMenuPageProviderTest {
         backgroundScope.launch { page.work() }
         page.speech.test {
             val script = awaitItem()
-            assertEquals(2, script.size)
+            assertEquals(3, script.size)
             assertEquals(SpeechToken.MENU_TITLE, script[0].token)
             assertEquals(listOf(SpeechArg.Word(SpeechWord.MENU_PHONE)), script[0].args)
             assertEquals(SpeechToken.CALL_MENU_VOICE, script[1].token)
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LIST), script[2])
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -435,7 +438,7 @@ class CallMenuPageProviderTest {
         backgroundScope.launch { page.work() }
         page.speech.test {
             val script1 = awaitItem()
-            assertEquals(2, script1.size)
+            assertEquals(3, script1.size)
             assertEquals(SpeechToken.MENU_TITLE, script1[0].token)
             assertEquals(SpeechToken.CALL_MENU_VOICE_DISABLED, script1[1].token)
 

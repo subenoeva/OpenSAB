@@ -1,9 +1,12 @@
 package com.opensab.app.source.text
 
 import com.opensab.app.R
+import com.opensab.app.source.speech.HandlebarNames
 import com.opensab.app.source.speech.phrases
+import com.opensab.app.source.speech.string
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.TextBudget
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WmoCaption
 import org.junit.Assert.assertEquals
@@ -63,6 +66,39 @@ class StringResourcesTest {
             }
         }
         assertEquals(emptyList<String>(), missing.sorted())
+    }
+
+    /** The rider of a four-way pad hears where to press, and nobody hears a raw placeholder. */
+    @Test
+    fun everyHelpNamesTheButtonsOfTheHandlebar() {
+        for ((dir, strings) in valuesByDir()) {
+            fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
+            val helps = SpeechToken.entries.mapNotNull { it.phrases().help } + SpeechHelp.entries.map { it.string() }
+            val functionNames = listOf(text(HandlebarNames.GENERIC.select), text(HandlebarNames.GENERIC.back))
+            for (names in HandlebarNames.entries) {
+                val spoken = names.inOrder.map(::text).toTypedArray()
+                for (help in helps.distinct()) {
+                    val raw = text(help)
+                    val said = String.format(raw, *spoken)
+                    assertTrue("$dir: '$said'", '%' !in said && said.isNotBlank())
+                    assertTrue("$dir names a function directly: '$raw'", functionNames.none { Regex("\\b$it\\b").containsMatchIn(raw) })
+                }
+            }
+        }
+    }
+
+    /** About 14 characters a second is an unhurried voice, so this is some 8 seconds. */
+    @Test
+    fun theWholeMusicPageFitsInEightSeconds() {
+        for ((dir, strings) in valuesByDir()) {
+            fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
+            for (names in HandlebarNames.entries) {
+                val spoken = names.inOrder.map(::text).toTypedArray()
+                val help = String.format(text(SpeechToken.MUSIC_LIVE.phrases().help!!), *spoken)
+                val page = text(R.string.speech_music_live) + ". " + help
+                assertTrue("$dir: ${page.length} characters: '$page'", page.length <= 112)
+            }
+        }
     }
 
     /**

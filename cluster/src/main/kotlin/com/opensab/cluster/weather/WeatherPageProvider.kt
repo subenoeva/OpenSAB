@@ -15,6 +15,7 @@ import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.domain.music.VolumeSource
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WeatherSource
@@ -80,14 +81,13 @@ class WeatherPageProvider(
     override val speech: Flow<List<SpeechRequest>> = scripts.receiveAsFlow().onStart {
         if (!openingScriptOffered) {
             openingScriptOffered = true
-            offerScript()
+            val forecast = currentForecast()
+            val help = if (forecast.isEmpty()) SpeechHelp.WEATHER_NO_DATA else SpeechHelp.WEATHER
+            scripts.trySend(forecast + SpeechRequest.helpOnly(help))
         }
     }
 
-    private fun offerScript() {
-        val script = forecastScript(currentWeather.value, nowMillis())
-        if (script.isNotEmpty()) scripts.trySend(script)
-    }
+    private fun currentForecast(): List<SpeechRequest> = forecastScript(currentWeather.value, nowMillis())
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
@@ -171,7 +171,7 @@ class WeatherPageProvider(
         // freshest thing known and the request is debounced upstream, on the last attempt.
         FunctionId.SELECT -> {
             weatherSource?.refresh()
-            offerScript()
+            currentForecast().takeIf { it.isNotEmpty() }?.let { scripts.trySend(it) }
             NavigationAction.None
         }
 

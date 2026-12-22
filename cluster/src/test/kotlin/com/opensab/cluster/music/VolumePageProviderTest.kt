@@ -12,6 +12,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.music.VolumeLevel
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechQuantity
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
@@ -21,6 +22,7 @@ import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -438,5 +440,23 @@ class VolumePageProviderTest {
         provider.onInput(FunctionId.VOLUME_MUTE)
 
         assertEquals(1, volumeSource.muteCalls)
+    }
+
+    @Test
+    fun `the help only offers the arrows while they change the volume`() = runTest {
+        val expected = mapOf(
+            (true to false) to null,
+            (true to true) to null,
+            (false to false) to SpeechHelp.VOLUME_WITHOUT_ARROWS,
+            (false to true) to SpeechHelp.VOLUME_MUTED_WITHOUT_ARROWS
+        )
+        for ((case, help) in expected) {
+            val (control, muted) = case
+            val source = RecordingVolumeSource()
+            source.state.value = VolumeLevel(percent = 40, isMuted = muted)
+            val page = VolumePageProvider(source.level, englishClusterText, MutableStateFlow(control), source)
+
+            assertEquals("control=$control muted=$muted", help, page.speech.first().single().help)
+        }
     }
 }

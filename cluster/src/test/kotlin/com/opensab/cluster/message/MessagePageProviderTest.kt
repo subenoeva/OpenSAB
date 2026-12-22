@@ -14,6 +14,7 @@ import com.opensab.domain.message.MockMessageSource
 import com.opensab.domain.music.VolumeLevel
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.ColorId
@@ -571,5 +572,19 @@ class MessagePageProviderTest {
 
         assertEquals("[HEADER_MESSAGES]", frame.headerText)
         assertEquals("[EMPTY_MESSAGES]", frame.contentTextLine1)
+    }
+
+    @Test
+    fun `the help does not offer a reply to a message that takes none`() = runTest {
+        for ((canReply, help) in mapOf(true to null, false to SpeechHelp.LEAVE)) {
+            val source = MockMessageSource()
+            source.setMessage(MessageInfo(sender = "Elena", body = "Hi", appName = "WhatsApp"))
+            val page = MessagePageProvider(
+                source.currentMessage, englishClusterText, source,
+                volumeSource = null, canReply = MutableStateFlow(canReply)
+            )
+
+            assertEquals("canReply=$canReply", help, page.speech.first().single().help)
+        }
     }
 }

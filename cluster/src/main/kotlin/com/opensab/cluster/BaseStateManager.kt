@@ -7,6 +7,8 @@ import com.opensab.cluster.mirror.mirrorDeliveryOf
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.RequestIdGenerator
@@ -20,6 +22,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -86,6 +89,18 @@ class BaseStateManager(
      * the mounted page, this job dies and `invokeOnCancellation` stops the engine.
      */
     private var speechJob: Job? = null
+
+    /** Says, once per session, why the cluster may be keeping its screen. See [start]. */
+    private var handoverHintJob: Job? = null
+
+    /**
+     * The last page mounted from the default stack. Mounting it again with no other one in between
+     * is coming back from an interruption, not entering: the rider already heard its help.
+     */
+    private var guidedPage: PageProvider? = null
+
+    /** True from such a return until the next press. */
+    private var helpGiven = false
 
     /**
      * The work of the mounted page, and the single owner of it.
@@ -187,6 +202,17 @@ class BaseStateManager(
             interruptSource.interrupting.collect { onInterruptChanged(it) }
         }
 
+        // The mirror already carries the verdict of the wait that ran out, so this adds no timer and
+        // no request. A first handover cancels it: from then on the page speaks for itself.
+        handoverHintJob = pageVoice?.let { voice ->
+            scope.launch {
+                projectionMirror.state.first { it is MirrorState.ClusterOwnsScreen && it.grantOverdue }
+                if (interruptingPage == null && !suspended) {
+                    voice.say(listOf(SpeechRequest.helpOnly(SpeechHelp.CLUSTER_KEEPS_SCREEN)))
+                }
+            }
+        }
+
         // The navigation a page's own work asks for, applied from the session and never from the
         // job that produced it: applying it cancels that job (see [workJob]).
         actionJob = scope.launch {
@@ -209,8 +235,11 @@ class BaseStateManager(
         interruptJob = null
         actionJob?.cancel()
         actionJob = null
+        dropHandoverHint()
         detachFromMountedPage()
         pageVoice?.stop()
+        guidedPage = null
+        helpGiven = false
         scope = null
         interruptingPage = null
         popupManager.clear()
@@ -227,6 +256,8 @@ class BaseStateManager(
      * the tachometer owns the screen, so the page is already mounted when the cluster hands it over.
      */
     private suspend fun onInterruptChanged(page: PageProvider?) {
+        // A call or a crash countdown must never have the hint talking over it.
+        if (page != null) dropHandoverHint()
         when {
             page == null -> withdrawInterrupt()
 
@@ -268,6 +299,11 @@ class BaseStateManager(
         projectActivePage()
     }
 
+    private fun dropHandoverHint() {
+        handoverHintJob?.cancel()
+        handoverHintJob = null
+    }
+
     /**
      * Lets go of the page the redraw, the voice, the cues and the work were following.
      *
@@ -294,6 +330,7 @@ class BaseStateManager(
 
     private suspend fun onGrantChanged(granted: ScreenGrant) {
         grant = granted
+        if (granted != ScreenGrant.NONE) dropHandoverHint()
         if (suspended) return
         if (granted == ScreenGrant.NONE) {
             Log.i("Cluster returned to HU_MODE: suspending frame emission")
@@ -330,6 +367,8 @@ class BaseStateManager(
 
     private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
         if (suspended) return
+        pageVoice?.skipHelp()
+        helpGiven = false
         if (grant == ScreenGrant.NONE) {
             return
         }
@@ -413,8 +452,10 @@ class BaseStateManager(
             // `collect`: a second script is a repeat, so it cancels the one still being said
             // instead of queueing behind it.
             speechJob?.cancel()
+            helpGiven = !stack.hasInterrupt && page === guidedPage
+            if (!stack.hasInterrupt) guidedPage = page
             speechJob = if (page is SpeakingPage && pageVoice != null) {
-                s.launch { page.speech.collectLatest { pageVoice.say(it) } }
+                s.launch { page.speech.collectLatest { pageVoice.say(it, withHelp = !helpGiven) } }
             } else {
                 null
             }

@@ -1,7 +1,10 @@
 package com.opensab.cluster
 
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 
 /**
  * A page that says something out loud while it is mounted.
@@ -33,3 +36,26 @@ interface SpeakingPage : PageProvider {
      */
     val speech: Flow<List<SpeechRequest>>
 }
+
+/**
+ * The script of each face of a page that has several. `opened` is true when the face has just come
+ * up and false when only its cursor moved, which is when repeating how the list works is noise.
+ */
+internal fun <S : Any> StateFlow<S>.speakFaces(
+    script: (face: S, opened: Boolean) -> List<SpeechRequest>
+): Flow<List<SpeechRequest>> = flow {
+    var previous: S? = null
+    collect { face ->
+        val opened = previous?.let { it::class != face::class } ?: true
+        previous = face
+        emit(script(face, opened))
+    }
+}
+
+/** What to add to the first contact of a list, given what BACK does on it. */
+internal fun candidatesHelp(count: Int, listensAgainOnBack: Boolean): SpeechRequest = SpeechRequest.helpOnly(
+    when {
+        listensAgainOnBack -> if (count > 1) SpeechHelp.VOICE_RESULTS else SpeechHelp.VOICE_RESULT
+        else -> if (count > 1) SpeechHelp.LIST else SpeechHelp.LEAVE
+    }
+)

@@ -285,8 +285,8 @@
     <string name="settings_voice_verbosity_none_desc">Completely silent. Sound cues still play if enabled</string>
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Essential information only (calls, messages, weather)</string>
-    <string name="settings_voice_verbosity_advanced_label">Advanced</string>
-    <string name="settings_voice_verbosity_advanced_desc">Essential info plus contextual handlebar button help</string>
+    <string name="settings_voice_verbosity_advanced_label">Detailed</string>
+    <string name="settings_voice_verbosity_advanced_desc">Essential info plus what each button does on each screen. This is the default</string>
 
     <string name="settings_category_time">Time Server (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Motorcycle Clock Synchronization</string>
@@ -462,103 +462,126 @@
     <string name="cd_mirror_action_disabled">%1$s. Not available right now.</string>
 
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
-    <string name="speech_pause">.</string>
     <string name="speech_weather_forecast_message">The weather in %1$s</string>
-    <string name="speech_weather_forecast_message_help">Press Select for forecast.</string>
+    <string name="speech_weather_forecast_message_help">Press %1$s to repeat it, or %2$s to go back. Up and down, volume.</string>
     <string name="speech_weather_forecast_line">In %1$s, %2$s, %3$s</string>
     <string name="speech_weather_current_line">Now, %1$s, %2$s</string>
     <string name="speech_message_read">%1$s</string>
     <string name="speech_message_read_summary">Summary: %1$s</string>
-    <string name="speech_message_read_help">Press Select to reply. Press Back to dismiss.</string>
+    <string name="speech_message_read_help">Press %1$s to reply, or %2$s to close it.</string>
     <string name="speech_message_prompt">Message from %1$s on %2$s. Shall I read it?</string>
-    <string name="speech_message_prompt_help">Press Select to listen. Press Back to dismiss.</string>
+    <string name="speech_message_prompt_help">Press %1$s to listen, or %2$s to leave it unread.</string>
     <string name="speech_message_confirm">%1$s</string>
-    <string name="speech_message_confirm_help">Press Select to send. Press Back to cancel.</string>
+    <string name="speech_message_confirm_help">Press %1$s to send it, or %2$s to say it again.</string>
     <string name="speech_message_prompt_short">Message from %1$s. Shall I read it?</string>
     <string name="speech_call_confirm">%1$s</string>
-    <string name="speech_call_confirm_help">Press Select to call.</string>
+    <string name="speech_call_confirm_help">Press %1$s to call.</string>
     <string name="speech_call_ringing">Call from %1$s</string>
     <string name="speech_call_ringing_unknown">Incoming call</string>
-    <string name="speech_call_ringing_help">Press Select to answer. Press Back to decline.</string>
+    <string name="speech_call_ringing_help">Press %1$s to answer, or %2$s to decline. During the call, %2$s hangs up.</string>
     <string name="speech_nav_confirm">%1$s</string>
-    <string name="speech_nav_confirm_help">Destination: %1$s. For accurate destinations include street and city. Press Select to navigate or Back to retry.</string>
+    <string name="speech_nav_confirm_help">Press %1$s to go, or %2$s to say it again.</string>
     <string name="speech_nav_maneuver">%1$s</string>
 
     <!-- Carousel Speech -->
     <string name="speech_root_weather">Weather, %1$s, %2$s</string>
-    <string name="speech_root_weather_help">Press Select to hear the forecast.</string>
+    <string name="speech_root_weather_help">Press %1$s to hear the forecast.</string>
     <string name="speech_root_weather_empty">Weather, no data</string>
-    <string name="speech_root_weather_empty_help">Press Select to check it.</string>
+    <string name="speech_root_weather_empty_help">Press %1$s to check it.</string>
     <string name="speech_root_navigation">Navigation</string>
-    <string name="speech_root_navigation_help">Press Select to search for a destination.</string>
+    <string name="speech_root_navigation_help">Press %1$s to search for a destination.</string>
     <string name="speech_root_navigation_guiding">Navigation, guiding</string>
-    <string name="speech_root_navigation_guiding_help">Press Select to repeat directions.</string>
+    <string name="speech_root_navigation_guiding_help">Press %1$s to repeat directions.</string>
     <string name="speech_root_call">Phone</string>
-    <string name="speech_root_call_help">Press Select to make a call.</string>
+    <string name="speech_root_call_help">Press %1$s to make a call.</string>
     <string name="speech_root_message_unread">Messages, message from %1$s</string>
-    <string name="speech_root_message_unread_help">Press Select to listen.</string>
+    <string name="speech_root_message_unread_help">Press %1$s to listen.</string>
     <string name="speech_root_message">Messages</string>
-    <string name="speech_root_message_help">Press Select to compose a message.</string>
+    <string name="speech_root_message_help">Press %1$s to compose a message.</string>
     <string name="speech_root_music_playing">Music, playing %1$s</string>
-    <string name="speech_root_music_playing_help">Press Select for playback controls.</string>
+    <string name="speech_root_music_playing_help">Press %1$s for playback controls.</string>
     <string name="speech_root_music">Music</string>
-    <string name="speech_root_music_help">Press Select to play.</string>
+    <string name="speech_root_music_help">Press %1$s to play.</string>
     <string name="speech_root_volume">Volume</string>
-    <string name="speech_root_volume_help">Press Select to adjust.</string>
+    <string name="speech_root_volume_help">Press %1$s to adjust.</string>
 
     <!-- Submenu Speech -->
     <string name="speech_menu_title">%1$s</string>
     <string name="speech_call_menu_voice">Voice call</string>
-    <string name="speech_call_menu_voice_help">Press Select and say a name.</string>
+    <string name="speech_call_menu_voice_help">Press %1$s and say a name.</string>
     <string name="speech_call_menu_voice_disabled">Voice call, unavailable</string>
     <string name="speech_call_menu_favorites">Favorites</string>
-    <string name="speech_call_menu_favorites_help">Press Select to choose a contact.</string>
+    <string name="speech_call_menu_favorites_help">Press %1$s to choose a contact.</string>
     <string name="speech_call_menu_favorites_empty">Favorites, empty</string>
     <string name="speech_message_menu_voice">Voice compose</string>
-    <string name="speech_message_menu_voice_help">Press Select and say who to write to.</string>
+    <string name="speech_message_menu_voice_help">Press %1$s and say who to write to.</string>
     <string name="speech_message_menu_voice_disabled">Voice compose, unavailable</string>
     <string name="speech_message_menu_favorites">Favorites</string>
-    <string name="speech_message_menu_favorites_help">Press Select to choose a contact.</string>
+    <string name="speech_message_menu_favorites_help">Press %1$s to choose a contact.</string>
     <string name="speech_message_menu_favorites_empty">Favorites, empty</string>
     <string name="speech_nav_menu_voice">Voice search</string>
-    <string name="speech_nav_menu_voice_help">Press Select and say the destination.</string>
+    <string name="speech_nav_menu_voice_help">Press %1$s and say the destination, with street and city.</string>
 
     <!-- Music & Volume Speech -->
     <string name="speech_music_live">Music player</string>
-    <string name="speech_music_live_help">Select, next song. Back, pause. Up and down, volume.</string>
+    <string name="speech_music_live_help">%1$s, next song. %2$s, pause. Up and down, volume. For the menu, %3$s.</string>
     <string name="speech_music_loading">Opening music</string>
     <string name="speech_music_error">Music app is not responding</string>
-    <string name="speech_music_error_help">Press Back to exit.</string>
+    <string name="speech_music_error_help">Press %2$s to go back.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
-    <string name="speech_volume_level_help">Up increases, down decreases.</string>
+    <string name="speech_volume_level_help">Up is louder, down is quieter. Press %1$s to mute, or %2$s to go back.</string>
     <string name="speech_volume_muted">Volume, muted</string>
-    <string name="speech_volume_muted_help">Up increases, down decreases.</string>
+    <string name="speech_volume_muted_help">Press %1$s to unmute, or %2$s to go back.</string>
 
     <!-- Voice Error/Result Pages Speech -->
     <string name="speech_voice_nothing_understood">I didn\'t catch that</string>
-    <string name="speech_voice_nothing_understood_help">Press Back to retry.</string>
+    <string name="speech_voice_nothing_understood_help">Press %2$s to try again. To leave, %3$s.</string>
     <string name="speech_nav_nothing_understood">I didn\'t catch that</string>
-    <string name="speech_nav_nothing_understood_help">Press Select to retry or Back to exit.</string>
+    <string name="speech_nav_nothing_understood_help">Press %1$s to try again, or %2$s to leave.</string>
     <string name="speech_voice_failed">Could not listen</string>
-    <string name="speech_voice_failed_help">Press Back to retry.</string>
+    <string name="speech_voice_failed_help">Press %2$s to try again. To leave, %3$s.</string>
     <string name="speech_voice_mic_needs_app">The microphone is off. Open OpenSAB on the phone to turn it on.</string>
-    <string name="speech_nav_failed_help">Press Select to retry or Back to exit.</string>
+    <string name="speech_nav_failed_help">Press %1$s to try again, or %2$s to leave.</string>
     <string name="speech_voice_no_match">Could not find %1$s</string>
-    <string name="speech_voice_no_match_help">Press Back to retry.</string>
+    <string name="speech_voice_no_match_help">Press %2$s to try again. To leave, %3$s.</string>
     <string name="speech_call_not_placed">Could not call %1$s</string>
-    <string name="speech_call_not_placed_help">Press Back to retry.</string>
+    <string name="speech_call_not_placed_help">Press %2$s to try again. To leave, %3$s.</string>
     <string name="speech_message_choosing_reply">%1$s</string>
-    <string name="speech_message_choosing_reply_help">Press Select to send.</string>
+    <string name="speech_message_choosing_reply_help">Press %1$s to send.</string>
     <string name="speech_message_sent">Message sent</string>
     <string name="speech_message_not_sent">Could not send message</string>
-    <string name="speech_message_not_sent_help">Press Select to retry.</string>
-    <string name="speech_reply_not_sent_help">Press Back to retry.</string>
+    <string name="speech_message_not_sent_help">Press %1$s to try again. To leave, %3$s.</string>
+    <string name="speech_reply_not_sent_help">Press %2$s to try again. To leave, %3$s.</string>
     <string name="speech_nav_no_app_available">No map app available</string>
-    <string name="speech_nav_no_app_available_help">Press Back to exit.</string>
+    <string name="speech_nav_no_app_available_help">Press %2$s to exit.</string>
     <string name="speech_nav_ambiguous_query">Could not resolve destination</string>
-    <string name="speech_nav_ambiguous_query_help">Press Back to exit.</string>
+    <string name="speech_nav_ambiguous_query_help">Press %2$s to exit.</string>
     <string name="speech_nav_unlock_phone">Unlock your phone to start the route</string>
-    <string name="speech_nav_unlock_phone_help">Press Back to exit.</string>
+    <string name="speech_nav_unlock_phone_help">Press %2$s to exit.</string>
+
+    <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
+    <string name="speech_music_loading_help">Press %2$s to cancel.</string>
+    <string name="speech_voice_mic_needs_app_help">To leave, %3$s.</string>
+    <string name="speech_help_carousel">Up and down to move. Press %1$s to open.</string>
+    <string name="speech_help_music_without_volume">%1$s, next song. %2$s, pause. For the menu, %3$s.</string>
+    <string name="speech_help_volume_without_arrows">Press %1$s to mute, or %2$s to go back.</string>
+    <string name="speech_help_volume_muted_without_arrows">Press %1$s to unmute, or %2$s to go back.</string>
+    <string name="speech_help_weather_no_data">No data yet. Press %1$s to ask for it, or %2$s to go back.</string>
+    <string name="speech_help_navigation">Press %1$s to hear the directions, or %2$s to go back. Up and down, volume.</string>
+    <string name="speech_help_leave">Press %2$s to go back.</string>
+    <string name="speech_help_list">Up and down to move. Press %2$s to go back.</string>
+    <string name="speech_help_voice_results">Up and down for more. Press %2$s to say the name again.</string>
+    <string name="speech_help_voice_result">Press %2$s to say the name again.</string>
+    <string name="speech_help_message_recipient">Press %1$s to write to them.</string>
+    <string name="speech_help_cluster_keeps_screen">If the dash is showing a warning, clear it with %4$s or start the engine.</string>
+    <string name="speech_button_pad_select">right</string>
+    <string name="speech_button_pad_back">left</string>
+    <string name="speech_button_pad_menu">hold left</string>
+    <string name="speech_button_pad_all">the D-pad</string>
+    <string name="speech_button_select">Select</string>
+    <string name="speech_button_back">Back</string>
+    <string name="speech_button_menu">press Menu</string>
+    <string name="speech_button_all">the handlebar buttons</string>
 
     <!-- Speech: one word per SpeechWord, keyed on WeatherConditionType and not on the WMO caption -->
     <string name="speech_word_weather_sunny">sunny</string>

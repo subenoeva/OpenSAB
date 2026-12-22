@@ -15,6 +15,7 @@ import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.ColorId
@@ -1099,7 +1100,13 @@ class MessageReplyPageProviderTest {
             assertEquals(emptyList<SpeechRequest>(), awaitItem()) // Listening
             h.page.onInput(FunctionId.SELECT) // opens quick list
             runCurrent()
-            assertEquals(listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(QUICK_REPLIES[0]))), awaitItem())
+            assertEquals(
+                listOf(
+                    SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(QUICK_REPLIES[0])),
+                    SpeechRequest.helpOnly(SpeechHelp.LIST)
+                ),
+                awaitItem()
+            )
             h.page.onInput(FunctionId.NEXT)
             runCurrent()
             assertEquals(listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(QUICK_REPLIES[1]))), awaitItem())

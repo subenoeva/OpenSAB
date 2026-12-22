@@ -16,6 +16,7 @@ import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -58,11 +59,13 @@ class NavMenuPageProvider(
         var isFirst = true
         cursor.collect {
             val list = mutableListOf<SpeechRequest>()
-            if (isFirst) {
+            val opening = isFirst
+            if (opening) {
                 list += SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Word(SpeechWord.MENU_NAVIGATION))
                 isFirst = false
             }
             list += SpeechRequest(SpeechToken.NAV_MENU_VOICE)
+            if (opening) list += SpeechRequest.helpOnly(if (items.size > 1) SpeechHelp.LIST else SpeechHelp.LEAVE)
             emit(list)
         }
     }

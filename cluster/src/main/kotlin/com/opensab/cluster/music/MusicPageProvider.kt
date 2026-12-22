@@ -18,6 +18,7 @@ import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.music.MusicManager
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -65,7 +66,8 @@ class MusicPageProvider(
     )
 
     override val speech: Flow<List<SpeechRequest>> = flow {
-        emit(listOf(SpeechRequest(SpeechToken.MUSIC_LIVE)))
+        val help = if (volumeControl.value) null else SpeechHelp.MUSIC_WITHOUT_VOLUME
+        emit(listOf(SpeechRequest(SpeechToken.MUSIC_LIVE, help = help)))
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN

@@ -59,8 +59,15 @@ data class AppSettings(
      */
     val soundCuesEnabled: Boolean = true,
 
-    /** In [VoiceVerbosity.NONE] nothing is spoken, but earcons still follow [soundCuesEnabled]. */
-    val voiceVerbosity: VoiceVerbosity = VoiceVerbosity.STANDARD,
+    /**
+     * In [VoiceVerbosity.NONE] nothing is spoken, but earcons still follow [soundCuesEnabled].
+     *
+     * Serialized under a new name on purpose. Every store written before carries an explicit
+     * `"voiceVerbosity"` (`encodeDefaults`), so its `STANDARD`, the default of the time, says
+     * nothing about the rider having chosen it. The adapter carries over only the other two.
+     */
+    @SerialName("voiceVerbosityChoice")
+    val voiceVerbosity: VoiceVerbosity = VoiceVerbosity.ADVANCED,
 
     /**
      * The fixed replies the rider wrote for himself, in his order.

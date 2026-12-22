@@ -22,6 +22,7 @@ import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MessageSource
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.voiceLocaleFor
@@ -97,10 +98,15 @@ class MessagePageProvider(
                 SpeechRequest(
                     token = if (summary != null) SpeechToken.MESSAGE_READ_SUMMARY else SpeechToken.MESSAGE_READ,
                     args = listOf(SpeechArg.Text(spokenBody)),
-                    locale = voiceLocaleFor(spokenBody)
+                    locale = voiceLocaleFor(spokenBody),
+                    help = replyHelp()
                 )
             )
         }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = request.copy(help = replyHelp())
+
+    private fun replyHelp(): SpeechHelp? = if (canReplyNow()) null else SpeechHelp.LEAVE
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
 

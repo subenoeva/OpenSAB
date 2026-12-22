@@ -17,7 +17,9 @@ import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.domain.music.VolumeSource
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -79,17 +81,30 @@ class WeatherPageProvider(
      * happen in the constructor of any provider — `PageProviderConstructionContractTest` holds the
      * whole catalog to it.
      */
+    /** False while the help is owed: a call or the cluster may have cut the opening script before it. */
+    private var helpHeard = false
+
     override val speech: Flow<List<SpeechRequest>> = scripts.receiveAsFlow().onStart {
         if (!openingScriptOffered) {
             openingScriptOffered = true
-            offerScript()
+            val forecast = currentForecast()
+            scripts.trySend(forecast + helpFor(forecast))
+        } else if (!helpHeard) {
+            emit(listOf(helpFor(currentForecast())))
         }
     }
 
-    private fun offerScript() {
-        val script = forecastScript(currentWeather.value, nowMillis())
-        if (script.isNotEmpty()) scripts.trySend(script)
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.token == SpeechToken.HELP_ONLY) helpFor(currentForecast()) else request
+
+    override fun onHelpHeard(script: List<SpeechRequest>) {
+        helpHeard = true
     }
+
+    private fun helpFor(forecast: List<SpeechRequest>): SpeechRequest =
+        SpeechRequest.helpOnly(if (forecast.isEmpty()) SpeechHelp.WEATHER_NO_DATA else SpeechHelp.WEATHER)
+
+    private fun currentForecast(): List<SpeechRequest> = forecastScript(currentWeather.value, nowMillis())
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
@@ -189,7 +204,7 @@ class WeatherPageProvider(
         // freshest thing known and the request is debounced upstream, on the last attempt.
         FunctionId.SELECT -> {
             weatherSource?.refresh()
-            offerScript()
+            currentForecast().takeIf { it.isNotEmpty() }?.let { scripts.trySend(it) }
             NavigationAction.None
         }
 

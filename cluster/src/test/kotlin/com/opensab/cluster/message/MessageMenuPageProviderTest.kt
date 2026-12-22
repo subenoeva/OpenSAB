@@ -17,6 +17,8 @@ import com.opensab.domain.message.MessageMenuAccess
 import com.opensab.domain.message.MessageMenuGates
 import com.opensab.domain.message.MockMessageMenuAccess
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
 import com.opensab.sab.protocol.assignment.ColorId
@@ -501,10 +503,11 @@ class MessageMenuPageProviderTest {
         backgroundScope.launch { page.work() }
         page.speech.test {
             val script = awaitItem()
-            assertEquals(2, script.size)
+            assertEquals(3, script.size)
             assertEquals(SpeechToken.MENU_TITLE, script[0].token)
             assertEquals(listOf(SpeechArg.Word(SpeechWord.MENU_MESSAGES)), script[0].args)
             assertEquals(SpeechToken.MESSAGE_MENU_VOICE, script[1].token)
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LIST), script[2])
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -532,7 +535,7 @@ class MessageMenuPageProviderTest {
         backgroundScope.launch { page.work() }
         page.speech.test {
             val script1 = awaitItem()
-            assertEquals(2, script1.size)
+            assertEquals(3, script1.size)
             assertEquals(SpeechToken.MENU_TITLE, script1[0].token)
             assertEquals(SpeechToken.MESSAGE_MENU_VOICE_DISABLED, script1[1].token)
 

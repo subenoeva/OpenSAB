@@ -8,6 +8,7 @@ import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -17,6 +18,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -36,6 +38,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -45,9 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
 
 /**
  * The faces of [MessageComposePageProvider] for outbound message composition and delivery.
@@ -115,14 +116,17 @@ internal class MessageComposePageProvider(
     val state: StateFlow<MessageComposeState> = _state.asStateFlow()
 
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is MessageComposeState.Confirming -> listOf(SpeechRequest(SpeechToken.MESSAGE_CONFIRM, SpeechArg.Text(face.text)))
                 MessageComposeState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is MessageComposeState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))
                 is MessageComposeState.Choosing -> {
                     val reply = face.replies[face.index]
-                    listOf(SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)))
+                    listOfNotNull(
+                        SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)),
+                        listHelp(face.replies.size).takeIf { opened }
+                    )
                 }
                 MessageComposeState.Sent -> listOf(SpeechRequest(SpeechToken.MESSAGE_SENT))
                 is MessageComposeState.NotSent -> listOf(SpeechRequest(SpeechToken.MESSAGE_NOT_SENT))

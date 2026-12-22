@@ -20,6 +20,7 @@ import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -433,7 +434,7 @@ class CallDialPageProviderTest {
         val spoken = mutableListOf<String>()
         backgroundScope.launch {
             page.speech.collect { requests ->
-                spoken += requests.single().let { request ->
+                spoken += requests.first().let { request ->
                     assertEquals(SpeechToken.CALL_CONFIRM, request.token)
                     (request.args.single() as SpeechArg.Text).value
                 }
@@ -450,7 +451,7 @@ class CallDialPageProviderTest {
         val spoken = mutableListOf<String>()
         backgroundScope.launch {
             page.speech.collect { requests ->
-                spoken += requests.single().let { request ->
+                spoken += requests.first().let { request ->
                     assertEquals(SpeechToken.CALL_CONFIRM, request.token)
                     (request.args.single() as SpeechArg.Text).value
                 }
@@ -1186,7 +1187,7 @@ class CallDialPageProviderTest {
         assertEquals(DialState.Confirming(listOf(anaMobile), 0), page.state.value)
 
         page.speech.test {
-            assertEquals(listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text("Ana Ruiz"))), awaitItem())
+            assertEquals(listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text("Ana Ruiz")), SpeechRequest.helpOnly(SpeechHelp.VOICE_RESULT)), awaitItem())
             page.onInput(FunctionId.BACK)
             runCurrent()
             assertEquals(emptyList<SpeechRequest>(), awaitItem())
@@ -1251,13 +1252,24 @@ class CallDialPageProviderTest {
         dialer.succeeds = false
         val page = page(DialSeed.Favorites(listOf(anaMobile)))
         page.speech.test {
-            assertEquals(listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text("Ana Ruiz"))), awaitItem())
+            assertEquals(listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text("Ana Ruiz")), SpeechRequest.helpOnly(SpeechHelp.LEAVE)), awaitItem())
             backgroundScope.launch { page.work() }
             runCurrent()
             page.onInput(FunctionId.SELECT)
             runCurrent()
             assertEquals(emptyList<SpeechRequest>(), awaitItem()) // from Placing
             assertEquals(listOf(SpeechRequest(SpeechToken.CALL_NOT_PLACED, SpeechArg.Text("Ana Ruiz"))), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `how the list works is told when it opens and not on every move`() = runTest {
+        val page = page(DialSeed.Favorites(listOf(anaMobile, CallTarget("Ana Torres", "600300300", PhoneKind.MOBILE))))
+        page.speech.test {
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LIST), awaitItem().last())
+            page.onInput(FunctionId.NEXT)
+            assertEquals(listOf(SpeechToken.CALL_CONFIRM), awaitItem().map { it.token })
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -7,6 +7,7 @@ import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.call.DialSeed
+import com.opensab.cluster.candidatesHelp
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
@@ -18,6 +19,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -31,6 +33,7 @@ import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRecognitionException
 import com.opensab.domain.speech.SpeechRecognizer
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.logging.Log
@@ -44,7 +47,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.map
 
 /**
  * The faces of [MessageContactSelectPageProvider], corresponding to the contact search
@@ -112,11 +114,18 @@ internal class MessageContactSelectPageProvider(
     val state: StateFlow<MessageContactSelectState> = _state.asStateFlow()
 
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is MessageContactSelectState.Confirming -> {
                     val name = face.targets.getOrNull(face.index)?.displayName.orEmpty()
-                    listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)))
+                    listOfNotNull(
+                        SpeechRequest(
+                            SpeechToken.CALL_CONFIRM,
+                            listOf(SpeechArg.Text(name)),
+                            help = SpeechHelp.MESSAGE_RECIPIENT
+                        ),
+                        candidatesHelp(face.targets.size, listensAgainOnBack).takeIf { opened }
+                    )
                 }
                 MessageContactSelectState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is MessageContactSelectState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))

@@ -151,14 +151,16 @@ class MockSpeechSynthesizer : SpeechSynthesizer {
      * continuation that is already cancelled is ignored by design, so [stop] can stay the single
      * way the voice is cut on both paths.
      */
-    override suspend fun speak(text: String, locale: Locale?) {
+    override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit): Boolean {
         utterances += Utterance(text, locale)
-        if (!speaksUntilStopped) return
+        onStart()
+        if (!speaksUntilStopped) return true
 
         suspendCancellableCoroutine { continuation ->
             pending = continuation
             continuation.invokeOnCancellation { stop() }
         }
+        return false
     }
 
     override fun stop() {

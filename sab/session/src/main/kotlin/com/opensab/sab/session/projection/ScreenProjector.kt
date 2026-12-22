@@ -155,8 +155,8 @@ class DefaultScreenProjector(
         val popUpFrame = ProjectionFrame.PopUp(
             requestId = reqId,
             bgColorId = ColorId.PURE_BLACK,
-            iconId = popUp.icon,
-            iconTintColorId = ColorId.PURE_WHITE,
+            iconId = if (popUp.iconVisible) popUp.icon else IconId.IC_NONE,
+            iconTintColorId = ColorId.PURE_WHITE.takeIf { popUp.iconVisible },
             text = popUp.message,
             textColorId = ColorId.PURE_WHITE.takeIf { popUp.message.isNotEmpty() },
             leftActionIconId = popUp.leftActionIcon ?: IconId.IC_NONE,

@@ -1,7 +1,10 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallPageProvider
+import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
+import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -12,17 +15,25 @@ import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 /**
@@ -36,6 +47,9 @@ import kotlinx.coroutines.launch
  * [ScreenGrant.CONFIRMED] with two differences: the mirror is told the handover is unconfirmed, and
  * the confirmation that may follow re-projects the mounted page with the projector's memory wiped,
  * because the frames written before it may never have been painted.
+ *
+ * Nothing here waits for the cluster to answer a frame except [writerJob]. A press, a call or the
+ * loss of the screen is dealt with as it comes, whatever is still on the wire.
  */
 class BaseStateManager(
     private val screenProjector: ScreenProjector,
@@ -66,11 +80,15 @@ class BaseStateManager(
         capabilities = capabilities,
         activeIndicators = activeIndicators,
         projectionMirror = projectionMirror,
-        queue = popUpQueue
+        queue = popUpQueue,
+        onCover = ::forgetAccepted
     )
 
+    /** The hold the engine is projecting in. It may trail [currentHold], which is the cluster's word. */
     @Volatile
-    private var grant: ScreenGrant = ScreenGrant.NONE
+    private var hold = ScreenHold()
+    private var currentHold: StateFlow<ScreenHold>? = null
+    private val grant: ScreenGrant get() = hold.grant
 
     /** Whether a frame may have been written on an assumed grant and not yet re-projected. */
     private var projectedOnAssumedGrant = false
@@ -115,7 +133,9 @@ class BaseStateManager(
      */
     private class Completion(val mount: Any, val action: NavigationAction)
     private var mount = Any()
-    private var mountGeneration = 0L
+
+    /** When the page was mounted, on the clock of [HandlebarEvent.ButtonPressed.pressedAt]. */
+    private var mountedAt = System.nanoTime()
     private val pageActions = Channel<Completion>(Channel.RENDEZVOUS)
 
     /** Applies what [workJob] asks for, from outside the job that asked. Sibling of [eventJob]. */
@@ -133,6 +153,41 @@ class BaseStateManager(
      * and then `hasInterrupt` would disagree with what the source thinks it has claimed.
      */
     private var interruptingPage: PageProvider? = null
+
+    /** A frame of [page] on its way out, written in [hold] and known to the mirror as [token]. */
+    private class Render(val page: PageProvider, val frame: ProjectionFrame, val token: Long, val hold: ScreenHold)
+
+    /** The frame [writerJob] writes next. A newer one takes its place: only the latest is worth writing. */
+    private var nextRender: Render? = null
+
+    /** The one coroutine that writes pages and waits for their Receipts, one frame at a time. */
+    private var writerJob: Job? = null
+
+    /**
+     * Content the cluster took for [page] while it was in [hold], and the moment it did, comparable
+     * like [mountedAt].
+     */
+    private class AcceptedFrame(
+        val page: PageProvider,
+        val content: ProjectionFrame,
+        val hold: ScreenHold,
+        val since: Long
+    )
+
+    /**
+     * What the rider can be reading, or null while the last frame waits for its Receipt or did not
+     * get one. It is what a committing press is held against; see [MirrorAction.commits].
+     */
+    private var accepted: AcceptedFrame? = null
+
+    /** Token of the last frame written, so an older one answered late cannot pass for it. */
+    private var lastRender = 0L
+
+    /** Something covered the page: neither what was accepted nor what is still in flight counts. */
+    private fun forgetAccepted() {
+        accepted = null
+        lastRender = 0L
+    }
 
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
@@ -163,20 +218,16 @@ class BaseStateManager(
         Log.i("Starting projection engine loop")
         popupManager.start(scope)
 
+        currentHold = inputDispatcher.screenHold
+        hold = ScreenHold(losses = inputDispatcher.screenHold.value.losses)
         modeJob = scope.launch {
-            inputDispatcher.screenGrant.collect { grant -> onGrantChanged(grant) }
+            inputDispatcher.screenHold.collect { onHoldChanged(it) }
         }
 
-        eventJob = scope.launch {
-            inputDispatcher.events.collect { event ->
-                if (event is HandlebarEvent.ButtonPressed) {
-                    val target = (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
-                    if (event.sequence > mountGeneration && renderedPage === stack.peek() &&
-                        (event.renderToken == null || event.renderToken == target)
-                    ) {
-                        onButtonPressed(event.functionId)
-                    }
-                }
+        // Undispatched, so a press received right after this method returns already has a listener.
+        eventJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            inputDispatcher.eventsNotTaken().collect { event ->
+                if (event is HandlebarEvent.ButtonPressed && isForMountedPage(event)) onButtonPressed(event)
             }
         }
 
@@ -201,6 +252,17 @@ class BaseStateManager(
         }
     }
 
+    /**
+     * What is left for the pages. [Dispatchers.Unconfined] is the point of it: the interrupt source is
+     * offered each press by whoever received it, not when this engine gets to it, and the rest wait
+     * here without holding up the next one. A tap on the mirror is not offered: it is for the page it
+     * was drawn on.
+     */
+    private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
+        .filterNot { it is HandlebarEvent.ButtonPressed && it.renderToken == null && interruptSource.takePress(it) }
+        .buffer(Channel.UNLIMITED)
+        .flowOn(Dispatchers.Unconfined)
+
     fun stop() {
         suspended = false
         onPriorityInterrupt = null
@@ -215,12 +277,15 @@ class BaseStateManager(
         actionJob?.cancel()
         actionJob = null
         detachFromMountedPage()
+        writerJob?.cancel()
+        writerJob = null
         pageVoice?.stop()
         scope = null
         interruptingPage = null
         popupManager.clear()
         stack.clear()
-        grant = ScreenGrant.NONE
+        hold = ScreenHold()
+        currentHold = null
         projectedOnAssumedGrant = false
         projectionMirror.clear()
     }
@@ -231,7 +296,7 @@ class BaseStateManager(
      * The claim is honoured whatever the mode: `projectActivePage` is what declines to write while
      * the tachometer owns the screen, so the page is already mounted when the cluster hands it over.
      */
-    private suspend fun onInterruptChanged(page: PageProvider?) {
+    private fun onInterruptChanged(page: PageProvider?) {
         when {
             page == null -> withdrawInterrupt()
 
@@ -258,7 +323,7 @@ class BaseStateManager(
         if (suspended && page != null) onPriorityInterrupt?.invoke()
     }
 
-    private suspend fun withdrawInterrupt() {
+    private fun withdrawInterrupt() {
         val withdrawn = interruptingPage ?: return
         Log.i("Page %s no longer claims the screen", withdrawn.name)
         interruptingPage = null
@@ -292,24 +357,30 @@ class BaseStateManager(
         workJob = null
         mount = Any()
         renderedPage = null
+        nextRender = null
+        forgetAccepted()
     }
 
     /** Re-projects the active page without touching the stack. */
-    suspend fun invalidate() = projectActivePage()
+    fun invalidate() = projectActivePage()
 
-    private suspend fun onGrantChanged(granted: ScreenGrant) {
-        grant = granted
+    private fun onHoldChanged(next: ScreenHold) {
+        val lost = next.losses != hold.losses
+        val granted = next.grant
+        hold = next
         if (suspended) return
-        if (granted == ScreenGrant.NONE) {
+        if (lost || granted == ScreenGrant.NONE) {
             Log.i("Cluster returned to HU_MODE: suspending frame emission")
             // The stack is not cleared, so coming back re-projects the same page and the mirror
             // recovers it intact. What does not survive is the voice: a warning on the dashboard
             // takes the screen back mid-sentence, and a page the rider can
             // no longer see must not keep talking to him.
             detachFromMountedPage()
+            if (lost) screenProjector.invalidateShownBase()
             projectionMirror.publishClusterOwnsScreen()
-            return
         }
+        // Lost and back already, when the engine only gets to see the end of it.
+        if (granted == ScreenGrant.NONE) return
 
         // Not `stack.isEmpty`, which counts the interrupt stack too. A call already ringing when
         // the cluster hands the screen over claims that stack from HU_MODE, and reading it as
@@ -333,21 +404,40 @@ class BaseStateManager(
         projectActivePage()
     }
 
-    private suspend fun onButtonPressed(functionId: FunctionId) {
+    /**
+     * A tap names the drawing it was made on, which is exact. Its moment is not asked as well: only a
+     * press that commits depends on it.
+     */
+    private fun isForMountedPage(press: HandlebarEvent.ButtonPressed): Boolean {
+        if (renderedPage !== stack.peek()) return false
+        val token = press.renderToken ?: return press.pressedAt > mountedAt
+        return token == (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
+    }
+
+    private fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
+        val functionId = press.functionId
         if (suspended) return
         if (grant == ScreenGrant.NONE) {
             return
         }
-        if (popupManager.onInput(functionId)) {
+        if (popupManager.activePopUp != null) {
+            // Closing it waits for the cluster, and the next press may be the one that hangs up.
+            scope?.launch(start = CoroutineStart.UNDISPATCHED) { popupManager.onInput(functionId) }
             return
         }
 
         val page = stack.peek() ?: return
         if (functionId == FunctionId.VOLUME_MUTE && holdDownLabelOn(page) != null) {
             openHoldDownShortcut(page)
-        } else {
-            apply(page.onInput(functionId))
+            return
         }
+        if (page.commitsOn(functionId) && !wasReading(page, press)) {
+            Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
+            // A lost frame would leave the key dead until the page changed.
+            if (!isWaitingForReceipt) projectActivePage()
+            return
+        }
+        apply(page.onInput(functionId))
     }
 
     /**
@@ -362,7 +452,7 @@ class BaseStateManager(
         }
 
     /** Lands right above the root, so BACK and MENU lead out of it as from the carousel. */
-    private suspend fun openHoldDownShortcut(from: PageProvider) {
+    private fun openHoldDownShortcut(from: PageProvider) {
         val target = holdDownShortcut.pageFrom(from)
         // The cluster may repeat the key while it is held.
         if (target === from) return
@@ -381,11 +471,28 @@ class BaseStateManager(
         )
     }
 
+    private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
+        mirror().actions.any { it.commits && (it.functionId == functionId || functionId in it.aliases) }
+
+    /**
+     * Whether [press] was made with the cluster already showing what [page] holds now. The hold is asked
+     * of the cluster and not of the engine, which may still have to hear that the screen went and came
+     * back.
+     */
+    private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
+        accepted?.let {
+            it.page === page && it.hold == currentHold?.value && press.pressedAt > it.since &&
+                page.render(MIRROR_REQUEST_ID) == it.content
+        } ?: false
+
+    private val isWaitingForReceipt: Boolean
+        get() = (projectionMirror.state.value as? MirrorState.Projecting)?.delivery == MirrorDelivery.InFlight
+
     /**
      * The one place a [NavigationAction] moves the stack, whether it came from a press or from the
      * work of the mounted page.
      */
-    private suspend fun apply(action: NavigationAction) {
+    private fun apply(action: NavigationAction) {
         if (suspended) return
         when (action) {
             is NavigationAction.Next -> {
@@ -426,10 +533,13 @@ class BaseStateManager(
         }
     }
 
-    private suspend fun projectActivePage() {
+    /**
+     * Mounts whatever is on top of the stack, draws it on the mirror and hands its frame to
+     * [writerJob]. It never waits for the cluster, and neither does whoever calls it.
+     */
+    private fun projectActivePage() {
         if (suspended) return
-        val projectingOn = grant
-        if (projectingOn == ScreenGrant.NONE) {
+        if (grant == ScreenGrant.NONE) {
             return
         }
         var page = stack.peek() ?: return
@@ -439,11 +549,12 @@ class BaseStateManager(
         }
         if (page === interruptingPage && page is CallPageProvider && !page.isLive) return
 
-        val s = scope
-        if (s != null && page !== renderedPage) {
+        val s = scope ?: return
+        if (page !== renderedPage) {
+            forgetAccepted()
             redrawJob?.cancel()
             mount = Any()
-            mountGeneration = HandlebarEvent.ButtonPressed.nextSequence()
+            mountedAt = System.nanoTime()
             renderedPage = page
             redrawJob = s.launch {
                 page.invalidations.collect { invalidate() }
@@ -494,8 +605,38 @@ class BaseStateManager(
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
         val token = projectionMirror.publishPage(mirrorOf(page), stack.snapshot().map { it.name })
-        val result = screenProjector.updateBaseScreen(frame)
-            .onFailure { Log.w(it, "Could not project page %s", page.name) }
-        projectionMirror.publishDelivery(token, mirrorDeliveryOf(result, handoverConfirmed = projectingOn == ScreenGrant.CONFIRMED))
+        nextRender = Render(page, frame, token, hold)
+        if (writerJob?.isActive != true) {
+            writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
+                while (true) write(nextRender?.also { nextRender = null } ?: break)
+            }
+        }
     }
+
+    /**
+     * Writes [render] and waits for its verdict. A Receipt confirms this very frame, in the hold it was
+     * written in, and nothing else.
+     */
+    private suspend fun write(render: Render) {
+        val before = accepted
+        accepted = null
+        lastRender = render.token
+        val underPopUp = popupManager.activePopUp != null
+        val result = screenProjector.updateBaseScreen(render.frame)
+            .onFailure { Log.w(it, "Could not project page %s", render.page.name) }
+        if (result.isSuccess && render.token == lastRender && !underPopUp) {
+            val content = render.frame.withoutRequestId()
+            // The same content painted again has been readable all along.
+            accepted = before?.takeIf { it.page === render.page && it.hold == render.hold && it.content == content }
+                ?: AcceptedFrame(render.page, content, render.hold, since = System.nanoTime())
+        }
+        val confirmed = render.hold.grant == ScreenGrant.CONFIRMED
+        projectionMirror.publishDelivery(render.token, mirrorDeliveryOf(result, handoverConfirmed = confirmed))
+    }
+}
+
+private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
+    is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)
+    is ProjectionFrame.MenuScreen -> copy(requestId = MIRROR_REQUEST_ID)
+    else -> this
 }

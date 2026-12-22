@@ -8,10 +8,14 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.opensab.app.source.music.AndroidWakeLockSeam
 import com.opensab.app.source.safety.AndroidAccelerometerSource
+import com.opensab.app.source.safety.AndroidCrashAlertPoster
+import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.weather.AndroidLocationSource
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashDetectionParticipant
+import com.opensab.cluster.safety.CrashEmergency
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.message.SmsSender
@@ -19,9 +23,6 @@ import com.opensab.domain.safety.AccelerometerSource
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.weather.GeoPosition
 import com.opensab.domain.weather.LocationSource
-import com.opensab.sab.session.SabSessionState
-import com.opensab.sab.session.SabSessions
-import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -56,10 +57,9 @@ object SafetyModule {
     fun provideCrashAlertController(
         @ApplicationContext context: Context,
         smsSender: SmsSender,
-        cuePlayer: CuePlayer,
+        @CrashAlertCues cuePlayer: CuePlayer,
         settingsRepository: SettingsRepository,
         locationSource: LocationSource,
-        sabSessions: Lazy<SabSessions>,
         applicationScope: CoroutineScope,
     ): CrashAlertController {
         val appContext = context.applicationContext
@@ -68,20 +68,25 @@ object SafetyModule {
             .distinctUntilChanged()
             .stateIn(applicationScope, SharingStarted.Eagerly, com.opensab.domain.safety.CrashAlertSettings())
         return CrashAlertController(
+            alertScope = applicationScope,
             smsSender = smsSender,
             cuePlayer = cuePlayer,
             currentSettings = { latestSettings.value },
             clockMillis = SystemClock::elapsedRealtime,
+            holdAwake = { timeoutMillis -> holdAwake(appContext, "OpenSAB:CrashSos", timeoutMillis) },
             lastKnownPosition = {
                 resolveSosPosition(
                     cachedFixes = { readCachedLocations(appContext) },
                     activeFreshPosition = { maxAge -> locationSource.currentFreshPosition(maxAge) },
                 )
             },
-            currentVehicleName = {
-                (sabSessions.get().state.value as? SabSessionState.Connected)?.vehicle?.displayName
-            },
         )
+    }
+
+    private fun holdAwake(context: Context, tag: String, timeoutMillis: Long): AutoCloseable {
+        val wakeLock = AndroidWakeLockSeam(context, tag = tag)
+        wakeLock.acquire(timeoutMillis)
+        return AutoCloseable(wakeLock::release)
     }
 
     /**
@@ -162,12 +167,32 @@ object SafetyModule {
     @Provides
     @Singleton
     fun provideCrashDetectionParticipant(
+        @ApplicationContext context: Context,
         controller: CrashAlertController,
         settingsRepository: SettingsRepository,
         accelerometerSource: AccelerometerSource,
+        applicationScope: CoroutineScope,
     ): CrashDetectionParticipant = CrashDetectionParticipant(
         controller = controller,
         settings = settingsRepository.settingsFlow.map { it.safety }.distinctUntilChanged(),
         accelerometerSource = accelerometerSource,
+        monitorScope = applicationScope,
+        holdAwake = { timeoutMillis -> holdAwake(context.applicationContext, "OpenSAB:CrashConfirm", timeoutMillis) },
     )
+
+    /** What keeps the foreground service alive after the session that started it is gone. */
+    @Provides
+    @Singleton
+    fun provideCrashEmergency(
+        controller: CrashAlertController,
+        participant: CrashDetectionParticipant,
+    ): CrashEmergency = CrashEmergency(controller.state, participant.confirmingImpact)
+
+    @Provides
+    @Singleton
+    fun provideCrashAlertNotifier(
+        @ApplicationContext context: Context,
+        controller: CrashAlertController,
+        applicationScope: CoroutineScope,
+    ): CrashAlertNotifier = CrashAlertNotifier(controller.alert, AndroidCrashAlertPoster(context), applicationScope)
 }

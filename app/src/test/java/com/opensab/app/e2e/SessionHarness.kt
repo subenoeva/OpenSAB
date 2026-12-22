@@ -351,6 +351,7 @@ class SessionHarness(
         .stateIn(sessionScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.opensab.domain.safety.CrashAlertSettings())
 
     val crashAlertController = com.opensab.cluster.safety.CrashAlertController(
+        alertScope = sessionScope,
         smsSender = smsSender,
         cuePlayer = wrappedCuePlayer,
         clockMillis = crashClockMillis,
@@ -433,6 +434,7 @@ class SessionHarness(
             controller = crashAlertController,
             settings = settings.settingsFlow.map { it.safety }.distinctUntilChanged(),
             accelerometerSource = { emptyFlow() },
+            monitorScope = sessionScope,
         ),
         garageGeofenceParticipant = com.opensab.cluster.garage.GarageGeofenceParticipant(
             controller = garagePromptController,
@@ -484,6 +486,7 @@ class SessionHarness(
         sessionLauncher = sessionLauncher,
         projectionMirror = mirror,
         inputDispatcher = inputDispatcher,
+        crashAlertController = crashAlertController,
         permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)
     ).also { viewModelStore.put(DASHBOARD_KEY, it) }

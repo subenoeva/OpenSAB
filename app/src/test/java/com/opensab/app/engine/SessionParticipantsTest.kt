@@ -124,6 +124,7 @@ class SessionParticipantsTest {
             rideSink = IdleRideRecorder.sink,
             crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
                 controller = com.opensab.cluster.safety.CrashAlertController(
+                    alertScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
                     smsSender = object : com.opensab.domain.message.SmsSender {
                         override suspend fun send(recipientNumber: String, text: String) = true
                     },
@@ -133,6 +134,7 @@ class SessionParticipantsTest {
                 ),
                 settings = kotlinx.coroutines.flow.flowOf(com.opensab.domain.safety.CrashAlertSettings()),
                 accelerometerSource = { kotlinx.coroutines.flow.emptyFlow() },
+                monitorScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
             ),
             garageGeofenceParticipant = com.opensab.cluster.garage.GarageGeofenceParticipant(
                 controller = com.opensab.cluster.garage.GaragePromptController(

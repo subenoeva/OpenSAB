@@ -15,6 +15,7 @@ import com.opensab.sab.session.ble.BleDisconnectedException
 import com.opensab.sab.session.ble.CCCD_UUID
 import com.opensab.sab.session.ble.GattCharacteristicNotFoundException
 import com.opensab.sab.session.ble.GattLink
+import com.opensab.sab.session.ble.GattOperationFailedException
 import com.opensab.sab.session.ble.GattOp
 import com.opensab.sab.session.ble.GattOutcomes
 import com.opensab.sab.session.ble.GattStatus
@@ -330,7 +331,11 @@ class AndroidGattTransport(
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (val event = GattOutcomes.link(newState, status)) {
                 LinkEvent.Up -> pending.complete(GattOp.Connect, Result.success(Unit))
-                is LinkEvent.ConnectFailed -> pending.complete(GattOp.Connect, Result.failure(event.cause))
+                is LinkEvent.ConnectFailed -> {
+                    Log.w("GATT connection failed with status %s", GattStatus.describe(status, GattStatus.Domain.LINK))
+                    pending.complete(GattOp.Connect, Result.failure(event.cause))
+                }
+
                 is LinkEvent.Down -> {
                     val linkStatus = GattStatus.describe(status, GattStatus.Domain.LINK)
                     Log.w("GATT disconnected from ${DeviceAlias.of(device.address)} with status $linkStatus")
@@ -413,7 +418,10 @@ class AndroidGattTransport(
      * Without this line that late status would vanish without trace.
      */
     private fun <T> finish(op: GattOp<T>, result: Result<T>, target: UUID? = null) {
-        result.onFailure { Log.w(it.message) }
+        result.onFailure { failure ->
+            val status = (failure as? GattOperationFailedException)?.let { GattStatus.describe(it.status, it.domain) }
+            Log.w("%s on %s failed with GATT status %s", op.label, target ?: "the link", status)
+        }
         if (!pending.complete(op, result, target) && target != null) {
             Log.w("Dropped a late %s callback for %s: nobody is waiting for it", op.label, target)
         }

@@ -25,6 +25,13 @@ class LogCallsSourceTest {
         assertEquals(emptyList<String>(), calls.filter { PERSONAL.containsMatchIn(it.withoutAliases()) })
     }
 
+    /** The journal writes the types of a failure and not its messages; a log text must not bring them back. */
+    @Test
+    fun `no log text quotes the message of a failure`() {
+        val calls = sources.flatMap { file -> callsIn(file, LOG_CALL) }
+        assertEquals(emptyList<String>(), calls.filter { FAILURE_TEXT.containsMatchIn(it) })
+    }
+
     @Test
     fun `no exception message quotes an address`() {
         val calls = sources.flatMap { file -> callsIn(file, EXCEPTION) }
@@ -68,6 +75,10 @@ class LogCallsSourceTest {
             """macAddress|deviceAddress|\.address\b|displayName|deviceName|productName|callerN|\.sender\b|\.body\b(?!\.length)|""" +
                 """\.heard\b|(?<!retry)\.number\b|[pP]hone(?:Number)?\)|\.title\b|streetName|locationName|[lL]atitude|[lL]ongitude|""" +
                 """\.url\b|\burl\b|[tT]oken\)|mediaId|MediaId|parentId|rootId|\bgates\)|\${'$'}\{?instruction\}?(?!\??\.maneuver)|[iI]nstruction(?:\.value)?\)"""
+        )
+        val FAILURE_TEXT = Regex(
+            """\.(?:message|localizedMessage)\b|stackTraceToString|""" +
+                """\${'$'}(?:e|t|cause|failure|error|exception|throwable)\b|\${'$'}\{(?:e|t|cause|failure|error|exception|throwable)\}"""
         )
         val QUOTED_ADDRESS = Regex("""\${'$'}\{?[\w.]*(?:[aA]ddress|\burl)\b""")
     }

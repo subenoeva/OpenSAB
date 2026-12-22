@@ -112,6 +112,7 @@ class DefaultSecuritySessionManager(
         val dataSourcePayload = readSecureExchangeAnswer(transport)
 
         if (dataSourcePayload.size == 1) {
+            Log.w("BTU refused the secure exchange with error byte 0x%02X", dataSourcePayload[0])
             throw SecureExchangeException("Invalid secure exchange response from BTU (error byte: 0x${dataSourcePayload[0].toString(16)})")
         }
         if (dataSourcePayload.size != RSA_BLOCK_BYTES) {
@@ -211,6 +212,7 @@ class DefaultSecuritySessionManager(
         val buf = ByteBuffer.wrap(decrypted).order(ByteOrder.LITTLE_ENDIAN)
         val status = buf.get().toInt() and 0xFF
         if (status != 1) {
+            Log.w("BTU rejected the key validation with status code %d", status)
             throw KeyValidationException("Validation rejected by BTU with status code $status", rejected = true)
         }
 

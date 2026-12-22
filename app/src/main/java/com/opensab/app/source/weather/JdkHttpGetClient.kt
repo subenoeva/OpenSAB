@@ -1,6 +1,7 @@
 package com.opensab.app.source.weather
 
 import com.opensab.domain.weather.HttpGetClient
+import com.opensab.logging.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -29,7 +30,8 @@ class JdkHttpGetClient(
         try {
             val status = connection.responseCode
             if (status !in 200..299) {
-                // Without the address: it carries the coordinates of the rider and this message is logged.
+                // The address stays out of both: it carries the coordinates of the rider.
+                Log.w("HTTP request answered %d", status)
                 throw IOException("HTTP $status")
             }
             connection.inputStream.bufferedReader().use { it.readText() }

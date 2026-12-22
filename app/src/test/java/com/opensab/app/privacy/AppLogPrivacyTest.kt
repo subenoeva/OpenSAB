@@ -4,17 +4,26 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.opensab.app.logging.FileLoggingTree
+import com.opensab.app.logging.TimberLogSink
 import com.opensab.app.persistence.DataStoreSettingsRepository
 import com.opensab.app.persistence.DataStoreVehicleRepository
 import com.opensab.app.persistence.DataStoreWeatherCache
 import com.opensab.app.source.weather.JdkHttpGetClient
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.domain.settings.TemperatureUnit
+import com.opensab.domain.weather.DefaultWeatherSource
+import com.opensab.domain.weather.GeoPosition
+import com.opensab.domain.weather.HttpGetClient
+import com.opensab.domain.weather.LocationSource
 import com.opensab.logging.Log
 import com.opensab.logging.LogSink
 import com.opensab.sab.session.vehicle.VehicleProfile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -25,9 +34,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import timber.log.Timber
+import java.io.IOException
 import java.util.Collections
+import kotlin.time.Duration.Companion.minutes
 
 /** What the app writes to the journal the rider may share, with the data that must not be there. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppLogPrivacyTest {
 
     @get:Rule
@@ -93,6 +105,38 @@ class AppLogPrivacyTest {
         }
         assertTrue("the status is what a diagnosis needs, got $lines", lines.any { "503" in it })
         assertPrivate()
+    }
+
+    /** The way a release build writes it: facade, Timber, journal. */
+    @Test
+    fun `a forecast that fails with its address in the cause reaches the journal without it`() = runTest {
+        Log.uninstall(sink)
+        val journal = mutableListOf<String>()
+        val facade = TimberLogSink { true }
+        val journalTree = FileLoggingTree { _, _, text -> journal += text }
+        Log.install(facade)
+        Timber.plant(journalTree)
+        try {
+            DefaultWeatherSource(
+                locationSource = object : LocationSource {
+                    override suspend fun currentPosition() = GeoPosition(LATITUDE, LATITUDE, STREET)
+                },
+                httpClient = object : HttpGetClient {
+                    override suspend fun get(url: String): String = throw IOException("failed", IOException("GET $url"))
+                },
+                cache = DataStoreWeatherCache(StoredText("x", "y"), nowMillis = { 0L }),
+                temperatureUnit = flowOf(TemperatureUnit.CELSIUS),
+                nowMillis = { testScheduler.currentTime },
+                refreshInterval = { 15.minutes }
+            ).start(backgroundScope)
+            runCurrent()
+        } finally {
+            Timber.uproot(journalTree)
+            Log.uninstall(facade)
+        }
+
+        assertTrue("got $journal", journal.any { "Weather request failed" in it && "Caused by: java.io.IOException" in it })
+        assertEquals(emptyList<String>(), journal.filter { "43.36" in it || "latitude" in it || "http" in it })
     }
 
     @Test

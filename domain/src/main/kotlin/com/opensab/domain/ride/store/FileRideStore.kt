@@ -356,7 +356,7 @@ class FileRideStore(
                 continue
             } catch (e: InvalidTrackException) {
                 // Died before the header was whole: there is nothing in it to keep.
-                Log.w("Ride segment %s has an unreadable track (%s), dropped", segmentId, e.message)
+                Log.w("Ride segment %s has an unreadable track (%s), dropped", segmentId, e.javaClass.simpleName)
                 null
             }
             changed = true

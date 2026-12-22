@@ -1041,6 +1041,46 @@
     <string name="settings_garage_deleted_toast">Azione webhook eliminata</string>
     <string name="settings_garage_test_success">Webhook attivato</string>
     <string name="settings_garage_test_failed">Richiesta webhook non riuscita</string>
+    <string name="settings_garage_test_uncertain">Inviato, ma non è arrivata nessuna risposta. Controlla la porta prima di riprovare</string>
+    <string name="settings_garage_local_network_denied">Consenti «Dispositivi nelle vicinanze» a OpenSAB nelle impostazioni di Android per raggiungere la tua rete locale</string>
+
+    <!-- Maintenance reminders -->
+    <string name="maintenance_title">Manutenzione</string>
+    <string name="maintenance_hub_desc">Promemoria per catena, olio, pneumatici e revisione</string>
+    <string name="maintenance_enabled_desc">Ti avvisa sul telefono, ore dopo il tuo ultimo giro. Sul cruscotto non compare nulla.</string>
+    <string name="maintenance_log_off">Il diario dei giri è disattivato, quindi la distanza non viene contata. Attivalo o aggiorna il contachilometri a mano.</string>
+    <string name="maintenance_odometer">Contachilometri</string>
+    <string name="maintenance_odometer_unset">Non impostato. Tocca per inserire ciò che segna la tua moto.</string>
+    <string name="maintenance_odometer_help">Inserisci ciò che segna la tua moto. Da lì si sommano i giri registrati. Se non corrisponde più, correggilo qui.</string>
+    <string name="maintenance_chain">Lubrificazione catena</string>
+    <string name="maintenance_oil">Cambio olio</string>
+    <string name="maintenance_tires">Pneumatici</string>
+    <string name="maintenance_inspection">Revisione</string>
+    <string name="maintenance_distance_left">Mancano %1$s</string>
+    <string name="maintenance_distance_over">Superato di %1$s</string>
+    <string name="maintenance_due_today">Scade oggi</string>
+    <string name="maintenance_due_since">Scadenza superata: %1$s</string>
+    <string name="maintenance_no_limit">Nessun limite. Tocca per aggiungere una distanza o una data.</string>
+    <string name="maintenance_task_off">Disattivato</string>
+    <string name="maintenance_done">Fatto</string>
+    <string name="maintenance_done_confirm">Il conteggio riparte da oggi e dal chilometraggio attuale.</string>
+    <string name="maintenance_task_enabled">Avvisami</string>
+    <string name="maintenance_task_enabled_desc">Per distanza, per data o in base a ciò che arriva prima</string>
+    <string name="maintenance_every_distance">Ogni (distanza)</string>
+    <string name="maintenance_every_months">Ogni (mesi)</string>
+    <string name="maintenance_last_service">Contachilometri all\'ultimo intervento</string>
+    <string name="maintenance_next_date">Prossima data</string>
+    <string name="maintenance_no_date">Nessuna data</string>
+    <string name="maintenance_clear_date">Rimuovi</string>
+    <string name="maintenance_channel_name">Manutenzione</string>
+    <string name="maintenance_channel_desc">Catena, olio, pneumatici e revisione, mai durante la guida</string>
+    <string name="maintenance_notice_title">%1$s: manutenzione</string>
+    <string name="maintenance_notice_due">%1$s: da fare</string>
+    <string name="maintenance_notice_soon">%1$s: da fare a breve</string>
+    <plurals name="maintenance_days_left">
+        <item quantity="one">Manca %1$d giorno (%2$s)</item>
+        <item quantity="other">Mancano %1$d giorni (%2$s)</item>
+    </plurals>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Aggiornamenti dell\'app</string>

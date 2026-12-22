@@ -726,8 +726,8 @@
     <string name="rides_delete_body">É eliminada do telemóvel de imediato. Não há reciclagem.</string>
     <string name="rides_delete_single_title">Eliminar esta viagem?</string>
     <string name="rides_export_failed">Não foi possível exportar</string>
-    <string name="rides_delete_failed">Não foi possível eliminar algumas viagens. Verifique o espaço livre no telemóvel.</string>
-    <string name="rides_change_failed">Não foi possível alterar as viagens. Verifique o espaço livre no telemóvel.</string>
+    <string name="rides_delete_failed">Não foi possível eliminar algumas viagens. Verifica o espaço livre no telemóvel.</string>
+    <string name="rides_change_failed">Não foi possível alterar as viagens. Verifica o espaço livre no telemóvel.</string>
     <string name="rides_live_recording">A gravar · %1$s · %2$s</string>
     <string name="rides_live_waiting">A gravar · à espera do GPS</string>
     <string name="rides_live_needs_app">Abre a app uma vez para gravar esta viagem</string>
@@ -1041,6 +1041,46 @@
     <string name="settings_garage_deleted_toast">Ação webhook eliminada</string>
     <string name="settings_garage_test_success">Webhook acionado</string>
     <string name="settings_garage_test_failed">O pedido do webhook falhou</string>
+    <string name="settings_garage_test_uncertain">Enviado, mas não chegou resposta. Verifica a porta antes de tentares de novo</string>
+    <string name="settings_garage_local_network_denied">Permite «Dispositivos próximos» ao OpenSAB nas definições do Android para aceder à tua rede local</string>
+
+    <!-- Maintenance reminders -->
+    <string name="maintenance_title">Manutenção</string>
+    <string name="maintenance_hub_desc">Lembretes de corrente, óleo, pneus e inspeção</string>
+    <string name="maintenance_enabled_desc">Avisa-te no telemóvel, horas depois da tua última viagem. No painel não aparece nada.</string>
+    <string name="maintenance_log_off">O diário de viagens está desligado, por isso a distância não é contada. Liga-o ou atualiza o conta-quilómetros à mão.</string>
+    <string name="maintenance_odometer">Conta-quilómetros</string>
+    <string name="maintenance_odometer_unset">Por definir. Toca para escrever o que a tua mota indica.</string>
+    <string name="maintenance_odometer_help">Escreve o que a tua mota indica. As viagens gravadas somam-se a partir daí. Se houver diferença, corrige-a aqui.</string>
+    <string name="maintenance_chain">Lubrificação da corrente</string>
+    <string name="maintenance_oil">Mudança de óleo</string>
+    <string name="maintenance_tires">Pneus</string>
+    <string name="maintenance_inspection">Inspeção</string>
+    <string name="maintenance_distance_left">Faltam %1$s</string>
+    <string name="maintenance_distance_over">Ultrapassado em %1$s</string>
+    <string name="maintenance_due_today">Vence hoje</string>
+    <string name="maintenance_due_since">Em atraso desde %1$s</string>
+    <string name="maintenance_no_limit">Sem limite. Toca para adicionar uma distância ou uma data.</string>
+    <string name="maintenance_task_off">Desligado</string>
+    <string name="maintenance_done">Feito</string>
+    <string name="maintenance_done_confirm">A contagem recomeça a partir de hoje e com os quilómetros atuais.</string>
+    <string name="maintenance_task_enabled">Avisar-me</string>
+    <string name="maintenance_task_enabled_desc">Por distância, por data ou pelo que chegar primeiro</string>
+    <string name="maintenance_every_distance">A cada (distância)</string>
+    <string name="maintenance_every_months">A cada (meses)</string>
+    <string name="maintenance_last_service">Conta-quilómetros na última revisão</string>
+    <string name="maintenance_next_date">Próxima data</string>
+    <string name="maintenance_no_date">Sem data</string>
+    <string name="maintenance_clear_date">Remover</string>
+    <string name="maintenance_channel_name">Manutenção</string>
+    <string name="maintenance_channel_desc">Corrente, óleo, pneus e inspeção, nunca em andamento</string>
+    <string name="maintenance_notice_title">%1$s: manutenção</string>
+    <string name="maintenance_notice_due">%1$s: está na altura</string>
+    <string name="maintenance_notice_soon">%1$s: em breve</string>
+    <plurals name="maintenance_days_left">
+        <item quantity="one">Falta %1$d dia (%2$s)</item>
+        <item quantity="other">Faltam %1$d dias (%2$s)</item>
+    </plurals>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Atualizações da app</string>

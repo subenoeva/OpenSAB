@@ -15,10 +15,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 /**
  * Every language the app ships, checked against `values/`.
  *
- * English and Spanish are written together and [StringResourcesTest] keeps them complete. The rest
- * may lag behind: a string they do not have yet falls back to English, so it is not a failure here.
- * What is a failure is a translation that says something the code cannot use, such as a key that no
- * longer exists, a different set of placeholders, or a cluster line longer than its slot.
+ * All of them are complete: a string added to `values/` is added to every language with it. A
+ * translation also has to be one the code can use, so a key that no longer exists, a different set of
+ * placeholders or a cluster line longer than its slot is a failure too.
  */
 class TranslationsTest {
 
@@ -37,11 +36,10 @@ class TranslationsTest {
         assertTrue("android:localeConfig=\"@xml/locales_config\"" in manifest)
     }
 
-    /** Guards against a truncated file; strings added to `values/` later do not count against it. */
     @Test
-    fun everyLanguageCoversTheAppAsItWasFirstTranslated() {
-        val short = translations.filterValues { it.size < FIRST_TRANSLATED_ENTRIES }.mapValues { it.value.size }
-        assertEquals(emptyMap<String, Int>(), short)
+    fun everyLanguageHasEveryString() {
+        val missing = translations.flatMap { (dir, table) -> (base.keys - table.keys - BRAND).map { "$dir/$it" } }
+        assertEquals(emptyList<String>(), missing.sorted())
     }
 
     @Test
@@ -165,7 +163,9 @@ class TranslationsTest {
 
     private companion object {
         const val WEATHER_PREFIX_BYTES = 7
-        const val FIRST_TRANSLATED_ENTRIES = 930
+
+        /** The same in every language, and the debug build only renames it in `values/` and `values-es/`. */
+        const val BRAND = "app_name"
         const val QUICK_REPLIES = "default_quick_replies"
         const val QUICK_MESSAGES = "default_quick_messages"
         val PLACEHOLDER = Regex("""%(?:\d+\$)?[-+#0,(]*\d*(?:\.\d+)?[a-zA-Z%]""")

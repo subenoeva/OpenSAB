@@ -83,19 +83,22 @@ object GarageModule {
         .map { it.garage.actions }
         .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
 
-    /** Its own switch and not `garage.enabled`, which governs only the proximity prompts. */
+    /**
+     * Asks the repository and not [GarageActions], whose copy can still hold an action already edited
+     * or deleted. `garage.enabled` is not looked at: it governs only the proximity prompts.
+     */
     @Provides
     @Singleton
     fun provideGarageActionRunner(
         webhookClient: GarageWebhookClient,
         secretStore: GarageSecretStore,
         cuePlayer: CuePlayer,
-        @GarageActions garageActions: StateFlow<@JvmSuppressWildcards List<GarageAction>>,
+        settingsRepository: SettingsRepository,
     ): GarageActionRunner = GarageActionRunner(
         webhookClient = webhookClient,
         secretStore = secretStore,
         cuePlayer = cuePlayer,
-        isActionStillValid = { action -> action in garageActions.value },
+        isActionStillValid = { action -> action in settingsRepository.getSettings().garage.actions },
     )
 
     @Provides

@@ -315,7 +315,7 @@ class SessionHarness(
         },
         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
         cuePlayer = wrappedCuePlayer,
-        garageActions = garageActions,
+        settingsRepository = settings,
     )
 
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(

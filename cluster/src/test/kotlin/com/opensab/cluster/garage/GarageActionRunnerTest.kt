@@ -33,7 +33,7 @@ class GarageActionRunnerTest {
     private val secrets = InMemoryGarageSecretStore().apply { setToken("door", door.url, "tok") }
 
     private fun TestScope.runner(
-        valid: (GarageAction) -> Boolean = { true },
+        valid: suspend (GarageAction) -> Boolean = { true },
         store: GarageSecretStore = secrets,
         client: GarageWebhookClient = GarageWebhookClient { _, _ -> GarageTriggerResult.Success(200) },
     ) = GarageActionRunner(
@@ -170,6 +170,25 @@ class GarageActionRunnerTest {
 
         assertTrue(fired.isEmpty())
         assertEquals(GarageRunStatus.FAILED, runner.run.value?.status)
+    }
+
+    @Test
+    fun `a session that closes while the action is being checked sends nothing`() = runTest {
+        val saved = CompletableDeferred<Boolean>()
+        val runner = runner(valid = { saved.await() })
+        val session = newSession()
+        runner.onSessionStarted(session)
+        runner.fire(door)
+        runCurrent()
+
+        // The answer is already on its way when the session closes.
+        saved.complete(true)
+        runner.onSessionClosing(session)
+        runCurrent()
+
+        assertTrue(fired.isEmpty())
+        assertNull(runner.run.value)
+        assertTrue(cues.isEmpty())
     }
 
     @Test

@@ -39,13 +39,16 @@ data class GarageRun(val action: GarageAction, val status: GarageRunStatus)
  * garage doors toggle, and a second request would close what the first one opened. [run] therefore
  * stays set from the press until the result has been shown, and [fire] refuses everything meanwhile.
  *
+ * [isActionStillValid] has to read what is saved and not a copy that may lag behind it. It is asked
+ * once per request, right before sending; what is saved after that answer no longer stops it.
+ *
  * [fire] and the two session callbacks all run on the session's confined dispatcher.
  */
 class GarageActionRunner(
     private val webhookClient: GarageWebhookClient,
     private val secretStore: GarageSecretStore,
     private val cuePlayer: CuePlayer,
-    private val isActionStillValid: (GarageAction) -> Boolean,
+    private val isActionStillValid: suspend (GarageAction) -> Boolean,
     private val resultDisplayMillis: Long = DEFAULT_RESULT_DISPLAY_MILLIS,
 ) : SessionParticipant {
 
@@ -84,7 +87,8 @@ class GarageActionRunner(
 
     private suspend fun send(action: GarageAction): GarageRunStatus = try {
         val token = secretStore.getToken(action.id, action.url)
-        // Last, with nothing slow or suspending between the answer and the request.
+        // Asked last, with nothing between the answer and the request. It may suspend, and a session
+        // that closes meanwhile cancels it there, so the request is never made.
         if (!isActionStillValid(action)) {
             Log.i("Garage action id=%s changed or removed before it was sent", action.id)
             GarageRunStatus.FAILED

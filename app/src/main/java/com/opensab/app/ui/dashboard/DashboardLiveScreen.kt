@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.opensab.app.BuildConfig
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.ClusterBadge
@@ -73,6 +74,8 @@ fun DashboardLiveScreen(
     rideChip: @Composable () -> Unit = {},
     /** Self-updater banner, never shown while actively connected to the motorcycle. */
     updateBanner: @Composable () -> Unit = {},
+    /** Riding mode has not been tried on a motorcycle yet, so only debug builds lead to it. */
+    offersRidingMode: Boolean = BuildConfig.DEBUG,
 ) {
     val connectedVehicle = state.activeVehicle
     val unknownValue = stringResource(R.string.value_not_available)
@@ -155,17 +158,19 @@ fun DashboardLiveScreen(
                 rideChip()
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Button(
-                    onClick = { onIntent(DashboardUiIntent.OpenRidingMode) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                    shape = OpenSabShapes.Control
-                ) {
-                    Icon(imageVector = Icons.Default.Fullscreen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.riding_open), style = MaterialTheme.typography.titleMedium)
-                }
+                if (offersRidingMode) {
+                    Button(
+                        onClick = { onIntent(DashboardUiIntent.OpenRidingMode) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        shape = OpenSabShapes.Control
+                    ) {
+                        Icon(imageVector = Icons.Default.Fullscreen, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.riding_open), style = MaterialTheme.typography.titleMedium)
+                    }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
                 // What the cluster is showing right now, and the zones that drive it. The engine
                 // owns that state; this only reads it.

@@ -8,3 +8,9 @@ internal fun messageEntryPage(
     readPage: () -> PageProvider,
     menuPage: () -> PageProvider
 ): PageProvider = if (currentMessage != null) readPage() else menuPage()
+
+/**
+ * This very message, for [com.opensab.cluster.mirror.MirrorAction.subject]. A conversation keeps one
+ * notification for all of its messages, so the key alone does not tell them apart.
+ */
+internal val MessageInfo.subject: Any get() = Triple(notificationKey, timestamp, body)

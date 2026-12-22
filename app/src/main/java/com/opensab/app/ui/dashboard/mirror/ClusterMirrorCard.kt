@@ -92,11 +92,15 @@ fun ClusterMirrorCard(
                 onRequestHandover = onRequestHandover
             )
 
-            is MirrorState.Projecting -> ProjectingContent(
-                state = state,
-                onAction = onAction,
-                onCancelAlert = onCancelAlert
-            )
+            // A finger that went down on one page lifts on nothing in the next. An alert is the same one
+            // however many times its page goes up, and its Cancel has to keep working.
+            is MirrorState.Projecting -> key(state.page.alertRun ?: state.mount) {
+                ProjectingContent(
+                    state = state,
+                    onAction = onAction,
+                    onCancelAlert = onCancelAlert
+                )
+            }
         }
     }
 }
@@ -269,11 +273,13 @@ private fun MirrorHeader(
             color = Color.White
         )
         page.actions.firstOrNull { it.slot == MirrorSlot.HEADER }?.let { action ->
-            ZoneButton(
-                action = action,
-                enabled = enabled && action.enabled,
-                onAction = onAction
-            )
+            key(action.target) {
+                ZoneButton(
+                    action = action,
+                    enabled = enabled && action.isTouchable,
+                    onAction = onAction
+                )
+            }
         }
     }
 }
@@ -339,12 +345,14 @@ private fun ZoneRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         present.forEach { action ->
-            ZoneButton(
-                action = action,
-                enabled = pageEnabled && action.isTouchable,
-                onAction = onAction,
-                modifier = Modifier.weight(1f)
-            )
+            key(action.target) {
+                ZoneButton(
+                    action = action,
+                    enabled = pageEnabled && action.isTouchable,
+                    onAction = onAction,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -419,12 +427,14 @@ private fun ModalLayer(
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 popUp.actions.forEach { action ->
-                    ZoneButton(
-                        action = action,
-                        enabled = action.enabled,
-                        onAction = onAction,
-                        modifier = Modifier.weight(1f)
-                    )
+                    key(action.target) {
+                        ZoneButton(
+                            action = action,
+                            enabled = action.isTouchable,
+                            onAction = onAction,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.opensab.app.ui.riding
 
+import com.opensab.app.ui.dashboard.mirror.target
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
@@ -105,28 +106,10 @@ internal fun MirrorState.Projecting.tapOn(index: Int): RidingTap? {
 
 /**
  * What a finger is aiming at when it lands on [action]. A touch that began on one target must not
- * act on another, so the screen gives up the gesture when this changes under it. Figures that tick
- * on their own, like the distance to the next turn, are left out: they would eat good presses.
+ * act on another, so the screen gives up the gesture when this changes under it. What the page says is
+ * not part of it: the object is told by [MirrorAction.subject].
  */
-internal data class RidingTarget(
-    val trail: List<String>,
-    val popUpId: String?,
-    val action: MirrorAction,
-    val subject: Any?
-)
-
-internal fun MirrorState.Projecting.targetOf(action: MirrorAction): RidingTarget = RidingTarget(
-    trail = trail,
-    popUpId = popUp?.id,
-    action = action,
-    subject = when (val content = page.content) {
-        is MirrorContent.Items -> content.selectedIndex to content.entries.getOrNull(content.selectedIndex)?.title
-        is MirrorContent.Call, is MirrorContent.Message -> content
-        MirrorContent.Lines -> page.lines
-        is MirrorContent.Music, is MirrorContent.Volume, is MirrorContent.Navigation,
-        is MirrorContent.Weather, MirrorContent.Listening, MirrorContent.Busy -> null
-    }
-)
+internal fun MirrorState.Projecting.targetOf(action: MirrorAction): Any = listOf(mount, popUp?.id, action.target)
 
 /** The way back to the carousel, when there is somewhere to come back from. */
 internal fun MirrorState.Projecting.menuAction(): MirrorAction? =
@@ -155,8 +138,12 @@ private val listTokens = cursorTokens + MirrorActionToken.OPEN
  * What a list does by touching it gets no button of its own, and neither does anything a plain touch
  * must not do. The telephone buttons are there while there is a call for them, and a volume key that
  * does nothing is not drawn. While it rings there are two answers and nothing to miss them for.
+ *
+ * Without [focusInSight] the rider has turned the list and cannot see the entry under the cursor, so
+ * nothing that acts on it answers: a reply is never sent unless it is on the screen.
  */
-internal fun ridingPadOf(page: MirrorPage): RidingPad {
+internal fun ridingPadOf(page: MirrorPage, focusInSight: Boolean = true): RidingPad {
+    val blind = page.content is MirrorContent.Items && !focusInSight
     val ringing = (page.content as? MirrorContent.Call)?.status == CallStatus.RINGING
     val actions = page.actions.filter { action ->
         action.purpose == MirrorPurpose.Ordinary && when (action.token) {
@@ -165,7 +152,7 @@ internal fun ridingPadOf(page: MirrorPage): RidingPad {
             in listTokens -> page.content !is MirrorContent.Items
             else -> true
         }
-    }
+    }.map { if (blind && (it.slot == MirrorSlot.PRIMARY || it.subject != null)) it.copy(enabled = false) else it }
     val primary = actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
     val rest = actions.filter { it !== primary && it.slot != MirrorSlot.HEADER }
     val (volume, side) = rest.partition { it.token in volumeOrder }

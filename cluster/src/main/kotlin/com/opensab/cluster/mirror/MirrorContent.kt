@@ -65,13 +65,19 @@ sealed interface MirrorContent {
     data class Message(val sender: String, val appName: String?, val body: String?) : MirrorContent
 }
 
-/** One entry of [MirrorContent.Items]. [enabled] is false when opening it leads nowhere right now. */
+/**
+ * One entry of [MirrorContent.Items]. [enabled] is false when opening it leads nowhere right now.
+ *
+ * [subject] is the object the entry stands for, under the rules of [MirrorAction.subject]. A touch
+ * selects the entry only while that object is still in the place where it was touched.
+ */
 data class MirrorItem(
     val title: String,
     val lines: List<String> = emptyList(),
     val icon: IconId = IconId.IC_NONE,
     val accent: ColorId,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val subject: Any
 )
 
 /** [timestamp] is epoch millis: the clock format belongs to the phone, not to the engine. */

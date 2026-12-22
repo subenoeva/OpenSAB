@@ -169,7 +169,8 @@ class MessageMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canEnter
+                enabled = canEnter,
+                subject = items[selectionIndex]
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
@@ -180,7 +181,8 @@ class MessageMenuPageProvider(
                     title = copy.resolve(item.title),
                     icon = item.iconId,
                     accent = ColorId.BLUE,
-                    enabled = canEnter(item)
+                    enabled = canEnter(item),
+                    subject = item
                 )
             },
             selectedIndex = selectionIndex

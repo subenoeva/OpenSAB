@@ -3,6 +3,9 @@ package com.opensab.app.ui
 import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.opensab.app.source.garage.AndroidLocalNetworkAccess
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.DisposableEffect
@@ -57,6 +60,10 @@ import com.opensab.app.ui.rides.RideDetailScreen
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.rides.PreciseLocationNotice
 import com.opensab.app.ui.rides.PreciseLocationPrompt
+import com.opensab.app.ui.maintenance.MaintenanceScreen
+import com.opensab.app.ui.maintenance.MaintenanceUiEvent
+import com.opensab.app.ui.maintenance.MaintenanceViewModel
+import com.opensab.app.ui.rides.messageRes
 import com.opensab.app.ui.rides.rememberPreciseLocationPrompt
 import com.opensab.app.ui.rides.rememberTickingMillis
 import com.opensab.app.ui.rides.RideDetailUiEvent
@@ -89,6 +96,7 @@ import com.opensab.app.ui.sessions.ShareZip
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
 import com.opensab.app.ui.settings.SettingsUiEvent
+import com.opensab.app.ui.settings.SettingsUiIntent
 import com.opensab.app.ui.settings.SettingsViewModel
 import com.opensab.app.ui.settings.rootmenu.RootMenuSettingsScreen
 import com.opensab.app.ui.settings.rootmenu.RootMenuSettingsUiEvent
@@ -116,6 +124,8 @@ fun OpenSabApp(
     onRideOpened: () -> Unit = {},
     openUpdateSheet: Boolean = false,
     onUpdateSheetOpened: () -> Unit = {},
+    openMaintenance: Boolean = false,
+    onMaintenanceOpened: () -> Unit = {},
 ) {
     val startViewModel: AppStartViewModel = hiltViewModel()
     val startRoute: AppRoute? by startViewModel.startRoute.collectAsStateWithLifecycle()
@@ -131,6 +141,8 @@ fun OpenSabApp(
             onRideOpened = onRideOpened,
             openUpdateSheet = openUpdateSheet,
             onUpdateSheetOpened = onUpdateSheetOpened,
+            openMaintenance = openMaintenance,
+            onMaintenanceOpened = onMaintenanceOpened,
             modifier = modifier,
         )
     }
@@ -148,6 +160,8 @@ private fun OpenSabNavigation(
     onRideOpened: () -> Unit,
     openUpdateSheet: Boolean,
     onUpdateSheetOpened: () -> Unit,
+    openMaintenance: Boolean,
+    onMaintenanceOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -190,6 +204,12 @@ private fun OpenSabNavigation(
             }
         }
     }
+    val refusedEdits by tabsViewModel.refusedRideEdits.collectAsStateWithLifecycle()
+    LaunchedEffect(refusedEdits) {
+        if (refusedEdits.isEmpty()) return@LaunchedEffect
+        refusedEdits.forEach { Toast.makeText(context, it.messageRes(), Toast.LENGTH_LONG).show() }
+        tabsViewModel.onRefusedRideEditsShown(refusedEdits)
+    }
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }
     if (PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
@@ -220,6 +240,14 @@ private fun OpenSabNavigation(
         if (tabs.active != TopLevelTab.RIDES) dispatch(TabAction.Select(TopLevelTab.RIDES))
         dispatch(TabAction.Push(AppRoute.RideDetail(rideId)))
         onRideOpened()
+    }
+
+    // The maintenance notice opens its screen on the settings tab.
+    LaunchedEffect(openMaintenance) {
+        if (!openMaintenance) return@LaunchedEffect
+        if (tabs.active != TopLevelTab.SETTINGS) dispatch(TabAction.Select(TopLevelTab.SETTINGS))
+        dispatch(TabAction.Push(AppRoute.Maintenance))
+        onMaintenanceOpened()
     }
 
     // Owned here, set by the ride detail while it is open: the tab bar steps aside for its map.
@@ -465,6 +493,18 @@ private fun OpenSabNavigation(
 
             RideSettingsScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
+        entry<AppRoute.Maintenance> {
+            val viewModel: MaintenanceViewModel = hiltViewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            ObserveAsEvents(viewModel.uiEvents) { event ->
+                when (event) {
+                    MaintenanceUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                }
+            }
+
+            MaintenanceScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
+        }
         entry<AppRoute.Sessions> {
             val viewModel: SessionsViewModel = hiltViewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -562,18 +602,25 @@ private fun SettingsRoute(
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val localNetworkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.sendIntent(SettingsUiIntent.LocalNetworkRequestFinished)
+    }
 
     ObserveAsEvents(viewModel.uiEvents) { event ->
         when (event) {
             is SettingsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
             is SettingsUiEvent.NavigateToPermissions ->
                 dispatch(TabAction.Push(AppRoute.Permissions()))
+            is SettingsUiEvent.RequestLocalNetwork ->
+                localNetworkLauncher.launch(AndroidLocalNetworkAccess.PERMISSION)
             is SettingsUiEvent.NavigateToRootMenu ->
                 dispatch(TabAction.Push(AppRoute.RootMenuSettings))
             is SettingsUiEvent.ShowToast ->
                 Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
             SettingsUiEvent.NavigateToRideLog ->
                 dispatch(TabAction.Push(AppRoute.RideSettings))
+            SettingsUiEvent.NavigateToMaintenance ->
+                dispatch(TabAction.Push(AppRoute.Maintenance))
             is SettingsUiEvent.NavigateToSessions ->
                 dispatch(TabAction.Push(AppRoute.Sessions))
         }

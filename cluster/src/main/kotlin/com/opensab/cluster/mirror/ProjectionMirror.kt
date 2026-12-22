@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.update
 class ProjectionMirror {
     private val renders = java.util.concurrent.atomic.AtomicLong()
 
+    /** The drawing [publishPage] last named: the one a delivery is about, whatever came over it since. */
+    @Volatile
+    private var pageToken = 0L
+
     private val _state = MutableStateFlow<MirrorState>(MirrorState.Idle)
     val state: StateFlow<MirrorState> = _state.asStateFlow()
 
@@ -102,10 +106,12 @@ class ProjectionMirror {
      * Mounts [page] with its navigation [trail]. The delivery resets to
      * [MirrorDelivery.InFlight] — a fresh frame is unacknowledged until the cluster answers — while
      * the indicators and the modal carry over: neither is torn down by projecting a page, and
-     * `PopupManager.onRestoreBase` re-projects with the modal already dismissed.
+     * `PopupManager.onRestoreBase` re-projects with the modal already dismissed. For [mount] see
+     * [MirrorState.Projecting].
      */
-    fun publishPage(page: MirrorPage, trail: List<String>): Long {
+    fun publishPage(page: MirrorPage, trail: List<String>, mount: Any = Unit): Long {
         val token = renders.incrementAndGet()
+        pageToken = token
         _state.update { current ->
             val previous = current as? MirrorState.Projecting
             MirrorState.Projecting(
@@ -114,7 +120,8 @@ class ProjectionMirror {
                 trail = trail,
                 indicators = previous?.indicators ?: latestIndicators,
                 delivery = MirrorDelivery.InFlight,
-                renderToken = token
+                renderToken = token,
+                mount = mount
             )
         }
         return token
@@ -122,12 +129,16 @@ class ProjectionMirror {
 
     /** Fate of the frame written for the page currently mounted. */
     fun publishDelivery(renderToken: Long, delivery: MirrorDelivery) = updateProjecting("delivery") {
-        if (it.renderToken == renderToken) it.copy(delivery = delivery) else it
+        if (pageToken == renderToken) it.copy(delivery = delivery) else it
     }
 
-    /** Raises the modal layer over the page, or drops it with `null`. */
-    fun publishPopUp(popUp: MirrorPopUp?) = updateProjecting("popup") {
-        it.copy(popUp = popUp)
+    /**
+     * Raises the modal layer over the page, or drops it with `null`. It is another drawing, so a touch
+     * made on what was there before does not pass for one made on this.
+     */
+    fun publishPopUp(popUp: MirrorPopUp?) {
+        val token = renders.incrementAndGet()
+        updateProjecting("popup") { it.copy(popUp = popUp, renderToken = token) }
     }
 
     /** Replaces the whole status bar set; the cluster carries the mask as one field, not per bit. */

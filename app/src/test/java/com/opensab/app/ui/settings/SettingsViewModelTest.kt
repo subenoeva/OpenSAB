@@ -753,6 +753,7 @@ class SettingsViewModelTest {
             secretStore = garageSecretStore,
             cuePlayer = com.opensab.domain.audio.NoCuePlayer,
         ),
+        localNetwork: com.opensab.app.source.garage.LocalNetworkAccess = com.opensab.app.source.garage.LocalNetworkAccess { true },
         appUpdateController: com.opensab.app.source.update.AppUpdateController = com.opensab.app.source.update.AppUpdateController(
             repository = object : com.opensab.domain.update.AppUpdateRepository {
                 override suspend fun checkForUpdate() = Result.success(null)
@@ -797,6 +798,7 @@ class SettingsViewModelTest {
                 garageWebhookClient = garageWebhookClient,
                 garageSecretStore = garageSecretStore,
                 garagePromptController = garagePromptController,
+                localNetwork = localNetwork,
                 appUpdateController = appUpdateController,
             )
         ).also { viewModel ->
@@ -1488,5 +1490,104 @@ class SettingsViewModelTest {
         viewModel.sendIntent(SettingsUiIntent.TestGarageAction(originBAction))
         runCurrent()
         assertEquals(listOf(originBAction.url to "tok-B"), sentRequests)
+    }
+
+    @Test
+    fun garageIntentsNeverPrintTheUrlOrCoordinatesBecauseFailedIntentsAreLogged() {
+        val action = com.opensab.domain.garage.GarageAction(
+            id = "g1",
+            name = "Gate",
+            url = "http://my-house.lan:8123/hook",
+            geofence = com.opensab.domain.garage.GarageGeofence(42.5, -8.5),
+        )
+        for (intent in listOf(SettingsUiIntent.SaveGarageAction(action, null), SettingsUiIntent.TestGarageAction(action))) {
+            val text = intent.toString()
+            assertTrue(text, text.contains("g1"))
+            assertFalse(text, text.contains("my-house") || text.contains("42.5"))
+        }
+    }
+
+    @Test
+    fun savingALocalGarageActionAsksForLocalNetworkOnlyWhenItIsMissing() = runTest {
+        var allowed = false
+        val viewModel = createViewModel(localNetwork = { allowed })
+        val saved = SettingsUiEvent.ShowToast(R.string.settings_garage_saved_toast)
+        val local = com.opensab.domain.garage.GarageAction(id = "g1", name = "Gate", url = "http://ha.local:8123/hook")
+        val remote = local.copy(id = "g2", url = "https://example.com/hook")
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(SettingsUiIntent.SaveGarageAction(local, null))
+            assertEquals(saved, awaitItem())
+            assertEquals(SettingsUiEvent.RequestLocalNetwork, awaitItem())
+
+            viewModel.sendIntent(SettingsUiIntent.LocalNetworkRequestFinished)
+            assertEquals(SettingsUiEvent.ShowToast(R.string.settings_garage_local_network_denied), awaitItem())
+
+            viewModel.sendIntent(SettingsUiIntent.SaveGarageAction(remote, null))
+            assertEquals(saved, awaitItem())
+            allowed = true
+            viewModel.sendIntent(SettingsUiIntent.SaveGarageAction(local, null))
+            assertEquals(saved, awaitItem())
+            runCurrent()
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun testingALocalGarageActionAsksForLocalNetworkAndRunsOnceGranted() = runTest {
+        var allowed = false
+        var sent = 0
+        val action = com.opensab.domain.garage.GarageAction(id = "g1", name = "Gate", url = "https://home.example.com/hook")
+        val viewModel = createViewModel(
+            settingsRepository = FakeSettingsRepository(
+                AppSettings(garage = com.opensab.domain.garage.GarageSettings(actions = listOf(action)))
+            ),
+            garageWebhookClient = { _, _ ->
+                if (allowed) {
+                    sent++
+                    com.opensab.domain.garage.GarageTriggerResult.Success(200)
+                } else {
+                    com.opensab.domain.garage.GarageTriggerResult.Failure(
+                        com.opensab.domain.garage.GarageFailureReason.LOCAL_NETWORK_DENIED
+                    )
+                }
+            },
+            localNetwork = { allowed },
+        )
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(SettingsUiIntent.TestGarageAction(action))
+            assertEquals(SettingsUiEvent.RequestLocalNetwork, awaitItem())
+            assertEquals(0, sent)
+
+            allowed = true
+            viewModel.sendIntent(SettingsUiIntent.LocalNetworkRequestFinished)
+            assertEquals(SettingsUiEvent.ShowToast(R.string.settings_garage_test_success), awaitItem())
+
+            // A second result has no test left to run.
+            viewModel.sendIntent(SettingsUiIntent.LocalNetworkRequestFinished)
+            runCurrent()
+            expectNoEvents()
+            assertEquals(1, sent)
+        }
+    }
+
+    @Test
+    fun garageTestWithALostAnswerTellsTheRiderToCheckTheDoor() = runTest {
+        val action = com.opensab.domain.garage.GarageAction(id = "g1", name = "Gate", url = "https://example.com/hook")
+        val viewModel = createViewModel(
+            settingsRepository = FakeSettingsRepository(
+                AppSettings(garage = com.opensab.domain.garage.GarageSettings(actions = listOf(action)))
+            ),
+            garageWebhookClient = { _, _ ->
+                com.opensab.domain.garage.GarageTriggerResult.Failure(
+                    com.opensab.domain.garage.GarageFailureReason.ANSWER_LOST
+                )
+            },
+        )
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(SettingsUiIntent.TestGarageAction(action))
+            assertEquals(SettingsUiEvent.ShowToast(R.string.settings_garage_test_uncertain), awaitItem())
+        }
     }
 }

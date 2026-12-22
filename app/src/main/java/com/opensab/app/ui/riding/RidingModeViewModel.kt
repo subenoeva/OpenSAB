@@ -49,10 +49,16 @@ class RidingModeViewModel @Inject constructor(
         }
     }
 
-    /** Straight to the alert: a handover the motorcycle has not answered yet cannot hold it up. */
+    /**
+     * A handover the motorcycle has not answered yet holds up neither the end of an alert nor the way
+     * out. An alert nobody has drawn yet does stop the way out, which was meant for what it covers.
+     */
     override fun handleAtOnce(intent: RidingModeUiIntent): Boolean {
-        if (intent !is RidingModeUiIntent.CancelAlert) return false
-        crashAlertController.cancelIfCurrent(intent.runId)
+        when (intent) {
+            is RidingModeUiIntent.CancelAlert -> crashAlertController.cancelIfCurrent(intent.runId)
+            RidingModeUiIntent.Close -> if (!isAlertUp()) sendEvent(RidingModeUiEvent.Close)
+            else -> return false
+        }
         return true
     }
 
@@ -67,15 +73,8 @@ class RidingModeViewModel @Inject constructor(
                 inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken, intent.pressedAt).logRefusal()
             }
 
-            is RidingModeUiIntent.CancelAlert -> Unit // Done in handleAtOnce.
-
-            is RidingModeUiIntent.Back -> when (val back = currentState.stage.back(alertUp = isAlertUp())) {
-                is RidingBack.Press -> press(back.functionId, back.renderToken, intent.pressedAt)
-                RidingBack.Close -> sendEvent(RidingModeUiEvent.Close)
-                RidingBack.Stay -> Unit
-            }
-
-            RidingModeUiIntent.Close -> sendEvent(RidingModeUiEvent.Close)
+            // Done in handleAtOnce.
+            is RidingModeUiIntent.CancelAlert, RidingModeUiIntent.Close -> Unit
 
             RidingModeUiIntent.RequestHandover ->
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

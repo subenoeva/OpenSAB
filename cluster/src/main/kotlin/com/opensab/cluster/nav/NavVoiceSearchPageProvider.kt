@@ -318,14 +318,20 @@ internal class NavVoiceSearchPageProvider(
         )
     )
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         NavVoiceState.Listening -> listOf(
             MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
         )
 
         is NavVoiceState.Confirming -> listOf(
             MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true)
+            MirrorAction(
+                token = MirrorActionToken.OPEN,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                commitsHere = true,
+                subject = face.query
+            )
         )
 
         is NavVoiceState.Launching -> listOf(

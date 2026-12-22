@@ -12,6 +12,7 @@ import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionOrigin
@@ -313,6 +314,45 @@ class VehicleScanViewModelTest {
         assertEquals(mac, failViewModel.uiState.value.pairingAddress)
         failSessions.emit(SabSessionState.Error(BondFailedException(mac, reason = 1)))
         assertNull(failViewModel.uiState.value.pairingAddress)
+    }
+
+    @Test
+    fun `the row follows the stages of the attempt it asked for`() = runTest {
+        val sessions = FakeSabSessions()
+        val repository = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle(mac)) }
+        val viewModel = createViewModel(vehicleRepository = repository, sabSessions = sessions)
+
+        sessions.emit(SabSessionState.Connecting(ConnectionStep.RUNNING_ASSIGNMENT))
+        assertNull("Somebody else's attempt has no row here", viewModel.uiState.value.connectionStep)
+        sessions.emit(SabSessionState.Disconnected)
+
+        viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-BTU-RH10", mac, -60)))
+        assertNull("The phone is still pairing", viewModel.uiState.value.connectionStep)
+        for (step in ConnectionStep.entries) {
+            sessions.emit(SabSessionState.Connecting(step))
+            assertEquals(step, viewModel.uiState.value.connectionStep)
+        }
+
+        sessions.emitConnected(mac)
+        assertNull(viewModel.uiState.value.connectionStep)
+    }
+
+    /** The service takes a moment to stop, and what it says meanwhile belongs to nobody. */
+    @Test
+    fun `a cancelled attempt ignores what still arrives from it`() = runTest {
+        val sessions = FakeSabSessions()
+        val repository = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle(mac)) }
+        val viewModel = createViewModel(vehicleRepository = repository, sabSessions = sessions)
+        viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-BTU-RH10", mac, -60)))
+        sessions.emit(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU))
+
+        viewModel.sendIntent(VehicleScanUiIntent.CancelConnect)
+        sessions.emit(SabSessionState.Connecting(ConnectionStep.ESTABLISHING_SECURITY))
+        sessions.emit(SabSessionState.Error(IllegalStateException("closed")))
+
+        assertNull(viewModel.uiState.value.pairingAddress)
+        assertNull(viewModel.uiState.value.connectionStep)
+        assertNull(viewModel.uiState.value.error)
     }
 
     /**

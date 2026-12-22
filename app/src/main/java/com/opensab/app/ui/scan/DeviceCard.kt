@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabCard
 import com.opensab.app.ui.common.signalGreen
+import com.opensab.app.ui.dashboard.labelRes
+import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.ble.ScannedDevice
 
 @Composable
@@ -42,6 +43,8 @@ internal fun DeviceCard(
     device: ScannedDevice,
     leadingIcon: ImageVector?,
     isPairing: Boolean,
+    /** The stage of the attempt while [isPairing], once there is a link to have stages. */
+    connectionStep: ConnectionStep?,
     isEnabled: Boolean,
     onConnect: () -> Unit,
     onCancel: () -> Unit,
@@ -94,7 +97,7 @@ internal fun DeviceCard(
                         // Pairing runs before the GATT connection and the stack can hold the
                         // BONDED broadcast for seconds; without this the screen looks frozen.
                         text = if (isPairing) {
-                            stringResource(R.string.device_pairing_progress)
+                            stringResource(connectionStep?.labelRes() ?: R.string.device_pairing_progress)
                         } else {
                             device.signalLine()
                         },
@@ -105,22 +108,15 @@ internal fun DeviceCard(
             }
 
             if (isPairing) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                // Bonding can stall indefinitely when the motorcycle never answers, and the card
+                // itself is disabled while it runs: without this the rider has no way out short of
+                // killing the app.
+                IconButton(onClick = onCancel) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cd_cancel_pairing),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    // Bonding can stall indefinitely when the motorcycle never answers, and the
-                    // card itself is disabled while it runs: without this the rider has no way
-                    // out short of killing the app.
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_cancel_pairing),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             } else if (device.isSabCompatible) {
                 Icon(

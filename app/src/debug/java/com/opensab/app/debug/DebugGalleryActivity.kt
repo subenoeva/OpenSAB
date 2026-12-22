@@ -1,14 +1,18 @@
 package com.opensab.app.debug
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import com.opensab.app.debug.scenario.MotoJourney
+import com.opensab.app.debug.scenario.MotoJourneyHost
 import com.opensab.app.debug.scenario.UiScenario
 import com.opensab.app.debug.scenario.UiScenarioHost
 import com.opensab.app.theme.OpenSABTheme
@@ -19,9 +23,18 @@ import com.opensab.app.ui.settings.VehicleProfileDialog
 
 /**
  * Shows one composable on a real device, for the screens a Preview cannot put on an emulator.
- * Picked by the `screen` extra: `icons`, `cluster_question`, `profile_dialog` or a [UiScenario.id].
+ * Picked by the `screen` extra: `icons`, `cluster_question`, `profile_dialog`, `moto_journey` or a
+ * [UiScenario.id]. The journey moves with the `step` extra of a later intent to the same activity,
+ * which is the name of a [MotoJourney.Step].
  */
 class DebugGalleryActivity : ComponentActivity() {
+
+    private val journey by viewModels<MotoJourney>()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_STEP)?.let { journey.perform(MotoJourney.Step.valueOf(it.uppercase())) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +51,7 @@ class DebugGalleryActivity : ComponentActivity() {
                             onSave = {},
                             onDismiss = {}
                         )
+                        SCREEN_MOTO_JOURNEY -> MotoJourneyHost(journey)
                         else -> {
                             val scenario = UiScenario.byId(screen)
                             if (scenario != null) {
@@ -54,6 +68,8 @@ class DebugGalleryActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SCREEN = "screen"
+        const val EXTRA_STEP = "step"
+        const val SCREEN_MOTO_JOURNEY = "moto_journey"
         const val SCREEN_ICONS = "icons"
         const val SCREEN_CLUSTER_QUESTION = "cluster_question"
         const val SCREEN_PROFILE_DIALOG = "profile_dialog"

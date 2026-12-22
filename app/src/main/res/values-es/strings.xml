@@ -97,14 +97,24 @@
     <string name="scan_error_pipeline_failed_detail">La conexión ha fallado: %1$s</string>
 
     <!-- Pantalla del Panel de Control (Dashboard) -->
-    <string name="dashboard_title">Panel de la motocicleta</string>
-    <string name="dashboard_model_connected">Serie: %1$s • SAB conectado</string>
-    <string name="dashboard_no_media_playing">Sin reproducción activa</string>
-    <string name="dashboard_ready_to_project_audio">Listo para proyectar audio</string>
     <string name="dashboard_disconnect_button">Desconectar de la motocicleta</string>
+    <string name="dashboard_status_connected">Conectada</string>
+    <string name="dashboard_status_disconnected">Sin conexión</string>
+    <string name="dashboard_delivery_in_flight">Enviando</string>
+    <string name="dashboard_delivery_confirmed">Entrega confirmada</string>
+    <string name="dashboard_delivery_unconfirmed">Cesión sin confirmar</string>
+    <string name="dashboard_delivery_rejected">Trama rechazada</string>
+    <string name="dashboard_delivery_timed_out">Sin respuesta</string>
+    <string name="dashboard_previous_vehicle">Última motocicleta</string>
+    <string name="dashboard_series">Serie %1$s</string>
+    <string name="dashboard_options">Opciones de la motocicleta</string>
+    <string name="dashboard_preparing">Preparando la pantalla</string>
+    <string name="dashboard_notice">Aviso en el cuadro</string>
+    <string name="dashboard_disconnect_title">¿Desconectar de %1$s?</string>
+    <string name="dashboard_disconnect_desc">El cuadro dejará de mostrar OpenSAB hasta que vuelvas a conectar.</string>
+    <string name="dashboard_disconnect_confirm">Desconectar</string>
 
     <!-- Progreso de Conexión del Panel -->
-    <string name="dashboard_connecting_title">Conectando…</string>
     <string name="dashboard_step_negotiating_mtu">Negociando el tamaño de paquete</string>
     <string name="dashboard_step_establishing_security">Estableciendo la sesión segura</string>
     <string name="dashboard_step_reading_vehicle_identity">Leyendo la identidad de la motocicleta</string>
@@ -450,15 +460,10 @@
     <string name="mirror_action_dismiss">Descartar</string>
     <string name="mirror_action_cancel_alert">Cancelar la alerta</string>
 
-    <!-- Espejo del cuadro: los cuatro estados visuales de la tarjeta -->
-    <string name="mirror_state_idle_title">Espejo apagado</string>
-    <string name="mirror_state_idle_body">Conéctate a una motocicleta para reflejar su cuadro.</string>
-    <string name="mirror_state_cluster_owns_title">El cuadro tiene la pantalla</string>
-    <string name="mirror_state_cluster_owns_body">Se está mostrando el tacómetro nativo. Pide la pantalla para reflejarla y manejarla desde aquí.</string>
+    <!-- Espejo del cuadro: la pantalla que retiene el cuadro y sus iconos de estado -->
     <string name="mirror_state_grant_overdue_body">El cuadro no ha cedido su pantalla. Pulsa la cruceta del manillar: eso la ha liberado otras veces, y descarta el aviso si el cuadro está mostrando uno. Después, pídela de nuevo.</string>
     <string name="mirror_state_request_handover">Tomar la pantalla</string>
     <string name="mirror_state_handover_pending">Esperando al cuadro…</string>
-    <string name="mirror_state_modal_active">El modal tiene la entrada; los controles de la página están inertes.</string>
     <string name="mirror_state_trail_separator"> › </string>
     <string name="mirror_indicator_phone">Teléfono</string>
     <string name="mirror_indicator_navigation">Navegación</string>
@@ -471,12 +476,10 @@
     <string name="mirror_delivery_in_flight">Enviando…</string>
     <string name="mirror_delivery_confirmed">Visible en el cuadro</string>
     <string name="mirror_delivery_handover_unconfirmed">Enviado, pero el cuadro no ha confirmado que cedió la pantalla</string>
-    <string name="mirror_delivery_rejected">Rechazado (estado %1$d, byte %2$s): el cuadro sigue mostrando la pantalla anterior</string>
+    <string name="mirror_delivery_rejected">El cuadro la ha rechazado y sigue mostrando la pantalla anterior</string>
     <string name="mirror_delivery_timed_out">Sin respuesta del cuadro: puede seguir mostrando la pantalla anterior</string>
-    <string name="mirror_delivery_error_position_unknown">desconocido</string>
 
     <!-- Espejo del cuadro: descripciones de contenido -->
-    <string name="cd_mirror_card">Espejo del cuadro de la motocicleta</string>
     <string name="cd_mirror_action">%1$s. Envía la pulsación al cuadro.</string>
     <string name="cd_mirror_action_disabled">%1$s. No disponible ahora mismo.</string>
 

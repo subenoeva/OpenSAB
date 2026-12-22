@@ -95,14 +95,24 @@
     <string name="scan_error_pipeline_failed_detail">Connessione non riuscita: %1$s</string>
 
     <!-- Dashboard Screen -->
-    <string name="dashboard_title">Pannello della moto</string>
-    <string name="dashboard_model_connected">Serie: %1$s • SAB connesso</string>
-    <string name="dashboard_no_media_playing">Nessuna riproduzione</string>
-    <string name="dashboard_ready_to_project_audio">Pronto a mostrare la musica</string>
     <string name="dashboard_disconnect_button">Disconnetti dalla moto</string>
+    <string name="dashboard_status_connected">Connessa</string>
+    <string name="dashboard_status_disconnected">Non connessa</string>
+    <string name="dashboard_delivery_in_flight">Invio in corso</string>
+    <string name="dashboard_delivery_confirmed">Consegna confermata</string>
+    <string name="dashboard_delivery_unconfirmed">Cessione non confermata</string>
+    <string name="dashboard_delivery_rejected">Frame rifiutato</string>
+    <string name="dashboard_delivery_timed_out">Nessuna risposta</string>
+    <string name="dashboard_previous_vehicle">Ultima moto</string>
+    <string name="dashboard_series">Serie %1$s</string>
+    <string name="dashboard_options">Opzioni della moto</string>
+    <string name="dashboard_preparing">Preparazione dello schermo</string>
+    <string name="dashboard_notice">Avviso sul cruscotto</string>
+    <string name="dashboard_disconnect_title">Vuoi disconnetterti da %1$s?</string>
+    <string name="dashboard_disconnect_desc">Il cruscotto non mostrerà più OpenSAB finché non ti riconnetti.</string>
+    <string name="dashboard_disconnect_confirm">Disconnetti</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_connecting_title">Connessione…</string>
     <string name="dashboard_step_negotiating_mtu">Negoziazione della dimensione dei pacchetti</string>
     <string name="dashboard_step_establishing_security">Apertura della sessione sicura</string>
     <string name="dashboard_step_reading_vehicle_identity">Lettura dell\'identità della moto</string>
@@ -448,15 +458,10 @@
     <string name="mirror_action_dismiss">Ignora</string>
     <string name="mirror_action_cancel_alert">Annulla l\'allarme</string>
 
-    <!-- Dashboard mirror: the four visual states of the card -->
-    <string name="mirror_state_idle_title">Specchio disattivato</string>
-    <string name="mirror_state_idle_body">Connettiti a una moto per vedere qui il suo cruscotto.</string>
-    <string name="mirror_state_cluster_owns_title">Lo schermo è del cruscotto</string>
-    <string name="mirror_state_cluster_owns_body">È visibile il contagiri originale. Richiedi lo schermo per vederlo e comandarlo da qui.</string>
+    <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Premi la croce direzionale sul manubrio: altre volte lo ha sbloccato, e chiude l\'avviso se il cruscotto ne sta mostrando uno. Poi richiedilo di nuovo.</string>
     <string name="mirror_state_request_handover">Prendi lo schermo</string>
     <string name="mirror_state_handover_pending">In attesa del cruscotto…</string>
-    <string name="mirror_state_modal_active">C\'è un avviso in primo piano; i comandi della pagina sono inattivi.</string>
     <string name="mirror_state_trail_separator"> › </string>
     <string name="mirror_indicator_phone">Telefono</string>
     <string name="mirror_indicator_navigation">Navigazione</string>
@@ -469,12 +474,10 @@
     <string name="mirror_delivery_in_flight">Invio…</string>
     <string name="mirror_delivery_confirmed">Visibile sul cruscotto</string>
     <string name="mirror_delivery_handover_unconfirmed">Inviato, ma il cruscotto non ha confermato di aver ceduto lo schermo</string>
-    <string name="mirror_delivery_rejected">Rifiutato (stato %1$d, byte %2$s): il cruscotto mostra ancora la schermata precedente</string>
+    <string name="mirror_delivery_rejected">Rifiutato dal cruscotto, che mostra ancora la schermata precedente</string>
     <string name="mirror_delivery_timed_out">Nessuna risposta dal cruscotto: potrebbe mostrare ancora la schermata precedente</string>
-    <string name="mirror_delivery_error_position_unknown">sconosciuto</string>
 
     <!-- Dashboard mirror: content descriptions -->
-    <string name="cd_mirror_card">Specchio del cruscotto della moto</string>
     <string name="cd_mirror_action">%1$s. Invia la pressione al cruscotto.</string>
     <string name="cd_mirror_action_disabled">%1$s. Al momento non disponibile.</string>
 

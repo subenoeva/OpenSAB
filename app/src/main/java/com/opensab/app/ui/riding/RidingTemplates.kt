@@ -348,7 +348,7 @@ private fun Hours(hours: List<MirrorForecastHour>, unit: String) {
 }
 
 @StringRes
-private fun CallStatus.labelRes(): Int? = when (this) {
+internal fun CallStatus.labelRes(): Int? = when (this) {
     CallStatus.RINGING -> R.string.riding_call_ringing
     CallStatus.ACTIVE -> R.string.riding_call_active
     CallStatus.DISCONNECTED -> R.string.riding_call_ended

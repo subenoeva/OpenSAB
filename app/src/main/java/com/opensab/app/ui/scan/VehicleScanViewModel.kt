@@ -114,7 +114,8 @@ class VehicleScanViewModel @Inject constructor(
 
                 if (currentState.pairingAddress != null) {
                     when (state) {
-                        is SabSessionState.Connected -> updateState { copy(pairingAddress = null) }
+                        is SabSessionState.Connected -> updateState { copy(pairingAddress = null, connectionStep = null) }
+                        is SabSessionState.Connecting -> updateState { copy(connectionStep = state.step) }
                         is SabSessionState.Error -> failWith(scanErrorFor(state.cause))
                         else -> Unit
                     }
@@ -187,13 +188,13 @@ class VehicleScanViewModel @Inject constructor(
      */
     private fun connectToDevice(device: ScannedDevice) {
         bleScanner.stopScan()
-        updateState { copy(pairingAddress = device.address, error = null) }
+        updateState { copy(pairingAddress = device.address, connectionStep = null, error = null) }
         sessionLauncher.start(device.address, SessionOrigin.SCANNER)
     }
 
     private fun cancelConnect() {
         sessionLauncher.stop(SessionOrigin.SCANNER)
-        updateState { copy(pairingAddress = null) }
+        updateState { copy(pairingAddress = null, connectionStep = null) }
     }
 
     private fun scanErrorFor(cause: Throwable): ScanError = when (cause) {
@@ -205,7 +206,7 @@ class VehicleScanViewModel @Inject constructor(
 
     /** Leaves [error] on the banner and pushes it once as a toast; the screen words both. */
     private fun failWith(error: ScanError) {
-        updateState { copy(pairingAddress = null, error = error) }
+        updateState { copy(pairingAddress = null, connectionStep = null, error = error) }
         sendEvent(VehicleScanUiEvent.ShowError(error))
     }
 }

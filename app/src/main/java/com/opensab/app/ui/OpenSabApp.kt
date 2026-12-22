@@ -295,7 +295,6 @@ private fun OpenSabNavigation(
                 },
                 updateBanner = {
                     if (updateState.shouldShowBanner()) {
-                        Spacer(modifier = Modifier.height(12.dp))
                         AppUpdateBanner(
                             state = updateState.updateState,
                             onOpenSheet = updateViewModel::openSheet,

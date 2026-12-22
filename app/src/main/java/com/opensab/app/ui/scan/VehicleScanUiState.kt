@@ -1,5 +1,6 @@
 package com.opensab.app.ui.scan
 
+import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.ble.ScannedDevice
 import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.KnownVehicle
@@ -37,6 +38,9 @@ data class VehicleScanUiState(
     val scannedDevices: List<ScannedDevice> = emptyList(),
     val knownVehicles: List<KnownVehicle> = emptyList(),
     val pairingAddress: String? = null,
+
+    /** Where the attempt on [pairingAddress] is; null while the phone is still pairing. */
+    val connectionStep: ConnectionStep? = null,
     val error: ScanError? = null,
 
     /** Set only for a device with no stored identity: nothing on the link reports the cluster. */

@@ -461,12 +461,10 @@ class SessionHarness(
     ).also { viewModelStore.put(SCAN_KEY, it) }
 
     fun dashboardViewModel(): DashboardViewModel = DashboardViewModel(
-        musicManager = music,
         handoverCoordinator = handoverCoordinator,
         sabSessions = sessions,
         sessionLauncher = sessionLauncher,
         projectionMirror = mirror,
-        inputDispatcher = inputDispatcher,
         crashAlertController = crashAlertController,
         permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)

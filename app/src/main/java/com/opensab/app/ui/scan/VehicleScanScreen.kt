@@ -163,6 +163,7 @@ fun VehicleScanScreen(
                             device = scannedDevice,
                             leadingIcon = vehicle.bodyStyle.icon(),
                             isPairing = state.isPairing(vehicle.macAddress),
+                            connectionStep = state.connectionStep,
                             isEnabled = state.canConnect,
                             onConnect = { onIntent(VehicleScanUiIntent.ConnectToDevice(scannedDevice)) },
                             onCancel = { onIntent(VehicleScanUiIntent.CancelConnect) }
@@ -205,6 +206,7 @@ fun VehicleScanScreen(
                             device = device,
                             leadingIcon = null,
                             isPairing = state.isPairing(device.address),
+                            connectionStep = state.connectionStep,
                             isEnabled = state.canConnect,
                             onConnect = { onIntent(VehicleScanUiIntent.ConnectToDevice(device)) },
                             onCancel = { onIntent(VehicleScanUiIntent.CancelConnect) }

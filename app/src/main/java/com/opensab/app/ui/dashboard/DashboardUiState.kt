@@ -3,16 +3,19 @@ package com.opensab.app.ui.dashboard
 import androidx.annotation.StringRes
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
-import com.opensab.domain.music.MusicState
-import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.vehicle.KnownVehicle
 
 data class DashboardUiState(
     val sessionState: SabSessionState = SabSessionState.Disconnected,
     val activeVehicle: KnownVehicle? = null,
-    val musicState: MusicState = MusicState(),
+    /** Which connection this is, counted by the ViewModel. It names nothing outside of it. */
+    val sessionGeneration: Long = 0,
     val mirrorState: MirrorState = MirrorState.Idle,
+
+    /** From the controller that owns it, not from the mirror: it goes on whatever the cluster shows. */
+    val alert: AlertSnapshot = AlertSnapshot.NONE,
 
     /**
      * Defaults to `true`, unlike [com.opensab.app.ui.scan.VehicleScanUiState.blePermissionsGranted]: the
@@ -24,19 +27,10 @@ data class DashboardUiState(
 )
 
 sealed interface DashboardUiIntent {
-    data object Disconnect : DashboardUiIntent
+    /** Confirmed for the session with this [sessionGeneration], and void for any other. */
+    data class Disconnect(val sessionGeneration: Long) : DashboardUiIntent
 
-    /**
-     * A tap on a mirrored zone, carrying the very press that zone stands for. [pressedAt] is when
-     * the finger went down, on the clock of [System.nanoTime].
-     */
-    data class MirrorAction(
-        val functionId: FunctionId,
-        val renderToken: Long,
-        val pressedAt: Long
-    ) : DashboardUiIntent
-
-    /** Cancel on a mirrored crash alert, naming the one that was drawn. It is not a cluster press. */
+    /** Cancel on a crash alert, naming the one that was drawn. It is not a cluster press. */
     data class CancelCrashAlert(val runId: AlertRunId) : DashboardUiIntent
 
     /** The rider asking the cluster to hand the screen over. Never implicit. */

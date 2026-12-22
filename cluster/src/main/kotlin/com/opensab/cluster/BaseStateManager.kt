@@ -521,7 +521,7 @@ class BaseStateManager(
     private fun isStillDrawn(touch: HandlebarEvent.ItemSelected): Boolean {
         val drawing = drawingTouched(touch.renderToken) ?: return false
         val drawn = drawing.page.entryAt(touch.index) ?: return false
-        return drawn.subject == stack.peek()?.mirror()?.entryAt(touch.index)?.subject || redrawInstead(drawing)
+        return drawn.subject == stack.peek()?.let(::mirrorOf)?.entryAt(touch.index)?.subject || redrawInstead(drawing)
     }
 
     /** The page changed under the touch. It is drawn again, so that the next one is made on what is there. */
@@ -592,7 +592,10 @@ class BaseStateManager(
         apply(NavigationAction.Next(target))
     }
 
-    /** The mirror's mute zone emits the same key, so it has to name what that key does now. */
+    /**
+     * What is drawn of [page]. The mirror's mute zone emits the same key, so it has to name what that key
+     * does now. Whatever compares a drawing with the page goes through here too, or the two never match.
+     */
     private fun mirrorOf(page: PageProvider): MirrorPage {
         val mirrored = page.mirror()
         val label = holdDownLabelOn(page) ?: return mirrored
@@ -614,7 +617,7 @@ class BaseStateManager(
     private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
         accepted?.let {
             it.page === page && it.hold == currentHold?.value && press.pressedAt > it.since &&
-                page.render(MIRROR_REQUEST_ID) == it.content && page.mirror().subjects() == it.subjects
+                page.render(MIRROR_REQUEST_ID) == it.content && mirrorOf(page).subjects() == it.subjects
         } ?: false
 
     private val isWaitingForReceipt: Boolean

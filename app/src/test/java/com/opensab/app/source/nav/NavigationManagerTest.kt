@@ -7,6 +7,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationManager
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.OwnRouteGuidance
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -52,37 +53,35 @@ class NavigationManagerTest {
     }
 
     /**
-     * Unlike `CallNotificationBus`, `NavigationNotificationBus` replays nothing. An instruction
-     * posted before the source starts must not reach a collector that only starts listening
-     * afterwards. Built through `OrchestratorModule.provideNavManager`, the same factory the app's
-     * graph uses.
+     * Guidance is a state: what an app posted before the source started is still going on, unless a
+     * removal came after it. Built through `OrchestratorModule.provideNavManager`, the same factory
+     * the app's graph uses.
      *
      * A plain `runTest`, not the class's `UnconfinedTestDispatcher` scope: the standard dispatcher
      * queues work the way the session thread does in production, so `post` before `start` is really
      * unobserved and not merely undispatched yet.
      */
     @Test
-    fun anInstructionPostedBeforeStartIsNotReplayed() = runTest {
+    fun guidancePostedBeforeStartIsFoundUnlessItEnded() = runTest {
         val bus = NotificationModule.provideNavigationNotificationBus()
-        val navManager: NavigationManager = OrchestratorModule.provideNavManager(bus)
-
-        bus.post(
-            NavInstruction(
-                title = "A 500 m",
-                streetName = "Paseo de la Castellana",
-                distanceFormatted = "500 m",
-                maneuver = ManeuverType.ROUNDABOUT
-            )
+        val navManager: NavigationManager = OrchestratorModule.provideNavManager(bus, OwnRouteGuidance.None)
+        val instruction = NavInstruction(
+            title = "A 500 m",
+            streetName = "Paseo de la Castellana",
+            distanceFormatted = "500 m",
+            maneuver = ManeuverType.ROUNDABOUT
         )
 
+        bus.post(instruction)
         navManager.start(backgroundScope)
         runCurrent()
+        assertEquals(instruction, navManager.currentInstruction.value)
+        navManager.stop()
 
-        assertNull(
-            "the navigation bus replays nothing: an instruction posted before start is gone",
-            navManager.currentInstruction.value
-        )
-
+        bus.post(null)
+        navManager.start(backgroundScope)
+        runCurrent()
+        assertNull(navManager.currentInstruction.value)
         navManager.stop()
     }
 }

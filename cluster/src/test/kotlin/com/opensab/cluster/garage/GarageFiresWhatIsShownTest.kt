@@ -7,6 +7,7 @@ import com.opensab.cluster.NoInterruptions
 import com.opensab.cluster.PageProvider
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
@@ -33,6 +34,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /** ▶ opens a door, so it may only fire the action the cluster accepted and is showing. */
@@ -181,23 +183,40 @@ class GarageFiresWhatIsShownTest {
     /** Same name and id, so nothing on the cluster says the door now does something else. */
     @Test
     fun `a press on a door edited before it is read fires nothing until pressed again`() {
-        for (edit in edits) for (byHolding in listOf(false, true)) for (fromPhone in listOf(false, true)) runTest {
+        for (edit in edits) for (byHolding in listOf(false, true)) runTest {
             fired.clear()
             actions.value = listOf(door, gate)
             openGarage(byHolding)
-            val case = "${edit(door)}, byHolding=$byHolding, fromPhone=$fromPhone"
+            val case = "${edit(door)}, byHolding=$byHolding"
 
-            if (fromPhone) {
-                input.injectMirrorPress(FunctionId.SELECT, (mirror.state.value as MirrorState.Projecting).renderToken)
-            } else {
-                input.press(FunctionId.SELECT)
-            }
+            input.press(FunctionId.SELECT)
             actions.value = listOf(edit(door), gate)
             runCurrent()
             assertEquals(case, emptyList<GarageAction>(), fired)
 
             press(FunctionId.SELECT)
             assertEquals(case, listOf(edit(door)), fired)
+        }
+    }
+
+    /** A door is for the handlebar. The phone still says which one it would open. */
+    @Test
+    fun `a tap on the phone never fires, however the page was opened`() {
+        for (byHolding in listOf(false, true)) test {
+            fired.clear()
+            openGarage(byHolding)
+            val shown = mirror.state.value as MirrorState.Projecting
+            val open = shown.page.actions.single { it.functionId == FunctionId.SELECT }
+            assertEquals(listOf("Door", "1/2"), shown.page.lines)
+            assertEquals(MirrorPurpose.TriggerGarage(door.id), open.purpose)
+            assertNotNull(open.subject)
+
+            input.injectMirrorPress(FunctionId.SELECT, shown.renderToken)
+            runCurrent()
+            assertEquals("byHolding=$byHolding", emptyList<GarageAction>(), fired)
+
+            press(FunctionId.SELECT)
+            assertEquals("byHolding=$byHolding", listOf(door), fired)
         }
     }
 

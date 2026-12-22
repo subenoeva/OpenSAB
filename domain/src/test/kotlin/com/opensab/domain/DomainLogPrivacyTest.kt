@@ -24,6 +24,14 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotification
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.route.GpxReadResult
+import com.opensab.domain.nav.route.GpxRoute
+import com.opensab.domain.nav.route.RouteFollowState
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteKind
+import com.opensab.domain.nav.route.RoutePhase
+import com.opensab.domain.nav.route.RoutePoint
+import com.opensab.domain.nav.route.RouteStatus
 import com.opensab.domain.notifications.ListenedNotification
 import com.opensab.domain.notifications.NotificationPerson
 import com.opensab.domain.ride.Fix
@@ -112,7 +120,15 @@ class DomainLogPrivacyTest {
         val garage = GarageAction("id", NAME, URL, body = TEXT, geofence = GarageGeofence(LATITUDE, LONGITUDE))
         val safety = CrashAlertSettings(emergencyContactName = NAME, emergencyContactPhone = PHONE)
         val mileage = SegmentMileage("segment", MAC, 10.0)
+        val point = RoutePoint(LatLon(LATITUDE, LONGITUDE), STREET)
+        val route = GpxRoute(NAME, RouteKind.TRACK, listOf(point), listOf(point))
+        val guidance = RouteGuidance(RouteStatus.ON_ROUTE, 120.0, 90.0, STREET)
         val models = listOf(
+            point,
+            route,
+            GpxReadResult.Success(route),
+            guidance,
+            RouteFollowState(RoutePhase.FOLLOWING, NAME, guidance),
             target,
             CallMenuGates(true, listOf(target)),
             MessageMenuGates(true, listOf(target)),

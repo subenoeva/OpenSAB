@@ -302,9 +302,10 @@ private fun LivePage(
     severalFingers: () -> Boolean,
     onIntent: (RidingModeUiIntent) -> Unit
 ) {
-    // Where the rider has turned the list to, until the cursor or the list itself changes.
+    // Where the rider has turned the list to, until the cursor or the list itself changes. The names tell
+    // that and not the subjects: an entry may open something else without having moved.
     val items = mirror.page.content as? MirrorContent.Items
-    var turned by remember(mirror.mount, items?.selectedIndex, items?.entries?.map { it.subject }) {
+    var turned by remember(mirror.mount, items?.selectedIndex, items?.entries?.map { it.title }) {
         mutableStateOf<IntRange?>(null)
     }
     val focusInSight = turned?.let { rows -> items != null && items.selectedIndex in rows } ?: true

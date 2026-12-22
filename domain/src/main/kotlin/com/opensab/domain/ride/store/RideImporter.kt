@@ -10,7 +10,8 @@ data class RideToImport(val document: RideDocument, val segments: List<SegmentTo
 
 /** Rides written aside, complete and invisible, waiting for [RideImporter.commit] or [RideImporter.discard]. */
 class StagedImport internal constructor(
-    internal val folder: String,
+    /** Names this import, also after a restart: see [RideImporter.isCommitted]. */
+    val folder: String,
     /** What the commit will add. */
     val rides: List<RideDocument>,
     /** Rides skipped because the phone already has them. */
@@ -22,10 +23,20 @@ interface RideImporter {
     /** Writes [rides] aside, one at a time. A failure, its own or the sequence's, leaves nothing behind. */
     suspend fun stage(rides: Sequence<RideToImport>): StagedImport
 
-    /** @throws java.io.IOException when the rides could not be added; none was. */
+    /**
+     * Leaves a receipt that [isCommitted] reads, until [discard] or [forgetReceipts] drops it.
+     * @throws java.io.IOException when the rides could not be added; none was.
+     */
     suspend fun commit(staged: StagedImport)
 
+    /** Drops what was staged and never committed, or the receipt of what was. */
     fun discard(staged: StagedImport)
+
+    /** Whether the import named [folder] took effect, asked by whoever has to finish or undo the rest of it. */
+    suspend fun isCommitted(folder: String): Boolean
+
+    /** Drops the receipts nobody came back for. */
+    fun forgetReceipts()
 }
 
 /** What names a ride or a segment on disk. It becomes a folder, so an id from outside has to match. */

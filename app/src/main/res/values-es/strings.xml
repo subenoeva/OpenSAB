@@ -863,6 +863,8 @@
     <string name="backup_done_imported">Rutas importadas.</string>
     <string name="backup_nothing_new">Todas las rutas de esos archivos ya están en este móvil.</string>
     <string name="backup_error_save">No se pudo guardar la copia. Comprueba el espacio libre e inténtalo de nuevo.</string>
+    <string name="backup_error_save_too_large">No se guardó la copia: tus datos superan lo que cabe en una copia. Acorta los cuerpos de webhook o las respuestas rápidas muy largas e inténtalo de nuevo.</string>
+    <string name="backup_error_save_check">No se guardó la copia: no pasó su propia comprobación.</string>
     <string name="backup_error_open">No se pudo leer el archivo. No se ha cambiado nada.</string>
     <string name="backup_error_not_backup">No es una copia de OpenSAB. No se ha cambiado nada.</string>
     <string name="backup_error_newer">Esta copia se hizo con una versión más reciente de OpenSAB. Actualiza la app e inténtalo de nuevo.</string>

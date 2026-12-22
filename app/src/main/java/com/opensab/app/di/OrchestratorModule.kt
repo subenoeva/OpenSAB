@@ -24,6 +24,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.audio.CuePlayer
+import com.opensab.domain.backup.LocalBackup
 import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
@@ -341,6 +342,7 @@ object OrchestratorModule {
         localAiEngine: LocalAiEngine,
         rideRecorder: RideRecorder,
         rideSink: RideCommandSink,
+        localBackup: LocalBackup,
         crashDetectionParticipant: com.opensab.cluster.safety.CrashDetectionParticipant,
         garageGeofenceParticipant: com.opensab.cluster.garage.GarageGeofenceParticipant,
     ): List<SessionParticipant> = listOf(
@@ -368,7 +370,7 @@ object OrchestratorModule {
         KnownVehicleParticipant(vehicleRepository),
         crashDetectionParticipant,
         garageGeofenceParticipant,
-        RideParticipant(rideRecorder, RideModule.retentionOf(rideSink, settingsRepository))
+        RideParticipant(rideRecorder, RideModule.retentionOf(rideSink, settingsRepository, localBackup::recover))
     )
 
     @Provides

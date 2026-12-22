@@ -4,6 +4,7 @@ import com.opensab.app.source.ai.MemoryPressureObserver
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
+import com.opensab.domain.backup.LocalBackup
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
@@ -22,7 +23,11 @@ import com.opensab.logging.journal.NoSessionJournal
 import com.opensab.logging.journal.SessionJournal
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -77,6 +82,10 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var autoRideSummaryCoordinator: Lazy<AutoRideSummaryCoordinator>
 
+    /** Lazy like the ride store it opens. */
+    @Inject
+    lateinit var localBackup: Lazy<LocalBackup>
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -102,6 +111,7 @@ class OpenSabApplication : Application() {
         Timber.plant(FileLoggingTree(journal))
         journalRecordingSwitch.get().start(journal::setEnabled)
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }
         rideSavedNotifier.get().start()
         appUpdateNotifier.get().start()
         autoRideSummaryCoordinator.get().start()

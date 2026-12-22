@@ -3,6 +3,7 @@ package com.opensab.domain.backup
 import com.opensab.domain.ride.importer.RideImportRules
 import com.opensab.domain.ride.store.InvalidTrackException
 import com.opensab.domain.ride.store.RideEventCodec
+import com.opensab.domain.ride.store.RideIds
 import com.opensab.domain.ride.store.RideJson
 import com.opensab.domain.ride.store.RideToImport
 import com.opensab.domain.ride.store.SegmentToImport
@@ -46,6 +47,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
             index()
             settings = decode(AppSettings.serializer(), BackupFormat.SETTINGS)
             sensitive = if (BackupFormat.SENSITIVE in entries) decode(SensitiveSettings.serializer(), BackupFormat.SENSITIVE) else null
+            if (sensitive?.isValid() == false) throw BackupException(BackupProblem.DAMAGED)
             if (rideIds().size != manifest.rides) throw BackupException(BackupProblem.DAMAGED)
         } catch (e: Throwable) {
             zip.close()
@@ -78,16 +80,29 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
     private fun rideIds(): List<String> =
         entries.keys.filter { it.startsWith("rides/") && it.endsWith("/${BackupFormat.RIDE}") }.map { it.split('/')[1] }
 
-    /** Every ride, read and checked as it is asked for. Consumed whole, it also proves no file was left unclaimed. */
+    /** An action id is half of the name its token is stored under, so it is held to the same rule as a ride's. */
+    private fun SensitiveSettings.isValid(): Boolean {
+        val ids = garage.actions.map { it.id }
+        return ids.all(RideIds::isValid) && ids.toSet().size == ids.size
+    }
+
+    /** Every ride, read and checked as it is asked for. Consumed whole, it also proves that nothing is missing or left over. */
     fun rides(): Sequence<RideToImport> = sequence {
         val claimed = mutableSetOf(BackupFormat.MANIFEST, BackupFormat.SETTINGS, BackupFormat.SENSITIVE)
-        for (id in rideIds()) yield(ride(id, claimed))
-        if (!claimed.containsAll(entries.keys)) throw BackupException(BackupProblem.DAMAGED)
+        var fixes = 0L
+        var events = 0L
+        for (id in rideIds()) {
+            val ride = ride(id, claimed)
+            fixes += ride.segments.sumOf { it.fixes.size }
+            events += ride.segments.sumOf { it.events.size }
+            yield(ride)
+        }
+        if (!claimed.containsAll(entries.keys) || fixes != manifest.fixes || events != manifest.events) throw BackupException(BackupProblem.DAMAGED)
     }
 
     private fun ride(id: String, claimed: MutableSet<String>): RideToImport {
         val rideName = BackupFormat.ride(id, BackupFormat.RIDE).also { claimed += it }
-        val document = damagedIfItThrows { RideJson.decodeRide(text(rideName, limits.jsonBytes)) }
+        val document = damagedIfItThrows { RideJson.decodeRide(text(rideName)) }
         val ids = document.segmentIds
         if (document.id != id || ids.size > RideImportRules.MAX_SEGMENTS || ids.toSet().size != ids.size) throw BackupException(BackupProblem.DAMAGED)
         var fixes = 0
@@ -105,8 +120,8 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         val segmentName = BackupFormat.segment(rideId, id, BackupFormat.SEGMENT).also { claimed += it }
         val trackName = BackupFormat.segment(rideId, id, BackupFormat.TRACK).also { claimed += it }
         val eventsName = BackupFormat.segment(rideId, id, BackupFormat.EVENTS).also { claimed += it }
-        val document = damagedIfItThrows { RideJson.decodeSegment(text(segmentName, limits.jsonBytes)) }
-        val bytes = bytes(trackName, limits.trackBytes)
+        val document = damagedIfItThrows { RideJson.decodeSegment(text(segmentName)) }
+        val bytes = bytes(trackName)
         val fixes = try {
             TrackCodec.decode(bytes).fixes
         } catch (e: UnsupportedTrackVersionException) {
@@ -115,14 +130,18 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
             throw BackupException(BackupProblem.DAMAGED, e)
         }
         if (document.id != id || fixes.isEmpty() || TrackCodec.completeLength(bytes.size) != bytes.size) throw BackupException(BackupProblem.DAMAGED)
-        val events = if (eventsName in entries) RideEventCodec.decodeLines(text(eventsName, limits.eventsBytes)).events else emptyList()
+        val events = if (eventsName in entries) {
+            RideEventCodec.decodeLines(text(eventsName)).also { if (it.corruptLines > 0) throw BackupException(BackupProblem.DAMAGED) }.events
+        } else {
+            emptyList()
+        }
         // The end decides which ride the next one continues, so it stays by the track.
         val end = document.endMillis.coerceIn(fixes.last().timeMillis, fixes.last().timeMillis + RideImportRules.FUTURE_MARGIN_MILLIS)
         return SegmentToImport(document.copy(endMillis = end), fixes, events)
     }
 
     private fun <T> decode(serializer: DeserializationStrategy<T>, name: String): T =
-        damagedIfItThrows { BackupFormat.json.decodeFromString(serializer, text(name, limits.jsonBytes)) }
+        damagedIfItThrows { BackupFormat.json.decodeFromString(serializer, text(name)) }
 
     private fun <T> damagedIfItThrows(block: () -> T): T = try {
         block()
@@ -131,9 +150,10 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         throw BackupException(BackupProblem.DAMAGED)
     }
 
-    private fun text(name: String, max: Int): String = bytes(name, max).decodeToString()
+    private fun text(name: String): String = bytes(name).decodeToString()
 
-    private fun bytes(name: String, max: Int): ByteArray {
+    private fun bytes(name: String): ByteArray {
+        val max = limits.forEntry(name)
         val entry = entries[name] ?: throw BackupException(BackupProblem.DAMAGED)
         val out = ByteArrayOutputStream()
         try {

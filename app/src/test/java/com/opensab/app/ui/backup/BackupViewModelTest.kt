@@ -69,7 +69,7 @@ class BackupViewModelTest {
         val settings = FakeSettingsRepository(initial)
         val root = folder.root.resolve(name)
         val store = FileRideStore(root, scope) { "$name-ride" }
-        val viewModel = mainDispatcherRule.register(BackupViewModel(LocalBackup(settings, InMemoryGarageSecretStore(), store, store, { START + 86_400_000 }), files))
+        val viewModel = mainDispatcherRule.register(BackupViewModel(LocalBackup(settings, InMemoryGarageSecretStore(), store, store, folder.root.resolve("$name.restore"), { START + 86_400_000 }), files))
 
         fun send(intent: BackupUiIntent, until: (BackupUiState) -> Boolean): BackupUiState = runBlocking {
             viewModel.sendIntent(intent)
@@ -133,6 +133,18 @@ class BackupViewModelTest {
         assertTrue(state.result!!.failed)
         assertEquals(R.string.backup_error_save, line(state))
         assertFalse("doc" in documents)
+    }
+
+    @Test
+    fun aBackupTooLargeToReadBackIsSaidWhenSaving() {
+        val phone = Phone("phone", AppSettings(quickReplies = listOf("x".repeat(1024 * 1024))))
+        documents["new"] = ByteArray(0)
+        documents["older"] = "an older backup".toByteArray()
+        for (document in listOf("new", "older")) {
+            val state = phone.send(BackupUiIntent.Export(document)) { it.result != null }
+            assertEquals(R.string.backup_error_save_too_large, line(state))
+        }
+        assertEquals("the empty one goes, the older one stays", setOf("older"), documents.keys)
     }
 
     @Test

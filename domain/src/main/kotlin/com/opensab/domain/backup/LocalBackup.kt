@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -53,11 +55,35 @@ class LocalBackup(
     private val secrets: GarageSecretStore,
     private val library: RideLibrary,
     private val importer: RideImporter,
+    /** Exists only while a restore is under way. */
+    private val journal: File,
     private val clock: () -> Long,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
+    private val restoring = Mutex()
+    private var settled = false
+
+    /**
+     * Finishes or undoes a restore that the death of the process cut. Cheap once it has run, so
+     * whatever acts on the settings by itself calls it first. False while it could not be done.
+     */
+    suspend fun recover(): Boolean = restoring.withLock {
+        if (settled) return@withLock true
+        withContext(NonCancellable + io) {
+            try {
+                settle()
+                true
+            } catch (e: Exception) {
+                Log.e("A restore that was cut could not be settled yet: %s", e::class.java.simpleName)
+                false
+            }
+        }
+    }
+
+    /** @throws BackupException when the backup would not read back: it is read whole before it is given for good. */
     suspend fun write(file: File, includeSensitive: Boolean): BackupWritten = withContext(io) {
+        requireSettled()
         library.flush()
         val current = settings.getSettings()
         var written = 0
@@ -72,6 +98,9 @@ class LocalBackup(
             }
             backup.finish()
         }
+        BackupReader(file, clock()).use { backup ->
+            for (ride in backup.rides()) currentCoroutineContext().ensureActive()
+        }
         Log.i("Backup written: %d ride(s), %d incomplete", written, incomplete)
         BackupWritten(written, incomplete)
     }
@@ -85,6 +114,7 @@ class LocalBackup(
 
     /** @throws BackupException when [file] is not a backup this version can bring back whole. */
     suspend fun read(file: File): PendingImport.Backup = withContext(io) {
+        requireSettled()
         BackupReader(file, clock()).use { backup ->
             val staged = importer.stage(backup.rides())
             val retention = backup.settings.rides.retention
@@ -95,6 +125,7 @@ class LocalBackup(
 
     /** A file that cannot be read is counted and the others go on. @throws GpxException when none could. */
     suspend fun readGpx(files: List<() -> InputStream>): PendingImport.Gpx = withContext(io) {
+        requireSettled()
         val refused = mutableListOf<GpxProblem>()
         val now = clock()
         val rides = files.asSequence().flatMap { open ->
@@ -118,40 +149,89 @@ class LocalBackup(
 
     fun discard(pending: PendingImport) = importer.discard(pending.staged)
 
-    /** All of it or none: a failure puts back the settings and tokens there were. Leaving the screen does not stop it. */
-    suspend fun apply(pending: PendingImport) = withContext(NonCancellable + io) {
-        when (pending) {
-            is PendingImport.Gpx -> importer.commit(pending.staged)
-            is PendingImport.Backup -> restore(pending)
+    private suspend fun requireSettled() {
+        if (!recover()) throw IOException("An earlier restore is not settled")
+    }
+
+    /**
+     * All of it or none, also if the process dies: [recover] then finishes it or undoes it. Leaving
+     * the screen does not stop it.
+     */
+    suspend fun apply(pending: PendingImport) = restoring.withLock {
+        withContext(NonCancellable + io) {
+            when (pending) {
+                is PendingImport.Gpx -> {
+                    importer.commit(pending.staged)
+                    importer.discard(pending.staged)
+                }
+                is PendingImport.Backup -> restore(pending)
+            }
         }
     }
 
+    /**
+     * The commit of the rides is the moment the restore takes effect. Everything before it can be
+     * undone from the journal and the tokens put aside; everything after it is only tidying up.
+     */
     private suspend fun restore(pending: PendingImport.Backup) {
-        val before = settings.getSettings()
+        settle()
         val incoming = pending.sensitive?.garage?.actions.orEmpty()
-        val undo = mutableListOf<() -> Unit>()
+        val entry = RestoreJournal(pending.staged.folder, settings.getSettings(), incoming.map { TokenSlot(it.id, it.url) })
+        settled = false
         try {
-            for (action in incoming) {
-                val previous = secrets.getToken(action.id, action.url)
-                undo += { secrets.setToken(action.id, action.url, previous) }
-                secrets.setToken(action.id, action.url, pending.sensitive?.tokens?.get(action.id))
-            }
+            RestoreJournal.save(journal, entry)
+            for (slot in entry.replaced) secrets.setToken(slot.undoId, slot.url, secrets.getToken(slot.actionId, slot.url))
+            RestoreJournal.save(journal, entry.copy(applying = true))
+            for (slot in entry.replaced) secrets.setToken(slot.actionId, slot.url, pending.sensitive?.tokens?.get(slot.actionId))
             settings.updateSettings { BackupSettings.merge(it, pending.settings, pending.sensitive) }
             importer.commit(pending.staged)
         } catch (failure: Exception) {
             Log.e("Restore failed, putting everything back")
-            undo.asReversed().forEach { runCatching(it) }
-            runCatching { settings.updateSettings { before } }
+            // What cannot be put back now stays in the journal, and [recover] tries again.
+            settleNowOrLater()
             importer.discard(pending.staged)
             throw IOException("Restore failed", failure)
         }
-        if (incoming.isNotEmpty()) forgetReplaced(before, incoming.map { it.id to GarageUrlOrigin.of(it.url) }.toSet())
+        // The receipt goes with the journal, never before it: without one, the other would undo a finished restore.
+        settleNowOrLater()
+    }
+
+    private suspend fun settleNowOrLater() {
+        try {
+            settle()
+        } catch (e: Exception) {
+            Log.w("Restore left to settle later: %s", e::class.java.simpleName)
+        }
+    }
+
+    /** Leaves no journal behind: the restore it tells of ends whole or undone. Every step can run twice. */
+    private suspend fun settle() {
+        if (settled) return
+        val entry = RestoreJournal.load(journal)
+        if (entry != null) {
+            if (entry.applying) {
+                if (importer.isCommitted(entry.folder)) {
+                    forgetReplaced(entry)
+                } else {
+                    for (slot in entry.replaced) secrets.setToken(slot.actionId, slot.url, secrets.getToken(slot.undoId, slot.url))
+                    settings.updateSettings { entry.before }
+                    // Undone: from here on the tokens put aside may go, and nothing may read them again.
+                    RestoreJournal.save(journal, entry.copy(applying = false))
+                }
+            }
+            for (slot in entry.replaced) secrets.removeToken(slot.undoId, slot.url)
+            RestoreJournal.delete(journal)
+        }
+        importer.forgetReceipts()
+        settled = true
     }
 
     /** Tokens of the actions the backup replaced: nothing on the phone uses them any more. */
-    private fun forgetReplaced(before: AppSettings, kept: Set<Pair<String, String?>>) {
-        for (action in before.garage.actions) {
-            if (action.id to GarageUrlOrigin.of(action.url) !in kept) runCatching { secrets.removeToken(action.id, action.url) }
+    private fun forgetReplaced(entry: RestoreJournal) {
+        if (entry.replaced.isEmpty()) return
+        val kept = entry.replaced.map { it.actionId to GarageUrlOrigin.of(it.url) }.toSet()
+        for (action in entry.before.garage.actions) {
+            if (action.id to GarageUrlOrigin.of(action.url) !in kept) secrets.removeToken(action.id, action.url)
         }
     }
 }

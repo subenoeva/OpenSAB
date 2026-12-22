@@ -14,6 +14,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -23,11 +24,14 @@ object BackupModule {
     fun provideBackupFiles(@ApplicationContext context: Context): BackupFiles =
         ContentBackupFiles(context.contentResolver, File(context.cacheDir, "backup"))
 
+    /** One for the process: it holds the turn between a restore and the recovery of an earlier one. */
     @Provides
+    @Singleton
     fun provideLocalBackup(
+        @ApplicationContext context: Context,
         settings: SettingsRepository,
         secrets: GarageSecretStore,
         library: RideLibrary,
         importer: RideImporter,
-    ): LocalBackup = LocalBackup(settings, secrets, library, importer, System::currentTimeMillis)
+    ): LocalBackup = LocalBackup(settings, secrets, library, importer, File(context.filesDir, "restore.json"), System::currentTimeMillis)
 }

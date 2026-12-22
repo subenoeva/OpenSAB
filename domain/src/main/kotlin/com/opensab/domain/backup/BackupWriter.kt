@@ -18,6 +18,11 @@ internal class BackupWriter(out: OutputStream, private val nowMillis: Long, priv
 
     private val zip = ZipOutputStream(out)
     private var rides = 0
+    private var fixes = 0L
+    private var events = 0L
+    private var entries = 0
+    private var unpacked = 0L
+    private val written = mutableSetOf<String>()
 
     fun settings(settings: AppSettings) =
         entry(BackupFormat.SETTINGS, BackupFormat.json.encodeToString(AppSettings.serializer(), BackupSettings.withoutSensitive(settings)).encodeToByteArray())
@@ -31,6 +36,7 @@ internal class BackupWriter(out: OutputStream, private val nowMillis: Long, priv
         val document = ride.document.copy(segmentIds = segments.map { it.document!!.id }, summary = null, unsupported = false)
         if (!RideImportRules.accepts(segments.map { it.fixes }, nowMillis)) return false
         if (!RideIds.isValid(document.id) || !document.segmentIds.all(RideIds::isValid)) return false
+        if (document.id in written || document.segmentIds.toSet().size != segments.size) return false
 
         val files = mutableListOf(BackupFormat.ride(document.id, BackupFormat.RIDE) to RideJson.encodeRide(document).encodeToByteArray())
         for (segment in segments) {
@@ -45,27 +51,27 @@ internal class BackupWriter(out: OutputStream, private val nowMillis: Long, priv
                     segment.events.joinToString("") { RideEventCodec.encodeLine(it) + "\n" }.encodeToByteArray()
             }
         }
-        val fits = files.all { (name, bytes) ->
-            bytes.size <= when {
-                name.endsWith(BackupFormat.TRACK) -> limits.trackBytes
-                name.endsWith(BackupFormat.EVENTS) -> limits.eventsBytes
-                else -> limits.jsonBytes
-            }
-        }
-        if (!fits) return false
+        if (files.any { (name, bytes) -> bytes.size > limits.forEntry(name) }) return false
         files.forEach { (name, bytes) -> entry(name, bytes) }
+        written += document.id
         rides++
+        fixes += segments.sumOf { it.fixes.size }
+        events += segments.sumOf { it.events.size }
         return segments.size == ride.segments.size
     }
 
     private fun entry(name: String, bytes: ByteArray) {
+        unpacked += bytes.size
+        if (bytes.size > limits.forEntry(name) || ++entries > limits.entries || unpacked > limits.unpackedBytes) {
+            throw BackupException(BackupProblem.TOO_LARGE)
+        }
         zip.putNextEntry(ZipEntry(name))
         zip.write(bytes)
         zip.closeEntry()
     }
 
     fun finish() {
-        val manifest = BackupManifest(BackupFormat.ID, BackupFormat.VERSION, nowMillis, rides)
+        val manifest = BackupManifest(BackupFormat.ID, BackupFormat.VERSION, nowMillis, rides, fixes, events)
         entry(BackupFormat.MANIFEST, BackupFormat.json.encodeToString(BackupManifest.serializer(), manifest).encodeToByteArray())
         zip.finish()
     }

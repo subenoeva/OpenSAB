@@ -36,7 +36,7 @@ class BackupViewModel @Inject constructor(
     override suspend fun handleIntent(intent: BackupUiIntent) {
         when (intent) {
             is BackupUiIntent.SetIncludeSensitive -> updateState { copy(includeSensitive = intent.include) }
-            is BackupUiIntent.Export -> working(R.string.backup_error_save) { export(intent.document) }
+            is BackupUiIntent.Export -> working(R.string.backup_error_save, BackupPresentation::exportError) { export(intent.document) }
             is BackupUiIntent.OpenBackup -> working(R.string.backup_error_open) { openBackup(intent.document) }
             is BackupUiIntent.OpenGpx -> if (intent.documents.isNotEmpty()) working(R.string.backup_error_open) { openGpx(intent.documents) }
             BackupUiIntent.Confirm -> confirm()
@@ -48,7 +48,12 @@ class BackupViewModel @Inject constructor(
         val sensitive = currentState.includeSensitive
         val written = withTemp { temp ->
             // Whole on this side first: a failure while reading the rides never touches the rider's file.
-            val written = backup.write(temp, sensitive)
+            val written = try {
+                backup.write(temp, sensitive)
+            } catch (e: Exception) {
+                dropIfEmpty(document)
+                throw e
+            }
             // Outside the `try`: a document that never opened may be an older backup, still whole.
             val target = files.create(document)
             try {
@@ -72,6 +77,11 @@ class BackupViewModel @Inject constructor(
                 ),
             )
         }
+    }
+
+    /** The picker creates the document before there is anything to put in it; an older backup is not empty. */
+    private fun dropIfEmpty(document: String) {
+        if (runCatching { files.open(document).use { it.read() } }.getOrNull() == -1) files.delete(document)
     }
 
     private suspend fun openBackup(document: String) {
@@ -118,7 +128,7 @@ class BackupViewModel @Inject constructor(
         pending = null
     }
 
-    private suspend fun working(fallback: Int, block: suspend () -> Unit) {
+    private suspend fun working(fallback: Int, textOf: (Exception) -> Int? = BackupPresentation::error, block: suspend () -> Unit) {
         updateState { copy(busy = true, result = null) }
         try {
             block()
@@ -127,7 +137,7 @@ class BackupViewModel @Inject constructor(
         } catch (e: Exception) {
             // The kind of failure only: a message could quote the file or its address.
             Log.w("Backup screen: %s", e::class.java.simpleName)
-            updateState { copy(result = BackupResult(failed = true, lines = listOf(BackupLine.Text(BackupPresentation.error(e) ?: fallback)))) }
+            updateState { copy(result = BackupResult(failed = true, lines = listOf(BackupLine.Text(textOf(e) ?: fallback)))) }
         } finally {
             updateState { copy(busy = false) }
         }
@@ -208,6 +218,13 @@ internal object BackupPresentation {
             GpxProblem.NO_TIMES -> R.string.backup_error_gpx_no_times
         }
         else -> null
+    }
+
+    /** The same failures while writing: the file at fault is the one being made, and it was not kept. */
+    fun exportError(failure: Exception): Int? = when ((failure as? BackupException)?.problem) {
+        null -> null
+        BackupProblem.TOO_LARGE -> R.string.backup_error_save_too_large
+        else -> R.string.backup_error_save_check
     }
 
     private const val MAX_ARG = 200

@@ -44,6 +44,8 @@ class FileRideStoreImportTest {
         assertEquals(listOf("a", "b"), staged.rides.map { it.id })
 
         store.commit(staged)
+        store.discard(staged)
+        store.flush()
 
         assertEquals(listOf("a", "b"), names())
         val a = store.load("a")!!
@@ -93,10 +95,13 @@ class FileRideStoreImportTest {
         val dropped = store.stage(sequenceOf(ride("a", "a1")))
         val finished = store.stage(sequenceOf(ride("b", "b1"), ride("c", "c1")))
         root.resolve(finished.folder).resolve(FileRideStore.COMMITTED).writeText("")
-        assertTrue(root.resolve(finished.folder).resolve("c").renameTo(root.resolve("c")))
+        assertTrue(root.resolve(finished.folder).resolve(FileRideStore.STAGED).resolve("c").renameTo(root.resolve("c")))
         assertTrue(root.resolve(dropped.folder).exists())
 
         val next = store()
+        assertTrue(next.isCommitted(finished.folder))
+        assertFalse(next.isCommitted(dropped.folder))
+        next.forgetReceipts()
         next.flush()
 
         assertEquals(listOf("b", "c"), names())
@@ -109,6 +114,8 @@ class FileRideStoreImportTest {
         val staged = store.stage(sequenceOf(ride("a", "a1")))
         store.submit(RideCommand.DeleteAll)
         store.commit(staged)
+        store.discard(staged)
+        store.flush()
         assertEquals(listOf("a"), names())
     }
 
@@ -124,5 +131,21 @@ class FileRideStoreImportTest {
         }
         assertFalse(folder.root.resolve("x").exists())
         assertEquals(emptyList<String>(), names())
+    }
+
+    @Test
+    fun aRideNamedLikeAnInternalFileIsOnlyARide() = runTest {
+        for (name in listOf("committed", "rides", "track", "segment", "import-x")) {
+            val before = store()
+            before.stage(sequenceOf(ride(name, "s-$name"), ride("other-$name", "o-$name")))
+
+            val next = store()
+            next.flush()
+            assertEquals("$name was never confirmed", emptyList<String>(), names())
+
+            next.commit(next.stage(sequenceOf(ride(name, name))))
+            assertEquals(listOf(name), store().also { it.flush() }.rides.value.map { it.id })
+            root.deleteRecursively()
+        }
     }
 }

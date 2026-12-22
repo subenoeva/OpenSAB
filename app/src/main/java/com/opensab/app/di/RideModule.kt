@@ -156,9 +156,14 @@ object RideModule {
         newId = { UUID.randomUUID().toString() },
     )
 
-    /** Retention runs as each session starts: a ride never expires while it is being recorded. */
-    fun retentionOf(sink: RideCommandSink, settingsRepository: SettingsRepository): suspend () -> Unit = {
-        sink.submit(RideCommand.ApplyRetention(settingsRepository.getSettings().rides.retention, System.currentTimeMillis()))
+    /**
+     * Retention runs as each session starts: a ride never expires while it is being recorded. It
+     * waits for [settled]: deleting by the retention of a restore about to be undone has no way back.
+     */
+    fun retentionOf(sink: RideCommandSink, settingsRepository: SettingsRepository, settled: suspend () -> Boolean): suspend () -> Unit = {
+        if (settled()) {
+            sink.submit(RideCommand.ApplyRetention(settingsRepository.getSettings().rides.retention, System.currentTimeMillis()))
+        }
     }
 
     @Provides

@@ -856,6 +856,8 @@
     <string name="backup_done_imported">Rides imported.</string>
     <string name="backup_nothing_new">Every ride in those files is already on this phone.</string>
     <string name="backup_error_save">The backup could not be saved. Check the free space and try again.</string>
+    <string name="backup_error_save_too_large">The backup was not saved: your data is larger than a backup can hold. Shorten very long webhook bodies or quick replies and try again.</string>
+    <string name="backup_error_save_check">The backup was not saved: it did not pass its own check.</string>
     <string name="backup_error_open">The file could not be read. Nothing was changed.</string>
     <string name="backup_error_not_backup">This is not an OpenSAB backup. Nothing was changed.</string>
     <string name="backup_error_newer">This backup was made by a newer version of OpenSAB. Update the app and try again.</string>

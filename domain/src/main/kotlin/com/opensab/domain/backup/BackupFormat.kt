@@ -29,7 +29,8 @@ class BackupException(val problem: BackupProblem, cause: Throwable? = null) : IO
  * rides/<rideId>/ride.json                     title, notes, favourite, motorcycle
  * rides/<rideId>/<segmentId>/segment.json | track.bin | events.ndjson
  * ```
- * Nothing else is allowed in. A change an older app would misread bumps [VERSION].
+ * Nothing else is allowed in. A change an older app would misread bumps [VERSION], and that includes a
+ * new kind of ride event: a line that does not parse is damage, never skipped.
  */
 internal object BackupFormat {
     const val ID = "opensab-backup"
@@ -65,7 +66,7 @@ internal object BackupFormat {
     }
 }
 
-/** The most a backup may be. The writer keeps to the same limits, so what it writes always reads. */
+/** The most a backup may be, for the writer and the reader alike. */
 data class BackupLimits(
     val archiveBytes: Long = 512L * 1024 * 1024,
     val unpackedBytes: Long = 1024L * 1024 * 1024,
@@ -76,6 +77,12 @@ data class BackupLimits(
     /** Unpacked over packed, looked at past [RATIO_FROM_BYTES]: real tracks stay under ten. */
     val ratio: Int = 100,
 ) {
+    fun forEntry(name: String): Int = when {
+        name.endsWith("/${BackupFormat.TRACK}") -> trackBytes
+        name.endsWith("/${BackupFormat.EVENTS}") -> eventsBytes
+        else -> jsonBytes
+    }
+
     companion object {
         const val RATIO_FROM_BYTES = 10L * 1024 * 1024
     }
@@ -87,6 +94,9 @@ internal data class BackupManifest(
     val version: Int = 0,
     val createdMillis: Long = 0,
     val rides: Int = 0,
+    /** Totals over every ride: what tells that a line or a whole file went missing. */
+    val fixes: Long = 0,
+    val events: Long = 0,
 )
 
 /** What can call somebody, open something or identify a third person. Never in a log: see [toString]. */

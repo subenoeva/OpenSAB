@@ -16,11 +16,14 @@ import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.LoadedRide
 import com.opensab.domain.ride.store.RideCommand
+import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideRetention
+import com.opensab.domain.ride.store.StagedImport
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideSettings
+import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.ThemeMode
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -58,18 +61,60 @@ class LocalBackupTest {
         name: String,
         settings: AppSettings = AppSettings(),
         val secrets: GarageSecretStore = InMemoryGarageSecretStore(),
+        val settingsStore: SettingsRepository = FakeSettingsRepository(settings),
+        step: () -> Unit = {},
     ) {
         val root: File = folder.root.resolve(name)
-        val settings = FakeSettingsRepository(settings)
+        val settings = SteppedSettings(settingsStore, step)
+        val journal: File = folder.root.resolve("$name.restore")
         private var next = 0
         val store = FileRideStore(root, scope.backgroundScope) { "$name-${next++}" }
-        val backup = LocalBackup(this.settings, secrets, store, store, { T0 + 86_400_000L }, StandardTestDispatcher(scope.testScheduler))
+        val backup = LocalBackup(this.settings, SteppedSecrets(secrets, step), store, SteppedImporter(store, step), journal, { T0 + 86_400_000L }, StandardTestDispatcher(scope.testScheduler))
 
         fun record(segment: String, startSeconds: Long = 0) {
             store.submit(RideCommand.Open(segment, 7, "F8:55", "CB650R", T0 + startSeconds * 1_000, mergeWindowMillis = 0))
             val fixes = (0 until 20).map { fixAt(startSeconds + it, east(LatLon(42.5, -8.8), it * 10.0), speed = 10.0, altitude = 5.0) }
             store.submit(RideCommand.Append(segment, fixes, listOf(RideEvent.Marker(fixes[3].timeMillis, 42.5, -8.8, MarkerKind.CALL_INCOMING))))
             store.submit(RideCommand.Close(segment, CloseKind.SESSION_CLOSED, "test", fixes.last().timeMillis))
+        }
+    }
+
+    /** Not an [Exception]: nothing in the app catches it, as nothing runs after a process is killed. */
+    private class Killed : Error()
+
+    private class SteppedSettings(private val real: SettingsRepository, private val step: () -> Unit) : SettingsRepository by real {
+        override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+            step()
+            real.updateSettings(transform)
+            step()
+        }
+    }
+
+    private class SteppedSecrets(private val real: GarageSecretStore, private val step: () -> Unit) : GarageSecretStore by real {
+        override fun setToken(actionId: String, url: String, token: String?) {
+            step()
+            real.setToken(actionId, url, token)
+            step()
+        }
+
+        override fun removeToken(actionId: String, url: String) {
+            step()
+            real.removeToken(actionId, url)
+            step()
+        }
+    }
+
+    private class SteppedImporter(private val real: FileRideStore, private val step: () -> Unit) : RideImporter by real {
+        override suspend fun commit(staged: StagedImport) {
+            step()
+            real.commit(staged)
+            step()
+        }
+
+        override fun discard(staged: StagedImport) {
+            step()
+            real.discard(staged)
+            step()
         }
     }
 
@@ -296,5 +341,162 @@ class LocalBackupTest {
         } catch (e: GpxException) {
             assertEquals(GpxProblem.NOT_GPX, e.problem)
         }
+    }
+
+    @Test
+    fun missingOrCorruptEventsAreRefusedBeforeConfirming() = runTest {
+        val old = Phone(this, "old").apply { record("s1") }
+        old.backup.write(file(), includeSensitive = false)
+        val good = entries(file())
+        val new = Phone(this, "new")
+        val events = good.keys.single { it.endsWith("events.ndjson") }
+        val bytes = good.getValue(events)
+
+        for ((what, content) in mapOf("cut" to bytes.copyOf(bytes.size / 2), "corrupt" to "{}\n".toByteArray(), "empty" to ByteArray(0))) {
+            write(file("bad.zip"), good + (events to content))
+            assertEquals(what, BackupProblem.DAMAGED, new.problem(file("bad.zip")))
+        }
+        write(file("bad.zip"), good - events)
+        assertEquals("gone", BackupProblem.DAMAGED, new.problem(file("bad.zip")))
+    }
+
+    @Test
+    fun whatCouldNotBeReadBackFailsWhenItIsWritten() = runTest {
+        val huge = "x".repeat(1024 * 1024)
+        val body = Phone(this, "body", configured.copy(garage = GarageSettings(actions = listOf(action.copy(body = huge)))))
+        val replies = Phone(this, "replies", AppSettings(quickReplies = listOf(huge)))
+        for ((phone, sensitive) in listOf(body to true, replies to false)) {
+            try {
+                phone.backup.write(file(), sensitive)
+                fail("written, though it could never be restored")
+            } catch (e: BackupException) {
+                assertEquals(BackupProblem.TOO_LARGE, e.problem)
+            }
+        }
+        body.backup.write(file(), includeSensitive = false)
+        Phone(this, "new").backup.read(file())
+    }
+
+    /** Kills the process at every step of a restore, and again at every step of the recovery that follows. */
+    @Test
+    fun aRestoreCutAnywhereEndsWholeOrUndone() = runTest {
+        for (withRides in listOf(true, false)) {
+            val old = Phone(this, "old$withRides", configured)
+            old.secrets.setToken(action.id, action.url, "new")
+            if (withRides) old.record("s1")
+            old.backup.write(file(), includeSensitive = true)
+
+            val outcomes = mutableSetOf<String>()
+            var first = 0
+            var finished = false
+            while (!finished) {
+                var second = 0
+                var recovered = false
+                while (!recovered) {
+                    val name = "p$withRides-$first-$second"
+                    val gone = action.copy(id = "gone")
+                    val before = AppSettings(garage = GarageSettings(actions = listOf(gone)))
+                    val secrets = InMemoryGarageSecretStore()
+                    secrets.setToken(action.id, action.url, "mine")
+                    secrets.setToken(gone.id, gone.url, "gone")
+                    var left = Int.MAX_VALUE
+                    val step = { if (left-- == 0) throw Killed() }
+
+                    val phone = Phone(this, name, before, secrets, step = step)
+                    val pending = phone.backup.read(file())
+                    left = first
+                    finished = lives { phone.backup.apply(pending) }
+
+                    left = second
+                    recovered = lives { Phone(this, name, secrets = secrets, settingsStore = phone.settingsStore, step = step).backup.recover() }
+
+                    left = Int.MAX_VALUE
+                    val last = Phone(this, name, secrets = secrets, settingsStore = phone.settingsStore)
+                    val at = "rides=$withRides, killed at $first then $second"
+                    assertTrue(at, last.backup.recover())
+                    last.store.flush()
+
+                    val state = listOf(
+                        last.settings.getSettings().themeMode,
+                        secrets.getToken(action.id, action.url),
+                        secrets.getToken(gone.id, gone.url),
+                        last.store.rides.value.size,
+                    )
+                    val rides = if (withRides) 1 else 0
+                    val undone = listOf(ThemeMode.SYSTEM, "mine", "gone", 0)
+                    val whole = listOf(ThemeMode.DARK, "new", null, rides)
+                    assertTrue("$at: $state", state == undone || state == whole)
+                    if (state == undone) assertEquals(at, before, last.settings.getSettings())
+                    if (finished) assertEquals(at, whole, state)
+                    assertFalse(at, last.journal.exists())
+                    assertEquals(at, state.last(), last.root.listFiles().orEmpty().size)
+                    assertNull(at, secrets.getToken("restore-undo:${action.id}", action.url))
+                    outcomes += if (state == whole) "whole" else "undone"
+                    second++
+                }
+                first++
+            }
+            assertEquals(setOf("whole", "undone"), outcomes)
+        }
+    }
+
+    private suspend fun lives(block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (_: Killed) {
+        false
+    }
+
+    @Test
+    fun aGarageActionCannotTakeTheNameOfAnInternalToken() = runTest {
+        for (id in listOf("restore-undo:door", "", "a/b")) {
+            Phone(this, "old", configured).backup.write(file(), includeSensitive = true)
+            val good = entries(file())
+            val changed = good.getValue("sensitive.json").decodeToString().replace("\"door\"", "\"$id\"")
+            write(file("bad.zip"), good + ("sensitive.json" to changed.toByteArray()))
+            assertEquals(id, BackupProblem.DAMAGED, Phone(this, "new").problem(file("bad.zip")))
+        }
+    }
+
+    /** The same walk with failures the app does catch: one step fails, and the next start settles it. */
+    @Test
+    fun aRestoreThatFailsAnywhereEndsWholeOrUndone() = runTest {
+        val old = Phone(this, "old", configured)
+        old.secrets.setToken(action.id, action.url, "new")
+        old.record("s1")
+        old.backup.write(file(), includeSensitive = true)
+        val gone = action.copy(id = "gone")
+
+        for (lasting in listOf(false, true)) {
+            for (failing in 0..14) {
+                val secrets = InMemoryGarageSecretStore()
+                secrets.setToken(action.id, action.url, "mine")
+                secrets.setToken(gone.id, gone.url, "gone")
+                var left = Int.MAX_VALUE
+                val name = "f$lasting-$failing"
+                val step = { if (left-- == 0 || lasting && left < 0) throw IOException("step") }
+                val phone = Phone(this, name, AppSettings(garage = GarageSettings(actions = listOf(gone))), secrets, step = step)
+                val pending = phone.backup.read(file())
+                left = failing
+                val said = runCatching { phone.backup.apply(pending) }.isSuccess
+
+                val next = Phone(this, name, secrets = secrets, settingsStore = phone.settingsStore)
+                assertTrue(name, next.backup.recover())
+                next.store.flush()
+                val state = listOf(next.settings.getSettings().themeMode, secrets.getToken(action.id, action.url), secrets.getToken(gone.id, gone.url), next.store.rides.value.size)
+                assertTrue("$name: $state", state == listOf(ThemeMode.SYSTEM, "mine", "gone", 0) || state == listOf(ThemeMode.DARK, "new", null, 1))
+                if (said) assertEquals(name, ThemeMode.DARK, state[0])
+                assertFalse(name, next.journal.exists())
+            }
+        }
+    }
+
+    @Test
+    fun aJournalThatCannotBeReadDoesNotBlockBackupsForGood() = runTest {
+        val phone = Phone(this, "phone", configured)
+        phone.journal.writeText("{")
+        assertTrue(phone.backup.recover())
+        phone.backup.write(file(), includeSensitive = false)
+        assertFalse(phone.journal.exists())
     }
 }

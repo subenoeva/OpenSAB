@@ -93,7 +93,8 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
  * ```
  * <root>/<rideId>/ride.json
  * <root>/<rideId>/<segmentId>/track.bin | events.ndjson | segment.json
- * <root>/.import-<id>/<rideId>/...   rides staged by an import, not in the log yet
+ * <root>/.import-<id>/rides/<rideId>/...   rides staged by an import, not in the log yet
+ * <root>/.import-<id>/committed            the import took effect: what is still staged moves to the log
  * ```
  */
 class FileRideStore(
@@ -109,6 +110,8 @@ class FileRideStore(
         data class KnownIds(val reply: CompletableDeferred<Set<String>>) : Work
         data class Commit(val staged: StagedImport, val done: CompletableDeferred<Unit>) : Work
         data class Discard(val staged: StagedImport) : Work
+        data class IsCommitted(val folder: String, val reply: CompletableDeferred<Boolean>) : Work
+        data object ForgetReceipts : Work
         data class DecideByTime(val segmentId: String) : Work
     }
 
@@ -167,7 +170,9 @@ class FileRideStore(
             is Work.Load -> item.reply.complete(guarded("load") { readRide(item.rideId) })
             is Work.KnownIds -> item.reply.complete(guarded("known ids") { knownIds() }.orEmpty())
             is Work.Commit -> commitNow(item)
-            is Work.Discard -> guarded("discard") { root.resolve(item.staged.folder).deleteRecursively() }
+            is Work.Discard -> guarded("discard") { drop(root.resolve(item.staged.folder)) }
+            is Work.IsCommitted -> item.reply.complete(root.resolve(item.folder).resolve(COMMITTED).isFile)
+            is Work.ForgetReceipts -> guarded("receipts") { imports().filter { it.resolve(COMMITTED).isFile }.forEach(::drop) }
             is Work.DecideByTime -> guarded("decide") {
                 openSegments[item.segmentId]?.takeIf { it.rideId == null }?.let { decide(it, firstFix = null) }
             }
@@ -197,7 +202,7 @@ class FileRideStore(
                     present++
                     continue
                 }
-                staged += writeStaged(dir.resolve(id), ride.document, segments)
+                staged += writeStaged(dir.resolve(STAGED).resolve(id), ride.document, segments)
                 known += "$id/"
                 known += segments.map { it.document.id }
             }
@@ -255,27 +260,29 @@ class FileRideStore(
         val dir = root.resolve(item.staged.folder)
         val moved = mutableListOf<File>()
         try {
-            if (item.staged.rides.isNotEmpty()) {
-                if (item.staged.rides.any { !dir.resolve(it.id).resolve(RIDE).exists() }) throw IOException("The staged rides are gone")
-                // From this file on, a process that dies finishes the import when it starts again.
-                writeAtomically(dir.resolve(COMMITTED), "")
-                moveStaged(dir, moved)
-                dir.deleteRecursively()
-            }
+            if (item.staged.rides.any { !dir.resolve(STAGED).resolve(it.id).resolve(RIDE).exists() }) throw IOException("The staged rides are gone")
+            // From this file on, a process that dies finishes the import when it starts again.
+            writeAtomically(dir.resolve(COMMITTED), "")
+            moveStaged(dir, moved)
             guarded("list") { refreshList() }
             Log.i("Imported %d ride(s)", moved.size)
             item.done.complete(Unit)
         } catch (e: Exception) {
             Log.e(e, "Ride import could not be committed")
+            // Back first and the mark last: cut half way, the next start still finds a whole import to finish.
+            for (ride in moved) {
+                val back = dir.resolve(STAGED).resolve(ride.name)
+                guarded("undoing an import") { Files.move(ride.toPath(), back.toPath()) } ?: ride.deleteRecursively()
+            }
             dir.resolve(COMMITTED).delete()
-            moved.forEach { it.deleteRecursively() }
             dir.deleteRecursively()
+            guarded("list") { refreshList() }
             item.done.completeExceptionally(IOException("Ride import could not be committed", e))
         }
     }
 
     private fun moveStaged(dir: File, moved: MutableList<File>) {
-        for (ride in dir.listFiles().orEmpty().filter { it.isDirectory }) {
+        for (ride in dir.resolve(STAGED).listFiles().orEmpty()) {
             val target = root.resolve(ride.name)
             if (target.exists()) continue
             Files.move(ride.toPath(), target.toPath())
@@ -283,13 +290,32 @@ class FileRideStore(
         }
     }
 
+    private fun imports(): List<File> = root.listFiles().orEmpty().filter { it.name.startsWith(IMPORT_PREFIX) }
+
+    /** A committed import whose rides could not all move yet keeps them: the next start tries again. */
+    private fun drop(dir: File) {
+        val waiting = dir.resolve(COMMITTED).isFile &&
+            dir.resolve(STAGED).listFiles().orEmpty().any { !root.resolve(it.name).exists() }
+        if (!waiting) dir.deleteRecursively()
+    }
+
+    /** The receipt of a committed import stays for whoever asks [isCommitted]. */
     private fun recoverImports() {
-        root.listFiles().orEmpty().filter { it.name.startsWith(IMPORT_PREFIX) }.forEach { dir ->
+        for (dir in imports()) {
             guarded("recovery of an import") {
-                if (dir.resolve(COMMITTED).exists()) moveStaged(dir, mutableListOf())
-                dir.deleteRecursively()
+                if (dir.resolve(COMMITTED).isFile) moveStaged(dir, mutableListOf()) else dir.deleteRecursively()
             }
         }
+    }
+
+    override suspend fun isCommitted(folder: String): Boolean {
+        val reply = CompletableDeferred<Boolean>()
+        work.send(Work.IsCommitted(folder, reply))
+        return reply.await()
+    }
+
+    override fun forgetReceipts() {
+        work.trySend(Work.ForgetReceipts)
     }
 
     private fun execute(command: RideCommand) {
@@ -693,6 +719,8 @@ class FileRideStore(
         private const val EVENTS = "events.ndjson"
         private const val SEGMENT = "segment.json"
         private const val IMPORT_PREFIX = ".import-"
+        /** Rides wait one level down, so no ride id can be taken for [COMMITTED]. */
+        const val STAGED = "rides"
         const val COMMITTED = "committed"
     }
 }

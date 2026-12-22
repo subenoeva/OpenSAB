@@ -22,7 +22,6 @@ import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanViewModel
 import com.opensab.sab.session.ble.MockBleScanner
-import com.opensab.sab.session.vehicle.InMemoryVehicleRepository
 import kotlinx.coroutines.Dispatchers
 
 /** A screen in a known state. [id] is the `screen` extra of `DebugGalleryActivity`. */
@@ -70,13 +69,13 @@ private class SessionHolder : ViewModel() {
     val session = UiScenarioSession(Dispatchers.Main.immediate)
 }
 
-private fun scanViewModel(scenario: UiScenario, session: UiScenarioSession) = VehicleScanViewModel(
+internal fun scanViewModel(scenario: UiScenario, session: UiScenarioSession) = VehicleScanViewModel(
     bleScanner = MockBleScanner().apply {
         if (scenario == UiScenario.SCAN_TEST_DEVICE) {
             emitDiscoveredDevice(PreviewMockData.sampleScannedDevices.first())
         }
     },
-    vehicleRepository = InMemoryVehicleRepository(),
+    vehicleRepository = session.vehicles,
     sabSessions = session,
     sessionLauncher = session,
     permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),

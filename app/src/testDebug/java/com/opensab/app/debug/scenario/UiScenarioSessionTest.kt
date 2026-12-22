@@ -2,10 +2,15 @@ package com.opensab.app.debug.scenario
 
 import com.opensab.app.e2e.SessionHarness
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.app.ui.preview.PreviewMockData
+import com.opensab.app.ui.scan.VehicleScanUiIntent
+import com.opensab.app.ui.scan.VehicleScanViewModel
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionOrigin
+import com.opensab.sab.session.vehicle.ClusterDisplay
+import com.opensab.sab.session.vehicle.defaultVehicleName
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -70,6 +75,116 @@ class UiScenarioSessionTest {
         assertEquals(real, scripted)
     }
 
+    /** What the rider can tell apart about the motorcycle, whichever series code it reports. */
+    private data class Memory(
+        val step: String,
+        val asksForCluster: Boolean,
+        val saved: List<ClusterDisplay>,
+        val connectedAs: ClusterDisplay? = null,
+        val defaultName: Boolean? = null,
+    )
+
+    /** Pairs from the scan screen answering SEGMENT, disconnects, and picks the motorcycle again. */
+    private fun TestScope.pairLeaveAndReturn(
+        scan: VehicleScanViewModel,
+        sessions: SabSessions,
+        connect: () -> Unit,
+        disconnect: () -> Unit,
+    ): List<Memory> {
+        val screen = backgroundScope.launch { scan.uiState.collect { } }
+        runCurrent()
+        val seen = mutableListOf<Memory>()
+        fun look(step: String) {
+            runCurrent()
+            val ui = scan.uiState.value
+            seen += Memory(step, ui.askClusterFor != null, ui.knownVehicles.map { it.clusterDisplay })
+        }
+        // Apart from look(): the simulated BTU connects on the pick itself, the script when told to.
+        fun lookConnected(step: String) {
+            look(step)
+            val vehicle = (sessions.state.value as? SabSessionState.Connected)?.vehicle
+            seen += seen.removeAt(seen.lastIndex).copy(
+                connectedAs = vehicle?.clusterDisplay,
+                defaultName = vehicle?.let { it.displayName == defaultVehicleName(it.vehicleInfo.seriesCode) },
+            )
+        }
+        val device = PreviewMockData.sampleScannedDevices.first()
+
+        scan.sendIntent(VehicleScanUiIntent.ConnectToDevice(device))
+        look("first pick")
+        scan.sendIntent(VehicleScanUiIntent.AnswerClusterDisplay(ClusterDisplay.SEGMENT))
+        runCurrent()
+        connect()
+        lookConnected("connected")
+        disconnect()
+        look("disconnected")
+        scan.sendIntent(VehicleScanUiIntent.ConnectToDevice(device))
+        look("second pick")
+        // Asked again, nothing has started: the comparison below is what has to say so.
+        if (scan.uiState.value.askClusterFor == null) connect()
+        lookConnected("connected again")
+        screen.cancel()
+        return seen
+    }
+
+    @Test
+    fun `it remembers a motorcycle between connections as a session against the simulated BTU does`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.btu.boot()
+        val real = pairLeaveAndReturn(
+            scan = mainDispatcherRule.register(harness.scanViewModel()),
+            sessions = harness.sessions,
+            connect = { runCurrent() },
+            disconnect = {
+                harness.sessionLauncher.stop(SessionOrigin.DASHBOARD)
+                runCurrent()
+                harness.btu.boot()
+            },
+        )
+
+        val session = session()
+        val scripted = pairLeaveAndReturn(
+            scan = mainDispatcherRule.register(scanViewModel(UiScenario.SCAN_TEST_DEVICE, session)),
+            sessions = session,
+            connect = { while (session.state.value !is SabSessionState.Connected) advance(session) },
+            disconnect = { session.stop(SessionOrigin.DASHBOARD) },
+        )
+
+        assertEquals("The reference run has to reconnect: $real", ClusterDisplay.SEGMENT, real.last().connectedAs)
+        assertEquals(real.joinToString("\n"), scripted.joinToString("\n"))
+    }
+
+    /** `DefaultDeviceBonder` skips a pairing the phone already has. */
+    @Test
+    fun `a paired motorcycle goes straight to the link the next time`() = runTest {
+        val session = session()
+        start(session)
+        advance(session)
+        session.stop(SessionOrigin.SCANNER)
+        runCurrent()
+
+        start(session)
+        advance(session)
+
+        assertEquals(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU), session.state.value)
+    }
+
+    @Test
+    fun `a pairing that failed is asked for again`() = runTest {
+        val session = session()
+        start(session)
+        session.fail(IOException("scripted"))
+        runCurrent()
+        assertTrue(session.state.value is SabSessionState.Error)
+
+        start(session)
+        advance(session)
+        assertTrue("only the bond has passed", session.state.value is SabSessionState.Error)
+        advance(session)
+
+        assertEquals(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU), session.state.value)
+    }
+
     @Test
     fun `an attempt stays where it is however long nobody advances it`() = runTest {
         val session = session()
@@ -98,7 +213,7 @@ class UiScenarioSessionTest {
 
         advanceTimeBy(1)
         runCurrent()
-        repeat(3) { advance(session) }
+        repeat(2) { advance(session) }
         assertEquals(SabSessionState.Connecting(ConnectionStep.ESTABLISHING_SECURITY), session.state.value)
     }
 

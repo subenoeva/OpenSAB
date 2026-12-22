@@ -2,10 +2,14 @@ package com.opensab.app.debug.scenario
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,6 +20,9 @@ import com.opensab.app.R
 import com.opensab.app.debug.DebugGalleryActivity
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.app.ui.scan.VehicleScanUiEvent
+import com.opensab.sab.session.SabSessionState
+import com.opensab.sab.session.SessionOrigin
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,5 +84,30 @@ class UiScenarioHostTest {
         composeTestRule.onNodeWithText(text(R.string.device_pairing_progress)).assertExists()
         composeTestRule.onNodeWithContentDescription(text(R.string.cd_cancel_pairing)).performClick()
         composeTestRule.onNodeWithText(text(R.string.device_pairing_progress)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aMotorcycleThatConnectedIsNotAskedAboutAgain() {
+        val name = PreviewMockData.sampleScannedDevices.first().name
+        val session = UiScenarioSession(Dispatchers.Main.immediate)
+        ActivityScenario.launch(ComponentActivity::class.java).use { activity ->
+            activity.onActivity {
+                it.setContent { UiScenarioHost(UiScenario.SCAN_TEST_DEVICE, session) }
+            }
+            composeTestRule.onNodeWithText(name).performClick()
+            composeTestRule.onNodeWithText(text(R.string.pairing_cluster_segment)).performClick()
+            while (session.state.value !is SabSessionState.Connected) {
+                composeTestRule.runOnIdle { session.advance() }
+                composeTestRule.waitForIdle()
+            }
+            composeTestRule.onNodeWithText(text(R.string.scan_saved_motorcycles, 1)).assertIsDisplayed()
+
+            session.stop(SessionOrigin.DASHBOARD)
+            composeTestRule.waitUntil { session.state.value is SabSessionState.Disconnected }
+            composeTestRule.onNodeWithText(name).performClick()
+
+            composeTestRule.onNodeWithText(text(R.string.pairing_cluster_question_title)).assertDoesNotExist()
+            composeTestRule.onAllNodesWithText(text(R.string.device_pairing_progress)).onFirst().assertExists()
+        }
     }
 }

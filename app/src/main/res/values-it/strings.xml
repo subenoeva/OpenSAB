@@ -793,7 +793,7 @@
     <string name="backup_hub_desc">Impostazioni e giri in un solo file · GPX</string>
     <string name="backup_cd_back">Indietro</string>
     <string name="backup_export_title">Salva un backup</string>
-    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni e le moto associate non sono inclusi e, se non spunti la casella qui sotto, nemmeno la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
+    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni, le moto associate e i dati di manutenzione non sono inclusi e, se non spunti la casella qui sotto, nemmeno la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
     <string name="backup_sensitive">Includi i dati sensibili</string>
     <string name="backup_sensitive_desc">Contatto di emergenza, webhook del garage e relativi token, oltre al nome e all\'indirizzo Bluetooth della moto di ogni giro. Vale per un solo backup.</string>
     <string name="backup_sensitive_warning">Il file non è cifrato. Chi lo ottiene può leggere il numero di telefono, identificare la tua moto e usare i webhook, che forse aprono il tuo garage.</string>

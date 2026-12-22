@@ -793,7 +793,7 @@
     <string name="backup_hub_desc">Réglages et trajets dans un seul fichier · GPX</string>
     <string name="backup_cd_back">Retour</string>
     <string name="backup_export_title">Enregistrer une sauvegarde</string>
-    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session et les motos associées ne sont pas inclus et, si tu ne coches pas la case ci-dessous, la moto de chaque trajet non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
+    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session, les motos associées et les données d\'entretien ne sont pas inclus et, si tu ne coches pas la case ci-dessous, la moto de chaque trajet non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
     <string name="backup_sensitive">Inclure les données sensibles</string>
     <string name="backup_sensitive_desc">Contact d\'urgence, webhooks du garage et leurs jetons, ainsi que le nom et l\'adresse Bluetooth de la moto de chaque trajet. Valable pour une seule sauvegarde.</string>
     <string name="backup_sensitive_warning">Le fichier n\'est pas chiffré. Quiconque l\'obtient peut lire le numéro de téléphone, identifier ta moto et utiliser les webhooks, qui ouvrent peut-être ton garage.</string>

@@ -16,6 +16,7 @@ import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.LoadedRide
 import com.opensab.domain.ride.store.RideCommand
+import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.ride.store.StagedImport
@@ -161,8 +162,9 @@ class LocalBackupTest {
         assertEquals(2, pending.staged.rides.size)
         new.backup.apply(pending)
 
-        assertEquals(old.store.rides.value.map { it.copy(vehicleAddress = null, vehicleName = null) }, new.store.rides.value)
-        fun content(ride: LoadedRide?) = ride!!.document.copy(vehicleAddress = null, vehicleName = null) to ride.segments.map { Triple(it.document!!.closeReason, it.fixes, it.events) }
+        fun RideDocument.anonymous() = copy(vehicleAddress = null, vehicleName = null, mileage = mileage.map { it.copy(vehicleAddress = null) })
+        assertEquals(old.store.rides.value.map { it.anonymous() }, new.store.rides.value)
+        fun content(ride: LoadedRide?) = ride!!.document.anonymous() to ride.segments.map { Triple(it.document!!.closeReason, it.fixes, it.events) }
         assertEquals(content(old.store.load(id)), content(new.store.load(id)))
         assertArrayEquals(old.root.resolve("$id/s1/track.bin").readBytes(), new.root.resolve("$id/s1/track.bin").readBytes())
         assertEquals(ThemeMode.DARK, new.settings.getSettings().themeMode)
@@ -286,29 +288,167 @@ class LocalBackupTest {
         }
     }
 
-    /** The restore failed and waits for the next start to be undone; meanwhile the rider turns it on. */
-    @Test
-    fun undoingARestoreNeverTurnsOffWhatTheRiderTurnedOnSince() = runTest {
-        val backup = backupsOfOtherCrashSettings().getValue("on, sensitive=true")
-        for (turnedOn in listOf(true, false)) {
-            var fails = false
-            val secrets = InMemoryGarageSecretStore()
-            val phone = Phone(this, "since $turnedOn", secrets = secrets, step = { if (fails) throw IOException("step") })
-            val pending = phone.backup.read(backup)
-            val real = phone.settings
-            val cut = LocalBackup(object : SettingsRepository by real {
-                override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
-                    real.updateSettings(transform)
-                    fails = true
-                    throw IOException("step")
-                }
-            }, SteppedSecrets(secrets) { if (fails) throw IOException("step") }, phone.store, phone.store, phone.journal, { T0 + 86_400_000L }, StandardTestDispatcher(testScheduler))
-            assertTrue(runCatching { cut.apply(pending) }.exceptionOrNull() is RestoreNotUndoneException)
-            fails = false
-            if (turnedOn) phone.settingsStore.updateSettings { it.copy(safety = protecting) }
+    /** What the rider does to the crash detection behind the back of a restore. */
+    private val edits = mapOf<String, (CrashAlertSettings) -> CrashAlertSettings>(
+        "turns it on" to { if (it.dialablePhone() == null) protecting else it.copy(enabled = true) },
+        "turns it off" to { it.copy(enabled = false) },
+        "changes the contact" to { it.copy(emergencyContactPhone = "113") },
+    )
 
-            assertTrue(Phone(this, "since $turnedOn", secrets = secrets, settingsStore = phone.settingsStore).backup.recover())
-            assertEquals(AppSettings(safety = if (turnedOn) protecting else CrashAlertSettings()), phone.settings.getSettings())
+    private enum class Moment { BEFORE_THE_WRITE, BEFORE_A_WRITE_THAT_GOES_ON, BEFORE_THE_COMMIT, UNDO_PENDING, DURING_THE_UNDO, AFTER_THE_UNDO_IS_WRITTEN }
+
+    /** Runs [apply] of [backup] on a phone with [before], dies or fails, lets the rider [edit] at [moment], and starts again. */
+    private suspend fun TestScope.cutWith(name: String, backup: File, before: AppSettings, moment: Moment, edit: (AppSettings) -> AppSettings): AppSettings {
+        val settings = FakeSettingsRepository(before)
+        val secrets = InMemoryGarageSecretStore()
+        val rides = Phone(this, name).store
+        val journal = folder.root.resolve("$name.cut")
+        var beforeWrite: () -> Unit = {}
+        var afterWrite: () -> Unit = {}
+        var onCommit: () -> Unit = {}
+        fun process() = LocalBackup(
+            object : SettingsRepository by settings {
+                override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+                    beforeWrite()
+                    settings.updateSettings(transform)
+                    afterWrite()
+                }
+            },
+            secrets, rides,
+            object : RideImporter by rides {
+                override suspend fun commit(staged: StagedImport) = onCommit()
+            },
+            journal, { T0 + 86_400_000L }, StandardTestDispatcher(testScheduler),
+        )
+        val rider = { settings.set(edit) }
+        val once = { act: () -> Unit -> var left = true; { if (left) { left = false; act() } } }
+
+        val first = process()
+        val pending = first.read(backup)
+        onCommit = { throw Killed() }
+        when (moment) {
+            Moment.BEFORE_THE_WRITE -> beforeWrite = { rider(); throw Killed() }
+            Moment.BEFORE_A_WRITE_THAT_GOES_ON -> beforeWrite = once(rider)
+            Moment.BEFORE_THE_COMMIT -> onCommit = { rider(); throw Killed() }
+            Moment.UNDO_PENDING -> onCommit = { beforeWrite = { throw IOException("full") }; throw IOException("full") }
+            else -> Unit
+        }
+        val end = runCatching { first.apply(pending) }.exceptionOrNull()
+        assertTrue("$name: $end", if (moment == Moment.UNDO_PENDING) end is RestoreNotUndoneException else end is Killed)
+        beforeWrite = {}
+        when (moment) {
+            Moment.UNDO_PENDING -> rider()
+            Moment.DURING_THE_UNDO -> beforeWrite = once(rider)
+            Moment.AFTER_THE_UNDO_IS_WRITTEN -> {
+                afterWrite = { rider(); throw Killed() }
+                assertFalse(name, lives { process().recover() })
+                afterWrite = {}
+            }
+            else -> Unit
+        }
+        assertTrue(name, process().recover())
+        assertFalse(name, journal.exists())
+        return settings.getSettings()
+    }
+
+    @Test
+    fun undoingNeverTurnsOffWhatTheRiderTurnedOnBeforeTheRestoreWroteAnything() = runTest {
+        val off = configured.copy(safety = configured.safety.copy(enabled = false))
+        val backup = backupsOfOtherCrashSettings().getValue("on, sensitive=true")
+        // Exactly what the restore was about to write, but written by the rider.
+        val now = cutWith("own", backup, off, Moment.BEFORE_THE_WRITE) { it.copy(safety = configured.safety) }
+        assertEquals(configured.safety, now.safety)
+    }
+
+    @Test
+    fun undoingNeverTurnsOnWhatTheRiderTurnedOffSince() = runTest {
+        val backup = backupsOfOtherCrashSettings().getValue("on, sensitive=true")
+        val now = cutWith("off", backup, AppSettings(safety = protecting), Moment.UNDO_PENDING) { it.copy(safety = it.safety.copy(enabled = false)) }
+        assertEquals(protecting.copy(enabled = false), now.safety)
+        assertEquals("the rest is undone", ThemeMode.SYSTEM, now.themeMode)
+    }
+
+    @Test
+    fun whateverTheRiderDoesToTheCrashDetectionOutlivesTheUndo() = runTest {
+        val backups = backupsOfOtherCrashSettings()
+        val starts = mapOf("on" to protecting, "off" to protecting.copy(enabled = false), "never set" to CrashAlertSettings())
+        var edited = 0
+        for (backup in listOf("on, sensitive=true", "off, sensitive=true", "on, sensitive=false", "off, sensitive=false")) {
+            for ((start, safety) in starts) for ((what, edit) in edits) for (moment in Moment.entries) {
+                val before = AppSettings(safety = safety)
+                var expected = safety
+                val name = "$backup over $start, $what, $moment".replace(' ', '-')
+                val now = cutWith(name, backups.getValue(backup), before, moment) {
+                    val new = edit(it.safety)
+                    // Leaving it as it is is no decision of the rider: what the restore wrote is undone.
+                    if (new != it.safety) { expected = new; edited++ }
+                    it.copy(safety = new)
+                }
+                assertEquals(name, before.copy(safety = expected), now)
+            }
+        }
+        assertTrue("$edited", edited > 100)
+    }
+
+    @Test
+    fun undoingLeavesEverySettingTheRiderChangedAndOnlyThose() = runTest {
+        val restored = configured.copy(
+            quickReplies = listOf("restored"),
+            favoriteMediaPackage = "player", coldStartMediaId = "old", coldStartMediaLabel = "Old", coldStartMediaPackage = "player",
+            rides = RideSettings(retention = RideRetention.ONE_YEAR, exportTrimMeters = 100),
+        )
+        Phone(this, "from", restored).backup.write(file(), includeSensitive = true)
+        val now = cutWith("rest", file(), AppSettings(), Moment.UNDO_PENDING) {
+            it.copy(ctsClockSync = false, coldStartMediaId = "new", coldStartMediaLabel = "New", rides = it.rides.copy(exportTrimMeters = 300))
+        }
+        val expected = AppSettings(
+            ctsClockSync = false,
+            // The four only make sense together.
+            favoriteMediaPackage = "player", coldStartMediaId = "new", coldStartMediaLabel = "New", coldStartMediaPackage = "player",
+            rides = RideSettings(exportTrimMeters = 300),
+        )
+        assertEquals(expected, now)
+    }
+
+    /** The token is as much the rider's as the settings. */
+    @Test
+    fun undoingLeavesTheTokenTheRiderChanged() = runTest {
+        val old = Phone(this, "old", configured)
+        old.secrets.setToken(action.id, action.url, "restored")
+        old.backup.write(file(), includeSensitive = true)
+        for ((edit, expected) in listOf(null to "mine", "changed" to "changed")) {
+            val secrets = InMemoryGarageSecretStore()
+            secrets.setToken(action.id, action.url, "mine")
+            val phone = Phone(this, "token $edit", configured, secrets)
+            val cut = LocalBackup(phone.settings, secrets, phone.store, object : RideImporter by phone.store {
+                override suspend fun commit(staged: StagedImport) = throw Killed()
+            }, phone.journal, { T0 + 86_400_000L }, StandardTestDispatcher(testScheduler))
+            assertFalse(lives { cut.apply(cut.read(file())) })
+            assertEquals("restored", secrets.getToken(action.id, action.url))
+            if (edit != null) secrets.setToken(action.id, action.url, edit)
+            assertTrue(Phone(this, "token $edit", secrets = secrets, settingsStore = phone.settingsStore).backup.recover())
+            assertEquals(expected, secrets.getToken(action.id, action.url))
+        }
+    }
+
+    /** Joined rides keep the motorcycle of each segment, in the backup and out of it. */
+    @Test
+    fun aRestoredRideCountsForTheBikesThatRodeIt() = runTest {
+        val old = Phone(this, "old")
+        old.record("s1")
+        old.store.submit(RideCommand.Open("s2", 8, "0A:0B", "Other", T0 + 9_000_000, mergeWindowMillis = 0))
+        old.store.submit(RideCommand.Append("s2", (0 until 20).map { fixAt(9_000L + it, east(LatLon(42.5, -8.8), it * 10.0), speed = 10.0) }, emptyList()))
+        old.store.submit(RideCommand.Close("s2", CloseKind.SESSION_CLOSED, "test", T0 + 9_019_000))
+        old.store.flush()
+        old.store.submit(RideCommand.JoinWithPrevious(old.store.rides.value.first().id))
+        for (sensitive in listOf(true, false)) {
+            old.backup.write(file(), sensitive)
+            val new = Phone(this, "new$sensitive")
+            new.backup.apply(new.backup.read(file()))
+            new.store.flush()
+            val owners = new.store.rides.value.single().mileage.associate { it.segmentId to it.vehicleAddress }
+            assertEquals(if (sensitive) mapOf("s1" to "F8:55", "s2" to "0A:0B") else mapOf("s1" to null, "s2" to null), owners)
+            assertEquals(if (sensitive) 2 else 0, new.store.pendingMileage.value.size)
         }
     }
 
@@ -607,8 +747,8 @@ class LocalBackupTest {
                     if (state == undone) assertEquals(at, before, last.settings.getSettings())
                     if (finished) assertEquals(at, whole, state)
                     assertFalse(at, last.journal.exists())
-                    assertEquals(at, state.last(), last.root.listFiles().orEmpty().size)
-                    assertNull(at, secrets.getToken("restore-undo:${action.id}", action.url))
+                    assertEquals(at, state.last(), last.root.listFiles().orEmpty().count { it.isDirectory })
+                    for (kind in listOf("undo", "applied")) assertNull(at, secrets.getToken("restore-$kind:${action.id}", action.url))
                     outcomes += if (state == whole) "whole" else "undone"
                     second++
                 }

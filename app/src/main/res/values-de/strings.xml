@@ -793,7 +793,7 @@
     <string name="backup_hub_desc">Einstellungen und Fahrten in einer Datei · GPX</string>
     <string name="backup_cd_back">Zurück</string>
     <string name="backup_export_title">Sicherung speichern</string>
-    <string name="backup_export_desc">Eine .zip mit deinen Einstellungen und allen Fahrten, gespeichert, wo du willst. Die Fahrten sind vollständig, ohne Kürzung von Anfang und Ende, und private Zonen sind enthalten: Bewahre die Datei sicher auf. Sitzungsprotokolle und gekoppelte Motorräder sind nicht enthalten. Ohne das Häkchen unten fehlt auch, mit welchem Motorrad du gefahren bist: Wiederhergestellte Fahrten haben dann kein Motorrad zugeordnet.</string>
+    <string name="backup_export_desc">Eine .zip mit deinen Einstellungen und allen Fahrten, gespeichert, wo du willst. Die Fahrten sind vollständig, ohne Kürzung von Anfang und Ende, und private Zonen sind enthalten: Bewahre die Datei sicher auf. Sitzungsprotokolle, gekoppelte Motorräder und Wartungsdaten sind nicht enthalten. Ohne das Häkchen unten fehlt auch, mit welchem Motorrad du gefahren bist: Wiederhergestellte Fahrten haben dann kein Motorrad zugeordnet.</string>
     <string name="backup_sensitive">Sensible Daten einschließen</string>
     <string name="backup_sensitive_desc">Notfallkontakt, Garagen-Webhooks und ihre Tokens sowie Name und Bluetooth-Adresse des Motorrads jeder Fahrt. Gilt nur für eine Sicherung.</string>
     <string name="backup_sensitive_warning">Die Datei ist nicht verschlüsselt. Wer sie bekommt, kann die Telefonnummer lesen, dein Motorrad identifizieren und die Webhooks nutzen, die vielleicht deine Garage öffnen.</string>

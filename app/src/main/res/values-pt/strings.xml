@@ -793,7 +793,7 @@
     <string name="backup_hub_desc">Definições e viagens num só ficheiro · GPX</string>
     <string name="backup_cd_back">Voltar</string>
     <string name="backup_export_title">Guardar uma cópia</string>
-    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões e as motas emparelhadas não são incluídos e, se não marcares a caixa abaixo, também não vai a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
+    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões, as motas emparelhadas e os dados de manutenção não são incluídos e, se não marcares a caixa abaixo, também não vai a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
     <string name="backup_sensitive">Incluir dados sensíveis</string>
     <string name="backup_sensitive_desc">Contacto de emergência, webhooks da garagem e os respetivos tokens, e o nome e o endereço Bluetooth da mota de cada viagem. Vale para uma só cópia.</string>
     <string name="backup_sensitive_warning">O ficheiro não está cifrado. Quem o obtiver pode ler o número de telefone, identificar a tua mota e usar os webhooks, que talvez abram a tua garagem.</string>

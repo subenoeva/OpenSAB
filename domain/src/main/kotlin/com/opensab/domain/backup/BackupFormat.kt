@@ -9,6 +9,8 @@ import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 
 enum class BackupProblem {
@@ -123,6 +125,7 @@ internal object BackupSettings {
         safety = settings.safety.copy(emergencyContactName = "", emergencyContactPhone = ""),
         garage = GarageSettings(),
         permissionsIntroSeen = false,
+        restoredBy = null,
     )
 
     /** Its Bluetooth address follows the rider's motorcycle anywhere, and its name may be the rider's own. Each segment has the address too. */
@@ -153,7 +156,32 @@ internal object BackupSettings {
         return safety.copy(enabled = protects(safety))
     }
 
-    /** [before] again, but for a crash detection that protects and is not the one the restore [applied]: the rider set it since. */
-    fun undo(current: AppSettings, before: AppSettings, applied: CrashAlertSettings?): AppSettings =
-        if (protects(current.safety) && current.safety != applied) before.copy(safety = current.safety) else before
+    /**
+     * Puts back what [before] had wherever [current] is exactly what the restore wrote, [after].
+     * Anything else the rider has changed since, and it stays. Only for settings it did write.
+     */
+    fun undo(current: AppSettings, before: AppSettings, after: AppSettings): AppSettings {
+        val undone = undo(tree(current), tree(before), tree(after))
+        return BackupFormat.json.decodeFromJsonElement(AppSettings.serializer(), undone).copy(restoredBy = null)
+    }
+
+    private fun tree(settings: AppSettings): JsonObject =
+        BackupFormat.json.encodeToJsonElement(AppSettings.serializer(), settings).jsonObject
+
+    private fun undo(current: JsonObject, before: JsonObject, after: JsonObject): JsonObject = JsonObject(
+        current.mapValues { (name, value) ->
+            val together = if (name in COLD_START) COLD_START else setOf(name)
+            when {
+                together.all { current[it] == after[it] } -> before.getValue(name)
+                name in GROUPS -> undo(value.jsonObject, before.getValue(name).jsonObject, after.getValue(name).jsonObject)
+                else -> value
+            }
+        }
+    )
+
+    /** Unrelated settings kept in one object. Crash detection and the garage are not: each goes or stays whole. */
+    private val GROUPS = setOf("rides", "ai")
+
+    /** One choice in four settings: what plays first, and in which player. */
+    private val COLD_START = setOf("favoriteMediaPackage", "coldStartMediaId", "coldStartMediaLabel", "coldStartMediaPackage")
 }

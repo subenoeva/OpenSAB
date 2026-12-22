@@ -1,6 +1,5 @@
 package com.opensab.domain.backup
 
-import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.logging.Log
 import kotlinx.serialization.Serializable
@@ -9,11 +8,15 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** Where a token lives. The one it had before the restore waits, encrypted like any other, under [undoId]. */
+/**
+ * Where a token lives. The one it had before the restore waits, encrypted like any other, under
+ * [undoId], and the one the restore writes under [appliedId], to tell it from one the rider sets later.
+ */
 @Serializable
 internal data class TokenSlot(val actionId: String, val url: String) {
     /** The colon keeps it apart from every imported action: their ids cannot have one. */
     val undoId: String get() = "restore-undo:$actionId"
+    val appliedId: String get() = "restore-applied:$actionId"
 }
 
 /**
@@ -23,12 +26,10 @@ internal data class TokenSlot(val actionId: String, val url: String) {
 @Serializable
 internal data class RestoreJournal(
     val folder: String,
+    /** The settings the restore found and the ones it writes over them, only if they are still the same. */
     val before: AppSettings,
+    val after: AppSettings,
     val replaced: List<TokenSlot>,
-    /** False while the old tokens are being put aside, and again once they are back: nothing to undo. */
-    val applying: Boolean = false,
-    /** The crash detection the restore leaves, to tell it from one the rider sets before it is undone. */
-    val safety: CrashAlertSettings? = null,
 ) {
     override fun toString(): String = "RestoreJournal(<redacted>)"
 

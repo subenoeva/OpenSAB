@@ -11,7 +11,10 @@ import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideJson
 import com.opensab.domain.ride.store.RideRefusal
 import com.opensab.domain.ride.store.RideRetention
+import com.opensab.domain.ride.store.RideToImport
+import com.opensab.domain.ride.store.SegmentDocument
 import com.opensab.domain.ride.store.SegmentMileage
+import com.opensab.domain.ride.store.SegmentToImport
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -553,6 +556,110 @@ class OdometerLedgerTest {
         again.flush()
         assertEquals(before, again.rides.value.single())
         assertEquals(1_000.0, before.mileage.single().meters, 1.0)
+    }
+
+    /** One kilometre per segment, each with its motorcycle. What the file says it measures is never believed. */
+    private fun imported(id: String, vararg owners: Pair<String, String?>, start: Long = T0): RideToImport {
+        val segments = owners.mapIndexed { n, (segment, _) ->
+            val from = start + n * hour
+            val fixes = (0..10).map { fixAt((from - T0) / 1_000 + it * 5, east(origin, it * 100.0), speed = 20.0) }
+            SegmentToImport(SegmentDocument(segment, startMillis = from, endMillis = from + 60_000, closeKind = CloseKind.SESSION_CLOSED), fixes, emptyList())
+        }
+        val mileage = owners.map { (segment, owner) -> SegmentMileage(segment, owner, meters = 9e9, endMillis = start) }
+        return RideToImport(RideDocument(id, vehicleAddress = owners.first().second, segmentIds = owners.map { it.first }, mileage = mileage), segments)
+    }
+
+    private suspend fun FileRideStore.import(vararg rides: RideToImport) {
+        val staged = stage(rides.asSequence())
+        commit(staged)
+        discard(staged)
+        flush()
+    }
+
+    @Test
+    fun anImportedRideCountsOnceForTheBikesThatRodeIt() = runTest {
+        val store = store()
+        val counters = Counters(store)
+        store.import(imported("mixed", "s1" to a, "s2" to b))
+        counters.expect(1_000.0, 1_000.0)
+
+        store.import(imported("other", "s1" to a, "s2" to b))
+        store.submit(RideCommand.SplitSegment("mixed", "s2"))
+        counters.expect(1_000.0, 1_000.0)
+        store.submit(RideCommand.JoinWithPrevious(store.rideOf("s2").id))
+        store.submit(RideCommand.DeleteAll)
+        counters.expect(1_000.0, 1_000.0)
+
+        store.import(imported("mixed", "s1" to a, "s2" to b))
+        counters.expect(1_000.0, 1_000.0)
+    }
+
+    @Test
+    fun anImportedRideWithoutABikeCountsForNone() = runTest {
+        val store = store()
+        val counters = Counters(store)
+        store.record("a1", a, T0, 10)
+        store.import(imported("none", "n1" to null, "n2" to null, start = T0 + hour))
+        assertTrue("known at once", store.rideOf("n1").mileage.all { it.vehicleAddress == null && it.endMillis != null })
+        counters.expect(1_000.0, 0.0)
+
+        store.submit(RideCommand.JoinWithPrevious("none"))
+        counters.expect(1_000.0, 0.0)
+        store.submit(RideCommand.SplitSegment(store.rideOf("a1").id, "n2"))
+        counters.expect(1_000.0, 0.0)
+        store.submit(RideCommand.DeleteAll)
+        counters.expect(1_000.0, 0.0)
+    }
+
+    @Test
+    fun anImportedRideDeletedBeforeTheNextStartStillCounts() = runTest {
+        val first = store()
+        first.import(imported("r", "s1" to a))
+        first.submit(RideCommand.Delete("r"))
+        first.flush()
+        assertTrue(first.rides.value.isEmpty())
+        Counters(store()).expect(1_000.0, 0.0)
+    }
+
+    /** Cut as soon as it took effect: the next start finishes it, and the ride goes before anyone looks. */
+    @Test
+    fun anImportFinishedAtTheStartCountsLikeAnyOther() = runTest {
+        val staged = store().stage(sequenceOf(imported("r", "s1" to a), imported("kept", "s2" to a, start = T0 + 9 * hour)))
+        root.resolve(staged.folder).resolve(FileRideStore.COMMITTED).writeText("")
+        val next = store()
+        next.submit(RideCommand.Delete("r"))
+        next.flush()
+        assertEquals(listOf("kept"), next.rides.value.map { it.id })
+        Counters(next).expect(2_000.0, 0.0)
+    }
+
+    @Test
+    fun aRideThatWaitsForItsPlaceIsCountedBeforeItIsDeleted() = runTest {
+        val staged = store().stage(sequenceOf(imported("r", "s1" to a)))
+        root.resolve(staged.folder).resolve(FileRideStore.COMMITTED).writeText("")
+        root.resolve("r/left").mkdirs()
+        val blocked = blockTheDistances()
+        store().run {
+            submit(RideCommand.DeleteAll)
+            flush()
+            assertEquals("not deleted, as its distance would be lost", 1, waiting.value)
+            assertEquals(setOf(RideRefusal.DELETE), refused.value)
+        }
+        blocked.deleteRecursively()
+        val next = store()
+        next.submit(RideCommand.DeleteAll)
+        next.flush()
+        assertEquals(0, next.waiting.value)
+        Counters(next).expect(1_000.0, 0.0)
+    }
+
+    @Test
+    fun anImportThatFailsCountsNothing() = runTest {
+        val store = store()
+        val staged = store.stage(sequenceOf(imported("r", "s1" to a), imported("taken", "s2" to a)))
+        root.resolve("taken/left").mkdirs()
+        assertTrue(runCatching { store.commit(staged) }.isFailure)
+        Counters(store).expect(0.0, 0.0)
     }
 
     private fun ride(segment: String, meters: Double, end: Long?, address: String = a, owner: String = address) =

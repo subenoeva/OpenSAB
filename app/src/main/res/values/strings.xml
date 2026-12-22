@@ -809,7 +809,7 @@
     <string name="backup_hub_desc">Settings and rides in one file · GPX</string>
     <string name="backup_cd_back">Back</string>
     <string name="backup_export_title">Save a backup</string>
-    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs and paired motorcycles are not included, and unless you tick the box below, neither is which motorcycle made each ride: restored rides then have none assigned.</string>
+    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs, paired motorcycles and maintenance data are not included, and unless you tick the box below, neither is which motorcycle made each ride: restored rides then have none assigned.</string>
     <string name="backup_sensitive">Include sensitive data</string>
     <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens, and the name and Bluetooth address of the motorcycle of each ride. It applies to one backup only.</string>
     <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number, identify your motorcycle and use the webhooks, which may open your garage.</string>

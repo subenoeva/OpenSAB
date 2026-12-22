@@ -810,7 +810,7 @@
     <string name="backup_hub_desc">Ajustes y rutas en un archivo · GPX</string>
     <string name="backup_cd_back">Volver</string>
     <string name="backup_export_title">Guardar una copia</string>
-    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye los registros de sesión ni las motos emparejadas y, si no marcas la casilla de abajo, tampoco con qué moto se hizo cada ruta: al restaurarlas quedan sin moto asignada.</string>
+    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye los registros de sesión, las motos emparejadas ni los datos de mantenimiento y, si no marcas la casilla de abajo, tampoco con qué moto se hizo cada ruta: al restaurarlas quedan sin moto asignada.</string>
     <string name="backup_sensitive">Incluir datos sensibles</string>
     <string name="backup_sensitive_desc">Contacto de emergencia, webhooks del garaje y sus tokens, y el nombre y la dirección Bluetooth de la moto de cada ruta. Vale para una sola copia.</string>
     <string name="backup_sensitive_warning">El archivo no va cifrado. Quien lo consiga podrá leer el teléfono, identificar tu moto y usar los webhooks, que quizá abran tu garaje.</string>

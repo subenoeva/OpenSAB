@@ -513,18 +513,10 @@ private fun SettingsHubContent(
                     onClick = { onOpenSubScreen(SettingsSubScreen.NAVIGATION_AND_WEATHER) },
                 )
                 SettingsHubDivider()
-                val safetySummary = if (!settings.safety.enabled) {
-                    stringResource(R.string.settings_hub_safety_off)
-                } else {
-                    val contact = settings.safety.emergencyContactName.ifBlank {
-                        settings.safety.emergencyContactPhone
-                    }
-                    if (contact.isBlank()) {
-                        stringResource(R.string.settings_hub_safety_no_contact)
-                    } else {
-                        stringResource(R.string.settings_hub_safety_on, contact)
-                    }
-                }
+                val safetySummary = stringResource(
+                    safetySummary(settings.safety.enabled, state.sosProblems),
+                    settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone },
+                )
                 SettingsHubRow(
                     icon = Icons.Default.HealthAndSafety,
                     title = stringResource(R.string.settings_hub_safety_title),

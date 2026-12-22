@@ -7,6 +7,7 @@ import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.EmergencySmsFormatter
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.session.coroutines.isCancellationOfTheCaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,15 +59,16 @@ sealed interface CrashAlertState {
  *
  * A real alert runs on [alertScope], which outlives the Bluetooth session: losing the motorcycle is
  * what a crash looks like, and neither a lost link nor a requested disconnect may silence an alert
- * that already started. Only [cancelIfCurrent] and [cancel] stop one. A simulation may run on the
- * scope of the screen that asked for it.
+ * that already started. Only [cancelIfCurrent], [takePress] and [cancel] stop one. A simulation may
+ * run on the scope of the screen that asked for it.
  *
- * Any handlebar press stops it immediately via [cancel]. A Cancel on the phone goes through
+ * Any handlebar press stops it immediately via [takePress]. A Cancel on the phone goes through
  * [cancelIfCurrent], which only reaches the alert it was drawn for. If the countdown reaches zero
  * without cancellation, dispatches the SOS SMS (unless it is a simulation).
  *
- * All transitions of [countdownJob], [lastRealSos], [_alert] and [_state] are serialized under
- * [lock] because UI simulations run on the main thread while monitoring runs on [alertScope].
+ * All transitions of [countdownJob], [startedAt], [lastRealSos], [_alert] and [_state] are
+ * serialized under [lock] because UI simulations run on the main thread while monitoring runs on
+ * [alertScope].
  *
  * Each real countdown job owns its own bounded wake lease through SMS dispatch.
  *
@@ -110,6 +112,8 @@ class CrashAlertController(
     val state: StateFlow<CrashAlertState> = _state.asStateFlow()
 
     private val lock = Any()
+    /** When the current alert started, on the counter that stamps every press as it is received. */
+    private var startedAt: Long = 0L
     private var countdownJob: Job? = null
     private var lastRealSos: SosCommit? = null
 
@@ -141,6 +145,7 @@ class CrashAlertController(
 
             val deadlineMillis = clockMillis() + totalSeconds * 1_000L
             val runId = AlertRunId(UUID.randomUUID().toString())
+            startedAt = HandlebarEvent.ButtonPressed.nextSequence()
             jobToCancel = countdownJob
             publishLocked(runId, CrashAlertState.Countdown(totalSeconds, isSimulation = isSimulation))
             val job = targetScope.launch(start = CoroutineStart.LAZY) {
@@ -222,13 +227,24 @@ class CrashAlertController(
         }
 
     /**
-     * Cancels whatever alert there is, or dismisses its outcome. For the handlebar, where any press
-     * counts, and for the end of a session. A screen uses [cancelIfCurrent].
+     * Any handlebar press cancels the alert there was when it was made, and no other: one made before
+     * the current alert started is not taken, however late it gets here. False when nothing was
+     * cancelled, and then the press is free for whoever else wants it.
+     */
+    fun takePress(press: HandlebarEvent.ButtonPressed): Boolean = cancelWhen(playCue = true) { shown ->
+        shown.state.canBeDismissed && press.sequence > startedAt
+    }
+
+    /**
+     * Cancels whatever alert there is, or dismisses its outcome. For the end of a session. A press
+     * uses [takePress] and a screen [cancelIfCurrent].
      */
     fun cancel(playCue: Boolean = true, simulationOnly: Boolean = false): Boolean = cancelWhen(playCue) { shown ->
-        shown.state !is CrashAlertState.Idle && shown.state !is CrashAlertState.SosSending &&
-            (!simulationOnly || shown.state.isSimulationState())
+        shown.state.canBeDismissed && (!simulationOnly || shown.state.isSimulationState())
     }
+
+    private val CrashAlertState.canBeDismissed: Boolean
+        get() = this !is CrashAlertState.Idle && this !is CrashAlertState.SosSending
 
     private inline fun cancelWhen(playCue: Boolean, accepts: (AlertSnapshot) -> Boolean): Boolean {
         val (jobToCancel, preventedSos) = synchronized(lock) {

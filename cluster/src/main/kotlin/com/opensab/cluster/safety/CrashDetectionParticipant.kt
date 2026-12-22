@@ -10,6 +10,7 @@ import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionParticipant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,7 +20,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Watches the accelerometer while the bike is connected and crash detection is enabled with an
@@ -31,8 +35,11 @@ import kotlinx.coroutines.launch
  * running until the detector decides, for at most [LINGER_MILLIS]. A session that opens meanwhile
  * adopts it instead of starting over. With nothing pending, closing stops the watch at once.
  *
+ * Each sample goes through the detector on the thread that delivers it. Nothing received waits in a
+ * queue, so nothing can be thrown away with one when the session closes.
+ *
  * Every access to [detector] and to the watch itself is under [lock], because the samples arrive on
- * [monitorScope] and the session opens and closes on its own dispatcher. The lock order is this class
+ * the thread of the sensor and the session opens and closes on its own dispatcher. The lock order is this class
  * and then [CrashAlertController], never the reverse.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,6 +70,10 @@ class CrashDetectionParticipant(
     private var vehicleName: String? = null
     private var awaitingRearm = false
     private var wakeLease: AutoCloseable? = null
+
+    /** Read by each sample, so a new value applies at once and does not restart the watch. */
+    @Volatile
+    private var sensitivity = CrashSensitivity.NORMAL
 
     override fun onSessionStarted(session: SabSession) {
         synchronized(lock) {
@@ -100,12 +111,18 @@ class CrashDetectionParticipant(
         val id = watchId
         watchJob = monitorScope.launch {
             try {
-                settings.distinctUntilChanged().collectLatest { cfg ->
-                    if (!restartDetector(id)) return@collectLatest
-                    if (cfg.enabled && cfg.emergencyContactPhone.isNotBlank()) {
-                        accelerometerSource.samples().collect { onSample(id, it, cfg.sensitivity) }
+                // Only turning detection on or off restarts it. The rider may change anything else
+                // while an impact awaits confirmation.
+                settings
+                    .onEach { sensitivity = it.sensitivity }
+                    .map { it.enabled && it.emergencyContactPhone.isNotBlank() }
+                    .distinctUntilChanged()
+                    .collectLatest { watching ->
+                        if (!restartDetector(id) || !watching) return@collectLatest
+                        withContext(Dispatchers.Unconfined) {
+                            accelerometerSource.samples().collect { onSample(id, it) }
+                        }
                     }
-                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -136,7 +153,7 @@ class CrashDetectionParticipant(
         watchId == id
     }
 
-    private fun onSample(id: Long, sample: AccelSample, sensitivity: CrashSensitivity) {
+    private fun onSample(id: Long, sample: AccelSample) {
         synchronized(lock) {
             if (watchId != id) return
             if (awaitingRearm && !controller.state.value.isRealAlertActive()) {

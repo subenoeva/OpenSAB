@@ -500,7 +500,7 @@
     <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Premi la croce direzionale sul manubrio: altre volte lo ha sbloccato, e chiude l\'avviso se il cruscotto ne sta mostrando uno. Poi richiedilo di nuovo.</string>
     <string name="mirror_state_request_handover">Prendi lo schermo</string>
     <string name="mirror_state_handover_pending">In attesa del cruscotto…</string>
-    <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Telefono</string>
     <string name="mirror_indicator_navigation">Navigazione</string>
     <string name="mirror_indicator_music">Musica</string>

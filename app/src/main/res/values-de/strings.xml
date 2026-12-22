@@ -500,7 +500,7 @@
     <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Drück das Steuerkreuz am Lenker: Das hat es schon öfter freigegeben und blendet eine Warnung aus, falls das Cockpit gerade eine zeigt. Fordere das Display danach neu an.</string>
     <string name="mirror_state_request_handover">Display übernehmen</string>
     <string name="mirror_state_handover_pending">Warten auf das Cockpit…</string>
-    <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Telefon</string>
     <string name="mirror_indicator_navigation">Navigation</string>
     <string name="mirror_indicator_music">Musik</string>

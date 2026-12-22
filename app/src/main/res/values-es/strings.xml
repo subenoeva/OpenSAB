@@ -503,7 +503,7 @@
     <string name="mirror_state_grant_overdue_body">El cuadro no ha cedido su pantalla. Pulsa la cruceta del manillar: eso la ha liberado otras veces, y descarta el aviso si el cuadro está mostrando uno. Después, pídela de nuevo.</string>
     <string name="mirror_state_request_handover">Tomar la pantalla</string>
     <string name="mirror_state_handover_pending">Esperando al cuadro…</string>
-    <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Teléfono</string>
     <string name="mirror_indicator_navigation">Navegación</string>
     <string name="mirror_indicator_music">Música</string>

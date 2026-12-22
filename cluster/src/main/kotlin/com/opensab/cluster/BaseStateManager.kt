@@ -17,9 +17,14 @@ import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 /**
@@ -129,9 +134,6 @@ class BaseStateManager(
      */
     private var interruptingPage: PageProvider? = null
 
-    /** Presses older than the claim were not meant for it. Compared with the press sequence. */
-    private var claimGeneration = 0L
-
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
 
@@ -165,13 +167,10 @@ class BaseStateManager(
             inputDispatcher.screenGrant.collect { grant -> onGrantChanged(grant) }
         }
 
-        eventJob = scope.launch {
-            inputDispatcher.events.collect { event ->
+        // Undispatched, so a press received right after this method returns already has a listener.
+        eventJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            inputDispatcher.eventsNotTaken().collect { event ->
                 if (event is HandlebarEvent.ButtonPressed) {
-                    if (suspended || grant == ScreenGrant.NONE) {
-                        onOffScreenPress(event)
-                        return@collect
-                    }
                     val target = (projectionMirror.state.value as? MirrorState.Projecting)?.renderToken
                     if (event.sequence > mountGeneration && renderedPage === stack.peek() &&
                         (event.renderToken == null || event.renderToken == target)
@@ -202,6 +201,16 @@ class BaseStateManager(
             }
         }
     }
+
+    /**
+     * What is left for the pages. [Dispatchers.Unconfined] is the point of it: the interrupt source is
+     * offered each press by whoever received it, not when this engine gets to it, and the rest wait
+     * here without holding up the next one.
+     */
+    private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
+        .filterNot { it is HandlebarEvent.ButtonPressed && interruptSource.takePress(it) }
+        .buffer(Channel.UNLIMITED)
+        .flowOn(Dispatchers.Unconfined)
 
     fun stop() {
         suspended = false
@@ -253,7 +262,6 @@ class BaseStateManager(
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
                 interruptingPage = page
-                claimGeneration = HandlebarEvent.ButtonPressed.nextSequence()
                 stack.interrupt(page)
                 projectActivePage()
             }
@@ -336,15 +344,11 @@ class BaseStateManager(
         projectActivePage()
     }
 
-    /** Only the claiming page hears a press off screen, and only if it asked to. Mirror presses never do. */
-    private fun onOffScreenPress(event: HandlebarEvent.ButtonPressed) {
-        val claim = interruptingPage as? OffScreenPressTarget ?: return
-        if (event.renderToken != null || event.sequence <= claimGeneration) return
-        Log.i("Press %s taken off screen by the claiming page", event.functionId)
-        claim.onOffScreenPress(event.functionId)
-    }
-
     private suspend fun onButtonPressed(functionId: com.opensab.sab.protocol.assignment.FunctionId) {
+        if (suspended) return
+        if (grant == ScreenGrant.NONE) {
+            return
+        }
         if (popupManager.onInput(functionId)) {
             return
         }

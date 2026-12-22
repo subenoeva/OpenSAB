@@ -20,6 +20,7 @@ import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.ride.store.StagedImport
 import com.opensab.domain.safety.CrashAlertSettings
+import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideSettings
@@ -222,6 +223,93 @@ class LocalBackupTest {
         val nobody = Phone(this, "nobody")
         nobody.backup.apply(nobody.backup.read(file()))
         assertFalse(nobody.settings.getSettings().safety.enabled)
+    }
+
+    private val protecting = CrashAlertSettings(enabled = true, emergencyContactName = "Ana", emergencyContactPhone = "112", countdownSeconds = 45, sensitivity = CrashSensitivity.HIGH)
+
+    /** On, off and on with nobody to call, each with and without its contact in the file. */
+    private suspend fun TestScope.backupsOfOtherCrashSettings(): Map<String, File> = buildMap {
+        val others = mapOf("on" to configured.safety, "off" to configured.safety.copy(enabled = false), "nobody" to CrashAlertSettings(enabled = true))
+        for ((what, safety) in others) {
+            for (sensitive in listOf(false, true)) {
+                val name = "$what, sensitive=$sensitive"
+                Phone(this@backupsOfOtherCrashSettings, "from $what $sensitive", configured.copy(safety = safety)).backup.write(file("$what$sensitive.zip"), sensitive)
+                put(name, file("$what$sensitive.zip"))
+            }
+        }
+    }
+
+    @Test
+    fun aRestoreNeverTouchesACrashDetectionThatProtects() = runTest {
+        for ((name, file) in backupsOfOtherCrashSettings()) {
+            val phone = Phone(this, "on $name", AppSettings(safety = protecting))
+            val pending = phone.backup.read(file)
+            assertTrue(name, pending.keepsSafety)
+            assertTrue("$name: said", phone.backup.apply(pending))
+            assertEquals(name, protecting, phone.settings.getSettings().safety)
+            assertEquals("$name: the rest is restored", ThemeMode.DARK, phone.settings.getSettings().themeMode)
+        }
+    }
+
+    @Test
+    fun aCrashDetectionThatProtectsNobodyTakesTheOneInTheBackup() = runTest {
+        val backups = backupsOfOtherCrashSettings()
+        val unprotected = mapOf("off" to protecting.copy(enabled = false), "nobody" to protecting.copy(emergencyContactPhone = "1"))
+        for ((why, safety) in unprotected) {
+            val phone = Phone(this, "un $why", AppSettings(safety = safety))
+            val pending = phone.backup.read(backups.getValue("on, sensitive=true"))
+            assertFalse(why, pending.keepsSafety)
+            assertFalse("$why: said", phone.backup.apply(pending))
+            assertEquals(why, configured.safety, phone.settings.getSettings().safety)
+        }
+    }
+
+    @Test
+    fun aRestoreCutAnywhereNeverTouchesACrashDetectionThatProtects() = runTest {
+        val backups = backupsOfOtherCrashSettings()
+        for (name in listOf("off, sensitive=false", "off, sensitive=true", "on, sensitive=true")) {
+            var cut = 0
+            var finished = false
+            while (!finished) {
+                var left = Int.MAX_VALUE
+                val secrets = InMemoryGarageSecretStore()
+                val phone = Phone(this, "cut $name $cut", AppSettings(safety = protecting), secrets, step = { if (left-- == 0) throw Killed() })
+                val pending = phone.backup.read(backups.getValue(name))
+                left = cut
+                finished = lives { phone.backup.apply(pending) }
+                left = Int.MAX_VALUE
+                assertEquals("$name at $cut, before the next start", protecting, phone.settings.getSettings().safety)
+                assertTrue(Phone(this, "cut $name $cut", secrets = secrets, settingsStore = phone.settingsStore).backup.recover())
+                assertEquals("$name at $cut", protecting, phone.settings.getSettings().safety)
+                cut++
+            }
+        }
+    }
+
+    /** The restore failed and waits for the next start to be undone; meanwhile the rider turns it on. */
+    @Test
+    fun undoingARestoreNeverTurnsOffWhatTheRiderTurnedOnSince() = runTest {
+        val backup = backupsOfOtherCrashSettings().getValue("on, sensitive=true")
+        for (turnedOn in listOf(true, false)) {
+            var fails = false
+            val secrets = InMemoryGarageSecretStore()
+            val phone = Phone(this, "since $turnedOn", secrets = secrets, step = { if (fails) throw IOException("step") })
+            val pending = phone.backup.read(backup)
+            val real = phone.settings
+            val cut = LocalBackup(object : SettingsRepository by real {
+                override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+                    real.updateSettings(transform)
+                    fails = true
+                    throw IOException("step")
+                }
+            }, SteppedSecrets(secrets) { if (fails) throw IOException("step") }, phone.store, phone.store, phone.journal, { T0 + 86_400_000L }, StandardTestDispatcher(testScheduler))
+            assertTrue(runCatching { cut.apply(pending) }.exceptionOrNull() is RestoreNotUndoneException)
+            fails = false
+            if (turnedOn) phone.settingsStore.updateSettings { it.copy(safety = protecting) }
+
+            assertTrue(Phone(this, "since $turnedOn", secrets = secrets, settingsStore = phone.settingsStore).backup.recover())
+            assertEquals(AppSettings(safety = if (turnedOn) protecting else CrashAlertSettings()), phone.settings.getSettings())
+        }
     }
 
     @Test

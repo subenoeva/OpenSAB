@@ -844,6 +844,7 @@
     <string name="backup_done_sensitive">Elle contient les données sensibles.</string>
     <string name="backup_done_not_sensitive">Elle ne contient pas de données sensibles.</string>
     <string name="backup_done_restored">Sauvegarde restaurée.</string>
+    <string name="backup_done_safety_kept">La détection d\'accident de ce téléphone a été conservée.</string>
     <string name="backup_done_imported">Trajets importés.</string>
     <string name="backup_nothing_new">Tous les trajets de ces fichiers sont déjà sur ce téléphone.</string>
     <string name="backup_error_save">La sauvegarde n\'a pas pu être enregistrée. Vérifie l\'espace libre et réessaie.</string>

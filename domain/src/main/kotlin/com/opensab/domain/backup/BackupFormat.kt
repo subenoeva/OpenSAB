@@ -129,19 +129,31 @@ internal object BackupSettings {
     fun withoutMotorcycle(ride: RideDocument): RideDocument = ride.copy(vehicleAddress = null, vehicleName = null)
 
     /**
-     * [imported] over [current]. What the backup does not carry stays as this phone has it, and
-     * crash detection never comes back on with nobody to call.
+     * [imported] over [current]. What the backup does not carry stays as this phone has it. Crash
+     * detection that protects the rider here stays exactly as it is, whatever the backup says, and
+     * it never comes back on with nobody to call.
      */
     fun merge(current: AppSettings, imported: AppSettings, sensitive: SensitiveSettings?): AppSettings {
-        val contact = sensitive?.takeIf { it.hasContact }
-        val safety = imported.safety.copy(
-            emergencyContactName = contact?.contactName ?: current.safety.emergencyContactName,
-            emergencyContactPhone = contact?.contactPhone ?: current.safety.emergencyContactPhone,
-        )
         return imported.copy(
-            safety = safety.copy(enabled = safety.enabled && safety.dialablePhone() != null),
+            safety = if (protects(current.safety)) current.safety else safety(current.safety, imported.safety, sensitive),
             garage = sensitive?.garage?.takeIf { it.actions.isNotEmpty() } ?: current.garage,
             permissionsIntroSeen = current.permissionsIntroSeen,
         )
     }
+
+    /** On, and with somebody to call. */
+    fun protects(safety: CrashAlertSettings): Boolean = safety.enabled && safety.dialablePhone() != null
+
+    private fun safety(current: CrashAlertSettings, imported: CrashAlertSettings, sensitive: SensitiveSettings?): CrashAlertSettings {
+        val contact = sensitive?.takeIf { it.hasContact }
+        val safety = imported.copy(
+            emergencyContactName = contact?.contactName ?: current.emergencyContactName,
+            emergencyContactPhone = contact?.contactPhone ?: current.emergencyContactPhone,
+        )
+        return safety.copy(enabled = protects(safety))
+    }
+
+    /** [before] again, but for a crash detection that protects and is not the one the restore [applied]: the rider set it since. */
+    fun undo(current: AppSettings, before: AppSettings, applied: CrashAlertSettings?): AppSettings =
+        if (protects(current.safety) && current.safety != applied) before.copy(safety = current.safety) else before
 }

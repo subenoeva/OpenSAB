@@ -844,6 +844,7 @@
     <string name="backup_done_sensitive">Inclui os dados sensíveis.</string>
     <string name="backup_done_not_sensitive">Não inclui dados sensíveis.</string>
     <string name="backup_done_restored">Cópia restaurada.</string>
+    <string name="backup_done_safety_kept">A deteção de acidentes deste telemóvel foi mantida.</string>
     <string name="backup_done_imported">Viagens importadas.</string>
     <string name="backup_nothing_new">Todas as viagens desses ficheiros já estão neste telemóvel.</string>
     <string name="backup_error_save">Não foi possível guardar a cópia. Verifica o espaço livre e tenta de novo.</string>

@@ -868,6 +868,7 @@
     <string name="backup_done_sensitive">Incluye los datos sensibles.</string>
     <string name="backup_done_not_sensitive">No incluye datos sensibles.</string>
     <string name="backup_done_restored">Copia restaurada.</string>
+    <string name="backup_done_safety_kept">Se ha mantenido la detección de accidentes de este móvil.</string>
     <string name="backup_done_imported">Rutas importadas.</string>
     <string name="backup_nothing_new">Todas las rutas de esos archivos ya están en este móvil.</string>
     <string name="backup_error_save">No se pudo guardar la copia. Comprueba el espacio libre e inténtalo de nuevo.</string>

@@ -40,6 +40,8 @@ sealed interface PendingImport {
         override val expiring: Int,
         internal val settings: AppSettings,
         val sensitive: SensitiveSettings?,
+        /** This phone's crash detection protects the rider: it stays, and the one in the backup is not used. */
+        val keepsSafety: Boolean,
     ) : PendingImport
 
     class Gpx internal constructor(
@@ -131,10 +133,11 @@ class LocalBackup(
     suspend fun read(file: File): PendingImport.Backup = withContext(io) {
         requireSettled()
         BackupReader(file, clock()).use { backup ->
+            val keepsSafety = BackupSettings.protects(settings.getSettings().safety)
             val staged = importer.stage(backup.rides())
             val retention = backup.settings.rides.retention
             val expiring = (library.rides.value + staged.rides).count { retention.expires(it, clock()) }
-            PendingImport.Backup(staged, expiring, backup.settings, backup.sensitive)
+            PendingImport.Backup(staged, expiring, backup.settings, backup.sensitive, keepsSafety)
         }
     }
 
@@ -171,14 +174,16 @@ class LocalBackup(
     /**
      * All of it or none, also if the process dies: [recover] then finishes it or undoes it. Leaving
      * the screen does not stop it.
+     * @return whether the crash detection of this phone was kept instead of the one in the backup.
      * @throws RestoreNotUndoneException when it failed and the next start has to undo it.
      */
-    suspend fun apply(pending: PendingImport) = restoring.withLock {
+    suspend fun apply(pending: PendingImport): Boolean = restoring.withLock {
         withContext(NonCancellable + io) {
             when (pending) {
                 is PendingImport.Gpx -> {
                     importer.commit(pending.staged)
                     importer.discard(pending.staged)
+                    false
                 }
                 is PendingImport.Backup -> restore(pending)
             }
@@ -189,17 +194,23 @@ class LocalBackup(
      * The commit of the rides is the moment the restore takes effect. Everything before it can be
      * undone from the journal and the tokens put aside; everything after it is only tidying up.
      */
-    private suspend fun restore(pending: PendingImport.Backup) {
+    private suspend fun restore(pending: PendingImport.Backup): Boolean {
         settle()
         val incoming = pending.sensitive?.garage?.actions.orEmpty()
         val entry = RestoreJournal(pending.staged.folder, settings.getSettings(), incoming.map { TokenSlot(it.id, it.url) })
+        val after = BackupSettings.merge(entry.before, pending.settings, pending.sensitive)
+        var safetyKept = false
         settled = false
         try {
             RestoreJournal.save(journal, entry)
             for (slot in entry.replaced) secrets.setToken(slot.undoId, slot.url, secrets.getToken(slot.actionId, slot.url))
-            RestoreJournal.save(journal, entry.copy(applying = true))
+            RestoreJournal.save(journal, entry.copy(applying = true, safety = after.safety))
             for (slot in entry.replaced) secrets.setToken(slot.actionId, slot.url, pending.sensitive?.tokens?.get(slot.actionId))
-            settings.updateSettings { BackupSettings.merge(it, pending.settings, pending.sensitive) }
+            settings.updateSettings {
+                // Asked of what is there now: it may have changed since the file was read.
+                safetyKept = BackupSettings.protects(it.safety)
+                BackupSettings.merge(it, pending.settings, pending.sensitive)
+            }
             importer.commit(pending.staged)
         } catch (failure: Exception) {
             Log.e("Restore failed, putting everything back")
@@ -210,6 +221,7 @@ class LocalBackup(
         }
         // The receipt goes with the journal, never before it: without one, the other would undo a finished restore.
         settleNowOrLater()
+        return safetyKept
     }
 
     private suspend fun settleNowOrLater() {
@@ -230,7 +242,7 @@ class LocalBackup(
                     forgetReplaced(entry)
                 } else {
                     for (slot in entry.replaced) secrets.setToken(slot.actionId, slot.url, secrets.getToken(slot.undoId, slot.url))
-                    settings.updateSettings { entry.before }
+                    settings.updateSettings { BackupSettings.undo(it, entry.before, entry.safety) }
                     // Undone: from here on the tokens put aside may go, and nothing may read them again.
                     RestoreJournal.save(journal, entry.copy(applying = false))
                 }

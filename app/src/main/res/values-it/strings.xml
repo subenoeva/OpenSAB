@@ -844,6 +844,7 @@
     <string name="backup_done_sensitive">Contiene i dati sensibili.</string>
     <string name="backup_done_not_sensitive">Non contiene dati sensibili.</string>
     <string name="backup_done_restored">Backup ripristinato.</string>
+    <string name="backup_done_safety_kept">Il rilevamento incidenti di questo telefono è stato mantenuto.</string>
     <string name="backup_done_imported">Giri importati.</string>
     <string name="backup_nothing_new">Tutti i giri di questi file sono già su questo telefono.</string>
     <string name="backup_error_save">Non è stato possibile salvare il backup. Controlla lo spazio libero e riprova.</string>

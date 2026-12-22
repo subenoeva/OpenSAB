@@ -844,6 +844,7 @@
     <string name="backup_done_sensitive">Sie enthält die sensiblen Daten.</string>
     <string name="backup_done_not_sensitive">Sie enthält keine sensiblen Daten.</string>
     <string name="backup_done_restored">Sicherung wiederhergestellt.</string>
+    <string name="backup_done_safety_kept">Die Unfallerkennung dieses Handys wurde beibehalten.</string>
     <string name="backup_done_imported">Fahrten importiert.</string>
     <string name="backup_nothing_new">Alle Fahrten in diesen Dateien sind schon auf diesem Handy.</string>
     <string name="backup_error_save">Die Sicherung konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>

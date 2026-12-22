@@ -117,6 +117,21 @@ class BackupViewModelTest {
     }
 
     @Test
+    fun aRestoreSaysThatItKeptTheCrashDetectionOfThisPhone() {
+        val old = old()
+        old.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
+        old.send(BackupUiIntent.Export("doc")) { it.result != null }
+        val mine = CrashAlertSettings(enabled = true, emergencyContactName = "Eva", emergencyContactPhone = "112")
+        val phone = Phone("phone", AppSettings(safety = mine))
+
+        val asked = phone.send(BackupUiIntent.OpenBackup("doc")) { it.confirmation != null }.confirmation!!
+        assertFalse("a contact that will not be used", asked.lines.any { it is BackupLine.Text && it.id == R.string.backup_confirm_contact })
+        val done = phone.send(BackupUiIntent.Confirm) { it.result != null }.result!!
+        assertEquals(listOf(R.string.backup_done_restored, R.string.backup_done_safety_kept).map { BackupLine.Text(it) }, done.lines)
+        assertEquals(mine, runBlocking { phone.settings.getSettings() }.safety)
+    }
+
+    @Test
     fun cancellingLeavesNothingBehind() {
         old().send(BackupUiIntent.Export("doc")) { it.result != null }
         val new = Phone("new")

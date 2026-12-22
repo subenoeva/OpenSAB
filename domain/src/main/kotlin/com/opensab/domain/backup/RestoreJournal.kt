@@ -1,5 +1,6 @@
 package com.opensab.domain.backup
 
+import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.logging.Log
 import kotlinx.serialization.Serializable
@@ -26,6 +27,8 @@ internal data class RestoreJournal(
     val replaced: List<TokenSlot>,
     /** False while the old tokens are being put aside, and again once they are back: nothing to undo. */
     val applying: Boolean = false,
+    /** The crash detection the restore leaves, to tell it from one the rider sets before it is undone. */
+    val safety: CrashAlertSettings? = null,
 ) {
     override fun toString(): String = "RestoreJournal(<redacted>)"
 

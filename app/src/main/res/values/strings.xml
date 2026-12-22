@@ -860,6 +860,7 @@
     <string name="backup_done_sensitive">It includes the sensitive data.</string>
     <string name="backup_done_not_sensitive">It does not include sensitive data.</string>
     <string name="backup_done_restored">Backup restored.</string>
+    <string name="backup_done_safety_kept">This phone\'s crash detection has been kept.</string>
     <string name="backup_done_imported">Rides imported.</string>
     <string name="backup_nothing_new">Every ride in those files is already on this phone.</string>
     <string name="backup_error_save">The backup could not be saved. Check the free space and try again.</string>

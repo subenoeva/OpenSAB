@@ -120,9 +120,9 @@ class BackupViewModel @Inject constructor(
         pending = null
         updateState { copy(confirmation = null) }
         working(R.string.backup_error_apply) {
-            backup.apply(confirmed)
+            val safetyKept = backup.apply(confirmed)
             val done = if (confirmed is PendingImport.Backup) R.string.backup_done_restored else R.string.backup_done_imported
-            updateState { copy(result = BackupResult(failed = false, lines = listOf(BackupLine.Text(done)))) }
+            updateState { copy(result = BackupResult(failed = false, lines = listOfNotNull(BackupLine.Text(done), BackupLine.Text(R.string.backup_done_safety_kept).takeIf { safetyKept }))) }
         }
     }
 
@@ -192,7 +192,7 @@ internal object BackupPresentation {
             )
             is PendingImport.Backup -> {
                 val sensitive = pending.sensitive
-                val contact = sensitive?.takeIf { it.hasContact }?.contactPhone?.trim().orEmpty()
+                val contact = sensitive?.takeIf { it.hasContact && !pending.keepsSafety }?.contactPhone?.trim().orEmpty()
                 val actions = sensitive?.garage?.actions.orEmpty()
                 val personal = listOfNotNull(
                     contact.takeIf { it.isNotEmpty() }?.let {

@@ -163,7 +163,7 @@ class SabConnectionService : Service() {
                 enterForeground(
                     if (duplicate) R.string.notification_connected_text else R.string.notification_connecting_text
                 )
-                Log.i("Starting connection for MAC: ${command.macAddress}")
+                Log.i("Starting connection (startId=%d)", startId)
                 controller.submit(command)
             }
             is SessionCommand.Disconnect -> {

@@ -6,6 +6,7 @@ import com.opensab.domain.safety.AccelSample
 import com.opensab.domain.safety.AccelerometerSource
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.CrashDetector
+import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
@@ -103,8 +104,19 @@ class CrashAlertSessionLossTest {
         }
 
         fun feel(totalG: Double, atMillis: Long) {
-            samples.tryEmit(AccelSample(0.0, 0.0, totalG * CrashDetector.STANDARD_GRAVITY, atMillis))
+            receive(totalG, atMillis)
             test.runCurrent()
+        }
+
+        /** The sensor delivers, and nothing else gets to run yet. */
+        fun receive(totalG: Double, atMillis: Long) {
+            samples.tryEmit(AccelSample(0.0, 0.0, totalG * CrashDetector.STANDARD_GRAVITY, atMillis))
+        }
+
+        fun smsSentAtTheEnd(): Int {
+            test.advanceTimeBy(70_000)
+            test.runCurrent()
+            return sent.size
         }
 
         fun crash(atMillis: Long) {
@@ -301,6 +313,89 @@ class CrashAlertSessionLossTest {
 
         assertFalse(rig.emergency.isOngoing())
         assertEquals(0, rig.collectors)
+    }
+
+    @Test
+    fun anImpactReceivedJustBeforeTheSessionEndsIsNotLost() {
+        for (reason in listOf(CloseReason.LINK_LOST, CloseReason.DISCONNECT)) runTest {
+            val rig = Rig(this)
+            val session = rig.open()
+            rig.receive(8.0, atMillis = 1_000)
+
+            rig.close(session, reason)
+            rig.feel(1.0, atMillis = 3_000)
+            rig.feel(1.0, atMillis = 6_500)
+
+            assertEquals("$reason", 1, rig.smsSentAtTheEnd())
+        }
+    }
+
+    @Test
+    fun theSampleThatConfirmsTheImpactIsNotLostWithTheSession() = runTest {
+        val rig = Rig(this)
+        val session = rig.open()
+        rig.receive(8.0, atMillis = 1_000)
+        rig.receive(1.0, atMillis = 3_000)
+        rig.receive(1.0, atMillis = 6_500)
+
+        rig.close(session, CloseReason.LINK_LOST)
+
+        assertEquals(1, rig.smsSentAtTheEnd())
+    }
+
+    private val otherSettings = listOf<(CrashAlertSettings) -> CrashAlertSettings>(
+        { it.copy(countdownSeconds = 15) },
+        { it.copy(sensitivity = CrashSensitivity.LOW) },
+        { it.copy(emergencyContactName = "Ana") },
+        { it.copy(emergencyContactPhone = "+34600111333") },
+    )
+
+    @Test
+    fun changingAnotherSettingAfterTheSessionEndedKeepsThePendingImpact() {
+        for (change in otherSettings) runTest {
+            val rig = Rig(this)
+            val session = rig.open()
+            rig.feel(8.0, atMillis = 1_000)
+            rig.close(session, CloseReason.DISCONNECT)
+
+            rig.settings.value = change(rig.settings.value)
+            runCurrent()
+            rig.feel(1.0, atMillis = 3_000)
+            rig.feel(1.0, atMillis = 6_500)
+
+            assertEquals("${rig.settings.value}", 1, rig.smsSentAtTheEnd())
+        }
+    }
+
+    @Test
+    fun changingAnotherSettingWhileConnectedKeepsThePendingImpact() {
+        for (change in otherSettings) runTest {
+            val rig = Rig(this)
+            rig.open()
+            rig.receive(8.0, atMillis = 1_000)
+            rig.settings.value = change(rig.settings.value)
+            runCurrent()
+            rig.feel(1.0, atMillis = 3_000)
+            rig.feel(1.0, atMillis = 6_500)
+
+            assertEquals("${rig.settings.value}", 1, rig.smsSentAtTheEnd())
+        }
+    }
+
+    @Test
+    fun aNewSensitivityAppliesToTheNextImpact() = runTest {
+        val rig = Rig(this)
+        rig.open()
+        rig.settings.value = rig.settings.value.copy(sensitivity = CrashSensitivity.LOW)
+        runCurrent()
+        rig.feel(5.0, atMillis = 1_000)
+        assertFalse(rig.participant.confirmingImpact.value)
+
+        rig.settings.value = rig.settings.value.copy(sensitivity = CrashSensitivity.HIGH)
+        runCurrent()
+        rig.feel(4.0, atMillis = 2_000)
+
+        assertTrue(rig.participant.confirmingImpact.value)
     }
 
     @Test

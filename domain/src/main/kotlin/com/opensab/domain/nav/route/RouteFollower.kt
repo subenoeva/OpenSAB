@@ -38,16 +38,31 @@ interface RouteFollower {
 
     companion object {
         fun of(route: GpxRoute): RouteFollower = when {
-            route.isTooSmall() -> TooSmallFollower(route.points.last())
-            route.kind == RouteKind.TRACK -> TrackFollower(route)
-            else -> PointsFollower(route.points)
+            route.isTooSmall() -> PlaceFollower(route.points.last(), canArrive = false)
+            route.points.all { it.position == route.points.first().position } -> PlaceFollower(route.points.last(), canArrive = true)
+            else -> TrackFollower(route)
         }
     }
 }
 
-/** [GpxRouteReader] refuses such a route. If one gets here, it only says where it is: it cannot tell when it ends. */
-private class TooSmallFollower(private val place: RoutePoint) : RouteFollower {
-    override fun onFix(fix: Fix) = guidanceTo(RouteStatus.APPROACHING, fix.position, place.position, place.name)
+/**
+ * Leads to one single place.
+ *
+ * @param canArrive false for a route too small to follow, which [GpxRouteReader] refuses. If one gets
+ * here, it only says where it is: it cannot tell when it ends.
+ */
+private class PlaceFollower(private val place: RoutePoint, private val canArrive: Boolean) : RouteFollower {
+    private val arrival = RouteArrival(place.position)
+
+    override fun onFix(fix: Fix): RouteGuidance {
+        arrival.onFix(fix, due = canArrive)
+        val status = when {
+            arrival.finished -> RouteStatus.FINISHED
+            canArrive -> RouteStatus.ON_ROUTE
+            else -> RouteStatus.APPROACHING
+        }
+        return guidanceTo(status, fix.position, place.position, place.name, toEnd = canArrive)
+    }
 }
 
 internal fun guidanceTo(status: RouteStatus, from: LatLon, to: LatLon, name: String? = null, toEnd: Boolean = false) =

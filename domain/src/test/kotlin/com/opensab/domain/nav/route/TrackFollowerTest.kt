@@ -240,8 +240,9 @@ class TrackFollowerTest {
             rider.gap(seconds = 110)
             rider.ride(M(980, 0), M(500, 0))
             assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 500, 180)
+            // Half of the route went unseen, so it does not end by itself.
             rider.ride(M(480, 0), M(0, 0))
-            assertEquals("course reported: $withCourse", RouteStatus.FINISHED, rider.stop().status)
+            assertGuidesHome("course reported: $withCourse", rider)
         }
     }
 
@@ -251,7 +252,14 @@ class TrackFollowerTest {
         rider.ride(M(0, 0), M(500, 0))
         rider.gap(seconds = 200)
         rider.ride(M(480, 0), M(0, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertGuidesHome("without course", rider)
+    }
+
+    private fun assertGuidesHome(case: String, rider: Rider) {
+        val shown = rider.stop()
+        assertEquals(case, RouteStatus.ON_ROUTE, shown.status)
+        assertTrue(case, shown.toEnd)
+        assertEquals(case, 0.0, shown.distanceMeters, 1.0)
     }
 
     @Test
@@ -262,7 +270,7 @@ class TrackFollowerTest {
         rider.ride(M(1000, 400), M(1000, 100), M(1000, 0), M(500, 0))
         assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 500, 180)
         rider.ride(M(480, 0), M(0, 0))
-        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+        assertGuidesHome("after the gap", rider)
     }
 
     @Test
@@ -288,12 +296,12 @@ class TrackFollowerTest {
         }
         val follower = RouteFollower.of(GpxRoute(null, RouteKind.TRACK, points.map { RoutePoint(it) }))
         val seen = points.mapIndexed { i, p ->
-            follower.onFix(com.opensab.domain.ride.Fix(i * 10_000L, p.latitude, p.longitude))
+            follower.onFix(com.opensab.domain.ride.Fix(i * 5_000L, p.latitude, p.longitude))
         }
         assertEquals(2224.0, seen.first().distanceMeters, 5.0)
         assertFalse(seen.any { it.status == RouteStatus.OFF_ROUTE })
         val end = points.last()
-        val stopped = (1..3).map { follower.onFix(com.opensab.domain.ride.Fix(210_000L + it * 1_000, end.latitude, end.longitude, horizontalAccuracyMeters = 5.0)) }
+        val stopped = (1..3).map { follower.onFix(com.opensab.domain.ride.Fix(105_000L + it * 1_000, end.latitude, end.longitude, horizontalAccuracyMeters = 5.0)) }
         assertEquals(RouteStatus.FINISHED, stopped.last().status)
     }
 }

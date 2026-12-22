@@ -53,9 +53,9 @@ class RouteNavigatorTest {
 
     private var time = 0L
 
-    private fun TestScope.fixAt(north: Int) {
+    private fun TestScope.fixAt(north: Int, after: Long = 60_000) {
         val position = M(north, 0).position
-        time += 60_000
+        time += after
         fixes.tryEmit(Fix(time, position.latitude, position.longitude, horizontalAccuracyMeters = 5.0))
         runCurrent()
     }
@@ -119,11 +119,32 @@ class RouteNavigatorTest {
     }
 
     @Test
+    fun `it guides with a poor precision, and searches only without a usable one`() = runTest {
+        for (kind in RouteKind.entries) for (speed in listOf(0.8, null)) for ((accuracy, guides) in listOf(26.0 to true, 50.0 to true, 51.0 to false)) {
+            store.stored = GpxRoute(null, kind, listOf(M(0, 0), M(300, 0)).map { RoutePoint(it.position) })
+            val navigator = navigator()
+            navigator.start(backgroundScope)
+            runCurrent()
+            for (second in 0..312) {
+                val at = M(second * 0.8, 0.0).position
+                time += 1_000
+                fixes.tryEmit(Fix(time, at.latitude, at.longitude, speedMps = speed, horizontalAccuracyMeters = accuracy))
+                advanceTimeBy(1_000)
+                val case = "$kind, speed $speed, accuracy $accuracy, second $second"
+                assertEquals(case, if (guides) RoutePhase.FOLLOWING else RoutePhase.SEARCHING_GPS, navigator.state.value.phase)
+            }
+            if (guides) assertEquals("50 m", navigator.instruction.value?.distanceFormatted)
+            navigator.stop()
+            runCurrent()
+        }
+    }
+
+    @Test
     fun `the end is shown for a while and the file is kept, but not followed again by itself`() = runTest {
         val navigator = navigator()
         navigator.start(backgroundScope)
         runCurrent()
-        listOf(0, 1000, 2000, 2000, 2000).forEach { fixAt(it) }
+        ((0..2000 step 100) + listOf(2000, 2000)).forEach { fixAt(it, after = 5_000) }
         assertEquals(ManeuverType.DESTINATION, navigator.instruction.value?.maneuver)
         assertEquals("FINISHED", navigator.instruction.value?.title)
         advanceTimeBy(RouteNavigator.FINISHED_MILLIS + 1)

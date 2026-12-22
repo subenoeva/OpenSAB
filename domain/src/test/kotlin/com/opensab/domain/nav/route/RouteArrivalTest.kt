@@ -25,6 +25,8 @@ class RouteArrivalTest {
         /** Every place and what was shown there, at [speed] and one fix a second. */
         fun along(vararg corners: M, speed: Double) = dense(*corners, step = speed).map { it to fix(it, speed) }
 
+        fun gap(seconds: Int) { time += seconds * 1_000L }
+
         fun parked(at: M, seconds: Int) = List(seconds) { at to fix(at, 0.0) }
     }
 
@@ -98,6 +100,29 @@ class RouteArrivalTest {
     }
 
     @Test
+    fun `a position that wanders within its precision does not leave the line`() {
+        val bend = arrayOf(M(0, 0), M(1000, 0), M(1000, 1000))
+        val back = arrayOf(M(0, 0), M(1000, 0), M(0, 0))
+        // At walking pace the way out and the way back cannot be told apart with so much error.
+        for ((corners, pace) in listOf(bend to 1.0, bend to 10.0, back to 10.0)) for (route in both(*corners)) for (accuracy in listOf(26.0, 50.0)) {
+            for (reportsSpeed in listOf(true, false)) for (seed in 1L..3L) {
+                val random = java.util.Random(seed)
+                val ride = Ride(route, accuracy, reportsSpeed)
+                var north = 0.0
+                var east = 0.0
+                for (place in dense(*corners, step = pace)) {
+                    // Slow wandering, about as far as the receiver admits to.
+                    north = north * 0.95 + random.nextGaussian() * accuracy * 0.15
+                    east = east * 0.95 + random.nextGaussian() * accuracy * 0.15
+                    val shown = ride.fix(M(place.north + north, place.east + east), pace)
+                    assertEquals("${route.kind}, accuracy $accuracy, pace $pace, speed $reportsSpeed, seed $seed, $place", RouteStatus.ON_ROUTE, shown.status)
+                }
+                assertTrue("${route.kind} is on its last leg", ride.fix(corners.last(), pace).toEnd)
+            }
+        }
+    }
+
+    @Test
     fun `slowing down for the last metres still arrives`() {
         for (reportsSpeed in listOf(true, false)) for (route in both(M(0, 0), M(1000, 0), M(1000, 35))) {
             val ride = Ride(route, reportsSpeed = reportsSpeed)
@@ -128,6 +153,38 @@ class RouteArrivalTest {
         ride.along(M(0, 0), M(500, 0), speed = 20.0)
         for ((place, shown) in ride.along(M(1200, 0), M(2900, 0), speed = 20.0).drop(3)) {
             assertTrue("$place: $shown", shown.distanceMeters <= 100 && abs(GeoMath.angularDelta(0.0, shown.bearingDegrees)) < 5)
+        }
+    }
+
+    @Test
+    fun `what was skipped while the GPS was lost is not ridden`() {
+        val u = arrayOf(M(0, 0), M(500, 0), M(500, 150), M(0, 150))
+        for (reportsSpeed in listOf(true, false)) for (route in both(*u)) for (before in listOf(0, 100, 300)) for (lost in listOf(12, 30, 300)) {
+            val case = "${route.kind}, speed $reportsSpeed, $before m before, $lost s"
+            val ride = Ride(route, reportsSpeed = reportsSpeed)
+            if (before > 0) ride.along(M(0, 0), M(before, 0), speed = 10.0) else ride.parked(M(0, 0), 5)
+            ride.gap(lost)
+            val seen = ride.along(M(before, 0), M(before, 150), speed = 10.0) + ride.along(M(before, 150), M(0, 150), speed = 10.0) +
+                ride.parked(M(0, 150), 10)
+            assertTrue(case, seen.none { it.second.finished })
+            val jump = Ride(route, reportsSpeed = reportsSpeed)
+            jump.parked(M(0, 0), 5)
+            jump.gap(lost)
+            assertTrue("$case, straight to the end", jump.parked(M(0, 150), 10).none { it.second.finished })
+            val whole = Ride(route, reportsSpeed = reportsSpeed)
+            whole.along(*u, speed = 10.0)
+            assertTrue("$case, all of it", whole.parked(M(0, 150), 5).last().second.finished)
+        }
+    }
+
+    @Test
+    fun `losing the GPS on a small part of the route still arrives`() {
+        for (route in both(M(0, 0), M(2000, 0), M(2000, 2000))) {
+            val ride = Ride(route)
+            ride.along(M(0, 0), M(1500, 0), speed = 20.0)
+            ride.gap(40)
+            ride.along(M(2000, 300), M(2000, 2000), speed = 20.0)
+            assertTrue("${route.kind}", ride.parked(M(2000, 2000), 5).last().second.finished)
         }
     }
 }

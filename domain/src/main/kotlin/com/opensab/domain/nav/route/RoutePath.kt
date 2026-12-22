@@ -12,6 +12,8 @@ internal data class PathMatch(
     val courseDegrees: Double,
     val legMeters: Double,
     val point: LatLon,
+    /** Past an end of the leg, and not beside it. */
+    val beyondLeg: Boolean,
 )
 
 /** A line measured from its start: every place on it is a distance along it. */
@@ -104,6 +106,7 @@ internal class RoutePath(private val points: List<LatLon>) {
             courseDegrees = offset.course,
             legMeters = length,
             point = between(a, b, offset.t),
+            beyondLeg = offset.t <= 0.0 || offset.t >= 1.0,
         )
     }
 

@@ -68,7 +68,7 @@ class RouteNavigator(
     private class Active(route: GpxRoute, var done: Boolean = false) {
         val name = route.name
         val follower = RouteFollower.of(route)
-        val filter = FixFilter()
+        val filter = FixFilter(MAX_ACCURACY_METERS)
     }
 
     private val active = MutableStateFlow<Active?>(null)
@@ -210,6 +210,9 @@ class RouteNavigator(
 
     companion object {
         val REQUEST = GnssRequest(intervalMillis = 1_000L, minDistanceMeters = 0.0, maxUpdateDelayMillis = 0L)
+
+        /** More than a recorded ride allows: a bearing stands a poor position, and the end asks for its own. */
+        const val MAX_ACCURACY_METERS = 50.0
         const val SIGNAL_LOST_MILLIS = 15_000L
         const val FINISHED_MILLIS = 30_000L
     }

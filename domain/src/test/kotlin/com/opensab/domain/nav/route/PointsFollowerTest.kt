@@ -1,8 +1,11 @@
 package com.opensab.domain.nav.route
 
+import com.opensab.domain.geo.GeoMath
+import com.opensab.domain.ride.Fix
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class PointsFollowerTest {
 
@@ -106,5 +109,65 @@ class PointsFollowerTest {
             assertTrue("$place: ${seen.distanceMeters}", seen.distanceMeters <= 110)
         }
         assertEquals(RouteStatus.FINISHED, rider.stop().status)
+    }
+
+    private fun follow(route: GpxRoute, places: List<M>, speed: Double?, accuracy: Double): List<RouteGuidance> {
+        val follower = RouteFollower.of(route)
+        return places.mapIndexed { i, place ->
+            follower.onFix(Fix(i * 1_000L, place.position.latitude, place.position.longitude, speedMps = speed, horizontalAccuracyMeters = accuracy))
+        }
+    }
+
+    @Test
+    fun `rejoining further on leaves the points in between behind`() {
+        // A detour, the way past it, and the straight after it, which is 40 m from where the detour starts or on it.
+        val detours = listOf(
+            listOf(M(0, 0), M(200, 0), M(200, -100), M(160, -100), M(160, 0), M(160, 700)) to listOf(M(0, 0), M(100, 0), M(100, 60), M(160, 100), M(160, 700)),
+            listOf(M(0, 0), M(100, 0), M(300, 0), M(300, 40), M(100, 40), M(100, 700)) to listOf(M(0, 0), M(100, 0), M(100, 700)),
+            listOf(M(0, 0), M(0, 3000), M(200, 3000), M(200, 3040), M(0, 3040), M(0, 6000)) to listOf(M(0, 0), M(0, 6000)),
+        )
+        for ((n, detour) in detours.withIndex()) for ((speed, accuracy) in listOf(5.0 to 5.0, null to 25.0, null to 5.0)) {
+            val (points, ridden) = detour
+            val places = dense(*ridden.toTypedArray(), step = 5.0)
+            val seen = follow(route(*points.map { it to null }.toTypedArray()), places, speed, accuracy)
+            val straight = points[points.size - 2]
+            for ((place, shown) in places.zip(seen)) {
+                if (place.east < straight.east + 160 || place.north != straight.north) continue
+                val off = GeoMath.angularDelta(90.0, shown.bearingDegrees)
+                if (place.east < points.last().east - 5) assertTrue("detour $n, speed $speed, $place: $shown", abs(off) < 5)
+            }
+        }
+    }
+
+    @Test
+    fun `points off the line of the road are visited by reaching them`() {
+        val stops = route(M(0, 0) to "A", M(3000, 0) to "B", M(3000, 3000) to "C", M(6000, 3000) to "D")
+        val rider = Rider(RouteFollower.of(stops))
+        rider.ride(M(0, 0), M(0, 1500), M(3000, 1500), M(3000, 700), M(3700, 700), M(3700, 0), M(3000, 0))
+        assertEquals("C", rider.seen.last().pointName)
+        rider.ride(M(3000, 0), M(2000, 0), M(2000, 3000), M(3000, 3000))
+        assertEquals("D", rider.ride(M(3000, 3000), M(3000, 4000), M(6000, 4000)).pointName)
+        rider.ride(M(6000, 4000), M(6000, 3000))
+        assertEquals(RouteStatus.FINISHED, rider.stop().status)
+    }
+
+    @Test
+    fun `a road that winds back does not skip the turning point of a round trip`() {
+        val trip = route(M(0, 0) to "Home", M(5000, 0) to "Pass", M(0, 0) to "Home")
+        val rider = Rider(RouteFollower.of(trip))
+        rider.ride(M(0, 0), M(2000, 0), M(2000, 50), M(1500, 50), M(1500, 100), M(2500, 100))
+        assertTrue(rider.seen.all { it.pointName == "Pass" })
+    }
+
+    @Test
+    fun `two last turns close together are both shown`() {
+        val points = listOf(M(0, 0), M(1000, 0), M(1000, 12), M(1035, 12))
+        val places = dense(*points.toTypedArray(), step = 1.0)
+        for (kind in RouteKind.entries) {
+            val follower = GpxRoute(null, kind, points.map { RoutePoint(it.position) })
+            val at = places.indexOf(M(1000, 0))
+            val shown = follow(follower, places, 1.0, 5.0)[at]
+            assertEquals("$kind: $shown", 90.0, shown.bearingDegrees, 5.0)
+        }
     }
 }

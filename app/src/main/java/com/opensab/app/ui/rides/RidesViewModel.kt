@@ -33,7 +33,7 @@ class RidesViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(library.rides, settingsRepository.settingsFlow, rideRecorder.live, view) { rides, settings, live, (filter, query, selection) ->
+            combine(library.rides, settingsRepository.settingsFlow, rideRecorder.live, view, library.waiting) { rides, settings, live, (filter, query, selection), waiting ->
                 val zone = clock.zone
                 val known = rides.map { it.id }.toSet()
                 RidesUiState(
@@ -48,6 +48,7 @@ class RidesViewModel @Inject constructor(
                     zone = zone,
                     live = live,
                     logEnabled = settings.rides.enabled,
+                    waiting = waiting,
                     noRidesAtAll = rides.isEmpty(),
                 )
             }.whileSubscribed().collect { state -> updateState { state } }

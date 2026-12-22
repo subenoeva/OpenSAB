@@ -921,6 +921,85 @@
     <string name="rides_chip_needs_precise">Fahrten brauchen den genauen Standort</string>
     <string name="rides_chip_allow">Erlauben</string>
     <string name="rides_chip_cd_switch">Fahrten aufzeichnen</string>
+    <!-- Backup and import -->
+    <string name="backup_title">Sicherung &amp; Import</string>
+    <string name="backup_hub_desc">Einstellungen und Fahrten in einer Datei · GPX</string>
+    <string name="backup_cd_back">Zurück</string>
+    <string name="backup_export_title">Sicherung speichern</string>
+    <string name="backup_export_desc">Eine .zip mit deinen Einstellungen und allen Fahrten, gespeichert, wo du willst. Die Fahrten sind vollständig, mit Titeln und Notizen und ohne Kürzung von Anfang und Ende, und private Zonen sind enthalten: Bewahre die Datei sicher auf. Sitzungsprotokolle, gekoppelte Motorräder und Wartungsdaten sind nicht enthalten. Ohne das Häkchen unten fehlen auch die Schnellantworten und Schnellnachrichten, die du geschrieben hast, und mit welchem Motorrad du gefahren bist: Wiederhergestellte Fahrten haben dann kein Motorrad zugeordnet.</string>
+    <string name="backup_sensitive">Sensible Daten einschließen</string>
+    <string name="backup_sensitive_desc">Notfallkontakt, Garagen-Webhooks und ihre Tokens, die von dir geschriebenen Schnellantworten und Schnellnachrichten, womit dein Player startet, sowie Name und Bluetooth-Adresse des Motorrads jeder Fahrt. Gilt nur für eine Sicherung.</string>
+    <string name="backup_sensitive_warning">Die Datei ist nicht verschlüsselt. Wer sie bekommt, kann die Telefonnummer und deine Texte lesen, dein Motorrad identifizieren und die Webhooks nutzen, die vielleicht deine Garage öffnen.</string>
+    <string name="backup_export_action">Sicherung speichern</string>
+    <string name="backup_restore_title">Sicherung wiederherstellen</string>
+    <string name="backup_restore_desc">Du siehst, was in der Datei ist, bevor sich etwas ändert. Fahrten, die schon auf diesem Handy sind, bleiben, wie sie sind. Wiederhergestellte Fahrten zählen nicht zu den Kilometern der Wartung.</string>
+    <string name="backup_restore_action">Sicherung auswählen</string>
+    <string name="backup_gpx_title">GPX-Fahrten importieren</string>
+    <string name="backup_gpx_desc">Fügt deinem Fahrtenbuch Fahrten hinzu, die mit anderen Apps aufgezeichnet wurden. Die Dateien müssen die Uhrzeit jedes Punkts enthalten. Sie zählen nicht zu den Kilometern der Wartung.</string>
+    <string name="backup_gpx_action">GPX-Dateien auswählen</string>
+    <string name="backup_working">Wird bearbeitet…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d Fahrt aus einem früheren Import ist noch nicht im Fahrtenbuch, weil ihr Platz belegt ist. Sie bleibt auf diesem Handy gespeichert, und OpenSAB versucht es bei jedem Start erneut.</item>
+        <item quantity="other">%d Fahrten aus einem früheren Import sind noch nicht im Fahrtenbuch, weil ihr Platz belegt ist. Sie bleiben auf diesem Handy gespeichert, und OpenSAB versucht es bei jedem Start erneut.</item>
+    </plurals>
+    <string name="backup_confirm_restore_title">Diese Sicherung wiederherstellen?</string>
+    <string name="backup_confirm_gpx_title">Diese Fahrten importieren?</string>
+    <plurals name="backup_confirm_rides">
+        <item quantity="one">%d Fahrt wird hinzugefügt.</item>
+        <item quantity="other">%d Fahrten werden hinzugefügt.</item>
+    </plurals>
+    <plurals name="backup_confirm_present">
+        <item quantity="one">%d Fahrt ist schon auf diesem Handy und wird übersprungen.</item>
+        <item quantity="other">%d Fahrten sind schon auf diesem Handy und werden übersprungen.</item>
+    </plurals>
+    <plurals name="backup_confirm_refused">
+        <item quantity="one">%d Datei ist nicht verwendbar und wird übersprungen.</item>
+        <item quantity="other">%d Dateien sind nicht verwendbar und werden übersprungen.</item>
+    </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d Garagenaktion der Sicherung ist unvollständig oder dieser Version nicht bekannt und wird übersprungen.</item>
+        <item quantity="other">%d Garagenaktionen der Sicherung sind unvollständig oder dieser Version nicht bekannt und werden übersprungen.</item>
+    </plurals>
+    <plurals name="backup_confirm_expiring">
+        <item quantity="one">%d Fahrt ist älter, als das Fahrtenbuch sie behält, und wird bei der nächsten Verbindung gelöscht. Ändere \"Fahrten behalten\" oder markiere sie als Favorit, um sie zu behalten.</item>
+        <item quantity="other">%d Fahrten sind älter, als das Fahrtenbuch sie behält, und werden bei der nächsten Verbindung gelöscht. Ändere \"Fahrten behalten\" oder markiere sie als Favoriten, um sie zu behalten.</item>
+    </plurals>
+    <string name="backup_confirm_settings">Die Einstellungen der Sicherung ersetzen die auf diesem Handy.</string>
+    <string name="backup_confirm_not_sensitive">Notfallkontakt und Garagenaktionen dieses Handys bleiben, wie sie sind.</string>
+    <string name="backup_confirm_no_phrases">Die Schnellantworten und Schnellnachrichten, die du auf diesem Handy geschrieben hast, und womit dein Player startet, bleiben, wie sie sind.</string>
+    <string name="backup_confirm_no_motorcycle">Den Fahrten ist kein Motorrad zugeordnet: Diese Sicherung wurde ohne sensible Daten erstellt.</string>
+    <string name="backup_confirm_contact">Notfallkontakt: %1$s</string>
+    <string name="backup_confirm_garage">Garagenaktionen: %1$s</string>
+    <string name="backup_confirm_trust">Stelle nur Dateien wieder her, die du selbst erstellt hast.</string>
+    <string name="backup_confirm_restore">Wiederherstellen</string>
+    <string name="backup_confirm_import">Importieren</string>
+    <plurals name="backup_done_saved">
+        <item quantity="one">Sicherung mit %d Fahrt gespeichert.</item>
+        <item quantity="other">Sicherung mit %d Fahrten gespeichert.</item>
+    </plurals>
+    <plurals name="backup_done_incomplete">
+        <item quantity="one">%d Fahrt konnte nicht vollständig gesichert werden: Sie wird gerade aufgezeichnet oder ist nicht lesbar.</item>
+        <item quantity="other">%d Fahrten konnten nicht vollständig gesichert werden: Sie werden gerade aufgezeichnet oder sind nicht lesbar.</item>
+    </plurals>
+    <string name="backup_done_sensitive">Sie enthält die sensiblen Daten.</string>
+    <string name="backup_done_not_sensitive">Sie enthält keine sensiblen Daten.</string>
+    <string name="backup_done_restored">Sicherung wiederhergestellt.</string>
+    <string name="backup_done_safety_kept">Die Unfallerkennung dieses Handys wurde beibehalten.</string>
+    <string name="backup_done_imported">Fahrten importiert.</string>
+    <string name="backup_nothing_new">Alle Fahrten in diesen Dateien sind schon auf diesem Handy.</string>
+    <string name="backup_error_save">Die Sicherung konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="backup_error_save_too_large">Die Sicherung wurde nicht gespeichert: Deine Daten sind größer, als eine Sicherung fassen kann. Kürze sehr lange Webhook-Bodys oder Schnellantworten und versuche es erneut.</string>
+    <string name="backup_error_save_check">Die Sicherung wurde nicht gespeichert: Sie hat ihre eigene Prüfung nicht bestanden.</string>
+    <string name="backup_error_open">Die Datei konnte nicht gelesen werden. Es wurde nichts geändert.</string>
+    <string name="backup_error_not_backup">Das ist keine OpenSAB-Sicherung. Es wurde nichts geändert.</string>
+    <string name="backup_error_newer">Diese Sicherung stammt von einer neueren OpenSAB-Version. Aktualisiere die App und versuche es erneut.</string>
+    <string name="backup_error_damaged">Die Sicherung ist beschädigt. Es wurde nichts geändert.</string>
+    <string name="backup_error_too_large">Die Datei ist zu groß für den Import. Es wurde nichts geändert.</string>
+    <string name="backup_error_not_gpx">Das ist keine gültige GPX-Datei. Es wurde nichts geändert.</string>
+    <string name="backup_error_gpx_no_track">Die GPX-Datei enthält keine aufgezeichnete Strecke. Es wurde nichts geändert.</string>
+    <string name="backup_error_gpx_no_times">Die GPX-Datei enthält keine Uhrzeiten: Sie ist eine geplante Route, keine aufgezeichnete Fahrt. Es wurde nichts geändert.</string>
+    <string name="backup_error_apply">Der Vorgang konnte nicht abgeschlossen werden. Alles ist, wie es war.</string>
+    <string name="backup_error_apply_later">Der Vorgang konnte nicht abgeschlossen werden. OpenSAB stellt beim nächsten Start alles wieder so her, wie es war.</string>
     <string name="settings_rides_title">Fahrtenbuch</string>
     <string name="settings_rides_open">Einstellungen fürs Fahrtenbuch</string>
     <string name="settings_rides_open_on">An: Jede Sitzung zeichnet ihre Strecke auf diesem Handy auf</string>

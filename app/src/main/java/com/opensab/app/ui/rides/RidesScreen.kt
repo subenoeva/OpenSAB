@@ -73,6 +73,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.backup.WaitingRidesNotice
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.settings.RideDistanceUnit
 import java.time.format.TextStyle
@@ -155,6 +156,9 @@ fun RidesScreen(
         ) {
             if (precise != PreciseLocationNeed.NONE) {
                 item(key = "precise") { PreciseLocationBanner(precise, onPrecise) }
+            }
+            if (state.waiting > 0) {
+                item(key = "waiting") { WaitingRidesNotice(state.waiting) }
             }
             state.live?.let { live ->
                 item(key = "live") { LiveRideChip(live, state.unit, nowMillis = System.currentTimeMillis()) }

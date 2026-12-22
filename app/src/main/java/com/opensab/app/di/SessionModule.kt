@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.app.ble.GattTransportFactory
 import com.opensab.app.service.AndroidSessionLauncher
 import com.opensab.app.service.AppVisibility
@@ -182,6 +184,7 @@ object SessionModule {
         participants: @JvmSuppressWildcards List<SessionParticipant>,
         @SessionDispatcher dispatcher: CoroutineDispatcher,
         presence: VehiclePresence,
+        crashAlertController: CrashAlertController,
     ): SabSessionController = SabSessionController(
         bonder = bonder,
         links = links,
@@ -191,6 +194,7 @@ object SessionModule {
         stallThreshold = STALL_THRESHOLD,
         reconnect = ReconnectPolicy.DEFAULT,
         presence = presence,
+        alertOngoing = { crashAlertController.state.value !is CrashAlertState.Idle },
     )
 
     @Provides

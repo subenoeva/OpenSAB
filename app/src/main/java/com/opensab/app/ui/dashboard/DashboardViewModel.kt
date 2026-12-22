@@ -8,12 +8,16 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionOrigin
+import com.opensab.sab.session.coroutines.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -36,6 +40,8 @@ class DashboardViewModel @Inject constructor(
     /** The connection [DashboardUiState.sessionGeneration] counts, told apart by identity. */
     private var shownSession: SabSessionState.Connected? = null
     private var disconnectedGeneration: Long? = null
+
+    private var handover: Job? = null
 
     init {
         refreshPermissions()
@@ -77,7 +83,12 @@ class DashboardViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            crashAlertController.alert.whileSubscribed().collect { alert -> updateState { copy(alert = alert) } }
+            crashAlertController.alert.collect { alert ->
+                // The controller of the session drops a disconnect that an alert overtook, and then the
+                // rider has to be able to ask again.
+                if (alert.state !is CrashAlertState.Idle) disconnectedGeneration = null
+                updateState { copy(alert = alert) }
+            }
         }
     }
 
@@ -92,12 +103,7 @@ class DashboardViewModel @Inject constructor(
         when (intent) {
             is DashboardUiIntent.Disconnect -> disconnect(intent.sessionGeneration)
             is DashboardUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
-            is DashboardUiIntent.RequestHandover -> {
-                Timber.i("Rider asked the cluster to hand the screen over")
-                handoverCoordinator.requestClusterHandover().onFailure { error ->
-                    Timber.w(error, "Could not ask the cluster for the screen")
-                }
-            }
+            is DashboardUiIntent.RequestHandover -> requestHandover()
             is DashboardUiIntent.RefreshPermissions -> {
                 refreshPermissions()
             }
@@ -111,8 +117,25 @@ class DashboardViewModel @Inject constructor(
     }
 
     /**
-     * Ends the session the rider confirmed, once. The service is told to stop and not which session, so
-     * one that took its place since the question was asked must not reach it.
+     * One at a time, whoever made the one that is out. It runs beside the other intents: the answer can
+     * take as long as the motorcycle wants, and a confirmed disconnect must not wait for it.
+     */
+    private fun requestHandover() {
+        val pending = (projectionMirror.state.value as? MirrorState.ClusterOwnsScreen)?.handoverPending == true
+        if (pending || handover?.isActive == true) {
+            Timber.i("Handover request dropped: one is already out")
+            return
+        }
+        Timber.i("Rider asked the cluster to hand the screen over")
+        handover = viewModelScope.launch {
+            runCatchingCancellable { handoverCoordinator.requestClusterHandover().getOrThrow() }
+                .onFailure { Timber.w(it, "Could not ask the cluster for the screen") }
+        }
+    }
+
+    /**
+     * Ends the session the rider confirmed, once. The order names it, because it still has to get to
+     * the controller, which checks again as it closes.
      */
     private fun disconnect(generation: Long) {
         val shown = shownSession
@@ -120,9 +143,13 @@ class DashboardViewModel @Inject constructor(
             Timber.i("Disconnect dropped: that session is over")
             return
         }
+        if (crashAlertController.state.value !is CrashAlertState.Idle || projectionMirror.state.value.isInterruption) {
+            Timber.i("Disconnect dropped: something more urgent came up")
+            return
+        }
         if (disconnectedGeneration == generation) return
         disconnectedGeneration = generation
-        sessionLauncher.stop(SessionOrigin.DASHBOARD)
+        sessionLauncher.stop(SessionOrigin.DASHBOARD, confirmedFor = shown.attempt)
     }
 
     private fun refreshPermissions() {

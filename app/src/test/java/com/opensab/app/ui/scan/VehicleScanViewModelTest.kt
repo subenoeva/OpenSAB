@@ -15,6 +15,7 @@ import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.TransportUnreachableException
 import com.opensab.sab.session.ble.BondFailedException
@@ -49,6 +50,9 @@ class VehicleScanViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    /** The attempt the screen asked for last. */
+    private var asked: SessionAttemptId? = null
 
     private val mac = "AA:BB:CC:11:22:33"
     private val newMac = "AA:BB:CC:11:22:99"
@@ -337,6 +341,35 @@ class VehicleScanViewModelTest {
         assertNull(viewModel.uiState.value.connectionStep)
     }
 
+    /** The next one is asked for before the service has got to stopping this one. */
+    @Test
+    fun `nothing of a cancelled attempt passes for the one that followed it`() = runTest {
+        val sessions = FakeSabSessions()
+        val repository = InMemoryVehicleRepository().apply {
+            saveVehicle(knownVehicle(mac))
+            saveVehicle(knownVehicle(newMac))
+        }
+        val viewModel = createViewModel(vehicleRepository = repository, sabSessions = sessions)
+        for (next in listOf(newMac, mac)) {
+            viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-A", mac, -60)))
+            val first = asked
+            sessions.emit(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU))
+            viewModel.sendIntent(VehicleScanUiIntent.CancelConnect)
+            viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-B", next, -60)))
+
+            sessions.emit(SabSessionState.Connecting(ConnectionStep.ESTABLISHING_SECURITY), attempt = first)
+            assertNull(viewModel.uiState.value.connectionStep)
+            sessions.emit(SabSessionState.Error(IllegalStateException("closed")), attempt = first)
+            sessions.emit(SabSessionState.Disconnected)
+            assertNull(viewModel.uiState.value.error)
+            assertEquals(next, viewModel.uiState.value.pairingAddress)
+
+            sessions.emit(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU))
+            assertEquals(ConnectionStep.NEGOTIATING_MTU, viewModel.uiState.value.connectionStep)
+            viewModel.sendIntent(VehicleScanUiIntent.CancelConnect)
+        }
+    }
+
     /** The service takes a moment to stop, and what it says meanwhile belongs to nobody. */
     @Test
     fun `a cancelled attempt ignores what still arrives from it`() = runTest {
@@ -581,18 +614,19 @@ class VehicleScanViewModelTest {
      * [onStart] runs before the call is recorded, so a test can read state as it stood at the exact
      * moment `start` fired: the only way to prove an ordering rather than just an end state.
      */
-    private class RecordingSessionLauncher(
+    private inner class RecordingSessionLauncher(
         private val onStart: () -> Unit = {}
     ) : SessionLauncher {
         val starts = mutableListOf<Pair<String, SessionOrigin>>()
         val stops = mutableListOf<SessionOrigin>()
 
-        override fun start(macAddress: String, origin: SessionOrigin) {
+        override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
+            asked = attempt
             onStart()
             starts += macAddress to origin
         }
 
-        override fun stop(origin: SessionOrigin) {
+        override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             stops += origin
         }
     }
@@ -609,12 +643,18 @@ class VehicleScanViewModelTest {
     }
 
     /** The state [SabSessionController] would own, driven by hand instead of by a real pipeline. */
-    private class FakeSabSessions : SabSessions {
+    private inner class FakeSabSessions : SabSessions {
         private val _state = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
         override val state: StateFlow<SabSessionState> = _state.asStateFlow()
 
-        fun emit(state: SabSessionState) {
-            _state.value = state
+        /** As the controller does, of the last attempt asked for unless the test says of which. */
+        fun emit(state: SabSessionState, attempt: SessionAttemptId? = asked) {
+            _state.value = when (state) {
+                SabSessionState.Disconnected -> state
+                is SabSessionState.Connecting -> state.copy(attempt = attempt)
+                is SabSessionState.Connected -> state.copy(attempt = attempt)
+                is SabSessionState.Error -> state.copy(attempt = attempt)
+            }
         }
 
         fun emitConnected(macAddress: String) = emit(

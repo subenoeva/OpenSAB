@@ -2,6 +2,23 @@ package com.opensab.sab.session
 
 /** An order [SabSessionController] serializes, one at a time, from its own logical thread. */
 sealed interface SessionCommand {
-    data class Start(val macAddress: String, val origin: SessionOrigin, val startId: Int) : SessionCommand
-    data class Disconnect(val origin: SessionOrigin, val startId: Int) : SessionCommand
+
+    /** [attempt] is null when nobody waits for this one in particular, and the controller names it. */
+    data class Start(
+        val macAddress: String,
+        val origin: SessionOrigin,
+        val startId: Int,
+        val attempt: SessionAttemptId? = null
+    ) : SessionCommand
+
+    /**
+     * [confirmedFor] is the session a person was looking at when they confirmed. With one, the order
+     * is void for any other session and during an alert; without one it ends whatever there is, which
+     * is what a motorcycle that has gone away needs.
+     */
+    data class Disconnect(
+        val origin: SessionOrigin,
+        val startId: Int,
+        val confirmedFor: SessionAttemptId? = null
+    ) : SessionCommand
 }

@@ -10,6 +10,8 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
@@ -17,16 +19,20 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.safety.CrashAlertSettings
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.crypto.SecuritySession
+import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -176,6 +182,64 @@ class DashboardViewModelTest {
         assertEquals("The next session has its own way out", 2, launcher.stops.size)
     }
 
+    /** The order still has a queue to go through, so it says which session it is about. */
+    @Test
+    fun `a disconnect names the session it was confirmed for`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+
+        assertEquals(listOf(sessions.state.value.attempt), launcher.confirmedFor)
+    }
+
+    @Test
+    fun `an alert voids a disconnect already confirmed and leaves the way to ask again`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val crash = crashController(MockSmsSender())
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher, crashAlertController = crash)
+        sessions.emitConnected(mac)
+        val confirmed = DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration)
+
+        crash.startCountdown()
+        viewModel.sendIntent(confirmed)
+        runCurrent()
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+
+        crash.cancelIfCurrent(crash.alert.value.runId!!)
+        viewModel.sendIntent(confirmed)
+        runCurrent()
+        assertEquals(1, launcher.stops.size)
+
+        // This one had got as far as the service when the next alert started, and was dropped there.
+        crash.startCountdown()
+        runCurrent()
+        crash.cancelIfCurrent(crash.alert.value.runId!!)
+        viewModel.sendIntent(confirmed)
+        runCurrent()
+        assertEquals(2, launcher.stops.size)
+    }
+
+    @Test
+    fun `a call voids a disconnect already confirmed`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher, projectionMirror = mirror)
+        sessions.emitConnected(mac)
+        mirror.publishPage(MirrorPage("Page", null, emptyList(), ColorId.BLUE, emptyList()), emptyList())
+        mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpPriority.INCOMING_CALL, emptyList()))
+
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+    }
+
     // -------------------------------------------------------------------------------------------
     // Mirror
     // -------------------------------------------------------------------------------------------
@@ -204,6 +268,56 @@ class DashboardViewModelTest {
         runCurrent()
 
         assertEquals(1, coordinator.handoverRequests)
+    }
+
+    /** The motorcycle takes its time to answer, and an impatient rider taps again. */
+    @Test
+    fun `a second request does not go out while one is`() = runTest {
+        val answers = Channel<Result<Unit>>()
+        var requests = 0
+        val mirror = ProjectionMirror().apply { publishClusterOwnsScreen() }
+        val coordinator = object : ClusterHandoverCoordinator {
+            override suspend fun requestClusterHandover(): Result<Unit> {
+                requests++
+                return answers.receive()
+            }
+        }
+        val viewModel = createViewModel(handoverCoordinator = coordinator, projectionMirror = mirror)
+
+        repeat(2) { viewModel.sendIntent(DashboardUiIntent.RequestHandover) }
+        runCurrent()
+        assertEquals(1, requests)
+
+        // Written, and the verdict of the cluster still to come.
+        mirror.markHandoverRequested()
+        answers.send(Result.success(Unit))
+        runCurrent()
+        assertEquals("Nothing was kept to be sent later", 1, requests)
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        runCurrent()
+        assertEquals(1, requests)
+
+        mirror.publishGrantOverdue()
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        runCurrent()
+        assertEquals("That wait is over", 2, requests)
+    }
+
+    @Test
+    fun `a request the motorcycle does not answer holds nothing else back`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val neverAnswered = object : ClusterHandoverCoordinator {
+            override suspend fun requestClusterHandover(): Result<Unit> = awaitCancellation()
+        }
+        val viewModel = createViewModel(handoverCoordinator = neverAnswered, sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+
+        assertEquals(1, launcher.stops.size)
     }
 
     // region The media access card
@@ -286,13 +400,15 @@ class DashboardViewModelTest {
     private class RecordingSessionLauncher : SessionLauncher {
         val starts = mutableListOf<Pair<String, SessionOrigin>>()
         val stops = mutableListOf<SessionOrigin>()
+        val confirmedFor = mutableListOf<SessionAttemptId?>()
 
-        override fun start(macAddress: String, origin: SessionOrigin) {
+        override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
             starts += macAddress to origin
         }
 
-        override fun stop(origin: SessionOrigin) {
+        override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             stops += origin
+            this.confirmedFor += confirmedFor
         }
     }
 
@@ -323,7 +439,8 @@ class DashboardViewModelTest {
                     macAddress = macAddress,
                     aesKey = ByteArray(16),
                     isValidated = true
-                )
+                ),
+                attempt = SessionAttemptId.next()
             )
         )
     }

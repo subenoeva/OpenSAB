@@ -9,6 +9,7 @@ import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.TransportUnreachableException
 import com.opensab.sab.session.ble.BleScanner
@@ -34,6 +35,9 @@ class VehicleScanViewModel @Inject constructor(
     private val permissionEntries: List<PermissionEntry>,
     private val permissionStatusReader: PermissionStatusReader
 ) : BaseViewModel<VehicleScanUiState, VehicleScanUiIntent, VehicleScanUiEvent>(VehicleScanUiState()) {
+
+    /** The one this screen asked for and is waiting on, or null. */
+    private var attempt: SessionAttemptId? = null
 
     /**
      * `statusOf` does not suspend, so this runs from `init` before there is a collector and the
@@ -100,7 +104,7 @@ class VehicleScanViewModel @Inject constructor(
         // Deliberately NOT whileSubscribed(): this is what gets the app off the scan screen when
         // something else connects.
         //
-        // It also settles this screen's own pending request (`pairingAddress != null`): a start
+        // It also settles this screen's own pending request ([attempt]): a start
         // through SessionLauncher is fire-and-forget, so this is the only place that learns how it
         // went. Saving the paired vehicle is owned by `KnownVehicleParticipant`, not this screen.
         viewModelScope.launch {
@@ -112,9 +116,10 @@ class VehicleScanViewModel @Inject constructor(
                 }
                 wasConnected = connected
 
-                if (currentState.pairingAddress != null) {
+                // What is left of a cancelled attempt can still arrive once the next one is asked for.
+                if (attempt != null && state.attempt == attempt) {
                     when (state) {
-                        is SabSessionState.Connected -> updateState { copy(pairingAddress = null, connectionStep = null) }
+                        is SabSessionState.Connected -> settle()
                         is SabSessionState.Connecting -> updateState { copy(connectionStep = state.step) }
                         is SabSessionState.Error -> failWith(scanErrorFor(state.cause))
                         else -> Unit
@@ -189,11 +194,19 @@ class VehicleScanViewModel @Inject constructor(
     private fun connectToDevice(device: ScannedDevice) {
         bleScanner.stopScan()
         updateState { copy(pairingAddress = device.address, connectionStep = null, error = null) }
-        sessionLauncher.start(device.address, SessionOrigin.SCANNER)
+        val asked = SessionAttemptId.next()
+        attempt = asked
+        sessionLauncher.start(device.address, SessionOrigin.SCANNER, asked)
     }
 
     private fun cancelConnect() {
         sessionLauncher.stop(SessionOrigin.SCANNER)
+        settle()
+    }
+
+    /** The attempt is over for this screen, whatever still arrives from it. */
+    private fun settle() {
+        attempt = null
         updateState { copy(pairingAddress = null, connectionStep = null) }
     }
 
@@ -206,7 +219,8 @@ class VehicleScanViewModel @Inject constructor(
 
     /** Leaves [error] on the banner and pushes it once as a toast; the screen words both. */
     private fun failWith(error: ScanError) {
-        updateState { copy(pairingAddress = null, connectionStep = null, error = error) }
+        settle()
+        updateState { copy(error = error) }
         sendEvent(VehicleScanUiEvent.ShowError(error))
     }
 }

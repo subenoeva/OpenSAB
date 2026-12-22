@@ -69,6 +69,7 @@ class SabConnectionService : Service() {
         const val ACTION_PROMOTE = "com.opensab.service.PROMOTE"
         const val EXTRA_MAC_ADDRESS = "extra_mac_address"
         const val EXTRA_ORIGIN = "extra_origin"
+        const val EXTRA_ATTEMPT = "extra_attempt"
     }
 
     override fun onCreate() {
@@ -145,7 +146,7 @@ class SabConnectionService : Service() {
 
         val mac = intent.getStringExtra(EXTRA_MAC_ADDRESS)
         val origin = intent.getStringExtra(EXTRA_ORIGIN)
-        val command = SessionIntents.decode(action, mac, origin, startId)
+        val command = SessionIntents.decode(action, mac, origin, startId, intent.getStringExtra(EXTRA_ATTEMPT))
 
         if (command == null) {
             when (action) {

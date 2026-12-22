@@ -34,6 +34,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
@@ -75,7 +76,10 @@ class MotoJourney : ViewModel() {
         GRANT_ACCESS
     }
 
-    private val session = UiScenarioSession(Dispatchers.Main.immediate)
+    private val session = UiScenarioSession(
+        Dispatchers.Main.immediate,
+        alertOngoing = { crash.state.value !is CrashAlertState.Idle },
+    )
     private val scanner = MockBleScanner()
     private val mirror = ProjectionMirror()
     private var accessGranted = false

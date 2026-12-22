@@ -4,6 +4,7 @@ import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.autoconnect.AutoConnectDecision
 import com.opensab.domain.autoconnect.AutoConnectEvaluator
 import com.opensab.domain.settings.AppSettings
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -104,10 +105,10 @@ class AclBroadcastHandlerTest {
 
     private class RecordingLauncher : SessionLauncher {
         val calls = mutableListOf<String>()
-        override fun start(macAddress: String, origin: SessionOrigin) {
+        override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
             calls += "start $macAddress $origin"
         }
-        override fun stop(origin: SessionOrigin) {
+        override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             calls += "stop $origin"
         }
     }

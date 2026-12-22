@@ -166,7 +166,7 @@ class UiScenarioSessionTest {
         start(session)
         advance(session)
 
-        assertEquals(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU), session.state.value)
+        assertEquals(ConnectionStep.NEGOTIATING_MTU, (session.state.value as SabSessionState.Connecting).step)
     }
 
     @Test
@@ -182,7 +182,7 @@ class UiScenarioSessionTest {
         assertTrue("only the bond has passed", session.state.value is SabSessionState.Error)
         advance(session)
 
-        assertEquals(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU), session.state.value)
+        assertEquals(ConnectionStep.NEGOTIATING_MTU, (session.state.value as SabSessionState.Connecting).step)
     }
 
     @Test
@@ -195,7 +195,7 @@ class UiScenarioSessionTest {
         advanceTimeBy(600_000)
         runCurrent()
 
-        assertEquals(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU), session.state.value)
+        assertEquals(ConnectionStep.NEGOTIATING_MTU, (session.state.value as SabSessionState.Connecting).step)
     }
 
     @Test
@@ -205,7 +205,7 @@ class UiScenarioSessionTest {
         advance(session)
         session.fail(IOException("scripted"))
         runCurrent()
-        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY), session.state.value)
+        assertEquals(ConnectionStep.WAITING_TO_RETRY, (session.state.value as SabSessionState.Connecting).step)
 
         advanceTimeBy(1_999)
         runCurrent()
@@ -214,7 +214,7 @@ class UiScenarioSessionTest {
         advanceTimeBy(1)
         runCurrent()
         repeat(2) { advance(session) }
-        assertEquals(SabSessionState.Connecting(ConnectionStep.ESTABLISHING_SECURITY), session.state.value)
+        assertEquals(ConnectionStep.ESTABLISHING_SECURITY, (session.state.value as SabSessionState.Connecting).step)
     }
 
     @Test

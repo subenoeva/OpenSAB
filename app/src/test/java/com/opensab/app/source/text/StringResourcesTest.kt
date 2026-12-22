@@ -111,6 +111,18 @@ class StringResourcesTest {
         assertEquals(emptyList<String>(), breaches.sorted())
     }
 
+    /** The rider confirms what the cluster shows, so the phrases the app ships have to fit in it whole. */
+    @Test
+    fun everyDefaultQuickMessageFitsTheConfirmation() {
+        for (file in listOf(base, spanish)) {
+            val block = Regex("""<string-array name="default_quick_messages">(.*?)</string-array>""", RegexOption.DOT_MATCHES_ALL)
+                .find(file.readText())!!.groupValues[1]
+            val phrases = Regex("<item>(.*?)</item>").findAll(block).map { it.groupValues[1].replace("\\'", "'") }.toList()
+            assertEquals(4, phrases.size)
+            assertEquals(emptyList<String>(), phrases.filter { it.toByteArray().size > TextBudget.LINE.maxBytes })
+        }
+    }
+
     /** A plural without `quantity="other"` throws `Resources.NotFoundException` at runtime. */
     @Test
     fun everyPluralDeclaresTheOtherQuantity() {

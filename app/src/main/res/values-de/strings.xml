@@ -289,6 +289,11 @@
     <string name="settings_quick_replies_desc">Die festen Antworten im Cockpit, wenn du gerade nicht sprechen kannst</string>
     <string name="settings_quick_replies_hint">Antwort %1$d</string>
     <string name="settings_quick_replies_empty">Standardantworten werden verwendet</string>
+    <string name="settings_quick_messages_title">Schnellnachrichten an Favoriten</string>
+    <string name="settings_quick_messages_desc">Fügt den Nachrichten im Cockpit einen Eintrag hinzu, mit dem du einem Favoriten ohne Diktieren einen festen Text per SMS schickst. Vor dem Senden wird immer nachgefragt. Dein Anbieter kann die SMS berechnen.</string>
+    <string name="settings_quick_messages_edit_title">Texte der Schnellnachrichten</string>
+    <string name="settings_quick_messages_edit_desc">Je bis zu 30 Zeichen, mit Umlauten oder Emojis weniger, damit das Cockpit vor dem Senden den ganzen Text zeigt</string>
+    <string name="settings_quick_messages_hint">Nachricht %1$d</string>
     <string name="settings_reply_linger_title">Anzeigedauer von „Gesendet“</string>
     <string name="settings_reply_linger_desc">Wie lange das Cockpit „Gesendet“ zeigt, bevor es das Display wieder freigibt</string>
     <string name="settings_tunable_value_seconds">%1$d s</string>
@@ -554,6 +559,7 @@
     <string name="speech_message_menu_favorites">Favoriten</string>
     <string name="speech_message_menu_favorites_help">Drück Auswahl, um einen Kontakt zu wählen.</string>
     <string name="speech_message_menu_favorites_empty">Favoriten, leer</string>
+    <string name="speech_message_menu_quick">Schnellnachricht</string>
     <string name="speech_nav_menu_voice">Sprachsuche</string>
     <string name="speech_nav_menu_voice_help">Drück Auswahl und sag das Ziel.</string>
 
@@ -587,6 +593,14 @@
     <string name="speech_message_not_sent">Nachricht konnte nicht gesendet werden</string>
     <string name="speech_message_not_sent_help">Drück Auswahl für einen neuen Versuch.</string>
     <string name="speech_reply_not_sent_help">Drück Zurück für einen neuen Versuch.</string>
+    <string name="speech_quick_message_contact">%1$s</string>
+    <string name="speech_quick_message_contact_help">Drück Auswahl, um diesen Kontakt zu wählen.</string>
+    <string name="speech_quick_message_phrase">%1$s</string>
+    <string name="speech_quick_message_phrase_help">Drück Auswahl, um sie vor dem Senden zu prüfen.</string>
+    <string name="speech_quick_message_confirm">An %1$s: %2$s</string>
+    <string name="speech_quick_message_confirm_help">Drück Auswahl zum Senden. Drück Zurück zum Ändern.</string>
+    <string name="speech_quick_message_not_sent_help">Drück Auswahl, um sie noch einmal zu prüfen.</string>
+    <string name="speech_quick_message_unconfirmed">Das Handy hat die Nachricht nicht bestätigt. Vielleicht wurde sie gesendet.</string>
     <string name="speech_nav_no_app_available">Keine Karten-App verfügbar</string>
     <string name="speech_nav_no_app_available_help">Drück Zurück zum Verlassen.</string>
     <string name="speech_nav_ambiguous_query">Ich finde dieses Ziel nicht eindeutig</string>
@@ -638,6 +652,12 @@
         <item>OK</item>
         <item>Ich ruf dich später an</item>
     </string-array>
+    <string-array name="default_quick_messages">
+        <item>Ich fahre jetzt los</item>
+        <item>Ich komme später</item>
+        <item>Bin angekommen</item>
+        <item>Ich mache eine Pause</item>
+    </string-array>
 
     <string name="cluster_header_weather">Wetter</string>
     <string name="cluster_header_navigation">Navigation</string>
@@ -666,6 +686,8 @@
     <string name="cluster_call_menu_favorites">Favoriten</string>
     <string name="cluster_message_menu_by_voice">Per Sprache</string>
     <string name="cluster_message_menu_favorites">Favoriten</string>
+    <string name="cluster_message_menu_quick">Schnellnachricht</string>
+    <string name="cluster_quick_message_unconfirmed">Nicht bestätigt</string>
     <string name="cluster_reply_say_your_message">Sag deine Nachricht</string>
     <string name="cluster_reply_sending">Senden...</string>
     <string name="cluster_reply_sent">Gesendet</string>

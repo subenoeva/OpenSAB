@@ -94,6 +94,7 @@ fun SettingsScreen(
     var showTemperatureDialog by remember { mutableStateOf(false) }
     var showMusicAppDialog by remember { mutableStateOf(false) }
     var showQuickRepliesDialog by remember { mutableStateOf(false) }
+    var showQuickMessagesDialog by remember { mutableStateOf(false) }
     var showCreditsSheet by remember { mutableStateOf(false) }
     var tunableBeingEdited by remember { mutableStateOf<Tunable?>(null) }
 
@@ -232,6 +233,7 @@ fun SettingsScreen(
                                     settings = settings,
                                     onIntent = onIntent,
                                     onEditQuickReplies = { showQuickRepliesDialog = true },
+                                    onEditQuickMessages = { showQuickMessagesDialog = true },
                                     onEditTunable = { tunableBeingEdited = it }
                                 )
                             }
@@ -341,6 +343,9 @@ fun SettingsScreen(
     if (showQuickRepliesDialog) {
         val defaults = stringArrayResource(R.array.default_quick_replies).toList()
         QuickRepliesDialog(
+            title = stringResource(R.string.settings_quick_replies_title),
+            description = stringResource(R.string.settings_quick_replies_desc),
+            hint = R.string.settings_quick_replies_hint,
             // Seeded with what the cluster is offering today, whether that is his or the app's:
             // the rider edits what he has seen, not an empty form.
             initial = resolveQuickReplies(settings.quickReplies, defaults),
@@ -349,6 +354,22 @@ fun SettingsScreen(
                 showQuickRepliesDialog = false
             },
             onDismiss = { showQuickRepliesDialog = false }
+        )
+    }
+
+    if (showQuickMessagesDialog) {
+        val defaults = stringArrayResource(R.array.default_quick_messages).toList()
+        QuickRepliesDialog(
+            title = stringResource(R.string.settings_quick_messages_edit_title),
+            description = stringResource(R.string.settings_quick_messages_edit_desc),
+            hint = R.string.settings_quick_messages_hint,
+            initial = resolveQuickReplies(settings.quickMessages, defaults),
+            onSave = { edited ->
+                onIntent(SettingsUiIntent.UpdateSettings { it.copy(quickMessages = edited) })
+                showQuickMessagesDialog = false
+            },
+            onDismiss = { showQuickMessagesDialog = false },
+            fit = ::fitQuickMessage
         )
     }
 

@@ -2,6 +2,7 @@ package com.opensab.domain.maintenance
 
 import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.store.RideDocument
+import com.opensab.domain.ride.store.SegmentMileage
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
@@ -49,7 +50,8 @@ data class BikeMaintenance(
 
     fun task(kind: MaintenanceKind): MaintenanceTask = tasks.firstOrNull { it.kind == kind } ?: MaintenanceTask(kind, enabled = false)
 
-    fun reconcile(address: String, log: List<RideDocument>): BikeMaintenance = copy(ledger = ledger.reconcile(address, log))
+    fun reconcile(address: String, log: List<RideDocument>, pending: List<SegmentMileage> = emptyList()): BikeMaintenance =
+        copy(ledger = ledger.reconcile(address, log, pending))
 
     /**
      * The rider's own reading. The first one only says where the odometer stands; a later one also

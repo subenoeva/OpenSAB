@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.opensab.domain.maintenance.BikeMaintenance
+import com.opensab.domain.maintenance.BootTime
 import com.opensab.domain.maintenance.MaintenanceCodec
 import com.opensab.domain.maintenance.MaintenanceKind
 import com.opensab.domain.maintenance.RidingMark
@@ -49,8 +50,8 @@ class DataStoreMaintenanceStoreTest {
     @Test
     fun theSignOfRidingIsKeptApartFromTheBikes() = runTest {
         assertNull(store.ridingMark())
-        store.setRidingMark(RidingMark(true, 7))
-        assertEquals(RidingMark(true, 7), DataStoreMaintenanceStore(dataStore).ridingMark())
+        store.setRidingMark(RidingMark(true, BootTime("boot-3", 7)))
+        assertEquals(RidingMark(true, BootTime("boot-3", 7)), DataStoreMaintenanceStore(dataStore).ridingMark())
         assertTrue(store.bikes.first().isEmpty())
     }
 

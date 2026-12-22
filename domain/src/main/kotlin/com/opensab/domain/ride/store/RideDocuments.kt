@@ -77,6 +77,10 @@ object RideJson {
 
     fun decodeRide(text: String): RideDocument = json.decodeFromString(RideDocument.serializer(), text)
 
+    fun encodeMileage(mileage: SegmentMileage): String = json.encodeToString(SegmentMileage.serializer(), mileage)
+
+    fun decodeMileage(text: String): SegmentMileage = json.decodeFromString(SegmentMileage.serializer(), text)
+
     fun encodeSegment(document: SegmentDocument): String = json.encodeToString(SegmentDocument.serializer(), document)
 
     fun decodeSegment(text: String): SegmentDocument = json.decodeFromString(SegmentDocument.serializer(), text)

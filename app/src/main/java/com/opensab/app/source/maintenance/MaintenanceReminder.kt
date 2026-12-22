@@ -2,6 +2,7 @@ package com.opensab.app.source.maintenance
 
 import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.maintenance.BikeMaintenance
+import com.opensab.domain.maintenance.BootTime
 import com.opensab.domain.maintenance.MaintenanceKind
 import com.opensab.domain.maintenance.MaintenanceLevel
 import com.opensab.domain.maintenance.MaintenanceStore
@@ -9,6 +10,7 @@ import com.opensab.domain.maintenance.OdometerLedger
 import com.opensab.domain.maintenance.ParkedRule
 import com.opensab.domain.maintenance.RidingMark
 import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.logging.Log
 import com.opensab.sab.session.SabSessionState
@@ -52,7 +54,9 @@ class MaintenanceReminder(
     private val appOnScreen: () -> Boolean,
     private val poster: Poster,
     private val alarm: Alarm,
+    /** Only for dates: anyone can set it. */
     private val clock: Clock,
+    private val bootTime: () -> BootTime,
     private val scope: CoroutineScope,
 ) {
 
@@ -68,7 +72,11 @@ class MaintenanceReminder(
 
     /** A single alarm that calls [check]: setting it replaces the previous one. */
     interface Alarm {
-        fun set(atMillis: Long)
+        /** After this much time, whatever the phone's clock is set to. */
+        fun after(delayMillis: Long)
+
+        /** At a date and time of the phone's clock. */
+        fun at(wallMillis: Long)
         fun cancel()
     }
 
@@ -89,7 +97,7 @@ class MaintenanceReminder(
         scope.launch {
             // The list is empty until the store has read the disk, which would look like a wiped log.
             library.flush()
-            library.rides.collect { guarded("odometer") { reconcile() } }
+            combine(library.rides, library.pendingMileage) { _, _ -> }.collect { guarded("odometer") { reconcile() } }
         }
         scope.launch {
             var known: Boolean? = null
@@ -98,11 +106,11 @@ class MaintenanceReminder(
                 .collect { (riding, bikes) ->
                     guarded("alarm") {
                         // A new process that finds nobody riding leaves the mark of the last one alone.
-                        if (riding || known == true) marking.withLock { store.setRidingMark(RidingMark(riding, clock.millis())) }
+                        if (riding || known == true) marking.withLock { store.setRidingMark(RidingMark(riding, bootTime())) }
                         known = riding
                         when {
                             bikes.isEmpty() -> alarm.cancel()
-                            !riding -> parkedFrom()?.let { alarm.set(maxOf(it, clock.millis() + SETTLE_MILLIS)) }
+                            !riding -> leftToWait()?.let { alarm.after(maxOf(it, SETTLE_MILLIS)) }
                         }
                     }
                 }
@@ -123,13 +131,13 @@ class MaintenanceReminder(
         library.flush()
         reconcile()
         // Null while riding: the end of it arms the alarm again.
-        val parkedFrom = parkedFrom() ?: return@withLock
-        if (clock.millis() < parkedFrom) {
-            alarm.set(parkedFrom)
+        val left = leftToWait() ?: return@withLock
+        if (left > 0) {
+            alarm.after(left)
             return@withLock
         }
         if (appOnScreen()) {
-            alarm.set(clock.millis() + ON_SCREEN_RETRY_MILLIS)
+            alarm.after(ON_SCREEN_RETRY_MILLIS)
             return@withLock
         }
         val today = today()
@@ -151,25 +159,29 @@ class MaintenanceReminder(
         }
         val bikes = store.bikes.first()
         paired.mapNotNull { bikes[it.macAddress]?.nextCheck(today) }.minOrNull()?.let { day ->
-            alarm.set(day.atTime(NOTICE_TIME).atZone(clock.zone).toInstant().toEpochMilli())
+            alarm.at(day.atTime(NOTICE_TIME).atZone(clock.zone).toInstant().toEpochMilli())
         }
     }
 
-    /** When the bike is taken for parked, or null while riding. A mark not to be trusted starts the wait over. */
-    private suspend fun parkedFrom(): Long? = marking.withLock {
+    /** Until the bike is taken for parked, or null while riding. A mark that says nothing starts the wait over. */
+    private suspend fun leftToWait(): Long? = marking.withLock {
         if (riding.first()) return@withLock null
-        val now = clock.millis()
-        val lastFix = library.rides.value.mapNotNull { it.summary?.endMillis }.filter { it <= now }.maxOrNull()
-        ParkedRule.parkedFrom(store.ridingMark(), lastFix, now) ?: run {
-            store.setRidingMark(RidingMark(active = false, atMillis = now))
-            now + ParkedRule.QUIET_MILLIS
+        val now = bootTime()
+        val sinceLastFix = library.rides.value.mapNotNull { it.summary?.endMillis }.map { clock.millis() - it }.filter { it >= 0 }.minOrNull()
+        ParkedRule.remaining(store.ridingMark(), sinceLastFix, now) ?: run {
+            store.setRidingMark(RidingMark(active = false, at = now))
+            ParkedRule.QUIET_MILLIS
         }
     }
 
     private suspend fun reconcile() {
+        // Read before anything else: what leaves the log from here on stays pending for the next time.
+        val pending = library.pendingMileage.value
         for (address in store.bikes.first().keys) {
-            store.update(address) { it?.reconcile(address, library.rides.value) }
+            store.update(address) { it?.reconcile(address, library.rides.value, pending) }
         }
+        // Only now that every bike has it on disk. A bike never set up will count from a later day.
+        if (pending.isNotEmpty()) library.submit(RideCommand.MileageTaken(pending))
     }
 
     /** What can change when a notice is owed, without what [check] itself writes. */

@@ -91,7 +91,7 @@ class MaintenanceViewModel @Inject constructor(
 
     private suspend fun catchUp(address: String) {
         library.flush()
-        store.update(address) { it?.reconcile(address, library.rides.value) }
+        store.update(address) { it?.reconcile(address, library.rides.value, library.pendingMileage.value) }
     }
 
     private suspend fun setEnabled(address: String, enabled: Boolean) {

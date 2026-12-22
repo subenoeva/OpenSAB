@@ -2,6 +2,7 @@ package com.opensab.domain.maintenance
 
 import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.store.RideDocument
+import com.opensab.domain.ride.store.SegmentMileage
 import kotlinx.serialization.Serializable
 
 /**
@@ -20,10 +21,13 @@ data class OdometerLedger(
 ) {
     val totalMeters: Double get() = segments.values.sum()
 
-    /** Credits what [log], every ride on the phone, holds for [address]. Idempotent; never lowers. */
-    fun reconcile(address: String, log: List<RideDocument>): OdometerLedger {
+    /**
+     * Credits what [log], every ride on the phone, and [pending], segments whose ride may be gone,
+     * hold for [address]. Idempotent; never lowers.
+     */
+    fun reconcile(address: String, log: List<RideDocument>, pending: List<SegmentMileage> = emptyList()): OdometerLedger {
         val credited = segments.toMutableMap()
-        for (segment in log.flatMap { it.mileageBySegment() }) {
+        for (segment in log.flatMap { it.mileageBySegment() } + pending) {
             val end = segment.endMillis ?: continue
             if (!segment.vehicleAddress.equals(address, ignoreCase = true)) continue
             // An imported or restored ride from before the count started was not ridden since.

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.opensab.domain.maintenance.BikeMaintenance
+import com.opensab.domain.maintenance.BootTime
 import com.opensab.domain.maintenance.MaintenanceCodec
 import com.opensab.domain.maintenance.MaintenanceStore
 import com.opensab.domain.maintenance.RidingMark
@@ -47,19 +48,24 @@ class DataStoreMaintenanceStore(private val dataStore: DataStore<Preferences>) :
 
     override suspend fun ridingMark(): RidingMark? {
         val preferences = dataStore.data.first()
-        return RidingMark(preferences[RIDING_ACTIVE] ?: return null, preferences[RIDING_AT] ?: return null)
+        return RidingMark(
+            active = preferences[RIDING_ACTIVE] ?: return null,
+            at = BootTime(preferences[RIDING_BOOT] ?: return null, preferences[RIDING_ELAPSED] ?: return null),
+        )
     }
 
     override suspend fun setRidingMark(mark: RidingMark) {
         dataStore.edit {
             it[RIDING_ACTIVE] = mark.active
-            it[RIDING_AT] = mark.atMillis
+            it[RIDING_BOOT] = mark.at.bootId
+            it[RIDING_ELAPSED] = mark.at.elapsedMillis
         }
     }
 
     private companion object {
         val RIDING_ACTIVE = booleanPreferencesKey("riding_active")
-        val RIDING_AT = longPreferencesKey("riding_at")
+        val RIDING_BOOT = stringPreferencesKey("riding_boot")
+        val RIDING_ELAPSED = longPreferencesKey("riding_elapsed")
         const val KEY_PREFIX = "maintenance_"
     }
 }

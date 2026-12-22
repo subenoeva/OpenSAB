@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.opensab.app.persistence.DataStoreMaintenanceStore
 import com.opensab.app.service.AppVisibility
+import com.opensab.app.source.maintenance.AndroidBootTime
 import com.opensab.app.source.maintenance.AndroidMaintenanceAlarm
 import com.opensab.app.source.maintenance.AndroidMaintenancePoster
 import com.opensab.app.source.maintenance.MaintenanceReminder
@@ -76,6 +77,7 @@ object MaintenanceModule {
         poster = AndroidMaintenancePoster(context),
         alarm = AndroidMaintenanceAlarm(context),
         clock = clock,
+        bootTime = AndroidBootTime(context),
         scope = applicationScope,
     )
 }

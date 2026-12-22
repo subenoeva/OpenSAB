@@ -2,6 +2,7 @@ package com.opensab.app.source.maintenance
 
 import com.opensab.app.ui.maintenance.FakeMaintenanceStore
 import com.opensab.domain.maintenance.BikeMaintenance
+import com.opensab.domain.maintenance.BootTime
 import com.opensab.domain.maintenance.MaintenanceKind
 import com.opensab.domain.maintenance.MaintenanceLevel
 import com.opensab.domain.autoconnect.AclPresence
@@ -56,7 +57,10 @@ class MaintenanceReminderTest {
         val ready = CompletableDeferred<Unit>()
         override suspend fun load(rideId: String): LoadedRide? = null
         override suspend fun flush() = ready.await()
-        override fun submit(command: RideCommand) = Unit
+        override val pendingMileage = MutableStateFlow<List<SegmentMileage>>(emptyList())
+        override fun submit(command: RideCommand) {
+            if (command is RideCommand.MileageTaken) pendingMileage.value -= command.taken.toSet()
+        }
     }
 
     private class Poster : MaintenanceReminder.Poster {
@@ -72,12 +76,20 @@ class MaintenanceReminderTest {
     }
 
     private class Alarm : MaintenanceReminder.Alarm {
-        var at: Long? = null
-        override fun set(atMillis: Long) {
-            at = atMillis
+        /** Left to wait, or null when it waits for a date or for nothing. */
+        var after: Long? = null
+        var date: Long? = null
+        override fun after(delayMillis: Long) {
+            after = delayMillis
+            date = null
+        }
+        override fun at(wallMillis: Long) {
+            after = null
+            date = wallMillis
         }
         override fun cancel() {
-            at = null
+            after = null
+            date = null
         }
     }
 
@@ -86,10 +98,19 @@ class MaintenanceReminderTest {
     private val alarm = Alarm()
     private val session = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
     private val vehicles = InMemoryVehicleRepository()
-    private val settle = now + MaintenanceReminder.SETTLE_MILLIS
     private val live = MutableStateFlow<LiveRide?>(null)
     private val links = AclPresence()
     private var onScreen = false
+
+    private var boot = "boot-1"
+
+    /** Real time passed since the test began; the wall clock follows it unless a test sets it apart. */
+    private var passed = 0L
+
+    private fun pass(millis: Long) {
+        passed = millis
+        clock.at = now + millis
+    }
 
     private inner class MovingClock : Clock() {
         var at = now
@@ -110,7 +131,7 @@ class MaintenanceReminderTest {
         }
         if (ready) library.ready.complete(Unit)
         val reminder = MaintenanceReminder(
-            store, library, vehicles, object : SabSessions { override val state = session }, live, links, { onScreen }, poster, alarm, clock, backgroundScope,
+            store, library, vehicles, object : SabSessions { override val state = session }, live, links, { onScreen }, poster, alarm, clock, { BootTime(boot, 100 * hour + passed) }, backgroundScope,
         )
         reminder.start()
         runCurrent()
@@ -118,14 +139,15 @@ class MaintenanceReminderTest {
     }
 
     /** Switched on, and last ridden long ago. */
-    private fun on() = FakeMaintenanceStore(address to BikeMaintenance.start(today, now)).apply { mark = RidingMark(false, now - 24 * hour) }
+    private fun on() = FakeMaintenanceStore(address to BikeMaintenance.start(today, now)).apply { mark = RidingMark(false, BootTime(boot, 76 * hour)) }
 
     @Test
     fun withNothingSwitchedOnThereIsNoAlarmAndNoNotice() = runTest {
         val reminder = started(FakeMaintenanceStore())
         library.rides.value = listOf(ride("a", 9_000.0))
         reminder.check()
-        assertNull(alarm.at)
+        assertNull(alarm.after)
+        assertNull(alarm.date)
         assertTrue(poster.posted.isEmpty())
     }
 
@@ -140,16 +162,78 @@ class MaintenanceReminderTest {
 
         session.value = SabSessionState.Error(IllegalStateException("link lost"))
         runCurrent()
-        assertEquals(now + ParkedRule.QUIET_MILLIS, alarm.at)
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
         for (later in listOf(0L, MaintenanceReminder.SETTLE_MILLIS, hour, ParkedRule.QUIET_MILLIS - 1)) {
-            clock.at = now + later
+            pass(later)
             reminder.check()
             assertTrue("a lost link is not a parked bike", poster.posted.isEmpty())
-            assertEquals(now + ParkedRule.QUIET_MILLIS, alarm.at)
+            assertEquals(ParkedRule.QUIET_MILLIS - later, alarm.after)
         }
-        clock.at = now + ParkedRule.QUIET_MILLIS
+        pass(ParkedRule.QUIET_MILLIS)
         reminder.check()
         assertEquals(listOf("CB650R" to mapOf(MaintenanceKind.CHAIN to MaintenanceLevel.DUE)), poster.posted)
+    }
+
+    @Test
+    fun movingThePhonesClockDoesNotShortenTheWait() = runTest {
+        val reminder = started(on())
+        library.rides.value = listOf(ride("a", 900.0))
+        session.value = riding
+        runCurrent()
+        session.value = SabSessionState.Disconnected
+        runCurrent()
+        for (shift in listOf(9 * hour, 400 * 24 * hour, -9 * hour)) {
+            clock.at = now + shift
+            reminder.check()
+            assertTrue("moved by $shift", poster.posted.isEmpty())
+            assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+        }
+        passed = ParkedRule.QUIET_MILLIS
+        clock.at = now - 9 * hour
+        reminder.check()
+        assertEquals("nor lengthen it", 1, poster.posted.size)
+    }
+
+    @Test
+    fun restartingThePhoneStartsTheWaitOver() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        // More time on the new boot than the mark had: comparing the two would look like a long wait.
+        boot = "boot-2"
+        pass(24 * hour)
+        reminder.check()
+        assertTrue(poster.posted.isEmpty())
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+        pass(24 * hour + ParkedRule.QUIET_MILLIS)
+        reminder.check()
+        assertEquals(1, poster.posted.size)
+    }
+
+    @Test
+    fun aRideGoneBeforeTheCounterLooksIsCountedOnceAndLetGo() = runTest {
+        val store = on()
+        started(store)
+        library.pendingMileage.value = listOf(SegmentMileage("gone", address, 700.0, now), SegmentMileage("other", "02:00:00:00:00:07", 900.0, now))
+        runCurrent()
+        assertEquals(700.0, store.state.value.getValue(address).odometerMeters, 0.001)
+        assertTrue(library.pendingMileage.value.isEmpty())
+    }
+
+    @Test
+    fun distanceThatCouldNotBeStoredStaysPending() = runTest {
+        val store = on()
+        started(store)
+        store.failing = true
+        val gone = listOf(SegmentMileage("gone", address, 700.0, now))
+        library.pendingMileage.value = gone
+        runCurrent()
+        assertEquals(gone, library.pendingMileage.value)
+        store.failing = false
+        library.rides.value = listOf(ride("a", 1.0))
+        runCurrent()
+        assertEquals(1_700.0, store.state.value.getValue(address).odometerMeters, 0.001)
+        assertTrue(library.pendingMileage.value.isEmpty())
     }
 
     @Test
@@ -160,15 +244,15 @@ class MaintenanceReminderTest {
         runCurrent()
         session.value = SabSessionState.Disconnected
         runCurrent()
-        clock.at = now + 7 * hour
+        pass(7 * hour)
         session.value = riding
         runCurrent()
         session.value = SabSessionState.Disconnected
         runCurrent()
-        clock.at = now + 9 * hour
+        pass(9 * hour)
         reminder.check()
         assertTrue(poster.posted.isEmpty())
-        assertEquals(now + 7 * hour + ParkedRule.QUIET_MILLIS, alarm.at)
+        assertEquals(6 * hour, alarm.after)
     }
 
     @Test
@@ -177,18 +261,18 @@ class MaintenanceReminderTest {
         library.rides.value = listOf(ride("a", 900.0))
         live.value = LiveRide("x", now, 0.0, LiveRideStatus.RECORDING)
         runCurrent()
-        clock.at = now + 24 * hour
+        pass(24 * hour)
         reminder.check()
         live.value = null
         links.record(AutoConnectEvaluator.ACTION_ACL_CONNECTED, address)
         runCurrent()
-        clock.at = now + 48 * hour
+        pass(48 * hour)
         reminder.check()
         links.record(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, address)
         runCurrent()
         reminder.check()
         assertTrue(poster.posted.isEmpty())
-        assertEquals(now + 48 * hour + ParkedRule.QUIET_MILLIS, alarm.at)
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
     }
 
     @Test
@@ -206,18 +290,18 @@ class MaintenanceReminderTest {
         library.rides.value = listOf(ride("a", 900.0).copy(summary = RideSummary(1, 0, now - hour, 1.0, 1, 1)))
         reminder.check()
         assertTrue(poster.posted.isEmpty())
-        assertEquals(now - hour + ParkedRule.QUIET_MILLIS, alarm.at)
+        assertEquals(7 * hour, alarm.after)
     }
 
     @Test
     fun aProcessThatDiedWhileRidingWaitsInFullWhenItComesBack() = runTest {
-        for (left in listOf(RidingMark(true, now - 24 * hour), null)) {
+        for (left in listOf(RidingMark(true, BootTime(boot, 0)), null)) {
             val store = on().apply { mark = left }
             val reminder = started(store)
             library.rides.value = listOf(ride("a", 900.0))
             reminder.check()
             assertTrue(poster.posted.isEmpty())
-            assertEquals(RidingMark(false, now), store.mark)
+            assertEquals(RidingMark(false, BootTime(boot, 100 * hour)), store.mark)
         }
     }
 
@@ -228,7 +312,7 @@ class MaintenanceReminderTest {
         onScreen = true
         reminder.check()
         assertTrue(poster.posted.isEmpty())
-        assertEquals(now + MaintenanceReminder.ON_SCREEN_RETRY_MILLIS, alarm.at)
+        assertEquals(MaintenanceReminder.ON_SCREEN_RETRY_MILLIS, alarm.after)
         onScreen = false
         reminder.check()
         assertEquals(1, poster.posted.size)
@@ -266,10 +350,10 @@ class MaintenanceReminderTest {
     @Test
     fun checkingLeavesTheAlarmOnTheMorningOfTheNextDate() = runTest {
         val reminder = started(on())
-        assertEquals(settle, alarm.at)
+        assertEquals(MaintenanceReminder.SETTLE_MILLIS, alarm.after)
         reminder.check()
         runCurrent()
-        assertEquals(Instant.parse("2027-02-15T10:00:00Z").toEpochMilli(), alarm.at)
+        assertEquals(Instant.parse("2027-02-15T10:00:00Z").toEpochMilli(), alarm.date)
     }
 
     @Test

@@ -5,6 +5,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.provider.Settings
+import com.opensab.domain.maintenance.BootTime
 import com.opensab.logging.Log
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -13,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 /** Inexact and non-waking: the notice waits until the phone is next awake, and needs no permission. */
 class AndroidMaintenanceAlarm(private val context: Context) : MaintenanceReminder.Alarm {
@@ -25,12 +29,32 @@ class AndroidMaintenanceAlarm(private val context: Context) : MaintenanceReminde
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    override fun set(atMillis: Long) {
-        context.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, atMillis, pending)
+    override fun after(delayMillis: Long) {
+        context.getSystemService(AlarmManager::class.java)
+            ?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMillis, pending)
+    }
+
+    override fun at(wallMillis: Long) {
+        context.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, wallMillis, pending)
     }
 
     override fun cancel() {
         context.getSystemService(AlarmManager::class.java)?.cancel(pending)
+    }
+}
+
+/**
+ * Time since the phone started, which setting its clock does not move. A phone that does not count its
+ * boots gets a new identity per process, so nothing is trusted across processes there.
+ */
+class AndroidBootTime(context: Context) : () -> BootTime {
+
+    private val resolver = context.applicationContext.contentResolver
+    private val thisProcess = UUID.randomUUID().toString()
+
+    override fun invoke(): BootTime {
+        val boots = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, -1)
+        return BootTime(if (boots >= 0) "boot-$boots" else thisProcess, SystemClock.elapsedRealtime())
     }
 }
 

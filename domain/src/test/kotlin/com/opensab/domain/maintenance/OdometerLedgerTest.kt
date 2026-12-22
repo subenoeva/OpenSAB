@@ -9,6 +9,7 @@ import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideJson
+import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.ride.store.SegmentMileage
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -54,8 +55,12 @@ class OdometerLedgerTest {
 
         suspend fun look() {
             store.flush()
-            ofA = ofA.reconcile(a, store.rides.value)
-            ofB = ofB.reconcile(b, store.rides.value)
+            val pending = store.pendingMileage.value
+            ofA = ofA.reconcile(a, store.rides.value, pending)
+            ofB = ofB.reconcile(b, store.rides.value, pending)
+            store.submit(RideCommand.MileageTaken(pending))
+            store.flush()
+            assertTrue(store.pendingMileage.value.isEmpty())
         }
 
         suspend fun expect(metersOfA: Double, metersOfB: Double) {
@@ -154,13 +159,147 @@ class OdometerLedgerTest {
     }
 
     @Test
+    fun aRideDeletedBeforeTheCounterLooksStillCounts() = runTest {
+        val store = store()
+        val counters = Counters(store)
+        store.record("a1", a, T0, 10)
+        store.record("b1", b, T0 + hour, 20)
+        counters.look()
+        store.record("a2", a, T0 + 2 * hour, 7)
+        store.submit(RideCommand.DeleteAll)
+        counters.expect(1_700.0, 2_000.0)
+    }
+
+    @Test
+    fun whateverIsDoneToTheLogAndEvenIfTheProcessDiesTheDistanceWaitsToBeCounted() = runTest {
+        val edits = mapOf<String, (FileRideStore) -> List<RideCommand>>(
+            "delete" to { s -> listOf(RideCommand.Delete(s.rideOf("a1").id)) },
+            "delete all" to { listOf(RideCommand.DeleteAll) },
+            "expire" to { listOf(RideCommand.ApplyRetention(RideRetention.ONE_YEAR, T0 + 400 * 24 * hour)) },
+            "join and delete" to { s -> listOf(RideCommand.JoinWithPrevious(s.rideOf("a1").id), RideCommand.DeleteAll) },
+            "split and delete" to { s -> listOf(RideCommand.SplitSegment(s.rideOf("a1").id, "a2"), RideCommand.DeleteAll) },
+        )
+        for ((name, edit) in edits) {
+            root.deleteRecursively()
+            val first = store()
+            first.record("b1", b, T0, 20)
+            first.record("a1", a, T0 + hour, 10)
+            first.record("a2", a, T0 + hour + 120_000, 7, merge = 15 * 60_000)
+            first.flush()
+            edit(first).forEach(first::submit)
+            first.flush()
+
+            // Nobody looked before that process died; the next one looks twice.
+            val counters = Counters(store())
+            counters.look()
+            counters.look()
+            assertEquals(name, 1_700.0, counters.ofA.totalMeters, 1.0)
+            assertEquals(name, 2_000.0, counters.ofB.totalMeters, 1.0)
+            assertTrue(name, store().apply { flush() }.pendingMileage.value.isEmpty())
+        }
+    }
+
+    @Test
+    fun aRideClosedAndDeletedInAHurryAfterADeathIsMeasuredFirst() = runTest {
+        val first = store()
+        first.open("a1", a, T0, 10)
+        first.flush()
+        // Dies recording. The next process is told to delete everything before it has read a thing.
+        val again = store()
+        again.submit(RideCommand.DeleteAll)
+        Counters(again).expect(1_000.0, 0.0)
+    }
+
+    @Test
+    fun aLineCutByTheDeathOfTheProcessSpoilsOnlyItself() = runTest {
+        val first = store()
+        first.record("a1", a, T0, 10)
+        first.flush()
+        root.resolve("mileage.ndjson").appendText("\n{\"segmentId\":\"to")
+        val again = store()
+        again.record("a2", a, T0 + hour, 7)
+        again.submit(RideCommand.DeleteAll)
+        again.flush()
+        Counters(store()).expect(1_700.0, 0.0)
+    }
+
+    @Test
+    fun aRideWhoseCloseCouldNotBeWrittenIsMeasuredBeforeItIsDeleted() = runTest {
+        val store = store()
+        store.open("a1", a, T0, 10)
+        store.flush()
+        val inTheWay = root.resolve("mileage.ndjson").apply { mkdirs() }
+        store.close("a1", T0 + hour)
+        store.flush()
+        assertTrue(store.pendingMileage.value.isEmpty())
+        inTheWay.delete()
+        val ride = root.list().orEmpty().single()
+        store.submit(RideCommand.Delete(ride))
+        Counters(store).expect(1_000.0, 0.0)
+    }
+
+    @Test
+    fun aSegmentListedTwiceAfterACutStaysWhereItsTrackIs() = runTest {
+        val first = store()
+        first.record("b1", b, T0, 20)
+        first.record("a1", a, T0 + hour, 10)
+        first.flush()
+        val target = first.rideOf("b1")
+        val file = root.resolve(target.id).resolve("ride.json")
+        file.writeText(RideJson.encodeRide(target.copy(segmentIds = listOf("b1", "a1"), mileage = target.mileage + first.rideOf("a1").mileage)))
+
+        val again = store()
+        again.flush()
+        assertEquals(listOf(listOf("a1"), listOf("b1")), again.rides.value.map { it.segmentIds })
+        assertEquals(target.summary, again.rideOf("b1").summary)
+        Counters(again).expect(1_000.0, 2_000.0)
+    }
+
+    /** A folder where the temporary file goes makes the write fail, as a full disk or a dying process would. */
+    private fun blockWritesOf(rideId: String) = root.resolve(rideId).resolve("ride.json.tmp/x").apply { mkdirs() }.parentFile
+
+    @Test
+    fun aJoinCutHalfWayLosesNoSegment() = runTest {
+        val first = store()
+        first.record("b1", b, T0, 20)
+        first.record("a1", a, T0 + hour, 10)
+        first.flush()
+        val blocked = blockWritesOf(first.rideOf("b1").id)
+        first.submit(RideCommand.JoinWithPrevious(first.rideOf("a1").id))
+        first.flush()
+        blocked.deleteRecursively()
+
+        val again = store()
+        again.flush()
+        assertEquals(setOf("a1", "b1"), again.rides.value.flatMap { it.segmentIds }.toSet())
+        Counters(again).expect(1_000.0, 2_000.0)
+    }
+
+    @Test
+    fun aSplitCutHalfWayLosesNoSegment() = runTest {
+        val first = store()
+        first.record("a1", a, T0, 10)
+        first.record("a2", a, T0 + 120_000, 7, merge = 15 * 60_000)
+        first.flush()
+        val blocked = blockWritesOf("id$nextId")
+        first.submit(RideCommand.SplitSegment(first.rides.value.single().id, "a2"))
+        first.flush()
+        blocked.deleteRecursively()
+
+        val again = store()
+        again.flush()
+        assertEquals(setOf("a1", "a2"), again.rides.value.flatMap { it.segmentIds }.toSet())
+        Counters(again).expect(1_700.0, 0.0)
+    }
+
+    @Test
     fun ridesExpiringOrWithoutABikeChangeNothing() = runTest {
         val store = store()
         val counters = Counters(store)
         store.record("a1", a, T0, 10)
         store.record("n1", null, T0 + hour, 10)
         counters.expect(1_000.0, 0.0)
-        store.submit(RideCommand.ApplyRetention(com.opensab.domain.ride.store.RideRetention.ONE_YEAR, T0 + 400 * 24 * hour))
+        store.submit(RideCommand.ApplyRetention(RideRetention.ONE_YEAR, T0 + 400 * 24 * hour))
         store.flush()
         assertTrue(store.rides.value.isEmpty())
         counters.expect(1_000.0, 0.0)

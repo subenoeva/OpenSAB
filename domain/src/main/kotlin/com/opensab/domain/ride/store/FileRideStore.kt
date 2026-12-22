@@ -63,6 +63,9 @@ sealed interface RideCommand {
 
     data object DeleteAll : RideCommand
 
+    /** [taken] has been counted elsewhere for good: [RideLibrary.pendingMileage] can let go of it. */
+    data class MileageTaken(val taken: List<SegmentMileage>) : RideCommand
+
     data class ApplyRetention(val retention: RideRetention, val nowMillis: Long) : RideCommand
 }
 
@@ -83,6 +86,7 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
  * closed here, after the session that recorded it is gone.
  *
  * ```
+ * <root>/mileage.ndjson   distance of closed segments not counted yet
  * <root>/<rideId>/ride.json
  * <root>/<rideId>/<segmentId>/track.bin | events.ndjson | segment.json
  * ```
@@ -116,6 +120,10 @@ class FileRideStore(
     /** Every ride on disk, newest first. */
     override val rides: StateFlow<List<RideDocument>> = _rides.asStateFlow()
 
+    private val _pendingMileage = MutableStateFlow<List<SegmentMileage>>(emptyList())
+
+    override val pendingMileage: StateFlow<List<SegmentMileage>> = _pendingMileage.asStateFlow()
+
     private val _saved = MutableSharedFlow<RideDocument>(extraBufferCapacity = 16)
 
     /** A ride as it stands each time one of its segments closes with fixes: what the saved-ride notice reads. */
@@ -123,6 +131,7 @@ class FileRideStore(
 
     init {
         scope.launch {
+            guarded("mileage") { _pendingMileage.value = readPendingMileage() }
             guarded("recovery") { recover() }
             guarded("upgrade") { upgradeSummaries() }
             guarded("start") { refreshList() }
@@ -170,6 +179,7 @@ class FileRideStore(
             is RideCommand.SetFavorite -> edit(command.rideId) { it.copy(favorite = command.favorite) }
             is RideCommand.Delete -> delete(command.rideId)
             is RideCommand.DeleteAll -> deleteAll()
+            is RideCommand.MileageTaken -> forgetMileage(command.taken)
             is RideCommand.ApplyRetention -> applyRetention(command.retention, command.nowMillis)
         }
     }
@@ -372,9 +382,15 @@ class FileRideStore(
      */
     private fun delete(rideId: String) {
         detachRecording(rideId)
-        root.resolve(rideId).deleteRecursively()
+        remove(rideId)
         Log.i("Ride %s deleted", rideId)
         refreshList()
+    }
+
+    /** A segment still unmeasured, because writing failed when it closed, gets its last chance here. */
+    private fun remove(rideId: String) {
+        guarded("measuring before deleting") { if (readDocument(rideId)?.hasUnmeasuredSegment() == true) recompute(rideId) }
+        root.resolve(rideId).deleteRecursively()
     }
 
     private fun deleteAll() {
@@ -395,12 +411,16 @@ class FileRideStore(
             segmentIds = recording.map { it.open.segmentId },
             mileage = recording.map { SegmentMileage(it.open.segmentId, it.open.vehicleAddress) },
         )
-        root.resolve(newRide.id).mkdirs()
-        recording.forEach { moveSegment(it.open.segmentId, from = rideId, to = newRide.id) }
         writeDocument(newRide)
+        recording.forEach { moveSegment(it.open.segmentId, from = rideId, to = newRide.id) }
     }
 
-    /** Moves a segment's directory, and if it is still recording, where its next fixes go. */
+    /**
+     * Moves a segment's directory, always after [to] lists it: cut half way, the segment is listed
+     * twice and [recover] drops the entry with no directory. The other way round nobody would list it.
+     *
+     * And if it is still recording, it changes where its next fixes go.
+     */
     private fun moveSegment(segmentId: String, from: String, to: String) {
         Files.move(root.resolve(from).resolve(segmentId).toPath(), root.resolve(to).resolve(segmentId).toPath())
         openSegments[segmentId]?.takeIf { it.rideId == from }?.rideId = to
@@ -415,7 +435,7 @@ class FileRideStore(
         _rides.value
             .filter { !it.favorite && (it.summary?.endMillis ?: Long.MAX_VALUE) < cutoff }
             .filter { ride -> openSegments.values.none { it.rideId == ride.id } }
-            .forEach { root.resolve(it.id).deleteRecursively() }
+            .forEach { remove(it.id) }
         refreshList()
     }
 
@@ -445,9 +465,11 @@ class FileRideStore(
             .maxByOrNull { it.summary!!.startMillis }?.id ?: return
         // Read from disk, not the list: a segment attached since the list was last refreshed counts.
         val previous = readDocument(previousId) ?: return
-        ride.segmentIds.forEach { moveSegment(it, from = rideId, to = previous.id) }
-        val joined = (previous.segmentIds + ride.segmentIds).sortedBy { segmentStart(previous.id, it) }
+        val joined = (previous.segmentIds.map { it to previous.id } + ride.segmentIds.map { it to rideId })
+            .sortedBy { (segmentId, owner) -> segmentStart(owner, segmentId) }
+            .map { it.first }
         writeDocument(previous.copy(segmentIds = joined, mileage = previous.mileageBySegment() + ride.mileageBySegment()))
+        ride.segmentIds.forEach { moveSegment(it, from = rideId, to = previous.id) }
         root.resolve(rideId).deleteRecursively()
         recompute(previous.id)
     }
@@ -462,9 +484,8 @@ class FileRideStore(
             segmentIds = listOf(segmentId),
             mileage = ride.mileageBySegment().filter { it.segmentId == segmentId },
         )
-        root.resolve(newRide.id).mkdirs()
-        moveSegment(segmentId, from = rideId, to = newRide.id)
         writeDocument(newRide)
+        moveSegment(segmentId, from = rideId, to = newRide.id)
         writeDocument(ride.copy(segmentIds = ride.segmentIds - segmentId))
         recompute(newRide.id)
         recompute(rideId)
@@ -485,10 +506,13 @@ class FileRideStore(
 
     private fun recompute(rideId: String): com.opensab.domain.ride.RideSummary? {
         val loaded = readRide(rideId) ?: return null
+        val mileage = measure(loaded)
+        // First of all: from here on no edit, failure or death of the process loses the distance.
+        keepMileage(mileage - loaded.document.mileageBySegment().toSet())
         val closed = loaded.segments.filter { it.document != null }
         val summary = RideSummarizer.summarize(closed.map { it.fixes }, closed.flatMap { it.events })
         val unsupported = loaded.segments.any { !it.readable }
-        writeDocument(loaded.document.copy(summary = summary, unsupported = unsupported, mileage = measure(loaded)))
+        writeDocument(loaded.document.copy(summary = summary, unsupported = unsupported, mileage = mileage))
         refreshList()
         return summary
     }
@@ -498,6 +522,36 @@ class FileRideStore(
         ride.document.mileageBySegment().zip(ride.segments) { known, segment ->
             val end = segment.document?.endMillis
             if (end == null || !segment.readable) known else known.copy(meters = Distance.meters(segment.fixes), endMillis = end)
+        }
+
+    private fun keepMileage(measured: List<SegmentMileage>) {
+        val new = measured.filter { it.vehicleAddress != null && it.endMillis != null && it.meters > 0 } - _pendingMileage.value.toSet()
+        if (new.isEmpty()) return
+        root.mkdirs()
+        FileOutputStream(root.resolve(MILEAGE), true).use { out ->
+            // The break goes first, so a line cut by the death of the process never spoils the next one.
+            out.write(new.joinToString("") { "\n" + RideJson.encodeMileage(it) }.toByteArray())
+            out.fd.sync()
+        }
+        _pendingMileage.value += new
+    }
+
+    private fun forgetMileage(taken: List<SegmentMileage>) {
+        val left = _pendingMileage.value - taken.toSet()
+        if (left.size == _pendingMileage.value.size) return
+        // Nothing of a deleted ride stays behind once its distance is counted.
+        if (left.isEmpty()) root.resolve(MILEAGE).delete()
+        else writeAtomically(root.resolve(MILEAGE), left.joinToString("") { "\n" + RideJson.encodeMileage(it) })
+        _pendingMileage.value = left
+    }
+
+    private fun readPendingMileage(): List<SegmentMileage> =
+        root.resolve(MILEAGE).takeIf { it.exists() }?.readLines().orEmpty().filter { it.isNotBlank() }.mapNotNull { line ->
+            try {
+                RideJson.decodeMileage(line)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
 
     private fun readRide(rideId: String): LoadedRide? {
@@ -573,6 +627,7 @@ class FileRideStore(
     private companion object {
         const val DECIDE_WITHOUT_FIX_MILLIS = 120_000L
         const val RIDE = "ride.json"
+        const val MILEAGE = "mileage.ndjson"
         const val TRACK = "track.bin"
         const val EVENTS = "events.ndjson"
         const val SEGMENT = "segment.json"

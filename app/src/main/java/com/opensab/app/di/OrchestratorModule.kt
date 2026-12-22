@@ -49,6 +49,7 @@ import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.NavigationLauncher
 import com.opensab.domain.nav.NavigationManager
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.RootMenuEntry
@@ -192,8 +193,9 @@ object OrchestratorModule {
     @Provides
     @Singleton
     fun provideNavManager(
-        notifications: NavigationNotificationBus
-    ): NavigationManager = DefaultNavigationManager(notifications)
+        notifications: NavigationNotificationBus,
+        ownRoute: OwnRouteGuidance
+    ): NavigationManager = DefaultNavigationManager(notifications, ownRoute)
 
     @Provides
     @Singleton

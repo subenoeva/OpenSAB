@@ -20,7 +20,8 @@ import org.junit.Test
  * `CallNotificationBus` keeps the call notifications that are live, and only those, so a call
  * already ringing when the rider connects still lights PHONE and mounts the call page — the source
  * only starts when the session does — while one that ended before he connected is not rebuilt.
- * `MessageNotificationBus` and `NavigationNotificationBus` replay nothing: a message is an event,
+ * `NavigationNotificationBus` keeps the last instruction for the same reason.
+ * `MessageNotificationBus` replays nothing: a message is an event,
  * and reading it after the fact would tell the rider about something that already happened on the
  * phone before he ever connected.
  */

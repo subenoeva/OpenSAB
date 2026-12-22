@@ -50,6 +50,21 @@ class StringResourcesTest {
     fun everyUpdateLabelIsTranslated() = assertParity("update_", floor = 35)
 
     @Test
+    fun everyGpxRouteLabelIsTranslated() = assertParity("gpx_route_", floor = 30)
+
+    /** The bearing shares the cluster's second line with what is wrong, and neither may be cut. */
+    @Test
+    fun everyGpxRouteBearingFitsBesideItsStatus() {
+        val bearings = listOf("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
+        for ((dir, strings) in valuesByDir()) {
+            for (status in listOf("off", "wrong_way", "start", "end")) for (bearing in bearings) {
+                val line = "${strings.getValue("gpx_route_$status")} - ${strings.getValue("gpx_route_$bearing")}"
+                assertTrue("$dir: $line", line.toByteArray().size <= 30)
+            }
+        }
+    }
+
+    @Test
     fun everyClusterTokenIsTranslated() = assertParity("cluster_", floor = 50)
 
     @Test

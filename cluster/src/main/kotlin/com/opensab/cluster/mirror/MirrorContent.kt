@@ -14,7 +14,7 @@ import com.opensab.sab.protocol.projection.IconId
  * byte of what is written to the motorcycle.
  *
  * Text here is the source's own, not the shortened line the cluster received. It can carry names,
- * numbers and message bodies, so nothing may log it.
+ * numbers and message bodies, so nothing may log it and not even `toString()` shows it.
  */
 sealed interface MirrorContent {
 
@@ -38,7 +38,9 @@ sealed interface MirrorContent {
         val artist: String,
         val album: String?,
         val playing: Boolean
-    ) : MirrorContent
+    ) : MirrorContent {
+        override fun toString(): String = "Music(playing=$playing)"
+    }
 
     data class Volume(val percent: Int, val muted: Boolean) : MirrorContent
 
@@ -48,7 +50,9 @@ sealed interface MirrorContent {
         val instruction: String,
         val street: String,
         val eta: String?
-    ) : MirrorContent
+    ) : MirrorContent {
+        override fun toString(): String = "Navigation(maneuver=$maneuver)"
+    }
 
     data class Weather(
         val location: String,
@@ -57,12 +61,18 @@ sealed interface MirrorContent {
         val caption: String,
         val type: WeatherConditionType,
         val hours: List<MirrorForecastHour>
-    ) : MirrorContent
+    ) : MirrorContent {
+        override fun toString(): String = "Weather(type=$type, hours=${hours.size})"
+    }
 
-    data class Call(val name: String, val number: String, val status: CallStatus) : MirrorContent
+    data class Call(val name: String, val number: String, val status: CallStatus) : MirrorContent {
+        override fun toString(): String = "Call(status=$status)"
+    }
 
     /** [body] is null while the page is still asking whether to read it. */
-    data class Message(val sender: String, val appName: String?, val body: String?) : MirrorContent
+    data class Message(val sender: String, val appName: String?, val body: String?) : MirrorContent {
+        override fun toString(): String = "Message(appName=$appName, bodyChars=${body?.length})"
+    }
 }
 
 /**
@@ -78,7 +88,9 @@ data class MirrorItem(
     val accent: ColorId,
     val enabled: Boolean = true,
     val subject: Any
-)
+) {
+    override fun toString(): String = "MirrorItem(icon=$icon, enabled=$enabled)"
+}
 
 /** [timestamp] is epoch millis: the clock format belongs to the phone, not to the engine. */
 data class MirrorForecastHour(

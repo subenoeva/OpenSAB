@@ -7,7 +7,6 @@ import android.speech.tts.UtteranceProgressListener
 import com.opensab.domain.speech.SpeechSynthesizer
 import com.opensab.domain.speech.ttsAvailabilityOf
 import com.opensab.logging.Log
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -41,7 +40,7 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
      * With no voice this returns silently and without throwing: the frame is already on the cluster
      * and the speech is only the layer on top of it.
      */
-    override suspend fun speak(text: String, locale: Locale?) {
+    override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit): Boolean {
         val engine = engine()
         val language = locale ?: Locale.getDefault()
 
@@ -59,10 +58,10 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
         val availability = ttsAvailabilityOf(initStatus, languageStatus)
         if (!availability.canSpeak) {
             Log.w("Nothing spoken: text-to-speech is %s for %s", availability, language)
-            return
+            return false
         }
 
-        utter(engine.tts, text)
+        return utter(engine.tts, text, onStart)
     }
 
     /** Cuts the voice and leaves the engine bound. */
@@ -100,54 +99,46 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
      * said. Cancelling is a normal end, not a failure: it cuts the voice, so a rider who presses
      * BACK mid-sentence does not hear out a page he has already left.
      */
-    private suspend fun utter(tts: TextToSpeech, text: String) {
+    private suspend fun utter(tts: TextToSpeech, text: String, onStart: () -> Unit): Boolean {
         val utteranceId = "opensab-" + utterances.incrementAndGet()
 
-        suspendCancellableCoroutine { continuation ->
-            tts.setOnUtteranceProgressListener(progressListener(utteranceId, continuation))
+        return suspendCancellableCoroutine { continuation ->
+            val signals = UtteranceSignals(utteranceId, onStart) { whole ->
+                if (continuation.isActive) continuation.resume(whole)
+            }
+            tts.setOnUtteranceProgressListener(listenerOf(signals))
             continuation.invokeOnCancellation {
                 Log.d("Utterance %s was cancelled, cutting the voice", utteranceId)
                 tts.stop()
             }
 
             val queued = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            if (queued != TextToSpeech.SUCCESS && continuation.isActive) {
+            if (queued != TextToSpeech.SUCCESS) {
                 // Nothing queued means no callback: resume, or the caller waits forever.
                 Log.w("The engine refused utterance %s", utteranceId)
-                continuation.resume(Unit)
+                signals.ended(utteranceId, whole = false)
             }
         }
     }
 
-    private fun progressListener(
-        utteranceId: String,
-        continuation: CancellableContinuation<Unit>
-    ): UtteranceProgressListener = object : UtteranceProgressListener() {
+    private fun listenerOf(signals: UtteranceSignals) = object : UtteranceProgressListener() {
 
-        override fun onStart(id: String?) = Unit
+        override fun onStart(id: String?) = signals.started(id)
 
-        override fun onDone(id: String?) = finish(id)
+        override fun onDone(id: String?) = signals.ended(id, whole = true)
 
         @Deprecated("Deprecated in Java")
         override fun onError(id: String?) {
             Log.w("The engine failed while saying utterance %s", id)
-            finish(id)
+            signals.ended(id, whole = false)
         }
 
         override fun onError(id: String?, errorCode: Int) {
             Log.w("The engine failed while saying utterance %s, code %d", id, errorCode)
-            finish(id)
+            signals.ended(id, whole = false)
         }
 
-        override fun onStop(id: String?, interrupted: Boolean) = finish(id)
-
-        /**
-         * The listener belongs to the engine and not to the utterance, so a callback about the one
-         * `QUEUE_FLUSH` just cut can still land here; only our id ends this suspension.
-         */
-        private fun finish(id: String?) {
-            if (id == utteranceId && continuation.isActive) continuation.resume(Unit)
-        }
+        override fun onStop(id: String?, interrupted: Boolean) = signals.ended(id, whole = false)
     }
 
     /**

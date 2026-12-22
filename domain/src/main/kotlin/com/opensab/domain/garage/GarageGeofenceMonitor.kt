@@ -44,10 +44,7 @@ class GarageGeofenceMonitor(
 
         for (action in actions) {
             val fence = action.geofence ?: continue
-            val radius = fence.radiusMeters.coerceIn(
-                GarageGeofence.MIN_RADIUS_METERS,
-                GarageGeofence.MAX_RADIUS_METERS,
-            ).toDouble()
+            val radius = fence.effectiveRadiusMeters()
             val distance = haversineMeters(latitude, longitude, fence.latitude, fence.longitude)
             val previous = presenceByAction[action.id] ?: Presence.UNKNOWN
 
@@ -74,6 +71,16 @@ class GarageGeofenceMonitor(
         }
         return triggered
     }
+
+    /** True once the position is beyond the exit margin of [action]'s geofence. */
+    fun isOutside(latitude: Double, longitude: Double, action: GarageAction): Boolean {
+        val fence = action.geofence ?: return false
+        return haversineMeters(latitude, longitude, fence.latitude, fence.longitude) >=
+            fence.effectiveRadiusMeters() + exitHysteresisMeters
+    }
+
+    private fun GarageGeofence.effectiveRadiusMeters(): Double =
+        radiusMeters.coerceIn(GarageGeofence.MIN_RADIUS_METERS, GarageGeofence.MAX_RADIUS_METERS).toDouble()
 
     companion object {
         const val DEFAULT_EXIT_HYSTERESIS_METERS = 100.0

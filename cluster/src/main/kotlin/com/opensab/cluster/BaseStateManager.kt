@@ -5,6 +5,7 @@ import com.opensab.cluster.call.CallsShown
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
+import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
@@ -157,6 +158,7 @@ class BaseStateManager(
         val page: PageProvider,
         val call: CallInfo?,
         val frame: ProjectionFrame,
+        val subjects: List<Any>,
         val token: Long,
         val hold: ScreenHold
     )
@@ -168,12 +170,13 @@ class BaseStateManager(
     private var writerJob: Job? = null
 
     /**
-     * Content the cluster took for [page] while it was in [hold], and the moment it did, comparable
-     * like [mountedAt].
+     * Content the cluster took for [page] while it was in [hold], what its committing actions were
+     * about, and the moment it did, comparable like [mountedAt].
      */
     private class AcceptedFrame(
         val page: PageProvider,
         val content: ProjectionFrame,
+        val subjects: List<Any>,
         val hold: ScreenHold,
         val since: Long
     )
@@ -477,7 +480,7 @@ class BaseStateManager(
     private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
         accepted?.let {
             it.page === page && it.hold == currentHold?.value && press.pressedAt > it.since &&
-                page.render(MIRROR_REQUEST_ID) == it.content
+                page.render(MIRROR_REQUEST_ID) == it.content && page.mirror().subjects() == it.subjects
         } ?: false
 
     private val isWaitingForReceipt: Boolean
@@ -599,10 +602,11 @@ class BaseStateManager(
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
-        val token = projectionMirror.publishPage(page.mirror(), stack.snapshot().map { it.name })
+        val twin = page.mirror()
+        val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name })
         val call = (page as? CallPageProvider)?.drawnCall
         callsDrawn.show(call, since = System.nanoTime())
-        nextRender = Render(page, call, frame, token, hold)
+        nextRender = Render(page, call, frame, twin.subjects(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                 while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -626,14 +630,19 @@ class BaseStateManager(
         }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()
-            // The same content painted again has been readable all along.
-            accepted = before?.takeIf { it.page === render.page && it.hold == render.hold && it.content == content }
-                ?: AcceptedFrame(render.page, content, render.hold, since = System.nanoTime())
+            // The same content about the same objects, painted again, has been readable all along.
+            accepted = before?.takeIf {
+                it.page === render.page && it.hold == render.hold && it.content == content &&
+                    it.subjects == render.subjects
+            } ?: AcceptedFrame(render.page, content, render.subjects, render.hold, since = System.nanoTime())
         }
         val confirmed = render.hold.grant == ScreenGrant.CONFIRMED
         projectionMirror.publishDelivery(render.token, mirrorDeliveryOf(result, handoverConfirmed = confirmed))
     }
 }
+
+/** What the committing actions of this page are about, for those that say so. */
+private fun MirrorPage.subjects(): List<Any> = actions.filter { it.commits }.mapNotNull { it.subject }
 
 private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
     is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)

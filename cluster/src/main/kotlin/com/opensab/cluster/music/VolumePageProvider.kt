@@ -122,7 +122,7 @@ class VolumePageProvider(
         )
     )
 
-    override val invalidations: Flow<Unit> = redrawOn(volumeLevel)
+    override val invalidations: Flow<Unit> = redrawOn(volumeLevel, volumeControl)
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> NavigationAction.Pop

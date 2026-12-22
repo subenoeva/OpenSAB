@@ -99,7 +99,7 @@ class PageVoiceVerbosityTest {
             listOf("The weather in Vigo", "Press Select for forecast."),
             synthesizer.utterances.map { it.text }
         )
-        assertEquals(listOf("words", "help"), resolver.asked)
+        assertEquals(listOf("words", "help"), resolver.asked.distinct())
     }
 
     @Test

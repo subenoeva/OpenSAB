@@ -587,7 +587,10 @@ class BaseStateManager(
             mountedAt = System.nanoTime()
             renderedPage = page
             redrawJob = s.launch {
-                page.invalidations.collect { invalidate() }
+                page.invalidations.collect {
+                    pageVoice?.pageChanged()
+                    invalidate()
+                }
             }
 
             // The voice lives and dies with the mount, next to the redraw. `collectLatest` and not

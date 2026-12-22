@@ -139,7 +139,7 @@ class MusicPageProvider(
         )
     }
 
-    override val invalidations: Flow<Unit> = redrawOn(musicState)
+    override val invalidations: Flow<Unit> = redrawOn(musicState, volumeControl)
 
     /**
      * The inactivity countdown, restarted by every press and by every change of the setting.

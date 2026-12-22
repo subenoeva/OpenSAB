@@ -8,6 +8,8 @@ import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechSynthesizer
 import com.opensab.domain.speech.SpeechTextResolver
 import com.opensab.domain.speech.SpeechToken
+import com.opensab.logging.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -15,16 +17,20 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Says a script out loud, one phrase after another, and nothing else.
@@ -45,6 +51,13 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * With [inCall] true nothing is said and the lease goes back at once: over SCO the helmet
  * microphone would carry the narration into the conversation. A ringing call does not count.
+ *
+ * **No phrase waits for ever.** The engine may take one and never answer, so each has a limit to
+ * start and, from then on, another to end that grows with its length. Past it the phrase is cut,
+ * counts as not heard, and the script goes on.
+ *
+ * **The help is true while it sounds.** [pageChanged] cuts help that stopped being true, and the new
+ * one is said once the page has settled.
  *
  * Nothing here catches anything. A cancelled utterance is the rider pressing BACK, and the
  * `CancellationException` has to reach the job that launched it.
@@ -71,18 +84,31 @@ class PageVoice(
 
     /** The help of a script, waiting for its turn or being said. */
     private class Help(val job: Job, val onHeard: () -> Unit) {
+        /** Whether some phrase of it was already said whole. */
         @Volatile
-        var started = false
+        var said = false
+
+        /** The start of the phrase the engine has now. Each phrase has its own, so no other can complete it. */
+        @Volatile
+        var phrase: CompletableDeferred<Unit>? = null
+
+        val sounded: Boolean get() = said || phrase?.isCompleted == true
     }
 
     @Volatile
     private var help: Help? = null
 
+    /** Moves whenever the page may have something else to say. A state, so no change is missed. */
+    private val pageChanges = MutableStateFlow(0L)
+
+    /** What the page shows has changed: help that is no longer true must not go on. */
+    fun pageChanged() = pageChanges.update { it + 1 }
+
     /**
      * Suspends until the whole script has been said, or until the caller is cancelled.
      *
      * @param withHelp false when the rider has already been told what the buttons do here.
-     * @param helpNow brings the help of a request up to date, right before it is said.
+     * @param helpNow brings the help of a request up to date, when it is said and on [pageChanged].
      * @param onHelpHeard called when the help was said whole, or when the rider pressed something
      *   while it was being said. Not when it never started, the engine refusing it included, nor
      *   when a call or the page cut it, nor when the script had none.
@@ -104,37 +130,39 @@ class PageVoice(
             return
         }
 
-        val leaseGeneration = leaseMutex.withLock {
-            releaseJob?.cancel()
-            releaseJob = null
-            if (activeLease == null) {
-                activeLease = audioFocus.request(AudioFocusKind.TRANSIENT_MAY_DUCK)
-            }
-            ++generation
-        }
+        var leaseGeneration = takeLease()
 
         var interrupted = false
         var ownHelp: Help? = null
         try {
             coroutineScope {
                 val helpJob = launch(start = CoroutineStart.LAZY) {
-                    var refused = false
+                    val own = ownHelp ?: return@launch
+                    var missed = false
                     for (request in script) {
                         if (inCall.first()) {
                             interrupted = true
                             return@launch
                         }
-                        val text = resolver.help(helpNow(request))
-                        if (!text.isNullOrBlank()) {
-                            val sounded = AtomicBoolean()
-                            synthesizer.speak(text) {
-                                sounded.set(true)
-                                ownHelp?.started = true
+                        val textNow = { resolver.help(helpNow(request)) }
+                        var text = textNow()
+                        var settle = SETTLE
+                        while (!text.isNullOrBlank()) {
+                            val said = sayWhileTrue(text, textNow, own)
+                            if (said != null) {
+                                if (said) own.said = true else missed = true
+                                break
                             }
-                            if (!sounded.get()) refused = true
+                            // Not worth ducking the music for a page that takes its time to settle.
+                            leaseMutex.withLock {
+                                if (generation == leaseGeneration) scheduleRelease(leaseGeneration)
+                            }
+                            text = settled(settle, textNow)
+                            settle *= 2 // so a page that never quite settles is not a string of false starts
+                            leaseGeneration = takeLease()
                         }
                     }
-                    if (ownHelp?.started == true && !refused) onHelpHeard()
+                    if (own.said && !missed) onHelpHeard()
                 }
                 ownHelp = Help(helpJob, onHelpHeard)
                 help = ownHelp
@@ -145,7 +173,7 @@ class PageVoice(
                             break
                         }
                         val text = resolver.resolve(request)
-                        if (text.isNotBlank()) synthesizer.speak(text, request.locale)
+                        if (text.isNotBlank()) utter(text, request.locale)
                     }
                     if (helping && !interrupted) helpJob.join()
                 }
@@ -174,11 +202,61 @@ class PageVoice(
         }
     }
 
+    /** Says [text] within its limits. True when it was heard whole. */
+    private suspend fun utter(
+        text: String,
+        locale: Locale? = null,
+        started: CompletableDeferred<Unit> = CompletableDeferred()
+    ): Boolean {
+        var whole = false
+        coroutineScope {
+            val voice = launch {
+                whole = synthesizer.speak(text, locale) { started.complete(Unit) } && started.isCompleted
+            }
+            val limit = launch {
+                if (withTimeoutOrNull(START_LIMIT) { started.await() } != null) {
+                    delay(END_MARGIN + END_PER_CHARACTER * text.length)
+                }
+                Log.w("The engine did not answer in time, letting a phrase go (started=%s)", started.isCompleted)
+                voice.cancel()
+            }
+            voice.join()
+            limit.cancel()
+        }
+        return whole
+    }
+
+    /** Like [utter], but null when [textNow] stopped being [text] and the phrase was cut for it. */
+    private suspend fun sayWhileTrue(text: String, textNow: () -> String?, own: Help): Boolean? {
+        var said: Boolean? = null
+        val started = CompletableDeferred<Unit>()
+        own.phrase = started
+        coroutineScope {
+            val voice = launch { said = utter(text, started = started) }
+            val watcher = launch {
+                pageChanges.first { textNow() != text }
+                voice.cancel()
+            }
+            voice.join()
+            watcher.cancel()
+        }
+        own.phrase = null
+        return said
+    }
+
+    /** What [textNow] says once it has said the same for [quiet]. */
+    private suspend fun settled(quiet: Duration, textNow: () -> String?): String? {
+        while (true) {
+            val text = textNow()
+            withTimeoutOrNull(quiet) { pageChanges.first { textNow() != text } } ?: return text
+        }
+    }
+
     /** The rider pressed something: whatever help is pending or being said is no longer needed. */
     fun skipHelp() {
         val skipped = help ?: return
         help = null
-        if (skipped.started) skipped.onHeard()
+        if (skipped.sounded) skipped.onHeard()
         skipped.job.cancel()
     }
 
@@ -194,6 +272,16 @@ class PageVoice(
                 }
             }
         }
+    }
+
+    /** The lease for the latest script, new or kept from the one before. */
+    private suspend fun takeLease(): Long = leaseMutex.withLock {
+        releaseJob?.cancel()
+        releaseJob = null
+        if (activeLease == null) {
+            activeLease = audioFocus.request(AudioFocusKind.TRANSIENT_MAY_DUCK)
+        }
+        ++generation
     }
 
     /** Caller holds [leaseMutex]. */
@@ -221,5 +309,15 @@ class PageVoice(
 
     private companion object {
         val RELEASE_DEBOUNCE: Duration = 500.milliseconds
+
+        /** Shorter than the debounce, so a single change does not make the music pump. */
+        val SETTLE: Duration = 400.milliseconds
+
+        /** Covers a cold start of the engine, which takes a second or two. */
+        val START_LIMIT: Duration = 8.seconds
+
+        /** Some four times what a normal voice needs, for slow ones and for languages of few characters. */
+        val END_PER_CHARACTER: Duration = 300.milliseconds
+        val END_MARGIN: Duration = 5.seconds
     }
 }

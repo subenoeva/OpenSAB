@@ -39,12 +39,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** When the button help is said, when it is cut and when it is not repeated. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,12 +80,12 @@ class GuidedVoiceTest {
             end.complete(Unit)
         }
 
-        override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit) {
-            if (refused(text)) return
+        override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit): Boolean {
+            if (refused(text)) return false
             if (starting(text)) awaitCancellation()
             said += text
             onStart()
-            if (!endless(text)) return
+            if (!endless(text)) return true
             end = CompletableDeferred()
             try {
                 end.await()
@@ -90,6 +93,7 @@ class GuidedVoiceTest {
                 cut += text
                 throw e
             }
+            return true
         }
 
         override fun stop() = Unit
@@ -108,6 +112,7 @@ class GuidedVoiceTest {
         volumeControl: Boolean = true,
         entries: StateFlow<List<RootMenuEntry>> = allRootMenuEntries()
     ) {
+        val volumeControl = MutableStateFlow(volumeControl)
         val input = FakeInputDispatcher()
         val voice = HoldingSynthesizer()
         val focus = RecordingAudioFocus()
@@ -145,7 +150,7 @@ class GuidedVoiceTest {
                             RootMenuItem.MUSIC -> MusicPageProvider(
                                 musicState = music,
                                 copy = englishClusterText,
-                                volumeControl = MutableStateFlow(volumeControl),
+                                volumeControl = this.volumeControl,
                                 autoReturnTimeout = MutableStateFlow(null),
                                 musicManager = null
                             )
@@ -550,6 +555,75 @@ class GuidedVoiceTest {
     }
 
     @Test
+    fun `music that changes while the help sounds cuts it and says the new one once`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "?MUSIC_LIVE" }
+        rig.openMusic()
+
+        rig.music.value = MusicState(status = PlaybackStatus.PAUSED)
+        assertEquals(listOf("?MUSIC_LIVE"), rig.voice.cut)
+        advanceTimeBy(10.seconds)
+
+        assertEquals(listOf("MUSIC_LIVE", "?MUSIC_LIVE", "?MUSIC_PAUSED"), rig.voice.said)
+    }
+
+    /** Asked for and not sounding yet: the stretch no check before asking can cover. */
+    @Test
+    fun `music that changes while the engine holds the help never sounds the old one`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.starting = { it == "?MUSIC_LIVE" }
+        rig.openMusic()
+
+        rig.music.value = MusicState(status = PlaybackStatus.PAUSED)
+        rig.voice.starting = { false }
+        advanceTimeBy(10.seconds)
+
+        assertEquals(listOf("MUSIC_LIVE", "?MUSIC_PAUSED"), rig.voice.said)
+    }
+
+    @Test
+    fun `music that keeps changing is waited for`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it.startsWith("?") }
+        rig.openMusic()
+        rig.voice.said.clear()
+
+        repeat(9) { i ->
+            rig.music.value = MusicState(status = if (i % 2 == 0) PlaybackStatus.PAUSED else PlaybackStatus.PLAYING)
+            advanceTimeBy(200.milliseconds)
+        }
+        assertEquals("while it changes", emptyList<String>(), rig.voice.takeSaid())
+        assertTrue("the music is not kept down meanwhile", rig.focus.held.isEmpty())
+        advanceTimeBy(10.seconds)
+
+        assertEquals("once it settles", listOf("?MUSIC_PAUSED"), rig.voice.said)
+    }
+
+    @Test
+    fun `a song change that leaves the help as it was does not cut it`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "?MUSIC_LIVE" }
+        rig.openMusic()
+
+        rig.music.value = MusicState(TrackMetadata(title = "Next one"), PlaybackStatus.PLAYING)
+        advanceTimeBy(5.seconds)
+
+        assertEquals(emptyList<String>(), rig.voice.cut)
+    }
+
+    @Test
+    fun `turning the handlebar volume off while the help sounds changes it`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "?MUSIC_LIVE" }
+        rig.openMusic()
+
+        rig.volumeControl.value = false
+        advanceTimeBy(5.seconds)
+
+        assertEquals(listOf("MUSIC_LIVE", "?MUSIC_LIVE", "?MUSIC_WITHOUT_VOLUME"), rig.voice.said)
+    }
+
+    @Test
     fun `a carousel entry that changes before its help sounds says what it opens now`() = testScope.runTest {
         val rig = rig()
         rig.input.enterMode(DashboardMode.SAB_MODE)
@@ -632,7 +706,7 @@ class GuidedVoiceTest {
         val voice = PageVoice(
             resolver = NamingResolver,
             synthesizer = object : SpeechSynthesizer {
-                override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit) { locales += locale }
+                override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit): Boolean = locales.add(locale)
                 override fun stop() = Unit
             },
             audioFocus = RecordingAudioFocus(),

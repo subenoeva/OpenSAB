@@ -6,6 +6,7 @@ import com.opensab.cluster.PageProvider
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -16,7 +17,6 @@ import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.speech.SpeechArg
-import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -65,7 +65,7 @@ class NavMenuPageProvider(
                 isFirst = false
             }
             list += SpeechRequest(SpeechToken.NAV_MENU_VOICE)
-            if (opening) list += SpeechRequest.helpOnly(if (items.size > 1) SpeechHelp.LIST else SpeechHelp.LEAVE)
+            if (opening) list += listHelp(items.size)
             emit(list)
         }
     }

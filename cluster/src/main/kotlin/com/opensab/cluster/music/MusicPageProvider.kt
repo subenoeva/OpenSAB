@@ -66,7 +66,11 @@ class MusicPageProvider(
     )
 
     override val speech: Flow<List<SpeechRequest>> = flow {
-        val help = if (volumeControl.value) null else SpeechHelp.MUSIC_WITHOUT_VOLUME
+        val playing = musicState.value.status == PlaybackStatus.PLAYING
+        val help = when {
+            volumeControl.value -> if (playing) null else SpeechHelp.MUSIC_PAUSED
+            else -> if (playing) SpeechHelp.MUSIC_WITHOUT_VOLUME else SpeechHelp.MUSIC_PAUSED_WITHOUT_VOLUME
+        }
         emit(listOf(SpeechRequest(SpeechToken.MUSIC_LIVE, help = help)))
     }
 

@@ -8,6 +8,7 @@ import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
+import com.opensab.cluster.listHelp
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -28,7 +29,6 @@ import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRecognitionException
 import com.opensab.domain.speech.SpeechRecognizer
-import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.logging.Log
@@ -36,6 +36,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -46,7 +47,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
 
 /**
  * The faces of [MessageComposePageProvider] for outbound message composition and delivery.
@@ -123,7 +123,7 @@ internal class MessageComposePageProvider(
                     val reply = face.replies[face.index]
                     listOfNotNull(
                         SpeechRequest(SpeechToken.MESSAGE_CHOOSING_REPLY, SpeechArg.Text(reply)),
-                        SpeechRequest.helpOnly(SpeechHelp.LIST).takeIf { opened }
+                        listHelp(face.replies.size).takeIf { opened }
                     )
                 }
                 MessageComposeState.Sent -> listOf(SpeechRequest(SpeechToken.MESSAGE_SENT))

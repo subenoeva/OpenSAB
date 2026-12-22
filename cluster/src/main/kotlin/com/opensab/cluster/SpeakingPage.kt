@@ -35,6 +35,9 @@ interface SpeakingPage : PageProvider {
      * mechanism instead of being remembered by a flag.
      */
     val speech: Flow<List<SpeechRequest>>
+
+    /** The rider heard the help of [script]. For a page that has to know whether it still owes it. */
+    fun onHelpHeard(script: List<SpeechRequest>) = Unit
 }
 
 /**
@@ -52,10 +55,14 @@ internal fun <S : Any> StateFlow<S>.speakFaces(
     }
 }
 
+/** What to add to the first row of a list that BACK leaves: one row has nowhere to move. */
+internal fun listHelp(count: Int): SpeechRequest =
+    SpeechRequest.helpOnly(if (count > 1) SpeechHelp.LIST else SpeechHelp.LEAVE)
+
 /** What to add to the first contact of a list, given what BACK does on it. */
-internal fun candidatesHelp(count: Int, listensAgainOnBack: Boolean): SpeechRequest = SpeechRequest.helpOnly(
-    when {
-        listensAgainOnBack -> if (count > 1) SpeechHelp.VOICE_RESULTS else SpeechHelp.VOICE_RESULT
-        else -> if (count > 1) SpeechHelp.LIST else SpeechHelp.LEAVE
+internal fun candidatesHelp(count: Int, listensAgainOnBack: Boolean): SpeechRequest =
+    if (listensAgainOnBack) {
+        SpeechRequest.helpOnly(if (count > 1) SpeechHelp.VOICE_RESULTS else SpeechHelp.VOICE_RESULT)
+    } else {
+        listHelp(count)
     }
-)

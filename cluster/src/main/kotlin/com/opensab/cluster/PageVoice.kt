@@ -56,7 +56,7 @@ class PageVoice(
     private val synthesizer: SpeechSynthesizer,
     private val audioFocus: AudioFocus,
     private val verbosity: () -> VoiceVerbosity,
-    private val inCall: Flow<Boolean>,
+    val inCall: Flow<Boolean>,
     private val releaseDebounce: Duration = RELEASE_DEBOUNCE,
     private val sessionScope: CoroutineScope
 ) {
@@ -68,16 +68,24 @@ class PageVoice(
     /** Only the latest script may release the shared lease. */
     private var generation = 0L
 
-    /** The help of the latest script, waiting for its turn or being said. */
+    /** The help of a script, waiting for its turn or being said. */
+    private class Help(val job: Job, val onHeard: () -> Unit) {
+        @Volatile
+        var started = false
+    }
+
     @Volatile
-    private var helpJob: Job? = null
+    private var help: Help? = null
 
     /**
      * Suspends until the whole script has been said, or until the caller is cancelled.
      *
      * @param withHelp false when the rider has already been told what the buttons do here.
+     * @param onHelpHeard called when the help was said whole, or when the rider pressed something
+     *   while it was being said. Not when it never started, nor when a call or the page cut it,
+     *   nor when the script had none.
      */
-    suspend fun say(script: List<SpeechRequest>, withHelp: Boolean = true) {
+    suspend fun say(script: List<SpeechRequest>, withHelp: Boolean = true, onHelpHeard: () -> Unit = {}) {
         val currentVerbosity = verbosity()
         if (currentVerbosity == VoiceVerbosity.NONE) return
         val helping = withHelp && currentVerbosity == VoiceVerbosity.ADVANCED
@@ -99,19 +107,25 @@ class PageVoice(
         }
 
         var interrupted = false
+        var ownHelp: Help? = null
         try {
             coroutineScope {
-                val help = launch(start = CoroutineStart.LAZY) {
+                val helpJob = launch(start = CoroutineStart.LAZY) {
                     for (request in script) {
                         if (inCall.first()) {
                             interrupted = true
-                            break
+                            return@launch
                         }
                         val text = resolver.help(request)
-                        if (!text.isNullOrBlank()) synthesizer.speak(text)
+                        if (!text.isNullOrBlank()) {
+                            ownHelp?.started = true
+                            synthesizer.speak(text)
+                        }
                     }
+                    if (ownHelp?.started == true) onHelpHeard()
                 }
-                helpJob = help
+                ownHelp = Help(helpJob, onHelpHeard)
+                help = ownHelp
                 val speech = launch(start = CoroutineStart.LAZY) {
                     for (request in script) {
                         if (inCall.first()) {
@@ -121,7 +135,7 @@ class PageVoice(
                         val text = resolver.resolve(request)
                         if (text.isNotBlank()) synthesizer.speak(text, request.locale)
                     }
-                    if (helping && !interrupted) help.join()
+                    if (helping && !interrupted) helpJob.join()
                 }
                 val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
                     if (inCall.firstOrNull { it } == true) {
@@ -130,17 +144,18 @@ class PageVoice(
                     }
                 }
                 speech.join()
-                help.cancel()
+                helpJob.cancel()
                 watcher.cancel()
             }
         } finally {
+            if (help === ownHelp) help = null
             // Runs on cancellation too, which is the common path: every move of the cursor cancels
             // the script before. `NonCancellable` so the release is still scheduled while this
             // coroutine is being torn down; the `CancellationException` leaves untouched.
             withContext(NonCancellable) {
                 leaseMutex.withLock {
                     if (generation == leaseGeneration) {
-                        if (interrupted) releaseNow() else scheduleRelease(leaseGeneration)
+                        if (interrupted || inCall.first()) releaseNow() else scheduleRelease(leaseGeneration)
                     }
                 }
             }
@@ -149,7 +164,10 @@ class PageVoice(
 
     /** The rider pressed something: whatever help is pending or being said is no longer needed. */
     fun skipHelp() {
-        helpJob?.cancel()
+        val skipped = help ?: return
+        help = null
+        if (skipped.started) skipped.onHeard()
+        skipped.job.cancel()
     }
 
     /**

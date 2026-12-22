@@ -1094,6 +1094,16 @@ class MessageReplyPageProviderTest {
     }
 
     @Test
+    fun `a single quick reply does not offer to move`() = testScope.runTest {
+        val h = Harness(quick = QUICK_REPLIES.take(1))
+        h.page.speech.test {
+            awaitItem() // Listening
+            h.page.onInput(FunctionId.SELECT)
+            assertEquals(SpeechRequest.helpOnly(SpeechHelp.LEAVE), awaitItem().last())
+        }
+    }
+
+    @Test
     fun `speech emits MESSAGE_CHOOSING_REPLY on Choosing`() = testScope.runTest {
         val h = Harness()
         h.page.speech.test {

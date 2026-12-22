@@ -88,7 +88,7 @@ class StringResourcesTest {
         for ((dir, strings) in everyLanguage()) {
             fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
             val helps = SpeechToken.entries.mapNotNull { it.phrases().help } + SpeechHelp.entries.map { it.string() }
-            val functionNames = listOf(text(HandlebarNames.GENERIC.select), text(HandlebarNames.GENERIC.back))
+            val functionNames = HandlebarNames.GENERIC.run { listOf(select, back, previous, next) }.map(::text)
             for (names in HandlebarNames.entries) {
                 val spoken = names.inOrder.map(::text).toTypedArray()
                 for (help in helps.distinct()) {
@@ -101,6 +101,49 @@ class StringResourcesTest {
         }
     }
 
+    /** Nobody has checked where the buttons of any other handlebar are, so no phrase may place them. */
+    @Test
+    fun anUnknownHandlebarNeverHearsADirection() {
+        val directions = mapOf(
+            "values" to "up|down|left|right|d-pad",
+            "values-es" to "arriba|abajo|izquierda|derecha|cruceta",
+            "values-fr" to "haut|bas|gauche|droite|croix",
+            "values-de" to "hoch|runter|oben|unten|links|rechts|steuerkreuz",
+            "values-it" to "su|giù|sinistra|destra|croce",
+            "values-pt" to "cima|baixo|esquerda|direita|direcional"
+        )
+        assertEquals(directions.keys, everyLanguage().keys)
+        val offenders = everyLanguage().flatMap { (dir, strings) ->
+            fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
+            val spoken = HandlebarNames.GENERIC.inOrder.map(::text).toTypedArray()
+            val direction = Regex("(?<!\\p{L})(${directions.getValue(dir)})(?!\\p{L})", RegexOption.IGNORE_CASE)
+            (SpeechToken.entries.mapNotNull { it.phrases().help } + SpeechHelp.entries.map { it.string() }).distinct()
+                .map { String.format(text(it), *spoken) }
+                .filter { direction.containsMatchIn(it) }
+                .map { "$dir: $it" }
+        }
+        assertEquals(emptyList<String>(), offenders)
+    }
+
+    /** SELECT on these entries only opens a page or a menu; what that page does takes another press. */
+    @Test
+    fun theCarouselDoesNotPromiseWhatTakesASecondPress() {
+        val open = mapOf(
+            "values" to "open", "values-es" to "abrir", "values-fr" to "ouvrir",
+            "values-de" to "öffnen", "values-it" to "aprire", "values-pt" to "abrir"
+        )
+        val entries = listOf(
+            SpeechToken.ROOT_WEATHER_EMPTY, SpeechToken.ROOT_NAVIGATION, SpeechToken.ROOT_NAVIGATION_GUIDING,
+            SpeechToken.ROOT_CALL, SpeechToken.ROOT_MESSAGE, SpeechToken.ROOT_MESSAGE_UNREAD, SpeechToken.ROOT_VOLUME
+        )
+        val offenders = everyLanguage().flatMap { (dir, strings) ->
+            entries.map { strings.getValue(resourceNames().getValue(it.phrases().help!!)) }
+                .filter { !it.contains(open.getValue(dir), ignoreCase = true) }
+                .map { "$dir: $it" }
+        }
+        assertEquals(emptyList<String>(), offenders)
+    }
+
     /** About 14 characters a second is an unhurried voice, so this is some 8 seconds. */
     @Test
     fun theWholeMusicPageFitsInEightSeconds() {
@@ -108,9 +151,10 @@ class StringResourcesTest {
             fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
             for (names in HandlebarNames.entries) {
                 val spoken = names.inOrder.map(::text).toTypedArray()
-                val help = String.format(text(SpeechToken.MUSIC_LIVE.phrases().help!!), *spoken)
-                val page = text(R.string.speech_music_live) + ". " + help
-                assertTrue("$dir: ${page.length} characters: '$page'", page.length <= 112)
+                for (id in listOf(SpeechToken.MUSIC_LIVE.phrases().help!!, SpeechHelp.MUSIC_PAUSED.string())) {
+                    val page = text(R.string.speech_music_live) + ". " + String.format(text(id), *spoken)
+                    assertTrue("$dir: ${page.length} characters: '$page'", page.length <= 112)
+                }
             }
         }
     }

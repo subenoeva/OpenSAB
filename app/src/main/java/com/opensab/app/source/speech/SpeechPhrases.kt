@@ -88,7 +88,7 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
     )
     SpeechToken.ROOT_WEATHER_EMPTY -> SpeechPhrases(
         both = R.string.speech_root_weather_empty,
-        help = R.string.speech_root_weather_empty_help
+        help = R.string.speech_help_open
     )
     SpeechToken.ROOT_NAVIGATION -> SpeechPhrases(
         both = R.string.speech_root_navigation,
@@ -104,7 +104,7 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
     )
     SpeechToken.ROOT_MESSAGE_UNREAD -> SpeechPhrases(
         both = R.string.speech_root_message_unread,
-        help = R.string.speech_root_message_unread_help
+        help = R.string.speech_help_open
     )
     SpeechToken.ROOT_MESSAGE -> SpeechPhrases(
         both = R.string.speech_root_message,
@@ -120,7 +120,7 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
     )
     SpeechToken.ROOT_VOLUME -> SpeechPhrases(
         both = R.string.speech_root_volume,
-        help = R.string.speech_root_volume_help
+        help = R.string.speech_help_open
     )
 
     // Submenu narration
@@ -232,6 +232,9 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
 @StringRes
 fun SpeechHelp.string(): Int = when (this) {
     SpeechHelp.CAROUSEL -> R.string.speech_help_carousel
+    SpeechHelp.OPEN -> R.string.speech_help_open
+    SpeechHelp.MUSIC_PAUSED -> R.string.speech_help_music_paused
+    SpeechHelp.MUSIC_PAUSED_WITHOUT_VOLUME -> R.string.speech_help_music_paused_without_volume
     SpeechHelp.MUSIC_WITHOUT_VOLUME -> R.string.speech_help_music_without_volume
     SpeechHelp.VOLUME_WITHOUT_ARROWS -> R.string.speech_help_volume_without_arrows
     SpeechHelp.VOLUME_MUTED_WITHOUT_ARROWS -> R.string.speech_help_volume_muted_without_arrows
@@ -252,20 +255,25 @@ fun SpeechRequest.helpString(): Int? = help?.string() ?: token.phrases().help
 
 /**
  * What the help calls the buttons. Every help string gets them in this order: `%1$s` SELECT,
- * `%2$s` BACK, `%3$s` how to reach MENU, `%4$s` the buttons as a whole.
+ * `%2$s` BACK, `%3$s` how to reach MENU, `%4$s` the buttons as a whole, `%5$s` PREVIOUS and
+ * `%6$s` NEXT. No help may place a button on its own: only [FOUR_WAY_PAD] knows where they are.
  */
 enum class HandlebarNames(
     @StringRes val select: Int,
     @StringRes val back: Int,
     @StringRes val menu: Int,
-    @StringRes val buttons: Int
+    @StringRes val buttons: Int,
+    @StringRes val previous: Int,
+    @StringRes val next: Int
 ) {
     /** The rider's own view of the pad: where each press goes. */
     FOUR_WAY_PAD(
         select = R.string.speech_button_pad_select,
         back = R.string.speech_button_pad_back,
         menu = R.string.speech_button_pad_menu,
-        buttons = R.string.speech_button_pad_all
+        buttons = R.string.speech_button_pad_all,
+        previous = R.string.speech_button_pad_previous,
+        next = R.string.speech_button_pad_next
     ),
 
     /** Any other layout, or one nobody has checked: the names of the functions. */
@@ -273,10 +281,12 @@ enum class HandlebarNames(
         select = R.string.speech_button_select,
         back = R.string.speech_button_back,
         menu = R.string.speech_button_menu,
-        buttons = R.string.speech_button_all
+        buttons = R.string.speech_button_all,
+        previous = R.string.speech_button_previous,
+        next = R.string.speech_button_next
     );
 
-    val inOrder: List<Int> get() = listOf(select, back, menu, buttons)
+    val inOrder: List<Int> get() = listOf(select, back, menu, buttons, previous, next)
 
     companion object {
         fun of(fourWayPad: Boolean): HandlebarNames = if (fourWayPad) FOUR_WAY_PAD else GENERIC

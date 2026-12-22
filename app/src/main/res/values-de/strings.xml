@@ -462,7 +462,7 @@
 
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
     <string name="speech_weather_forecast_message">Das Wetter in %1$s</string>
-    <string name="speech_weather_forecast_message_help">Drück %1$s zum Wiederholen oder %2$s, um zurückzugehen. Hoch und runter, Lautstärke.</string>
+    <string name="speech_weather_forecast_message_help">Drück %1$s zum Wiederholen oder %2$s, um zurückzugehen. %5$s und %6$s, Lautstärke.</string>
     <string name="speech_weather_forecast_line">In %1$s, %2$s, %3$s</string>
     <string name="speech_weather_current_line">Jetzt, %1$s, %2$s</string>
     <string name="speech_message_read">%1$s</string>
@@ -486,23 +486,20 @@
     <string name="speech_root_weather">Wetter, %1$s, %2$s</string>
     <string name="speech_root_weather_help">Drück %1$s, um die Vorhersage zu hören.</string>
     <string name="speech_root_weather_empty">Wetter, keine Daten</string>
-    <string name="speech_root_weather_empty_help">Drück %1$s, um es abzurufen.</string>
     <string name="speech_root_navigation">Navigation</string>
-    <string name="speech_root_navigation_help">Drück %1$s, um ein Ziel zu suchen.</string>
+    <string name="speech_root_navigation_help">Drück %1$s, um die Zielsuche zu öffnen.</string>
     <string name="speech_root_navigation_guiding">Navigation, Zielführung läuft</string>
-    <string name="speech_root_navigation_guiding_help">Drück %1$s, um die Anweisung zu wiederholen.</string>
+    <string name="speech_root_navigation_guiding_help">Drück %1$s, um die Navigation zu öffnen.</string>
     <string name="speech_root_call">Telefon</string>
-    <string name="speech_root_call_help">Drück %1$s, um anzurufen.</string>
+    <string name="speech_root_call_help">Drück %1$s, um das Anrufmenü zu öffnen.</string>
     <string name="speech_root_message_unread">Nachrichten, Nachricht von %1$s</string>
-    <string name="speech_root_message_unread_help">Drück %1$s zum Anhören.</string>
     <string name="speech_root_message">Nachrichten</string>
-    <string name="speech_root_message_help">Drück %1$s, um eine Nachricht zu schreiben.</string>
+    <string name="speech_root_message_help">Drück %1$s, um das Nachrichtenmenü zu öffnen.</string>
     <string name="speech_root_music_playing">Musik, es läuft %1$s</string>
     <string name="speech_root_music_playing_help">Drück %1$s für die Wiedergabesteuerung.</string>
     <string name="speech_root_music">Musik</string>
     <string name="speech_root_music_help">Drück %1$s zum Abspielen.</string>
     <string name="speech_root_volume">Lautstärke</string>
-    <string name="speech_root_volume_help">Drück %1$s zum Einstellen.</string>
 
     <!-- Submenu Speech -->
     <string name="speech_menu_title">%1$s</string>
@@ -523,12 +520,12 @@
 
     <!-- Music & Volume Speech -->
     <string name="speech_music_live">Musikplayer</string>
-    <string name="speech_music_live_help">%1$s, nächster Titel. %2$s, Pause. Hoch und runter, Lautstärke. Fürs Menü %3$s.</string>
+    <string name="speech_music_live_help">%1$s, nächster Titel. %2$s, Pause. %5$s und %6$s, Lautstärke. Fürs Menü %3$s.</string>
     <string name="speech_music_loading">Musik wird geöffnet</string>
     <string name="speech_music_error">Die Musik-App reagiert nicht</string>
     <string name="speech_music_error_help">Drück %2$s, um zurückzugehen.</string>
     <string name="speech_volume_level">Lautstärke, %1$s</string>
-    <string name="speech_volume_level_help">Hoch macht lauter, runter macht leiser. Drück %1$s zum Stummschalten oder %2$s, um zurückzugehen.</string>
+    <string name="speech_volume_level_help">%5$s macht lauter, %6$s macht leiser. Drück %1$s zum Stummschalten oder %2$s, um zurückzugehen.</string>
     <string name="speech_volume_muted">Lautstärke, stumm</string>
     <string name="speech_volume_muted_help">Drück %1$s, um den Ton einzuschalten, oder %2$s, um zurückzugehen.</string>
 
@@ -561,15 +558,18 @@
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Drück %2$s zum Abbrechen.</string>
     <string name="speech_voice_mic_needs_app_help">Zum Beenden %3$s.</string>
-    <string name="speech_help_carousel">Mit hoch und runter blätterst du. Drück %1$s zum Öffnen.</string>
+    <string name="speech_help_carousel">Mit %5$s und %6$s blätterst du. Drück %1$s zum Öffnen.</string>
+    <string name="speech_help_open">Drück %1$s zum Öffnen.</string>
     <string name="speech_help_music_without_volume">%1$s, nächster Titel. %2$s, Pause. Fürs Menü %3$s.</string>
+    <string name="speech_help_music_paused">%1$s, nächster Titel. %2$s, weiter. %5$s und %6$s, Lautstärke. Fürs Menü %3$s.</string>
+    <string name="speech_help_music_paused_without_volume">%1$s, nächster Titel. %2$s, weiter. Fürs Menü %3$s.</string>
     <string name="speech_help_volume_without_arrows">Drück %1$s zum Stummschalten oder %2$s, um zurückzugehen.</string>
     <string name="speech_help_volume_muted_without_arrows">Drück %1$s, um den Ton einzuschalten, oder %2$s, um zurückzugehen.</string>
     <string name="speech_help_weather_no_data">Noch keine Daten. Drück %1$s zum Abrufen oder %2$s, um zurückzugehen.</string>
-    <string name="speech_help_navigation">Drück %1$s, um die Anweisung zu hören, oder %2$s, um zurückzugehen. Hoch und runter, Lautstärke.</string>
+    <string name="speech_help_navigation">Drück %1$s, um die Anweisung zu hören, oder %2$s, um zurückzugehen. %5$s und %6$s, Lautstärke.</string>
     <string name="speech_help_leave">Drück %2$s, um zurückzugehen.</string>
-    <string name="speech_help_list">Mit hoch und runter blätterst du. Drück %2$s, um zurückzugehen.</string>
-    <string name="speech_help_voice_results">Hoch und runter für weitere Treffer. Drück %2$s, um den Namen neu zu sagen.</string>
+    <string name="speech_help_list">Mit %5$s und %6$s blätterst du. Drück %2$s, um zurückzugehen.</string>
+    <string name="speech_help_voice_results">%5$s und %6$s für weitere Treffer. Drück %2$s, um den Namen neu zu sagen.</string>
     <string name="speech_help_voice_result">Drück %2$s, um den Namen neu zu sagen.</string>
     <string name="speech_help_message_recipient">Drück %1$s, um eine Nachricht zu schreiben.</string>
     <string name="speech_help_cluster_keeps_screen">Wenn das Cockpit eine Warnung zeigt, blende sie mit %4$s aus oder starte den Motor.</string>
@@ -577,10 +577,14 @@
     <string name="speech_button_pad_back">links</string>
     <string name="speech_button_pad_menu">halte links</string>
     <string name="speech_button_pad_all">dem Steuerkreuz</string>
+    <string name="speech_button_pad_previous">hoch</string>
+    <string name="speech_button_pad_next">runter</string>
     <string name="speech_button_select">Auswahl</string>
     <string name="speech_button_back">Zurück</string>
     <string name="speech_button_menu">drück Menü</string>
     <string name="speech_button_all">den Lenkertasten</string>
+    <string name="speech_button_previous">Vorheriges</string>
+    <string name="speech_button_next">Nächstes</string>
 
     <!-- Speech: one word per SpeechWord, keyed on WeatherConditionType and not on the WMO caption -->
     <string name="speech_word_weather_sunny">sonnig</string>

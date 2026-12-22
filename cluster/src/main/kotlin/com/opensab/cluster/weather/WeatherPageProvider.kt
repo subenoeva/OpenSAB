@@ -78,14 +78,25 @@ class WeatherPageProvider(
      * happen in the constructor of any provider — `PageProviderConstructionContractTest` holds the
      * whole catalog to it.
      */
+    /** False while the help is owed: a call or the cluster may have cut the opening script before it. */
+    private var helpHeard = false
+
     override val speech: Flow<List<SpeechRequest>> = scripts.receiveAsFlow().onStart {
         if (!openingScriptOffered) {
             openingScriptOffered = true
             val forecast = currentForecast()
-            val help = if (forecast.isEmpty()) SpeechHelp.WEATHER_NO_DATA else SpeechHelp.WEATHER
-            scripts.trySend(forecast + SpeechRequest.helpOnly(help))
+            scripts.trySend(forecast + helpFor(forecast))
+        } else if (!helpHeard) {
+            emit(listOf(helpFor(currentForecast())))
         }
     }
+
+    override fun onHelpHeard(script: List<SpeechRequest>) {
+        helpHeard = true
+    }
+
+    private fun helpFor(forecast: List<SpeechRequest>): SpeechRequest =
+        SpeechRequest.helpOnly(if (forecast.isEmpty()) SpeechHelp.WEATHER_NO_DATA else SpeechHelp.WEATHER)
 
     private fun currentForecast(): List<SpeechRequest> = forecastScript(currentWeather.value, nowMillis())
 

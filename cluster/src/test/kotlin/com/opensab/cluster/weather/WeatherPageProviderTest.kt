@@ -226,9 +226,24 @@ class WeatherPageProviderTest {
         weatherSource.updateWeather(reading())
         val provider = speakingPage(weatherSource)
 
-        provider.speech.first()
+        provider.onHelpHeard(provider.speech.first())
 
         assertNull(withTimeoutOrNull(1.seconds) { provider.speech.first() })
+    }
+
+    /** What a call silenced is still owed: not the forecast, which would start over, but the help. */
+    @Test
+    fun `help nobody heard is offered again, without the forecast`() = runTest {
+        val weatherSource = MockWeatherSource()
+        weatherSource.updateWeather(reading())
+        val provider = speakingPage(weatherSource)
+
+        provider.speech.first()
+
+        assertEquals(
+            listOf(SpeechRequest.helpOnly(SpeechHelp.WEATHER)),
+            withTimeoutOrNull(1.seconds) { provider.speech.first() }
+        )
     }
 
     /**
@@ -273,7 +288,7 @@ class WeatherPageProviderTest {
         weatherSource.updateWeather(reading())
         val provider = speakingPage(weatherSource)
 
-        provider.speech.first()
+        provider.onHelpHeard(provider.speech.first())
         provider.onInput(FunctionId.SELECT)
 
         val repeated = provider.speech.first().map { it.token }
@@ -308,7 +323,7 @@ class WeatherPageProviderTest {
         val weatherSource = MockWeatherSource()
         weatherSource.updateWeather(reading())
         val provider = speakingPage(weatherSource)
-        provider.speech.first()
+        provider.onHelpHeard(provider.speech.first())
 
         weatherSource.updateWeather(reading(locality = "Santiago"))
 

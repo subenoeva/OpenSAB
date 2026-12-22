@@ -143,10 +143,15 @@ enum class SpeechToken(val arity: Int) {
  * or a page that has nothing essential to say. Everything else keeps the help of its [SpeechToken].
  */
 enum class SpeechHelp {
-    /** How to move and open, on the first carousel entry of a session. */
+    /** How to move and open, until the rider has heard it once in the session. */
     CAROUSEL,
+    /** SELECT opens what the entry shows, and there is nothing else to tell. */
+    OPEN,
     /** Music and volume with "Handlebar Volume Control" off: up and down do nothing there. */
     MUSIC_WITHOUT_VOLUME,
+    /** The same key that pauses resumes. */
+    MUSIC_PAUSED,
+    MUSIC_PAUSED_WITHOUT_VOLUME,
     VOLUME_WITHOUT_ARROWS,
     VOLUME_MUTED_WITHOUT_ARROWS,
 

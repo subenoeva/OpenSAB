@@ -139,7 +139,7 @@ class RootMenuPageProvider(
     private val focus = MutableStateFlow(RootMenuFocus(item = null, index = 0, seq = 0L))
 
     /**
-     * Whether the rider has been told how the carousel works. This page is the root of one session,
+     * Whether the rider has heard how the carousel works. This page is the root of one session,
      * so once per instance is once per session.
      */
     private var introduced = false
@@ -149,9 +149,12 @@ class RootMenuPageProvider(
         list[focus.indexIn(list)] to focus.seq
     }.distinctUntilChanged().map { (item, _) ->
         val request = speechFor(item)
-        val introducing = !introduced
-        introduced = true
+        val introducing = !introduced && items.size > 1
         listOf(if (introducing) request.copy(help = SpeechHelp.CAROUSEL) else request)
+    }
+
+    override fun onHelpHeard(script: List<SpeechRequest>) {
+        if (script.any { it.help == SpeechHelp.CAROUSEL }) introduced = true
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
@@ -422,7 +425,10 @@ class RootMenuPageProvider(
             }
         }
 
-        RootMenuItem.CALL -> SpeechRequest(SpeechToken.ROOT_CALL)
+        RootMenuItem.CALL -> {
+            val live = activeCall?.value?.status.let { it == CallStatus.RINGING || it == CallStatus.ACTIVE }
+            SpeechRequest(SpeechToken.ROOT_CALL, help = if (live) SpeechHelp.OPEN else null)
+        }
 
         RootMenuItem.MESSAGE -> {
             val message = currentMessage?.value

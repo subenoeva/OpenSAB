@@ -464,7 +464,7 @@
 
     <!-- Voz: una frase por SpeechToken, resuelta por la plataforma -->
     <string name="speech_weather_forecast_message">El tiempo en %1$s</string>
-    <string name="speech_weather_forecast_message_help">Pulsa %1$s para repetirlo, o %2$s para volver. Arriba y abajo, volumen.</string>
+    <string name="speech_weather_forecast_message_help">Pulsa %1$s para repetirlo, o %2$s para volver. %5$s y %6$s, volumen.</string>
     <string name="speech_weather_forecast_line">Dentro de %1$s, %2$s, %3$s</string>
     <string name="speech_weather_current_line">Ahora, %1$s, %2$s</string>
     <string name="speech_message_read">%1$s</string>
@@ -488,23 +488,20 @@
     <string name="speech_root_weather">Tiempo, %1$s, %2$s</string>
     <string name="speech_root_weather_help">Pulsa %1$s para oír la previsión.</string>
     <string name="speech_root_weather_empty">Tiempo, sin datos</string>
-    <string name="speech_root_weather_empty_help">Pulsa %1$s para consultarlo.</string>
     <string name="speech_root_navigation">Navegación</string>
-    <string name="speech_root_navigation_help">Pulsa %1$s para buscar un destino.</string>
+    <string name="speech_root_navigation_help">Pulsa %1$s para abrir la búsqueda de destinos.</string>
     <string name="speech_root_navigation_guiding">Navegación, guiando</string>
-    <string name="speech_root_navigation_guiding_help">Pulsa %1$s para repetir la indicación.</string>
+    <string name="speech_root_navigation_guiding_help">Pulsa %1$s para abrir la ruta.</string>
     <string name="speech_root_call">Teléfono</string>
-    <string name="speech_root_call_help">Pulsa %1$s para llamar.</string>
+    <string name="speech_root_call_help">Pulsa %1$s para abrir el menú de llamadas.</string>
     <string name="speech_root_message_unread">Mensajes, mensaje de %1$s</string>
-    <string name="speech_root_message_unread_help">Pulsa %1$s para escucharlo.</string>
     <string name="speech_root_message">Mensajes</string>
-    <string name="speech_root_message_help">Pulsa %1$s para escribir uno.</string>
+    <string name="speech_root_message_help">Pulsa %1$s para abrir el menú de mensajes.</string>
     <string name="speech_root_music_playing">Música, sonando %1$s</string>
     <string name="speech_root_music_playing_help">Pulsa %1$s para los mandos.</string>
     <string name="speech_root_music">Música</string>
     <string name="speech_root_music_help">Pulsa %1$s para reproducir.</string>
     <string name="speech_root_volume">Volumen</string>
-    <string name="speech_root_volume_help">Pulsa %1$s para ajustarlo.</string>
 
     <!-- Locuciones de submenús -->
     <string name="speech_menu_title">%1$s</string>
@@ -525,12 +522,12 @@
 
     <!-- Locuciones de música y volumen -->
     <string name="speech_music_live">Reproductor</string>
-    <string name="speech_music_live_help">%1$s, siguiente. %2$s, pausa. Arriba y abajo, volumen. Para el menú, %3$s.</string>
+    <string name="speech_music_live_help">%1$s, siguiente. %2$s, pausa. %5$s y %6$s, volumen. Para el menú, %3$s.</string>
     <string name="speech_music_loading">Abriendo la música</string>
     <string name="speech_music_error">La app de música no responde</string>
     <string name="speech_music_error_help">Pulsa %2$s para volver.</string>
     <string name="speech_volume_level">Volumen, %1$s</string>
-    <string name="speech_volume_level_help">Arriba sube, abajo baja. Pulsa %1$s para silenciar, o %2$s para volver.</string>
+    <string name="speech_volume_level_help">%5$s sube, %6$s baja. Pulsa %1$s para silenciar, o %2$s para volver.</string>
     <string name="speech_volume_muted">Volumen, silenciado</string>
     <string name="speech_volume_muted_help">Pulsa %1$s para quitar el silencio, o %2$s para volver.</string>
 
@@ -563,15 +560,18 @@
     <!-- Ayuda de botones. %1$s seleccionar, %2$s atrás, %3$s cómo ir al menú, %4$s los botones en conjunto -->
     <string name="speech_music_loading_help">Pulsa %2$s para cancelar.</string>
     <string name="speech_voice_mic_needs_app_help">Para salir, %3$s.</string>
-    <string name="speech_help_carousel">Arriba y abajo para moverte. Pulsa %1$s para abrir.</string>
+    <string name="speech_help_carousel">%5$s y %6$s para moverte. Pulsa %1$s para abrir.</string>
+    <string name="speech_help_open">Pulsa %1$s para abrir.</string>
     <string name="speech_help_music_without_volume">%1$s, siguiente. %2$s, pausa. Para el menú, %3$s.</string>
+    <string name="speech_help_music_paused">%1$s, siguiente. %2$s, reanudar. %5$s y %6$s, volumen. Para el menú, %3$s.</string>
+    <string name="speech_help_music_paused_without_volume">%1$s, siguiente. %2$s, reanudar. Para el menú, %3$s.</string>
     <string name="speech_help_volume_without_arrows">Pulsa %1$s para silenciar, o %2$s para volver.</string>
     <string name="speech_help_volume_muted_without_arrows">Pulsa %1$s para quitar el silencio, o %2$s para volver.</string>
     <string name="speech_help_weather_no_data">Aún no hay datos. Pulsa %1$s para pedirlos, o %2$s para volver.</string>
-    <string name="speech_help_navigation">Pulsa %1$s para oír la indicación, o %2$s para volver. Arriba y abajo, volumen.</string>
+    <string name="speech_help_navigation">Pulsa %1$s para oír la indicación, o %2$s para volver. %5$s y %6$s, volumen.</string>
     <string name="speech_help_leave">Pulsa %2$s para volver.</string>
-    <string name="speech_help_list">Arriba y abajo para moverte. Pulsa %2$s para volver.</string>
-    <string name="speech_help_voice_results">Arriba y abajo para ver más. Pulsa %2$s para repetir el nombre.</string>
+    <string name="speech_help_list">%5$s y %6$s para moverte. Pulsa %2$s para volver.</string>
+    <string name="speech_help_voice_results">%5$s y %6$s para ver más. Pulsa %2$s para repetir el nombre.</string>
     <string name="speech_help_voice_result">Pulsa %2$s para repetir el nombre.</string>
     <string name="speech_help_message_recipient">Pulsa %1$s para escribirle.</string>
     <string name="speech_help_cluster_keeps_screen">Si el cuadro muestra un aviso, quítalo con %4$s o arranca el motor.</string>
@@ -579,10 +579,14 @@
     <string name="speech_button_pad_back">izquierda</string>
     <string name="speech_button_pad_menu">mantén izquierda</string>
     <string name="speech_button_pad_all">la cruceta</string>
+    <string name="speech_button_pad_previous">arriba</string>
+    <string name="speech_button_pad_next">abajo</string>
     <string name="speech_button_select">Seleccionar</string>
     <string name="speech_button_back">Atrás</string>
     <string name="speech_button_menu">pulsa Menú</string>
     <string name="speech_button_all">los botones del manillar</string>
+    <string name="speech_button_previous">Anterior</string>
+    <string name="speech_button_next">Siguiente</string>
 
     <!-- Voz: una palabra por SpeechWord, tecleada sobre WeatherConditionType y no sobre la leyenda WMO -->
     <string name="speech_word_weather_sunny">soleado</string>

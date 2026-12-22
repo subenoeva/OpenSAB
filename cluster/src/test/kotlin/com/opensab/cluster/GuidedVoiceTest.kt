@@ -2,15 +2,22 @@ package com.opensab.cluster
 
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.music.MusicPageProvider
+import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.audio.RecordingAudioFocus
+import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
+import com.opensab.domain.nav.ManeuverType
+import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.VoiceVerbosity
+import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechSynthesizer
@@ -28,6 +35,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -47,7 +55,8 @@ class GuidedVoiceTest {
         override fun resolve(request: SpeechRequest): String =
             if (request.token == SpeechToken.HELP_ONLY) "" else request.token.name
 
-        override fun help(request: SpeechRequest): String = "?" + (request.help?.name ?: request.token.name)
+        override fun help(request: SpeechRequest): String? =
+            if (request.token == SpeechToken.NAV_MANEUVER) null else "?" + (request.help?.name ?: request.token.name)
     }
 
     /** Stays on the phrases in [endless] until they are cut. */
@@ -78,7 +87,8 @@ class GuidedVoiceTest {
     private inner class Rig(
         scope: CoroutineScope,
         verbosity: VoiceVerbosity = VoiceVerbosity.ADVANCED,
-        volumeControl: Boolean = true
+        volumeControl: Boolean = true,
+        entries: StateFlow<List<RootMenuEntry>> = allRootMenuEntries()
     ) {
         val input = FakeInputDispatcher()
         val voice = HoldingSynthesizer()
@@ -87,6 +97,7 @@ class GuidedVoiceTest {
         val claims = Claims()
         val inCall = MutableStateFlow(false)
         val music = MutableStateFlow(MusicState(status = PlaybackStatus.PLAYING))
+        val call = MutableStateFlow<CallInfo?>(null)
         private val projector = RecordingScreenProjector()
         private val stub = StubPageProvider("stub", LiveScreenPresets.idle(1))
 
@@ -107,20 +118,29 @@ class GuidedVoiceTest {
             ),
             rootPageFactory = {
                 RootMenuPageProvider(
-                    entries = allRootMenuEntries(),
+                    entries = entries,
                     pageFactory = { item ->
-                        if (item != RootMenuItem.MUSIC) stub else MusicPageProvider(
-                            musicState = music,
-                            copy = englishClusterText,
-                            volumeControl = MutableStateFlow(volumeControl),
-                            autoReturnTimeout = MutableStateFlow(null),
-                            musicManager = null
-                        )
+                        when (item) {
+                            RootMenuItem.MUSIC -> MusicPageProvider(
+                                musicState = music,
+                                copy = englishClusterText,
+                                volumeControl = MutableStateFlow(volumeControl),
+                                autoReturnTimeout = MutableStateFlow(null),
+                                musicManager = null
+                            )
+                            RootMenuItem.NAVIGATION -> NavigationPageProvider(
+                                navInstruction = MutableStateFlow(NavInstruction("300 m", "Main St", "300 m", ManeuverType.UNKNOWN)),
+                                copy = englishClusterText,
+                                navigationManager = null,
+                                volumeSource = null
+                            )
+                            else -> stub
+                        }
                     },
                     copy = englishClusterText,
                     musicState = null,
                     navInstruction = null,
-                    activeCall = null,
+                    activeCall = call,
                     currentWeather = null,
                     currentMessage = null,
                     musicLoadingPageFactory = null,
@@ -137,13 +157,14 @@ class GuidedVoiceTest {
             input.press(FunctionId.SELECT)
         }
 
-        fun call(): PageProvider = StubPageProvider("CallPage", LiveScreenPresets.idle(1))
+        fun callPage(): PageProvider = StubPageProvider("CallPage", LiveScreenPresets.idle(1))
     }
 
     private fun rig(
         verbosity: VoiceVerbosity = VoiceVerbosity.ADVANCED,
-        volumeControl: Boolean = true
-    ) = Rig(testScope.backgroundScope, verbosity, volumeControl)
+        volumeControl: Boolean = true,
+        entries: StateFlow<List<RootMenuEntry>> = allRootMenuEntries()
+    ) = Rig(testScope.backgroundScope, verbosity, volumeControl, entries)
         .also { it.engine.start(it.input, testScope.backgroundScope) }
 
     @Test
@@ -189,7 +210,7 @@ class GuidedVoiceTest {
         val rig = rig().apply { openMusic() }
         rig.voice.said.clear()
 
-        rig.claims.page.value = rig.call()
+        rig.claims.page.value = rig.callPage()
         rig.claims.page.value = null
         assertEquals("after a call", listOf("MUSIC_LIVE"), rig.voice.takeSaid())
 
@@ -207,7 +228,7 @@ class GuidedVoiceTest {
     fun `the help comes back with the first press after an interruption`() = testScope.runTest {
         val rig = rig()
         rig.input.enterMode(DashboardMode.SAB_MODE)
-        rig.claims.page.value = rig.call()
+        rig.claims.page.value = rig.callPage()
         rig.claims.page.value = null
         rig.voice.said.clear()
 
@@ -315,6 +336,199 @@ class GuidedVoiceTest {
         during.mirror.publishGrantOverdue()
         during.claims.page.value = StubPageProvider("CrashCountdown", LiveScreenPresets.idle(1))
         assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), during.voice.cut)
+    }
+
+    @Test
+    fun `a call that ends before the wait runs out leaves the explanation in place`() = testScope.runTest {
+        val rig = rig()
+        rig.claims.page.value = rig.callPage()
+        rig.claims.page.value = null
+
+        rig.mirror.publishGrantOverdue()
+
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), rig.voice.said)
+    }
+
+    @Test
+    fun `an explanation that an alert prevented or cut is given once the alert is over`() = testScope.runTest {
+        val prevented = rig()
+        prevented.claims.page.value = prevented.callPage()
+        prevented.mirror.publishGrantOverdue()
+        prevented.claims.page.value = null
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), prevented.voice.takeSaid())
+        prevented.claims.page.value = prevented.callPage()
+        prevented.claims.page.value = null
+        assertEquals("only once", emptyList<String>(), prevented.voice.said)
+
+        val cut = rig()
+        cut.voice.endless = { true }
+        cut.mirror.publishGrantOverdue()
+        cut.claims.page.value = cut.callPage()
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), cut.voice.cut)
+        cut.voice.said.clear()
+        cut.claims.page.value = null
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), cut.voice.said)
+    }
+
+    @Test
+    fun `an explanation due during a call that shows no page waits for the call to end`() = testScope.runTest {
+        val rig = rig()
+        rig.inCall.value = true
+        rig.mirror.publishGrantOverdue()
+        assertEquals(emptyList<String>(), rig.voice.said)
+
+        rig.inCall.value = false
+
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), rig.voice.said)
+        assertTrue("the music comes back during the call", rig.focus.requests.size == 1)
+    }
+
+    @Test
+    fun `a press cuts the explanation for good`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { true }
+        rig.mirror.publishGrantOverdue()
+        rig.input.press(FunctionId.NEXT)
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), rig.voice.cut)
+        rig.voice.said.clear()
+
+        rig.claims.page.value = rig.callPage()
+        rig.claims.page.value = null
+
+        assertEquals(emptyList<String>(), rig.voice.said)
+    }
+
+    @Test
+    fun `an introduction silenced by a call is given after it`() = testScope.runTest {
+        val rig = rig()
+        rig.inCall.value = true
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.inCall.value = false
+        assertEquals(emptyList<String>(), rig.voice.said)
+
+        rig.input.press(FunctionId.NEXT)
+        assertEquals(listOf("ROOT_NAVIGATION", "?CAROUSEL"), rig.voice.takeSaid())
+
+        rig.input.press(FunctionId.NEXT)
+        assertEquals(listOf("ROOT_CALL", "?ROOT_CALL"), rig.voice.takeSaid())
+    }
+
+    @Test
+    fun `an introduction that never got to sound is still pending`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "ROOT_WEATHER_EMPTY" }
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.voice.said.clear()
+
+        rig.input.press(FunctionId.NEXT)
+
+        assertEquals(listOf("ROOT_NAVIGATION", "?CAROUSEL"), rig.voice.said)
+    }
+
+    @Test
+    fun `an introduction cut by the cluster comes back, one cut by the rider does not`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "?CAROUSEL" }
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.input.enterMode(DashboardMode.HU_MODE)
+        rig.voice.said.clear()
+
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        assertEquals(listOf("ROOT_WEATHER_EMPTY", "?CAROUSEL"), rig.voice.takeSaid())
+
+        rig.input.press(FunctionId.NEXT)
+        assertEquals(listOf("ROOT_NAVIGATION", "?ROOT_NAVIGATION"), rig.voice.said)
+    }
+
+    @Test
+    fun `the help of a page is only taken as given when it was heard`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.endless = { it == "MUSIC_LIVE" }
+        rig.openMusic()
+        rig.claims.page.value = rig.callPage()
+        rig.voice.endless = { false }
+        rig.voice.said.clear()
+
+        rig.claims.page.value = null
+        assertEquals("the call came first", listOf("MUSIC_LIVE", "?MUSIC_LIVE"), rig.voice.takeSaid())
+
+        rig.claims.page.value = rig.callPage()
+        rig.claims.page.value = null
+        assertEquals("already heard", listOf("MUSIC_LIVE"), rig.voice.said)
+    }
+
+    @Test
+    fun `a repeat without help neither gives the help nor brings it back`() = testScope.runTest {
+        val rig = rig()
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.input.press(FunctionId.NEXT)
+        rig.voice.endless = { it == "?NAVIGATION" }
+        rig.voice.said.clear()
+        rig.input.press(FunctionId.SELECT)
+        assertEquals("the first press only opens the page", listOf("?NAVIGATION"), rig.voice.takeSaid())
+        rig.input.press(FunctionId.SELECT)
+        assertEquals(listOf("NAV_MANEUVER", "NAV_MANEUVER"), rig.voice.takeSaid())
+
+        rig.claims.page.value = rig.callPage()
+        rig.claims.page.value = null
+
+        assertEquals("already heard", emptyList<String>(), rig.voice.said)
+    }
+
+    @Test
+    fun `a script with no help reports none as heard`() = testScope.runTest {
+        var heard = 0
+        val voice = PageVoice(
+            resolver = NamingResolver,
+            synthesizer = HoldingSynthesizer(),
+            audioFocus = RecordingAudioFocus(),
+            verbosity = { VoiceVerbosity.ADVANCED },
+            inCall = MutableStateFlow(false),
+            sessionScope = backgroundScope
+        )
+
+        voice.say(listOf(SpeechRequest(SpeechToken.NAV_MANEUVER, SpeechArg.Text("300 m")))) { heard++ }
+        assertEquals(0, heard)
+
+        voice.say(listOf(SpeechRequest.helpOnly(SpeechHelp.LEAVE))) { heard++ }
+        assertEquals(1, heard)
+    }
+
+    @Test
+    fun `paused music says that the key resumes it`() = testScope.runTest {
+        val withVolume = rig().apply { openMusic() }
+        val without = rig(volumeControl = false).apply { openMusic() }
+        for (rig in listOf(withVolume, without)) {
+            rig.input.press(FunctionId.MENU)
+            rig.music.value = MusicState(status = PlaybackStatus.PAUSED)
+            rig.voice.said.clear()
+            rig.input.press(FunctionId.SELECT)
+        }
+
+        assertEquals(listOf("MUSIC_LIVE", "?MUSIC_PAUSED"), withVolume.voice.said)
+        assertEquals(listOf("MUSIC_LIVE", "?MUSIC_PAUSED_WITHOUT_VOLUME"), without.voice.said)
+    }
+
+    @Test
+    fun `a carousel of one entry does not offer to move`() = testScope.runTest {
+        val rig = rig(entries = MutableStateFlow(listOf(RootMenuEntry.MUSIC)))
+
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+
+        assertEquals(listOf("ROOT_MUSIC", "?ROOT_MUSIC"), rig.voice.said)
+    }
+
+    @Test
+    fun `with a call ringing the phone entry opens it, not the call menu`() = testScope.runTest {
+        val rig = rig()
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.input.press(FunctionId.NEXT)
+        rig.call.value = CallInfo(callerName = "Ana", callerNumber = "", status = CallStatus.RINGING)
+        rig.voice.said.clear()
+
+        rig.input.press(FunctionId.NEXT)
+
+        assertEquals(listOf("ROOT_CALL", "?OPEN"), rig.voice.said)
     }
 
     @Test

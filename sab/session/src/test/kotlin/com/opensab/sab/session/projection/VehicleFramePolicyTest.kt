@@ -3,9 +3,16 @@ package com.opensab.sab.session.projection
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.vehicle.DestinationId
+import com.opensab.sab.protocol.vehicle.FirmwareVersion
+import com.opensab.sab.protocol.vehicle.SwitchType
+import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleCapabilities
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VehicleFramePolicyTest {
@@ -178,5 +185,154 @@ class VehicleFramePolicyTest {
         customPolicy.adapt(frame, segments)
 
         assertEquals(listOf(true, true, true), observedFlags)
+    }
+
+    private val measured = VehicleCapabilities.from(
+        KnownVehicle(
+            macAddress = "02:00:00:12:34:56",
+            displayName = "test",
+            vehicleInfo = VehicleInformation(
+                0x01, byteArrayOf(0x07), SwitchType.TYPE_B, 0x01, "0536", DestinationId.EU
+            ),
+            firmwareVersion = FirmwareVersion("10", "01")
+        )
+    )
+
+    private fun ProjectionFrame.LiveScreen.withLines(
+        line1: String?,
+        line2: String?,
+        icon: IconId = IconId.IC_NONE
+    ) = copy(
+        contentIconId = icon,
+        contentIconTintColorId = ColorId.PURE_WHITE.takeIf { icon != IconId.IC_NONE },
+        contentTextLine1 = line1,
+        contentTextColorIdLine1 = ColorId.PURE_WHITE.takeIf { !line1.isNullOrEmpty() },
+        contentTextLine2 = line2,
+        contentTextColorIdLine2 = ColorId.GREY_LIGHT.takeIf { !line2.isNullOrEmpty() }
+    )
+
+    @Test
+    fun `a measured cluster gets composed accents and no glyph it cannot paint`() {
+        val frame = TestFrames.music(1, "Mu\u0301sica", "Cafe\u0301 ⇨ Bar", "A\nB", playing = true)
+
+        val adapted = policy.adapt(frame, measured) as ProjectionFrame.LiveScreen
+
+        assertEquals("M\u00FAsica", adapted.headerText)
+        assertEquals("Caf\u00E9 → Bar", adapted.contentTextLine1)
+        assertEquals("A B", adapted.contentTextLine2)
+        assertEquals(frame.headerBgColorId, adapted.headerBgColorId)
+    }
+
+    @Test
+    fun `a colour cluster nobody measured keeps receiving the text as it was written`() {
+        val frame = TestFrames.music(1, "Mu\u0301sica", "Cafe\u0301 ⇨ Bar", "A\nB", playing = true)
+
+        assertEquals(frame, policy.adapt(frame, colour))
+    }
+
+    @Test
+    fun `a second line without a first one moves up on any cluster`() {
+        val frame = TestFrames.idle(1).withLines(line1 = "", line2 = "Artist")
+
+        for (caps in listOf(measured, colour, segments)) {
+            val adapted = policy.adapt(frame, caps) as ProjectionFrame.LiveScreen
+
+            assertEquals("Artist", adapted.contentTextLine1)
+            assertEquals(if (caps.supportsColor) ColorId.GREY_LIGHT else ColorId.PURE_WHITE, adapted.contentTextColorIdLine1)
+            assertNull(adapted.contentTextLine2)
+            assertNull(adapted.contentTextColorIdLine2)
+            adapted.encode()
+        }
+    }
+
+    @Test
+    fun `a first line emptied by the clean-up gives its place to the second`() {
+        val frame = TestFrames.idle(1).withLines(line1 = "\u0301", line2 = "Artist")
+
+        val adapted = policy.adapt(frame, measured) as ProjectionFrame.LiveScreen
+
+        assertEquals("Artist", adapted.contentTextLine1)
+        assertNull(adapted.contentTextLine2)
+    }
+
+    @Test
+    fun `a menu never sends a second line alone either`() {
+        val frame = ProjectionFrame.MenuScreen(
+            requestId = 3,
+            headerBgColorId = ColorId.BLUE,
+            headerText = "Menu",
+            headerTextColorId = ColorId.PURE_WHITE,
+            bodyBgColorId = ColorId.BLUE,
+            upActionIconId = IconId.IC_NONE,
+            upActionIconTintColorId = null,
+            downActionIconId = IconId.IC_NONE,
+            downActionIconTintColorId = null,
+            leftActionIconId = IconId.IC_NONE,
+            leftActionIconTintColorId = null,
+            rightActionIconId = IconId.IC_NONE,
+            rightActionIconTintColorId = null,
+            contentIconId = IconId.IC_NONE,
+            contentIconTintColorId = null,
+            contentTextLine1 = null,
+            contentTextColorIdLine1 = null,
+            contentTextLine2 = "Status",
+            contentTextColorIdLine2 = ColorId.PURE_WHITE
+        )
+
+        val adapted = policy.adapt(frame, measured) as ProjectionFrame.MenuScreen
+
+        assertEquals("Status", adapted.contentTextLine1)
+        assertEquals(ColorId.PURE_WHITE, adapted.contentTextColorIdLine1)
+        assertNull(adapted.contentTextLine2)
+        assertNull(adapted.contentTextColorIdLine2)
+    }
+
+    @Test
+    fun `accents are composed before the thirty bytes are counted`() {
+        val frame = TestFrames.idle(1).withLines(line1 = "e\u0301".repeat(20), line2 = null)
+
+        val encoded = policy.adapt(frame, measured).encode()
+
+        // Fifteen two-byte letters fill the line exactly; decomposed, only ten would have fitted.
+        assertTrue(String(encoded, Charsets.UTF_8).contains("\u00E9".repeat(15)))
+        assertFalse(String(encoded, Charsets.UTF_8).contains("\u00E9".repeat(16)))
+    }
+
+    @Test
+    fun `a popup is cut at ninety bytes without splitting a letter`() {
+        val frame = ProjectionFrame.PopUp(
+            requestId = 4,
+            bgColorId = ColorId.PURE_BLACK,
+            iconId = IconId.DA_TURN_LEFT,
+            iconTintColorId = ColorId.PURE_WHITE,
+            text = "a" + "\u00E9".repeat(60),
+            textColorId = ColorId.PURE_WHITE
+        )
+
+        val encoded = policy.adapt(frame, measured).encode()
+
+        // One byte of "a" leaves 89: forty-four whole letters, and the odd byte stays unused.
+        assertEquals(89, encoded[5].toInt())
+        assertEquals("a" + "\u00E9".repeat(44), String(encoded, 6, 89, Charsets.UTF_8))
+    }
+
+    @Test
+    fun `a popup drops the icon its slot leaves blank`() {
+        fun popUp(icon: IconId) = ProjectionFrame.PopUp(
+            requestId = 4,
+            bgColorId = ColorId.PURE_BLACK,
+            iconId = icon,
+            iconTintColorId = ColorId.PURE_WHITE,
+            text = "Text",
+            textColorId = ColorId.PURE_WHITE
+        )
+
+        val blank = policy.adapt(popUp(IconId.INCOMING_CALL), measured) as ProjectionFrame.PopUp
+        val drawn = policy.adapt(popUp(IconId.DA_FLAG_B), measured)
+
+        assertEquals(IconId.IC_NONE, blank.iconId)
+        assertNull(blank.iconTintColorId)
+        assertEquals(popUp(IconId.DA_FLAG_B), drawn)
+        assertEquals(popUp(IconId.INCOMING_CALL), policy.adapt(popUp(IconId.INCOMING_CALL), colour))
     }
 }

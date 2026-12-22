@@ -17,7 +17,9 @@ data class VehicleCapabilities(
      * The handlebar is known to be a four-way pad where right is SELECT, a short left is BACK and a
      * held left is MENU. False for every layout nobody has checked on a motorcycle.
      */
-    val fourWayPad: Boolean = false
+    val fourWayPad: Boolean = false,
+    /** What the panel is known to paint, or null to treat it as any other: see [MeasuredCluster]. */
+    val measured: MeasuredCluster? = null
 ) {
 
     /** A segment cluster has no palette to address. */
@@ -62,7 +64,8 @@ data class VehicleCapabilities(
             segmentDisplay = vehicle.clusterDisplay == ClusterDisplay.SEGMENT,
             declaredCapabilities = declaredFrom(vehicle.vehicleInfo.displayCapability),
             // RESERVED is what a CB650R declares, the one pad whose gestures were checked.
-            fourWayPad = vehicle.vehicleInfo.switchType == SwitchType.RESERVED
+            fourWayPad = vehicle.vehicleInfo.switchType == SwitchType.RESERVED,
+            measured = MeasuredCluster.of(vehicle)
         )
     }
 }
@@ -83,12 +86,13 @@ class VehicleCapabilitiesHolder {
         // that degradation was in force before the first frame went out. It has to appear above
         // "Starting projection engine loop" in the trace; below it means the frame beat the policy.
         Log.i(
-            "Cluster capabilities for %s: display=%s declared=%s color=%s modals=%s",
+            "Cluster capabilities for %s: display=%s declared=%s color=%s modals=%s measured=%s",
             vehicle.displayName,
             vehicle.clusterDisplay,
             adopted.declaredCapabilities.joinToString(",") { "0x%02X".format(it) },
             adopted.supportsColor,
-            adopted.supportsModals
+            adopted.supportsModals,
+            adopted.measured
         )
     }
 

@@ -68,10 +68,24 @@ class StringResourcesTest {
         assertEquals(emptyList<String>(), missing.sorted())
     }
 
+    /**
+     * The button names are woven into the help, so a language with one and not the other would mix
+     * two in the same sentence. The one place where a translation may not lag behind English.
+     */
+    @Test
+    fun noLanguageMixesItsHelpWithEnglish() {
+        val needed = names(base).filter {
+            it.startsWith("speech_") && (it.endsWith("_help") || it.startsWith("speech_help_") || it.startsWith("speech_button_"))
+        }
+        assertTrue("found only ${needed.size} help strings", needed.size >= 50)
+        val missing = everyLanguage().flatMap { (dir, strings) -> needed.filter { it !in strings }.map { "$dir/$it" } }
+        assertEquals(emptyList<String>(), missing.sorted())
+    }
+
     /** The rider of a four-way pad hears where to press, and nobody hears a raw placeholder. */
     @Test
     fun everyHelpNamesTheButtonsOfTheHandlebar() {
-        for ((dir, strings) in valuesByDir()) {
+        for ((dir, strings) in everyLanguage()) {
             fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
             val helps = SpeechToken.entries.mapNotNull { it.phrases().help } + SpeechHelp.entries.map { it.string() }
             val functionNames = listOf(text(HandlebarNames.GENERIC.select), text(HandlebarNames.GENERIC.back))
@@ -90,7 +104,7 @@ class StringResourcesTest {
     /** About 14 characters a second is an unhurried voice, so this is some 8 seconds. */
     @Test
     fun theWholeMusicPageFitsInEightSeconds() {
-        for ((dir, strings) in valuesByDir()) {
+        for ((dir, strings) in everyLanguage()) {
             fun text(id: Int) = strings.getValue(resourceNames().getValue(id))
             for (names in HandlebarNames.entries) {
                 val spoken = names.inOrder.map(::text).toTypedArray()
@@ -158,7 +172,17 @@ class StringResourcesTest {
         Regex("""<(?:string|plurals) name="([^"]+)"""").findAll(file.readText()).map { it.groupValues[1] }.toSet()
 
     private fun valuesByDir(): Map<String, Map<String, String>> =
-        mapOf("values" to base, "values-es" to spanish).mapValues { (_, file) ->
+        stringsOf(mapOf("values" to base, "values-es" to spanish))
+
+    private fun everyLanguage(): Map<String, Map<String, String>> =
+        stringsOf(
+            resDir().listFiles().orEmpty()
+                .associate { it.name to File(it, "strings.xml") }
+                .filter { (dir, file) -> (dir == "values" || dir.startsWith("values-")) && file.isFile }
+        )
+
+    private fun stringsOf(files: Map<String, File>): Map<String, Map<String, String>> =
+        files.mapValues { (_, file) ->
             Regex("""<string name="([^"]+)">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
                 .findAll(file.readText())
                 .associate { it.groupValues[1] to it.groupValues[2].replace("\\'", "'") }

@@ -1,0 +1,1071 @@
+<resources>
+    <string name="value_not_available">k. A.</string>
+
+    <string name="permission_grant_button">Berechtigung erteilen</string>
+
+    <!-- Permissions Screen -->
+    <string name="permission_screen_title">Berechtigungen</string>
+    <string name="permission_intro_title">Hier ist nichts Pflicht</string>
+    <string name="permission_intro_subtitle">Das ist alles, worum OpenSAB dein Handy bitten kann, und was ohne die jeweilige Berechtigung genau nicht funktioniert. Erlaube, was du willst, lass den Rest weg und mach weiter.</string>
+    <string name="permission_intro_footnote">Alles lässt sich später in den Einstellungen ändern.</string>
+    <string name="permission_continue">Weiter</string>
+
+    <!-- Permissions Screen · summary -->
+    <string name="permission_summary_count">%1$d/%2$d</string>
+    <string name="permission_summary_blocking">Keine Verbindung möglich</string>
+    <string name="permission_summary_blocking_desc">Über Bluetooth wird das Motorrad gefunden. Solange es nicht erlaubt und eingeschaltet ist, bringt der Rest der Liste nichts.</string>
+    <string name="permission_summary_partial">Teilweise erteilt</string>
+    <string name="permission_summary_partial_desc">Was noch fehlt, kostet nur das, was in der jeweiligen Zeile steht, sonst nichts.</string>
+    <string name="permission_summary_all_granted">Alles erteilt</string>
+    <string name="permission_summary_all_granted_desc">Auf dieser Seite steht nichts mehr im Weg.</string>
+
+    <!-- Permissions Screen · groups -->
+    <string name="permission_group_essential">Unverzichtbar</string>
+    <string name="permission_group_essential_caption">Ohne das gibt es überhaupt keine Verbindung</string>
+    <string name="permission_group_optional">Funktionen</string>
+    <string name="permission_group_optional_caption">Jede kostet nur das, was in ihrer Zeile steht</string>
+
+    <!-- Permissions Screen · where a tap leads -->
+    <string name="permission_action_runtime">Öffnet den Android-Dialog</string>
+    <string name="permission_action_special">Öffnet eine Seite in den Android-Einstellungen</string>
+    <string name="permission_action_toggle">Öffnet den Android-Schalter</string>
+
+    <!-- Permissions Screen · rows -->
+    <string name="permission_status_granted">Erteilt</string>
+    <string name="permission_status_denied">Nicht erteilt</string>
+    <string name="permission_status_unsupported">Nicht verfügbar</string>
+    <string name="permission_bluetooth_title">Bluetooth</string>
+    <string name="permission_bluetooth_desc">Ohne diese Berechtigung findet die Suche nichts und es kommt keine Verbindung zustande. Alles andere in der Liste hängt davon ab.</string>
+    <string name="permission_bluetooth_enabled_title">Bluetooth eingeschaltet</string>
+    <string name="permission_bluetooth_enabled_desc">Keine Berechtigung schaltet den Funk ein. Das ist ein Systemschalter, und wenn er aus ist, gibt es nichts zu suchen und nichts zu verbinden.</string>
+    <string name="permission_notification_access_title">Zugriff auf Benachrichtigungen</string>
+    <string name="permission_notification_access_desc">Musik, Anrufe, Nachrichten und Abbiegehinweise kommen hierüber ins Cockpit. Ohne den Zugriff bleibt es leer.</string>
+    <string name="permission_battery_title">Akku ohne Einschränkung</string>
+    <string name="permission_battery_desc">Sonst beendet Android den Verbindungsdienst im Hintergrund, und die automatische Verbindung reagiert nicht mehr, wenn du die Zündung einschaltest.</string>
+    <string name="permission_overlay_title">Über anderen Apps einblenden</string>
+    <string name="permission_overlay_desc">Sonst verhindert Android, dass dein Musikplayer im Hintergrund startet, wenn das Handy gesperrt in der Tasche steckt.</string>
+    <string name="permission_notifications_title">Benachrichtigungen</string>
+    <string name="permission_notifications_desc">Ohne sie läuft der Verbindungsdienst weiter, aber ohne sichtbaren Eintrag zum Antippen. Über die Statusleiste kommst du dann nicht zurück in die App.</string>
+    <string name="permission_location_weather_title">Ungefährer Standort</string>
+    <string name="permission_location_rides_title">Genauer Standort</string>
+    <string name="permission_location_rides_desc">Für das Fahrtenbuch: Solange das Motorrad verbunden ist, wird die Strecke auf diesem Handy aufgezeichnet. Sie bleibt hier, außer du exportierst sie.</string>
+    <string name="permission_location_weather_desc">Ohne ihn bleibt der Wettereintrag im Cockpit leer: Eine Vorhersage braucht einen Ort, und der kommt von hier.</string>
+    <string name="permission_location_services_title">Standort eingeschaltet</string>
+    <string name="permission_location_services_desc">Ist der Standort im System aus, fehlt der Vorhersage der Ort, auch wenn die Berechtigung erteilt ist.</string>
+    <string name="permission_microphone_title">Mikrofon</string>
+    <string name="permission_microphone_desc">Ohne es kannst du keine Antwort vom Lenker aus diktieren. Die vier festen Antworten funktionieren trotzdem.</string>
+    <string name="permission_contacts_title">Kontakte</string>
+    <string name="permission_contacts_desc">Damit du Leute beim Namen anrufen kannst. Kontakte werden nur gelesen, nie geändert, und nichts verlässt das Handy.</string>
+    <string name="permission_place_calls_title">Anrufe starten</string>
+    <string name="permission_place_calls_desc">Zum Anrufen vom Lenker aus. Ohne das zeigt der Telefoneintrag nur einen Anruf, der schon läuft.</string>
+    <string name="permission_answer_calls_title">Anrufe annehmen</string>
+    <string name="permission_answer_calls_desc">Eine Reserve für Telefon-Apps, die einen Anruf melden, ohne die Aktionen dafür mitzuliefern. Im Cockpit hängt derzeit nichts davon ab.</string>
+    <string name="permission_answer_calls_unsupported_desc">Eingehende Anrufe kommen als CallStyle-Benachrichtigung, die es erst seit Android 12 gibt. Dieses Handy ist älter, daher kann das Cockpit gar nicht über Anrufe informiert werden.</string>
+    <string name="permission_send_sms_title">SMS senden</string>
+    <string name="permission_send_sms_desc">Zum Verfassen und Senden von SMS vom Lenker aus. Ohne das bleibt das Menü zum Schreiben geschlossen.</string>
+
+    <!-- Permissions elsewhere in the app -->
+    <string name="settings_category_permissions">Berechtigungen</string>
+    <string name="settings_permissions_summary">%1$d von %2$d erteilt · zum Prüfen tippen</string>
+    <string name="scan_permissions_banner_title">Bluetooth-Berechtigung fehlt</string>
+    <string name="scan_permissions_banner_desc">Nur die Suche braucht sie, sonst nichts in der App. Mehr steht also nicht im Weg</string>
+    <string name="scan_error_permissions_missing">Die Bluetooth-Berechtigung wurde während der Suche entzogen. Erteile sie auf der Seite Berechtigungen neu.</string>
+    <string name="dashboard_open_permissions">Berechtigungen öffnen</string>
+
+    <!-- Vehicle Scan Screen -->
+    <string name="scan_subtitle">Motorradsuche</string>
+    <string name="scan_button_start">Motorräder suchen</string>
+    <string name="scan_button_stop">Suche beenden</string>
+    <string name="scan_saved_motorcycles">Gespeicherte Motorräder (%1$d)</string>
+    <string name="scan_nearby_devices">Geräte in der Nähe (%1$d)</string>
+    <string name="scan_searching_placeholder">Suche nach Honda-BTU-Cockpits…</string>
+    <string name="scan_idle_placeholder">Tippe auf „Motorräder suchen“, um Motorräder in der Nähe zu finden</string>
+    <string name="media_player_system_default">Systemstandard / aktiver Player</string>
+    <string name="device_unknown_motorcycle">Unbekanntes Motorrad</string>
+    <string name="device_honda_motorcycle">Honda-Motorrad</string>
+    <string name="device_pairing_progress">Kopplung mit deinem Motorrad…</string>
+
+    <!-- Vehicle Scan Errors -->
+    <string name="scan_error_bond_failed">Kopplung mit dem Motorrad fehlgeschlagen. Prüfe, ob die Zündung an und der Kopplungsmodus aktiv ist.</string>
+    <string name="scan_error_bond_failed_detail">%1$s. Entferne das Motorrad in den Bluetooth-Einstellungen und versuch es noch mal.</string>
+    <string name="scan_error_bond_timeout">Die Kopplung wurde nicht abgeschlossen. Nimm die Kopplungsanfrage am Handy an und prüfe, ob das Cockpit eingeschaltet ist.</string>
+    <string name="scan_error_transport_unreachable">Motorrad nicht erreichbar. Prüfe, ob es eingeschaltet und in Reichweite ist.</string>
+    <string name="scan_error_pipeline_failed">Verbindung fehlgeschlagen. Versuch es noch mal.</string>
+    <string name="scan_error_pipeline_failed_detail">Verbindung fehlgeschlagen: %1$s</string>
+
+    <!-- Dashboard Screen -->
+    <string name="dashboard_title">Motorrad-Dashboard</string>
+    <string name="dashboard_model_connected">Baureihe: %1$s • SAB verbunden</string>
+    <string name="dashboard_telemetry_title">Status der Cockpit-Anzeige</string>
+    <string name="dashboard_firmware_version">Firmware-Version</string>
+    <string name="dashboard_switch_type">Schaltertyp am Lenker</string>
+    <string name="dashboard_destination_id">Zielmarkt</string>
+    <string name="dashboard_no_media_playing">Keine Wiedergabe</string>
+    <string name="dashboard_ready_to_project_audio">Bereit, Musik anzuzeigen</string>
+    <string name="dashboard_disconnect_button">Vom Motorrad trennen</string>
+
+    <!-- Dashboard Connection Progress -->
+    <string name="dashboard_connecting_title">Verbinden…</string>
+    <string name="dashboard_step_negotiating_mtu">Paketgröße wird ausgehandelt</string>
+    <string name="dashboard_step_establishing_security">Sichere Sitzung wird aufgebaut</string>
+    <string name="dashboard_step_reading_vehicle_identity">Motorraddaten werden gelesen</string>
+    <string name="dashboard_step_arming_channels">Benachrichtigungskanäle werden geöffnet</string>
+    <string name="dashboard_step_running_assignment">Lenkertasten werden zugewiesen</string>
+    <string name="dashboard_step_starting_adapters">Systemadapter werden gestartet</string>
+    <string name="dashboard_step_waiting_to_retry">Verbindung fehlgeschlagen, neuer Versuch</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_hub_back">Zurück zu den Einstellungen</string>
+    <string name="settings_hub_group_bike">Motorrad &amp; Fahren</string>
+    <string name="settings_hub_group_features">Unterwegs</string>
+    <string name="settings_hub_group_system">System</string>
+    <string name="settings_hub_bike_title">Motorrad &amp; Verbindung</string>
+    <string name="settings_hub_display_title">Display &amp; Cockpit</string>
+    <string name="settings_hub_audio_title">Audio, Musik &amp; Stimme</string>
+    <string name="settings_hub_calls_messages_title">Anrufe &amp; Nachrichten</string>
+    <string name="settings_hub_nav_weather_title">Navigation &amp; Wetter</string>
+    <string name="settings_hub_advanced_title">Erweitert &amp; Diagnose</string>
+    <string name="settings_hub_ai_title">Lokale KI</string>
+    <string name="settings_hub_ai_no_model">Kein Modell installiert</string>
+    <string name="settings_hub_ai_off">Modell bereit · aus</string>
+    <string name="settings_hub_ai_on">Auf dem Gerät aktiv</string>
+    <string name="settings_ai_model_section">Modell auf dem Gerät</string>
+    <string name="settings_ai_model_none_desc">Beim Aktivieren der lokalen KI wird OpenSAB Assist 0.5B v1 (Apache 2.0) automatisch auf dieses Handy geladen. Nichts verlässt jemals dein Gerät.</string>
+    <string name="settings_ai_enable_and_download">Aktivieren und herunterladen (%1$s)</string>
+    <string name="settings_ai_update_available">Auf %1$s aktualisieren (%2$s)</string>
+    <string name="settings_ai_model_installed_desc">%1$s · %2$s lokal gespeichert</string>
+    <string name="settings_ai_model_loading_desc">Modell wird in den Speicher geladen…</string>
+    <string name="settings_ai_model_unsupported_desc">Die Architektur dieses Geräts unterstützt die lokale KI nicht</string>
+    <string name="settings_ai_model_error_desc">Das installierte Modell konnte nicht geladen werden</string>
+    <string name="settings_ai_delete_confirm_title">Lokales Modell löschen?</string>
+    <string name="settings_ai_delete_confirm_body">Die Modelldatei wird vom Gerät gelöscht und die lokale KI bleibt aus, bis ein anderes Modell installiert ist.</string>
+    <string name="settings_ai_incompatible_ram">Benötigt mindestens %1$d GB RAM</string>
+    <string name="settings_ai_incompatible_storage">Zu wenig freier Speicher</string>
+    <string name="settings_ai_hub_unavailable">Nicht verfügbar</string>
+    <string name="settings_ai_model_low_memory_desc">Gerade ist zu wenig RAM frei, um das Modell zu laden</string>
+    <string name="settings_ai_import_button">Modell importieren (.litertlm / .task)</string>
+    <string name="settings_ai_importing">Modell wird importiert…</string>
+    <string name="settings_ai_delete_button">Modell entfernen</string>
+    <string name="settings_ai_features_section">Funktionen der lokalen KI</string>
+    <string name="settings_ai_enable_title">Lokale KI aktivieren</string>
+    <string name="settings_ai_enable_desc">Läuft nur auf diesem Gerät und gibt den RAM frei, wenn sich das Motorrad trennt</string>
+    <string name="settings_ai_summary_title">Lange Nachrichten zusammenfassen</string>
+    <string name="settings_ai_summary_desc">Liest dir bei langen Nachrichten eine Zusammenfassung in 1–2 Sätzen im Helm vor</string>
+    <string name="settings_ai_replies_title">Passende Schnellantworten</string>
+    <string name="settings_ai_replies_desc">Schlägt bis zu 4 kurze, cockpittaugliche Antworten auf Nachrichten vor</string>
+    <string name="settings_ai_rides_title">Automatischer Fahrttitel &amp; Zusammenfassung</string>
+    <string name="settings_ai_rides_desc">Erstellt nach jeder Fahrt lokal einen Titel und eine Zusammenfassung, ohne GPS-Koordinaten zu verwenden</string>
+    <string name="settings_ai_import_ok">Lokales Modell importiert</string>
+    <string name="settings_ai_import_failed">Modelldatei konnte nicht importiert werden</string>
+    <string name="rides_ai_suggest_button">Zusammenfassung erstellen</string>
+    <string name="rides_ai_setup_button">Lokale KI einrichten</string>
+    <string name="rides_ai_suggest_loading">Zusammenfassung wird erstellt…</string>
+    <string name="rides_ai_dialog_title">Vorgeschlagene Zusammenfassung</string>
+    <string name="rides_ai_dialog_apply">Übernehmen</string>
+    <string name="rides_ai_dialog_regenerate">Neu erstellen</string>
+    <string name="rides_ai_dialog_title_label">Titel</string>
+    <string name="rides_ai_dialog_note_label">Zusammenfassung</string>
+    <string name="rides_ai_suggest_failed">Gerade konnte keine Zusammenfassung erstellt werden</string>
+    <string name="settings_hub_about_title">Über OpenSAB</string>
+    <string name="settings_hub_auto_connect_on">Automatische Verbindung an</string>
+    <string name="settings_hub_auto_connect_off">Manuelle Verbindung</string>
+    <string name="settings_hub_no_bikes">Keine gekoppelten Motorräder</string>
+    <string name="settings_hub_nav_on">Abbiegehinweise an</string>
+    <string name="settings_hub_nav_off">Abbiegehinweise aus</string>
+    <string name="settings_hub_advanced_desc">BLE-Protokoll, Sitzungen und Zurücksetzen</string>
+    <string name="settings_hub_about_desc">%1$s · Clean Room · Lizenzen</string>
+    <string name="settings_subtitle">OpenSAB-Konfiguration</string>
+
+    <string name="settings_category_connectivity">Verbindung &amp; Autoverbindung</string>
+    <string name="settings_auto_connect_title">Automatisch mit dem Motorrad verbinden</string>
+    <string name="settings_auto_connect_desc">Startet die Verbindung, sobald die Honda-Bluetooth-Verbindung erkannt wird</string>
+    <string name="settings_auto_disconnect_title">Beim Ausschalten automatisch trennen</string>
+    <string name="settings_auto_disconnect_desc">Beendet den Hintergrunddienst, wenn die Verbindung zum Motorrad abbricht</string>
+    <string name="settings_sab_mode_wait_title">Auf das Cockpit-Display warten</string>
+    <string name="settings_sab_mode_wait_desc">Wie lange die App wartet, bis das Cockpit sein Display übergibt, bevor sie meldet, dass es das nicht getan hat</string>
+    <string name="settings_reset_keys_title">Sitzungsschlüssel zurücksetzen</string>
+    <string name="settings_reset_keys_desc">Löscht die gespeicherten Sitzungsschlüssel. Das Motorrad verweigert die Verbindung womöglich, bis auch seine eigene Kopplung zurückgesetzt ist</string>
+
+    <string name="settings_category_paired_vehicles">Gekoppelte Motorräder (%1$d)</string>
+    <string name="settings_no_paired_vehicles">Noch keine Motorräder gespeichert. Verbinde dich mit einem Motorrad, um sein Profil zu speichern.</string>
+    <string name="settings_paired_vehicle_summary">%1$s • Baureihe %2$s</string>
+
+    <string name="settings_category_display">Display &amp; Cockpit</string>
+    <string name="settings_keep_screen_on_title">Display beim Fahren anlassen</string>
+    <string name="settings_keep_screen_on_desc">Verhindert, dass sich das Handydisplay in der Lenkerhalterung ausschaltet</string>
+    <string name="settings_show_on_lock_screen_title">Auf dem Sperrbildschirm anzeigen</string>
+    <string name="settings_show_on_lock_screen_desc">Zeigt das Live-Dashboard in der Lenkerhalterung, ohne das Handy zu entsperren</string>
+    <string name="settings_root_menu_title">Cockpit-Menü</string>
+    <string name="settings_root_menu_summary">%1$d von %2$d sichtbar</string>
+    <string name="settings_root_menu_desc">Reihenfolge und Sichtbarkeit im Hauptmenü</string>
+    <string name="root_menu_settings_desc">Halte ≡ und ziehe, um die Reihenfolge zu ändern. Haken entfernen zum Ausblenden.</string>
+    <string name="root_menu_settings_reset">Zurücksetzen</string>
+    <string name="root_menu_settings_drag">%1$s verschieben</string>
+    <string name="root_menu_settings_move_up">Nach oben</string>
+    <string name="root_menu_settings_move_down">Nach unten</string>
+    <string name="settings_theme_title">App-Design</string>
+    <string name="settings_theme_desc">Darstellung der Oberfläche</string>
+
+    <string name="settings_category_music">Musik &amp; Medien</string>
+    <string name="settings_fav_music_player_title">Bevorzugter Musikplayer</string>
+    <string name="settings_fav_music_player_desc">Player, der startet, wenn du am Motorrad SELECT drückst</string>
+    <string name="settings_auto_resume_title">Wiedergabe automatisch fortsetzen</string>
+    <string name="settings_auto_resume_desc">Setzt die Wiedergabe fort, wenn sich das Motorrad verbindet</string>
+    <string name="settings_auto_pause_title">Beim Trennen automatisch pausieren</string>
+    <string name="settings_auto_pause_desc">Pausiert die Wiedergabe, wenn sich das Motorrad trennt</string>
+    <string name="settings_handlebar_volume_title">Lautstärke am Lenker</string>
+    <string name="settings_handlebar_volume_desc">Die Lautstärketasten am Lenker regeln die Medienlautstärke</string>
+    <string name="settings_music_auto_return_title">Automatisch zurück zum Menü</string>
+    <string name="settings_music_auto_return_desc">Verlässt die Musikseite nach einer Weile ohne Eingabe und kehrt zum Hauptmenü zurück.</string>
+    <string name="settings_music_auto_return_off">Aus</string>
+    <string name="settings_music_auto_return_option">%1$d s</string>
+    <string name="settings_mute_action_title">Funktion der Stummtaste</string>
+    <string name="settings_mute_action_desc">Was die Stummtaste am Lenker macht</string>
+    <string name="settings_mute_action_pause_label">Musik pausieren</string>
+    <string name="settings_mute_action_all_label">Alles stummschalten</string>
+    <string name="settings_cold_start_test_title">Start bei ausgeschaltetem Display testen (5 s)</string>
+    <string name="settings_cold_start_test_desc">5 Sekunden Zeit, das Display auszuschalten und den Start in der Tasche zu testen</string>
+    <string name="settings_cold_start_countdown_running">Start in %1$d s… Jetzt Display sperren</string>
+    <string name="settings_cold_start_content_title">Wiedergabe beim Start</string>
+    <string name="settings_cold_start_content_desc">Wähle, womit dein Lieblingsplayer startet</string>
+    <string name="settings_cold_start_content_none">Was der Player vorschlägt</string>
+    <string name="settings_cold_start_pin_here">Das anheften</string>
+    <string name="settings_cold_start_picker_empty">Hier ist nichts</string>
+    <string name="settings_cold_start_picker_root">Start</string>
+    <string name="settings_cold_start_picker_back">Zurück</string>
+    <string name="settings_cold_start_picker_pinned">Derzeit angeheftet</string>
+    <string name="settings_cold_start_picker_failed">Dieser Player lässt seine Bibliothek nicht auslesen</string>
+    <string name="settings_cold_start_content_blocked">%1$s lässt andere Apps nicht in seiner Bibliothek stöbern</string>
+
+    <string name="settings_category_navigation">Navigation &amp; GPS (Abbiegehinweise)</string>
+    <string name="settings_intercept_gps_title">GPS-Benachrichtigungen auslesen</string>
+    <string name="settings_intercept_gps_desc">Übernimmt Abbiegehinweise aus Google Maps, Organic Maps und CoMaps ins Cockpit</string>
+
+    <string name="settings_category_messages">Nachrichten</string>
+    <string name="settings_inbound_messages_title">Eingehende Nachrichten</string>
+    <string name="settings_inbound_messages_prompt">Nachfragen</string>
+    <string name="settings_inbound_messages_prompt_desc">Nennt den Absender und fragt, bevor die Nachricht vorgelesen wird</string>
+    <string name="settings_inbound_messages_read">Vorlesen</string>
+    <string name="settings_inbound_messages_read_desc">Zeigt die Nachricht sofort an und liest sie vor</string>
+    <string name="settings_inbound_messages_ignore">Ignorieren</string>
+    <string name="settings_inbound_messages_ignore_desc">Unterbricht die Anzeige nicht; das Symbol leuchtet und die Nachricht bleibt im Karussell</string>
+    <string name="settings_quick_replies_title">Schnellantworten</string>
+    <string name="settings_quick_replies_desc">Die festen Antworten im Cockpit, wenn du gerade nicht sprechen kannst</string>
+    <string name="settings_quick_replies_hint">Antwort %1$d</string>
+    <string name="settings_quick_replies_empty">Standardantworten werden verwendet</string>
+    <string name="settings_reply_linger_title">Anzeigedauer von „Gesendet“</string>
+    <string name="settings_reply_linger_desc">Wie lange das Cockpit „Gesendet“ zeigt, bevor es das Display wieder freigibt</string>
+    <string name="settings_tunable_value_seconds">%1$d s</string>
+    <string name="settings_tunable_value_minutes">%1$d min</string>
+    <string name="settings_category_weather">Wetter</string>
+    <string name="settings_temperature_unit_title">Temperatureinheit</string>
+    <string name="settings_temperature_unit_desc">Skala für die Wetterseite und den Eintrag im Karussell</string>
+    <string name="settings_weather_refresh_title">Prüfintervall fürs Wetter</string>
+    <string name="settings_weather_refresh_desc">Wie oft die App prüft, ob eine neue Vorhersage nötig ist. Geladen wird sie nach 5 km oder 45 Minuten. Gilt ab der nächsten Verbindung</string>
+
+    <string name="settings_category_calls">Anrufe &amp; Telefonie</string>
+    <string name="settings_inbound_calls_title">Eingehende Anrufe</string>
+    <string name="settings_inbound_calls_alert">Melden</string>
+    <string name="settings_inbound_calls_alert_desc">Zeigt den Anrufer im Cockpit und klingelt über die Audioausgabe</string>
+    <string name="settings_inbound_calls_ignore">Ignorieren</string>
+    <string name="settings_inbound_calls_ignore_desc">Unterbricht die Anzeige nicht; das Telefonsymbol leuchtet und der Anruf bleibt im Karussell</string>
+    <string name="settings_intercept_calls_title">Eingehende Anrufe übernehmen</string>
+
+    <string name="settings_category_sound_cues">Signaltöne</string>
+    <string name="settings_sound_cues_title">Signaltöne</string>
+    <string name="settings_sound_cues_desc">Kurze Töne beim Blättern, beim Öffnen einer Seite und als Rückmeldung auf eine Aktion</string>
+    <string name="settings_mode_off">Aus</string>
+    <string name="settings_mode_on">An</string>
+
+    <string name="settings_category_voice">Sprachausgabe</string>
+    <string name="settings_voice_verbosity_title">Umfang der Ansagen</string>
+    <string name="settings_voice_verbosity_none_label">Keine</string>
+    <string name="settings_voice_verbosity_none_desc">Keine Ansagen. Signaltöne bleiben an, wenn sie aktiviert sind</string>
+    <string name="settings_voice_verbosity_standard_label">Standard</string>
+    <string name="settings_voice_verbosity_standard_desc">Nur das Wichtigste (Anrufe, Nachrichten, Wetter)</string>
+    <string name="settings_voice_verbosity_advanced_label">Erweitert</string>
+    <string name="settings_voice_verbosity_advanced_desc">Das Wichtigste plus passende Hilfe zu den Lenkertasten</string>
+
+    <string name="settings_category_time">Zeitserver (CTS 0x1805)</string>
+    <string name="settings_cts_sync_title">Uhr des Motorrads synchronisieren</string>
+    <string name="settings_cts_sync_desc">Stellt den GATT-Dienst Current Time bereit, damit die Uhr im Cockpit stimmt</string>
+
+    <string name="settings_category_journal">Sitzungsprotokoll</string>
+    <string name="settings_journal_enabled_title">Sitzungsprotokoll aufzeichnen</string>
+    <string name="settings_journal_enabled_desc">Speichert Diagnoseprotokolle auf diesem Handy, damit du sie bei einer Fehlermeldung teilen kannst. Nichts wird automatisch hochgeladen.</string>
+    <string name="settings_journal_limit_title">Speicherlimit</string>
+    <string name="settings_journal_limit_option">%1$d MB</string>
+    <string name="settings_journal_usage">%1$s / %2$d MB</string>
+    <string name="settings_journal_usage_over">%1$s / %2$d MB – wird beim Ende der Sitzung gekürzt</string>
+    <string name="settings_journal_open">Sitzungen ansehen</string>
+
+    <string name="sessions_title">Sitzungen</string>
+    <string name="sessions_only_attention">Nur mit ⚠</string>
+    <string name="sessions_share_all">Alle teilen</string>
+    <string name="sessions_share_selected">Teilen</string>
+    <string name="sessions_share_this">Diese Sitzung teilen</string>
+    <string name="sessions_privacy_title">Vor dem Teilen</string>
+    <string name="sessions_privacy_body">Das Protokoll enthält Namen, Nummern und Nachrichtentexte.</string>
+    <string name="sessions_privacy_confirm">Teilen</string>
+    <string name="sessions_export_failed">Datei konnte nicht erstellt werden</string>
+    <string name="sessions_empty">Noch keine Sitzungen</string>
+    <string name="sessions_open">Läuft</string>
+    <string name="sessions_summary_failed">Zusammenfassung fehlgeschlagen: %1$s</string>
+    <string name="sessions_line">%1$d Frames · %2$d abgelehnt · %3$s · %4$s</string>
+    <string name="sessions_screen_after">Display nach %1$s s</string>
+    <string name="sessions_screen_never">kein Display</string>
+    <plurals name="sessions_calls">
+        <item quantity="one">%d Anruf</item>
+        <item quantity="other">%d Anrufe</item>
+    </plurals>
+    <plurals name="sessions_attempts">
+        <item quantity="one">%d Versuch ohne Verbindung</item>
+        <item quantity="other">%d Versuche ohne Verbindung</item>
+    </plurals>
+    <string name="sessions_duration">%1$d min</string>
+
+    <string name="settings_category_about">Diagnose &amp; Info</string>
+    <string name="settings_verbose_logging_title">Ausführliches Protokoll-Logging</string>
+    <string name="settings_verbose_logging_desc">Schreibt jeden ans Motorrad gesendeten Frame Byte für Byte ins Debug-Log. In Debug-Builds standardmäßig an</string>
+    <string name="settings_sab_mode_rerequest_title">Bei jedem HU_MODE neu anfragen</string>
+    <string name="settings_sab_mode_rerequest_desc">Experimentell. Fragt beim Verbinden jedes Mal erneut nach dem Display, wenn das Cockpit seinen Modus meldet, bis es das Display übergibt oder 5 Sekunden vergangen sind. Gilt ab der nächsten Verbindung</string>
+    <string name="settings_project_without_grant_title">Ohne Bestätigung anzeigen</string>
+    <string name="settings_project_without_grant_desc">Experimentell. Hat das Cockpit die Übergabe 5 Sekunden nach dem Verbinden nicht bestätigt, werden die Seiten trotzdem gesendet. Die Anzeige in dieser App kann dann vom Cockpit abweichen. Gilt ab der nächsten Verbindung</string>
+    <string name="settings_app_version_title">OpenSAB-Version</string>
+    <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
+    <string name="settings_clean_room_badge">Clean Room</string>
+    <string name="settings_reset_all_title">Alle Einstellungen zurücksetzen</string>
+    <string name="settings_reset_all_desc">Stellt alle Standardwerte wieder her</string>
+
+    <!-- Settings Confirmations -->
+    <string name="settings_toast_vehicle_forgotten">Motorrad entfernt</string>
+    <string name="settings_toast_vehicle_saved">Motorrad gespeichert</string>
+    <string name="settings_toast_session_keys_reset">Sitzungsschlüssel zurückgesetzt</string>
+    <string name="settings_toast_settings_reset">Einstellungen auf Standard zurückgesetzt</string>
+
+    <!-- Dialogs & Actions -->
+    <string name="dialog_forget_vehicle_title">Motorrad entfernen?</string>
+    <string name="dialog_forget_vehicle_desc">Möchtest du das Profil von %1$s (%2$s) wirklich löschen? Du musst es danach neu koppeln.</string>
+    <string name="dialog_action_forget">Entfernen</string>
+    <string name="dialog_reset_keys_title">Sitzungsschlüssel zurücksetzen?</string>
+    <string name="dialog_reset_keys_desc">Damit werden die Sitzungsschlüssel aller Motorräder gelöscht. Ein neuer Schlüsselaustausch findet nur statt, wenn das Motorrad ihn anfordert: Hat es seinen Teil des Schlüssels noch, verweigert es die Verbindung womöglich, bis seine eigene Kopplung zurückgesetzt ist.</string>
+    <string name="dialog_action_reset_keys">Schlüssel zurücksetzen</string>
+    <string name="dialog_reset_defaults_title">Auf Standard zurücksetzen?</string>
+    <string name="dialog_reset_defaults_desc">Alle Einstellungen der App werden auf die ursprünglichen Werte zurückgesetzt.</string>
+    <string name="dialog_action_reset_all">Alles zurücksetzen</string>
+    <string name="dialog_action_save">Speichern</string>
+    <string name="dialog_action_cancel">Abbrechen</string>
+    <string name="dialog_action_close">Schließen</string>
+
+    <!-- Vehicle profile -->
+    <string name="vehicle_profile_title">Motorradprofil</string>
+    <string name="vehicle_profile_name">Name</string>
+    <string name="vehicle_profile_body_style">Typ</string>
+    <string name="vehicle_profile_cluster">Cockpit</string>
+    <string name="vehicle_profile_cluster_color">Farbe</string>
+    <string name="vehicle_profile_cluster_segment">Segmente</string>
+    <string name="vehicle_profile_cluster_help">Zeigt das Cockpit keine Farben, wähle Segmente. Gilt ab der nächsten Verbindung.</string>
+    <string name="body_style_generic">Allgemein</string>
+    <string name="body_style_naked">Naked Bike</string>
+    <string name="body_style_sport">Sportler</string>
+    <string name="body_style_adventure">Reiseenduro</string>
+    <string name="body_style_touring">Tourer</string>
+    <string name="body_style_custom">Cruiser</string>
+    <string name="body_style_scooter">Roller</string>
+
+    <!-- Pairing: the cluster question -->
+    <string name="pairing_cluster_question_title">Zeigt dein Cockpit Farben?</string>
+    <string name="pairing_cluster_color">Ja, Farbdisplay</string>
+    <string name="pairing_cluster_segment">Nein, Segmentanzeige</string>
+    <string name="pairing_cluster_help">Du kannst das später in den Einstellungen ändern</string>
+
+    <!-- Enums Labels & Descriptions -->
+    <string name="unit_celsius_label">Celsius</string>
+    <string name="unit_fahrenheit_label">Fahrenheit</string>
+
+    <string name="theme_system_label">Systemstandard</string>
+    <string name="theme_dark_label">Dunkles Design (empfohlen)</string>
+    <string name="theme_light_label">Helles Design</string>
+
+    <!-- Foreground Service & Notifications -->
+    <string name="notification_channel_name">OpenSAB-Motorradverbindung</string>
+    <string name="notification_channel_desc">Zeigt dauerhaft den Verbindungsstatus mit deinem Motorrad</string>
+    <string name="notification_connecting_text">Verbindung zum Motorrad wird aufgebaut…</string>
+    <string name="notification_connected_text">Mit Honda-Motorrad verbunden</string>
+    <string name="notification_title">OpenSAB verbunden</string>
+
+    <!-- Content Descriptions for Accessibility -->
+    <string name="cd_settings">Einstellungen</string>
+    <string name="tab_bike">Motorrad</string>
+    <string name="tab_rides">Fahrten</string>
+    <string name="tab_settings">Einstellungen</string>
+    <string name="cd_back">Zurück</string>
+    <string name="cd_dismiss">Verwerfen</string>
+    <string name="cd_sab_compatible">SAB-kompatibel</string>
+    <string name="cd_cancel_pairing">Kopplung abbrechen</string>
+    <string name="cd_forget_motorcycle">Motorrad entfernen</string>
+    <string name="dashboard_cluster">Cockpit</string>
+
+    <!-- Dashboard mirror: action labels, one per MirrorActionToken -->
+    <string name="mirror_action_carousel_previous">Zurück</string>
+    <string name="mirror_action_carousel_next">Weiter</string>
+    <string name="mirror_action_open">Öffnen</string>
+    <string name="mirror_action_go_back">Zurück</string>
+    <string name="mirror_action_open_root_menu">Menü</string>
+    <string name="mirror_action_play">Wiedergabe</string>
+    <string name="mirror_action_pause">Pause</string>
+    <string name="mirror_action_next_track">Nächster Titel</string>
+    <string name="mirror_action_volume_up">Lauter</string>
+    <string name="mirror_action_volume_down">Leiser</string>
+    <string name="mirror_action_volume_mute">Stumm</string>
+    <string name="mirror_action_accept_call">Annehmen</string>
+    <string name="mirror_action_reject_call">Ablehnen</string>
+    <string name="mirror_action_hang_up">Auflegen</string>
+    <string name="mirror_action_place_call">Anrufen</string>
+    <string name="mirror_action_retry_call">Noch mal versuchen</string>
+    <string name="mirror_action_repeat_maneuver">Wiederholen</string>
+    <string name="mirror_action_repeat_forecast">Vorhersage wiederholen</string>
+    <string name="mirror_action_refresh_weather">Aktualisieren</string>
+    <string name="mirror_action_read_message">Vorlesen</string>
+    <string name="mirror_action_send_message">Senden</string>
+    <string name="mirror_action_retry_dictation">Noch mal</string>
+    <string name="mirror_action_reply_message">Antworten</string>
+    <string name="mirror_action_quick_replies">Schnellantworten</string>
+    <string name="mirror_action_cancel_dictation">Abbrechen</string>
+    <string name="mirror_action_dismiss_message">Verwerfen</string>
+    <string name="mirror_action_dismiss">Verwerfen</string>
+
+    <!-- Dashboard mirror: the four visual states of the card -->
+    <string name="mirror_state_idle_title">Spiegelung aus</string>
+    <string name="mirror_state_idle_body">Verbinde dich mit einem Motorrad, um sein Cockpit zu spiegeln.</string>
+    <string name="mirror_state_cluster_owns_title">Das Cockpit hat das Display</string>
+    <string name="mirror_state_cluster_owns_body">Gerade läuft der originale Drehzahlmesser. Fordere das Display an, um es hier zu spiegeln und zu bedienen.</string>
+    <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Drück das Steuerkreuz am Lenker: Das hat es schon öfter freigegeben und blendet eine Warnung aus, falls das Cockpit gerade eine zeigt. Fordere das Display danach neu an.</string>
+    <string name="mirror_state_request_handover">Display übernehmen</string>
+    <string name="mirror_state_handover_pending">Warten auf das Cockpit…</string>
+    <string name="mirror_state_modal_active">Ein Hinweis hat die Eingabe; die Tasten der Seite sind inaktiv.</string>
+    <string name="mirror_state_trail_separator"> › </string>
+
+    <!-- Dashboard mirror: fate of the last frame written to the cluster -->
+    <string name="mirror_delivery_in_flight">Senden…</string>
+    <string name="mirror_delivery_confirmed">Im Cockpit zu sehen</string>
+    <string name="mirror_delivery_handover_unconfirmed">Gesendet, aber das Cockpit hat die Übergabe des Displays nicht bestätigt</string>
+    <string name="mirror_delivery_rejected">Abgelehnt (Status %1$d, Byte %2$s) – das Cockpit zeigt noch die vorige Seite</string>
+    <string name="mirror_delivery_timed_out">Keine Antwort vom Cockpit – es zeigt vielleicht noch die vorige Seite</string>
+    <string name="mirror_delivery_error_position_unknown">unbekannt</string>
+
+    <!-- Dashboard mirror: content descriptions -->
+    <string name="cd_mirror_card">Spiegelung des Motorrad-Cockpits</string>
+    <string name="cd_mirror_action">%1$s. Sendet den Tastendruck ans Cockpit.</string>
+    <string name="cd_mirror_action_disabled">%1$s. Gerade nicht verfügbar.</string>
+
+    <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
+    <string name="speech_pause">.</string>
+    <string name="speech_weather_forecast_message">Das Wetter in %1$s</string>
+    <string name="speech_weather_forecast_message_help">Drück Auswahl für die Vorhersage.</string>
+    <string name="speech_weather_forecast_line">In %1$s, %2$s, %3$s</string>
+    <string name="speech_weather_current_line">Jetzt, %1$s, %2$s</string>
+    <string name="speech_message_read">%1$s</string>
+    <string name="speech_message_read_summary">Zusammenfassung: %1$s</string>
+    <string name="speech_message_read_help">Drück Auswahl zum Antworten. Drück Zurück zum Verwerfen.</string>
+    <string name="speech_message_prompt">Nachricht von %1$s über %2$s. Soll ich sie vorlesen?</string>
+    <string name="speech_message_prompt_help">Drück Auswahl zum Anhören. Drück Zurück zum Verwerfen.</string>
+    <string name="speech_message_confirm">%1$s</string>
+    <string name="speech_message_confirm_help">Drück Auswahl zum Senden. Drück Zurück zum Abbrechen.</string>
+    <string name="speech_message_prompt_short">Nachricht von %1$s. Soll ich sie vorlesen?</string>
+    <string name="speech_call_confirm">%1$s</string>
+    <string name="speech_call_confirm_help">Drück Auswahl zum Anrufen.</string>
+    <string name="speech_call_ringing">Anruf von %1$s</string>
+    <string name="speech_call_ringing_unknown">Eingehender Anruf</string>
+    <string name="speech_call_ringing_help">Drück Auswahl zum Annehmen. Drück Zurück zum Ablehnen.</string>
+    <string name="speech_nav_confirm">%1$s</string>
+    <string name="speech_nav_confirm_help">Ziel: %1$s. Für genaue Ziele nenne Straße und Ort. Drück Auswahl zum Navigieren oder Zurück für einen neuen Versuch.</string>
+    <string name="speech_nav_maneuver">%1$s</string>
+
+    <!-- Carousel Speech -->
+    <string name="speech_root_weather">Wetter, %1$s, %2$s</string>
+    <string name="speech_root_weather_help">Drück Auswahl, um die Vorhersage zu hören.</string>
+    <string name="speech_root_weather_empty">Wetter, keine Daten</string>
+    <string name="speech_root_weather_empty_help">Drück Auswahl, um es abzurufen.</string>
+    <string name="speech_root_navigation">Navigation</string>
+    <string name="speech_root_navigation_help">Drück Auswahl, um ein Ziel zu suchen.</string>
+    <string name="speech_root_navigation_guiding">Navigation, Zielführung läuft</string>
+    <string name="speech_root_navigation_guiding_help">Drück Auswahl, um die Anweisung zu wiederholen.</string>
+    <string name="speech_root_call">Telefon</string>
+    <string name="speech_root_call_help">Drück Auswahl, um anzurufen.</string>
+    <string name="speech_root_message_unread">Nachrichten, Nachricht von %1$s</string>
+    <string name="speech_root_message_unread_help">Drück Auswahl zum Anhören.</string>
+    <string name="speech_root_message">Nachrichten</string>
+    <string name="speech_root_message_help">Drück Auswahl, um eine Nachricht zu schreiben.</string>
+    <string name="speech_root_music_playing">Musik, es läuft %1$s</string>
+    <string name="speech_root_music_playing_help">Drück Auswahl für die Wiedergabesteuerung.</string>
+    <string name="speech_root_music">Musik</string>
+    <string name="speech_root_music_help">Drück Auswahl zum Abspielen.</string>
+    <string name="speech_root_volume">Lautstärke</string>
+    <string name="speech_root_volume_help">Drück Auswahl zum Einstellen.</string>
+
+    <!-- Submenu Speech -->
+    <string name="speech_menu_title">%1$s</string>
+    <string name="speech_call_menu_voice">Anruf per Sprache</string>
+    <string name="speech_call_menu_voice_help">Drück Auswahl und sag einen Namen.</string>
+    <string name="speech_call_menu_voice_disabled">Anruf per Sprache, nicht verfügbar</string>
+    <string name="speech_call_menu_favorites">Favoriten</string>
+    <string name="speech_call_menu_favorites_help">Drück Auswahl, um einen Kontakt zu wählen.</string>
+    <string name="speech_call_menu_favorites_empty">Favoriten, leer</string>
+    <string name="speech_message_menu_voice">Nachricht diktieren</string>
+    <string name="speech_message_menu_voice_help">Drück Auswahl und sag, wem du schreiben willst.</string>
+    <string name="speech_message_menu_voice_disabled">Nachricht diktieren, nicht verfügbar</string>
+    <string name="speech_message_menu_favorites">Favoriten</string>
+    <string name="speech_message_menu_favorites_help">Drück Auswahl, um einen Kontakt zu wählen.</string>
+    <string name="speech_message_menu_favorites_empty">Favoriten, leer</string>
+    <string name="speech_nav_menu_voice">Sprachsuche</string>
+    <string name="speech_nav_menu_voice_help">Drück Auswahl und sag das Ziel.</string>
+
+    <!-- Music & Volume Speech -->
+    <string name="speech_music_live">Musikplayer</string>
+    <string name="speech_music_live_help">Auswahl, nächster Titel. Zurück, Pause. Hoch und runter, Lautstärke.</string>
+    <string name="speech_music_loading">Musik wird geöffnet</string>
+    <string name="speech_music_error">Die Musik-App reagiert nicht</string>
+    <string name="speech_music_error_help">Drück Zurück zum Verlassen.</string>
+    <string name="speech_volume_level">Lautstärke, %1$s</string>
+    <string name="speech_volume_level_help">Hoch macht lauter, runter macht leiser.</string>
+    <string name="speech_volume_muted">Lautstärke, stumm</string>
+    <string name="speech_volume_muted_help">Hoch macht lauter, runter macht leiser.</string>
+
+    <!-- Voice Error/Result Pages Speech -->
+    <string name="speech_voice_nothing_understood">Das habe ich nicht verstanden</string>
+    <string name="speech_voice_nothing_understood_help">Drück Zurück für einen neuen Versuch.</string>
+    <string name="speech_nav_nothing_understood">Das habe ich nicht verstanden</string>
+    <string name="speech_nav_nothing_understood_help">Drück Auswahl für einen neuen Versuch oder Zurück zum Verlassen.</string>
+    <string name="speech_voice_failed">Ich konnte nicht zuhören</string>
+    <string name="speech_voice_failed_help">Drück Zurück für einen neuen Versuch.</string>
+    <string name="speech_voice_mic_needs_app">Das Mikrofon ist aus. Öffne OpenSAB auf dem Handy, um es einzuschalten.</string>
+    <string name="speech_nav_failed_help">Drück Auswahl für einen neuen Versuch oder Zurück zum Verlassen.</string>
+    <string name="speech_voice_no_match">Ich finde %1$s nicht</string>
+    <string name="speech_voice_no_match_help">Drück Zurück für einen neuen Versuch.</string>
+    <string name="speech_call_not_placed">Anruf bei %1$s fehlgeschlagen</string>
+    <string name="speech_call_not_placed_help">Drück Zurück für einen neuen Versuch.</string>
+    <string name="speech_message_choosing_reply">%1$s</string>
+    <string name="speech_message_choosing_reply_help">Drück Auswahl zum Senden.</string>
+    <string name="speech_message_sent">Nachricht gesendet</string>
+    <string name="speech_message_not_sent">Nachricht konnte nicht gesendet werden</string>
+    <string name="speech_message_not_sent_help">Drück Auswahl für einen neuen Versuch.</string>
+    <string name="speech_reply_not_sent_help">Drück Zurück für einen neuen Versuch.</string>
+    <string name="speech_nav_no_app_available">Keine Karten-App verfügbar</string>
+    <string name="speech_nav_no_app_available_help">Drück Zurück zum Verlassen.</string>
+    <string name="speech_nav_ambiguous_query">Ich finde dieses Ziel nicht eindeutig</string>
+    <string name="speech_nav_ambiguous_query_help">Drück Zurück zum Verlassen.</string>
+    <string name="speech_nav_unlock_phone">Entsperre dein Handy, um die Route zu starten</string>
+    <string name="speech_nav_unlock_phone_help">Drück Zurück zum Verlassen.</string>
+
+    <!-- Speech: one word per SpeechWord, keyed on WeatherConditionType and not on the WMO caption -->
+    <string name="speech_word_weather_sunny">sonnig</string>
+    <string name="speech_word_weather_clear">klar</string>
+    <string name="speech_word_weather_cloudy">bewölkt</string>
+    <string name="speech_word_weather_sun_and_cloud">teilweise bewölkt</string>
+    <string name="speech_word_weather_rain">Regen</string>
+    <string name="speech_word_weather_storm">Gewitter</string>
+    <string name="speech_word_weather_snow">Schnee</string>
+    <string name="speech_word_weather_fog">Nebel</string>
+    <string name="speech_word_weather_unknown">Wetter unbekannt</string>
+    <string name="speech_word_nav_straight">weiter geradeaus</string>
+    <string name="speech_word_nav_turn_slight_left">links halten</string>
+    <string name="speech_word_nav_turn_left">links abbiegen</string>
+    <string name="speech_word_nav_turn_sharp_left">scharf links abbiegen</string>
+    <string name="speech_word_nav_turn_slight_right">rechts halten</string>
+    <string name="speech_word_nav_turn_right">rechts abbiegen</string>
+    <string name="speech_word_nav_turn_sharp_right">scharf rechts abbiegen</string>
+    <string name="speech_word_nav_uturn">bitte wenden</string>
+    <string name="speech_word_nav_roundabout">im Kreisverkehr</string>
+    <string name="speech_word_nav_destination">Ziel erreicht</string>
+    <string name="speech_word_menu_phone">Telefon</string>
+    <string name="speech_word_menu_messages">Nachrichten</string>
+    <string name="speech_word_menu_navigation">Navigation</string>
+
+    <!-- Speech: one plural per SpeechQuantity. The unit is not spoken: the rider chose the scale and just read it -->
+    <plurals name="speech_quantity_hours">
+        <item quantity="one">%d Stunde</item>
+        <item quantity="other">%d Stunden</item>
+    </plurals>
+    <plurals name="speech_quantity_degrees">
+        <item quantity="one">%d Grad</item>
+        <item quantity="other">%d Grad</item>
+    </plurals>
+    <plurals name="speech_quantity_percent">
+        <item quantity="one">%d Prozent</item>
+        <item quantity="other">%d Prozent</item>
+    </plurals>
+
+    <string-array name="default_quick_replies">
+        <item>Bin unterwegs</item>
+        <item>Kann gerade nicht reden</item>
+        <item>OK</item>
+        <item>Ich ruf dich später an</item>
+    </string-array>
+
+    <string name="cluster_header_weather">Wetter</string>
+    <string name="cluster_header_navigation">Navigation</string>
+    <string name="cluster_header_phone">Telefon</string>
+    <string name="cluster_header_messages">Nachrichten</string>
+    <string name="cluster_header_music">Musik</string>
+    <string name="cluster_header_volume">Lautstärke</string>
+    <string name="cluster_header_nav_short">Navi</string>
+    <string name="cluster_empty_call">Kein Anruf</string>
+    <string name="cluster_empty_data">Keine Daten</string>
+    <string name="cluster_empty_messages">Keine Nachrichten</string>
+    <string name="cluster_empty_navigation">Keine Navigation</string>
+    <string name="cluster_call_ringing">Eingehend</string>
+    <string name="cluster_call_in_call">Im Gespräch</string>
+    <string name="cluster_call_ended">Beendet</string>
+    <string name="cluster_call_calling">Rufe an...</string>
+    <string name="cluster_call_failed">Anruf fehlgeschlagen</string>
+    <string name="cluster_dial_say_a_name">Sag einen Namen</string>
+    <string name="cluster_dial_not_in_contacts">Nicht in Kontakten</string>
+    <string name="cluster_phone_kind_mobile">Mobil</string>
+    <string name="cluster_phone_kind_home">Privat</string>
+    <string name="cluster_phone_kind_work">Arbeit</string>
+    <string name="cluster_phone_kind_main">Hauptnummer</string>
+    <string name="cluster_phone_kind_other">Andere</string>
+    <string name="cluster_call_menu_by_voice">Per Sprache</string>
+    <string name="cluster_call_menu_favorites">Favoriten</string>
+    <string name="cluster_message_menu_by_voice">Per Sprache</string>
+    <string name="cluster_message_menu_favorites">Favoriten</string>
+    <string name="cluster_reply_say_your_message">Sag deine Nachricht</string>
+    <string name="cluster_reply_sending">Senden...</string>
+    <string name="cluster_reply_sent">Gesendet</string>
+    <string name="cluster_reply_not_sent">Nicht gesendet</string>
+    <string name="cluster_volume_mute">Stumm</string>
+    <string name="cluster_nav_menu_voice_search">Sprachsuche</string>
+    <string name="cluster_nav_voice_listening">Ich höre zu...</string>
+    <string name="cluster_nav_launching">Route startet...</string>
+    <string name="cluster_nav_voice_nothing_understood">Nichts verstanden</string>
+    <string name="cluster_nav_voice_no_app">Keine Navi-App</string>
+    <string name="cluster_nav_voice_ambiguous">Am Handy auswählen</string>
+    <string name="cluster_nav_voice_unlock_phone">Handy entsperren</string>
+    <string name="cluster_listen_nothing_understood">Nicht verstanden</string>
+    <string name="cluster_listen_no_permission">Mikrofon nicht erlaubt</string>
+    <string name="cluster_listen_no_recognizer">Keine Spracheingabe</string>
+    <string name="cluster_listen_network">Kein Netz</string>
+    <string name="cluster_listen_audio">Mikrofonfehler</string>
+    <string name="cluster_listen_server">Sprachdienst gestört</string>
+    <string name="cluster_listen_client">Fehler bei Spracheingabe</string>
+    <string name="cluster_listen_busy">Mikrofon belegt</string>
+    <string name="cluster_listen_language">Sprache nicht unterstützt</string>
+    <string name="cluster_listen_unknown">Zuhören nicht möglich</string>
+    <string name="cluster_listen_open_app">OpenSAB öffnen (Mikro)</string>
+    <string name="cluster_loading">Lädt</string>
+    <string name="cluster_music_error">App-Fehler</string>
+
+    <string name="cluster_weather_clear">Klar</string>
+    <string name="cluster_weather_mainly_clear">Meist klar</string>
+    <string name="cluster_weather_partly_cloudy">Teilweise bewölkt</string>
+    <string name="cluster_weather_overcast">Bedeckt</string>
+    <string name="cluster_weather_fog">Nebel</string>
+    <string name="cluster_weather_rime_fog">Reifnebel</string>
+    <string name="cluster_weather_drizzle">Nieselregen</string>
+    <string name="cluster_weather_freezing_drizzle">Gefrierender Niesel</string>
+    <string name="cluster_weather_rain">Regen</string>
+    <string name="cluster_weather_freezing_rain">Gefrierender Regen</string>
+    <string name="cluster_weather_snow">Schnee</string>
+    <string name="cluster_weather_snow_grains">Schneegriesel</string>
+    <string name="cluster_weather_rain_showers">Regenschauer</string>
+    <string name="cluster_weather_snow_showers">Schneeschauer</string>
+    <string name="cluster_weather_thunderstorm">Gewitter</string>
+    <string name="cluster_weather_thunderstorm_with_hail">Gewitter mit Hagel</string>
+    <string name="cluster_weather_unknown">Unbekannt</string>
+    <string name="rides_title">Fahrten</string>
+    <string name="rides_cd_stats">Statistik</string>
+    <string name="rides_search_hint">Titel und Notizen durchsuchen</string>
+    <string name="rides_filter_favorites">Favoriten</string>
+    <string name="rides_filter_all_bikes">Alle Motorräder</string>
+    <string name="rides_header_month">Dieser Monat</string>
+    <string name="rides_header_year">Dieses Jahr</string>
+    <plurals name="rides_count">
+        <item quantity="one">%d Fahrt</item>
+        <item quantity="other">%d Fahrten</item>
+    </plurals>
+    <string name="rides_moving">%s in Fahrt</string>
+    <string name="rides_empty_title">Noch keine Fahrten</string>
+    <string name="rides_empty_body">Jedes Mal, wenn sich das Motorrad verbindet, zeichnet OpenSAB die Strecke auf diesem Handy auf. Sie bleibt hier, außer du exportierst sie.</string>
+    <string name="rides_empty_off">Das Fahrtenbuch ist aus. Schalte es unter Einstellungen › Fahrtenbuch ein.</string>
+    <string name="rides_no_match">Keine passende Fahrt</string>
+    <plurals name="rides_selected">
+        <item quantity="one">%d ausgewählt</item>
+        <item quantity="other">%d ausgewählt</item>
+    </plurals>
+    <string name="rides_export">Exportieren</string>
+    <string name="rides_delete">Löschen</string>
+    <string name="rides_cd_clear_selection">Auswahl aufheben</string>
+    <plurals name="rides_delete_title">
+        <item quantity="one">%d Fahrt löschen?</item>
+        <item quantity="other">%d Fahrten löschen?</item>
+    </plurals>
+    <string name="rides_delete_body">Wird sofort vom Handy gelöscht. Einen Papierkorb gibt es nicht.</string>
+    <string name="rides_delete_single_title">Diese Fahrt löschen?</string>
+    <string name="rides_export_failed">Export fehlgeschlagen</string>
+    <string name="rides_live_recording">Aufzeichnung · %1$s · %2$s</string>
+    <string name="rides_live_waiting">Aufzeichnung · warten auf GPS</string>
+    <string name="rides_live_needs_app">Öffne die App einmal, um diese Fahrt aufzuzeichnen</string>
+    <string name="rides_detail_distance">Distanz</string>
+    <string name="rides_detail_duration">Dauer</string>
+    <string name="rides_detail_moving">In Fahrt</string>
+    <string name="rides_detail_average">Ø-Tempo</string>
+    <string name="rides_detail_max_speed">Höchsttempo</string>
+    <string name="rides_detail_climb">Anstieg</string>
+    <string name="rides_detail_descent">Abstieg</string>
+    <string name="rides_detail_max_altitude">Höchster Punkt</string>
+    <string name="rides_detail_stops">Stopps</string>
+    <string name="rides_detail_curves">Kurven</string>
+    <string name="rides_detail_curviness">Kurvigkeit</string>
+    <string name="rides_detail_curviness_value">%d° Kurven/km</string>
+    <string name="rides_detail_lean_left">Schräglage links (gesch.)</string>
+    <string name="rides_detail_lean_right">Schräglage rechts (gesch.)</string>
+    <string name="rides_detail_speed_chart">Tempo</string>
+    <string name="rides_detail_altitude_chart">Höhe</string>
+    <string name="rides_detail_segments">Abschnitte</string>
+    <string name="rides_detail_gap">Lücke von %s</string>
+    <string name="rides_detail_splits">Zwischenzeiten</string>
+    <string name="rides_detail_weather">Wetter</string>
+    <string name="rides_detail_weather_value">%1$d °C am Start, %2$d bis %3$d °C</string>
+    <string name="rides_detail_events">Ereignisse</string>
+    <string name="rides_detail_notes">Zusammenfassung</string>
+    <string name="rides_detail_unsupported">Ein Teil dieser Fahrt wurde mit einer neueren Version aufgezeichnet und kann nicht angezeigt werden.</string>
+    <string name="rides_detail_missing">Diese Fahrt gibt es nicht mehr.</string>
+
+    <string name="rides_color_speed">Tempo</string>
+    <string name="rides_color_altitude">Höhe</string>
+    <string name="rides_color_lean">Schräglage</string>
+    <string name="rides_cd_back">Zurück</string>
+    <string name="rides_cd_favorite">Favorit</string>
+    <string name="rides_cd_more">Weitere Aktionen</string>
+    <string name="rides_action_rename">Umbenennen</string>
+    <string name="rides_action_notes">Zusammenfassung bearbeiten</string>
+    <string name="rides_action_export_gpx">Als GPX exportieren</string>
+    <string name="rides_action_export_geojson">Als GeoJSON exportieren</string>
+    <string name="rides_action_export_csv">Als CSV exportieren</string>
+    <string name="rides_action_open_in">Öffnen in…</string>
+    <string name="rides_action_join">Mit der vorigen Fahrt verbinden</string>
+    <string name="rides_action_split">Als eigene Fahrt abtrennen</string>
+    <string name="rides_action_delete">Fahrt löschen</string>
+    <string name="rides_rename_title">Fahrt umbenennen</string>
+    <string name="rides_save">Speichern</string>
+    <string name="rides_marker_call_incoming">Eingehender Anruf</string>
+    <string name="rides_marker_call_answered">Anruf angenommen</string>
+    <string name="rides_marker_call_outgoing">Ausgehender Anruf</string>
+    <string name="rides_marker_message_read">Nachricht gelesen</string>
+    <string name="rides_marker_message_sent">Nachricht gesendet</string>
+    <string name="rides_marker_nav_started">Navigation gestartet</string>
+    <string name="rides_marker_nav_ended">Navigation beendet</string>
+    <string name="rides_marker_track_changed">Titelwechsel</string>
+    <string name="rides_marker_link_lost">Verbindung zum Motorrad verloren</string>
+    <string name="rides_marker_gnss_gap">Eine Weile kein GPS</string>
+    <string name="rides_marker_gnss_disabled">Standort ausgeschaltet</string>
+    <string name="rides_marker_needs_app">Keine Aufzeichnung, bis die App geöffnet wurde</string>
+    <string name="rides_marker_low_battery">Akku schwach</string>
+    <string name="rides_event_weather">%1$d °C, %2$s</string>
+    <string name="rides_event_sampling">GPS-Rate geändert</string>
+    <string name="rides_stats_title">Statistik</string>
+    <string name="rides_stats_week">Wochen</string>
+    <string name="rides_stats_month">Monate</string>
+    <string name="rides_stats_year">Jahre</string>
+    <string name="rides_stats_by_bike">Distanz pro Motorrad</string>
+    <string name="rides_stats_records">Rekorde</string>
+    <string name="rides_stats_longest">Längste</string>
+    <string name="rides_stats_most_climb">Größter Anstieg</string>
+    <string name="rides_stats_fastest">Höchsttempo</string>
+    <string name="rides_stats_most_lean">Größte Schräglage (gesch.)</string>
+    <string name="rides_stats_curviest">Kurvigste (Kurvengrad pro km)</string>
+    <string name="rides_stats_all">Alle meine Fahrten</string>
+    <string name="rides_stats_empty">Fahr ein bisschen, dann tauchen hier die Zahlen auf.</string>
+    <string name="rides_channel_name">Gespeicherte Fahrten</string>
+    <string name="rides_channel_desc">Eine Meldung, wenn eine Fahrt gespeichert wurde</string>
+    <string name="rides_saved_title">Fahrt gespeichert</string>
+    <string name="rides_chip_starting">Fahrtenbuch bereit</string>
+    <string name="rides_chip_off">Fahrtenbuch aus</string>
+    <string name="rides_chip_needs_precise">Fahrten brauchen den genauen Standort</string>
+    <string name="rides_chip_allow">Erlauben</string>
+    <string name="rides_chip_cd_switch">Fahrten aufzeichnen</string>
+    <string name="settings_rides_title">Fahrtenbuch</string>
+    <string name="settings_rides_open">Einstellungen fürs Fahrtenbuch</string>
+    <string name="settings_rides_open_on">An: Jede Sitzung zeichnet ihre Strecke auf diesem Handy auf</string>
+    <string name="settings_rides_open_off">Aus: Nichts wird aufgezeichnet</string>
+    <string name="settings_rides_enabled">Fahrten aufzeichnen</string>
+    <string name="settings_rides_enabled_desc">Zeichnet die Strecke auf, solange das Motorrad verbunden ist. Sie bleibt auf dem Handy, außer du exportierst sie. Ausschalten beendet die Aufzeichnung und löscht nichts.</string>
+    <string name="settings_rides_gnss">GPS-Rate</string>
+    <string name="settings_rides_gnss_precise">Präzise: jede Sekunde, immer</string>
+    <string name="settings_rides_gnss_balanced">Ausgewogen: jede Sekunde, im Stand seltener</string>
+    <string name="settings_rides_gnss_saver">Sparsam: alle 3 s oder 10 m</string>
+    <string name="settings_rides_merge">Sitzungen zu einer Fahrt verbinden</string>
+    <string name="settings_rides_merge_value">Bis zu %d min Abstand</string>
+    <string name="settings_rides_merge_never">Nicht verbinden</string>
+    <string name="settings_rides_retention">Fahrten behalten</string>
+    <string name="settings_rides_retention_forever">Für immer</string>
+    <string name="settings_rides_retention_one_year">Ein Jahr</string>
+    <string name="settings_rides_retention_two_years">Zwei Jahre</string>
+    <string name="settings_rides_units">Einheiten</string>
+    <string name="settings_rides_units_km">Kilometer</string>
+    <string name="settings_rides_units_mi">Meilen</string>
+    <string name="settings_rides_notify">Melden, wenn eine Fahrt gespeichert wurde</string>
+    <string name="settings_rides_notify_desc">Zeigt Distanz und Zeit. Tippe darauf, um die Fahrt zu öffnen</string>
+    <string name="settings_rides_privacy">Datenschutz beim Export</string>
+    <string name="settings_rides_trim">Anfang und Ende kürzen</string>
+    <string name="settings_rides_trim_value">%d m</string>
+    <string name="settings_rides_trim_none">Keine Kürzung: Exporte enthalten die ganze Strecke</string>
+    <string name="settings_rides_zones">Private Zonen</string>
+    <string name="settings_rides_zones_empty">Noch keine. Öffne dafür eine Fahrt und wähle im Menü, dass Start oder Ende verborgen wird.</string>
+    <string name="settings_rides_zone">%1$.4f, %2$.4f · %3$d m</string>
+    <string name="settings_rides_zone_remove">Zone entfernen</string>
+    <string name="settings_rides_storage">Speicher</string>
+    <string name="settings_rides_storage_value">%1$s · %2$s</string>
+    <string name="settings_rides_delete_all">Gesamtes Fahrtenbuch löschen</string>
+    <string name="settings_rides_delete_all_confirm_title">Gesamtes Fahrtenbuch löschen?</string>
+    <string name="settings_rides_delete_all_desc">Alle Fahrten, sofort und endgültig</string>
+    <string name="settings_rides_delete_all_word">LÖSCHEN</string>
+    <string name="settings_rides_delete_all_prompt">Gib zur Bestätigung %s ein</string>
+    <string name="rides_cd_replay">Fahrt abspielen</string>
+    <string name="rides_cd_replay_stop">Wiedergabe der Fahrt beenden</string>
+    <string name="settings_rides_map">Karte</string>
+    <string name="settings_rides_street_map">Straßen auf Fahrtkarten anzeigen</string>
+    <string name="settings_rides_street_map_desc">Die Straßen kommen von OpenFreeMap, die Satellitenbilder von EOX, wenn du sie auswählst; beides wird nur geladen, wenn du eine Karte öffnest. Die Aufzeichnung lädt nie etwas herunter. Ist das aus, siehst du nur die Strecke.</string>
+    <string name="rides_precise_title">Fahrten werden nicht aufgezeichnet</string>
+    <string name="rides_precise_ask">Um deine Fahrten bei verbundenem Motorrad aufzuzeichnen, braucht das Fahrtenbuch den genauen Standort.</string>
+    <string name="rides_precise_upgrade">Der Standort ist auf ungefähr gestellt. Das reicht fürs Wetter, aber nicht für eine Strecke. Stell ihn auf genau, um deine Fahrten aufzuzeichnen.</string>
+    <string name="rides_precise_settings">Android fragt nicht noch einmal. Öffne in den Einstellungen von OpenSAB Berechtigungen, dann Standort, und schalte Genauen Standort verwenden ein.</string>
+    <string name="rides_precise_allow">Genauen Standort erlauben</string>
+    <string name="rides_precise_open_settings">Einstellungen öffnen</string>
+    <string name="rides_precise_notice_title">Neu: Fahrtenbuch</string>
+    <string name="rides_precise_notice">OpenSAB zeichnet deine Fahrten jetzt auf diesem Handy auf, solange das Motorrad verbunden ist. Sie verlassen es nie, außer du exportierst sie. In den Einstellungen kannst du das ausschalten.</string>
+    <string name="rides_precise_not_now">Nicht jetzt</string>
+    <string name="rides_detail_split_time">Zeit</string>
+    <string name="rides_detail_split_climb">Anstieg</string>
+    <string name="rides_chart_max">max. %1$s</string>
+    <string name="rides_live_gnss_off">Standort ist aus: zum Aufzeichnen einschalten</string>
+    <string name="rides_detail_curviness_value_miles">%d° Kurven/mi</string>
+    <string name="rides_sheet_expand">Ausklappen</string>
+    <string name="rides_sheet_collapse">Einklappen</string>
+    <string name="rides_sheet_peek">Eingeklappt</string>
+    <string name="rides_sheet_half">Halb geöffnet</string>
+    <string name="rides_sheet_full">Ausgeklappt</string>
+    <string name="rides_cd_recenter">Strecke zentrieren</string>
+    <plurals name="rides_stops_count">
+        <item quantity="one">%d Stopp</item>
+        <item quantity="other">%d Stopps</item>
+    </plurals>
+    <string name="rides_sheet_handle">Bereich mit Fahrtdetails</string>
+    <string name="rides_cd_clear_cursor">Markierung im Diagramm entfernen</string>
+    <string name="rides_cd_map_clear_selection">Auswahl der Fahrt aufheben</string>
+    <string name="rides_cd_map_credits">Kartennachweise</string>
+    <string name="rides_map_credits_title">Kartendaten</string>
+    <string name="rides_map_credits_more">Alle Nachweise und Lizenzen findest du unter Einstellungen › Info › Lizenzen und Nachweise.</string>
+    <string name="rides_map_credits_close">Schließen</string>
+    <string name="settings_credits_title">Lizenzen und Nachweise</string>
+    <string name="settings_credits_desc">Kartendaten, Satellitenbilder, Wetter und die Open-Source-Bibliotheken</string>
+    <string name="settings_credits_maps">Karten</string>
+    <string name="settings_credits_weather">Wetter</string>
+    <string name="settings_credits_libraries">Open-Source-Bibliotheken</string>
+    <string name="settings_credits_app">OpenSAB ist freie Software unter der GNU GPL v3.</string>
+    <string name="rides_detail_split_speed">Ø-Tempo</string>
+    <string name="rides_detail_splits_show">Anzeigen</string>
+    <string name="rides_detail_splits_hide">Ausblenden</string>
+    <string name="rides_cd_split_stop">Stopp in diesem Kilometer</string>
+    <string name="rides_cd_map_show_satellite">Satellit anzeigen</string>
+    <string name="rides_cd_map_show_streets">Straßen anzeigen</string>
+    <string name="rides_detail_curviness_short">%d°/km</string>
+    <string name="rides_detail_curviness_short_miles">%d°/mi</string>
+    <string name="rides_cd_share">Teilen</string>
+    <string name="rides_share_title">Fahrt teilen</string>
+    <string name="rides_share_privacy">Datenschutz</string>
+    <string name="rides_share_trim">Anfang und Ende kürzen</string>
+    <string name="rides_share_trim_on">%d m an beiden Enden weniger, bei jedem Export</string>
+    <string name="rides_share_trim_off">Die Strecke wird vollständig geteilt</string>
+    <string name="rides_share_hide_start">Private Zone am Start</string>
+    <string name="rides_share_hide_end">Private Zone am Ziel</string>
+    <string name="rides_share_zone_desc">Im Umkreis von %d m wird nichts exportiert, bei keiner Fahrt</string>
+    <string name="rides_share_files">Dateien</string>
+    <string name="rides_cd_search">Fahrten suchen</string>
+    <string name="rides_cd_search_close">Suche schließen</string>
+    <string name="rides_header_year_line">Dieses Jahr: %1$s · %2$s</string>
+    <string name="rides_precise_short">Der genaue Standort fehlt.</string>
+    <string name="rides_precise_allow_short">Erlauben</string>
+    <string name="rides_precise_open_settings_short">Einstellungen</string>
+    <string name="rides_stats_explore">Erkunden</string>
+    <string name="rides_stats_records_note">Aus allen Fahrten, egal welcher Zeitraum oben gewählt ist</string>
+    <string name="settings_rides_merge_min">Nicht verbinden</string>
+    <string name="settings_rides_merge_max">60 min</string>
+    <string name="settings_rides_retention_confirm_title">Ältere Fahrten löschen?</string>
+    <string name="settings_rides_retention_confirm_body">Ältere Fahrten werden jetzt gelöscht und können nicht wiederhergestellt werden.</string>
+    <string name="settings_rides_retention_confirm">Löschen</string>
+    <string name="settings_rides_off_hint">Schalte die Aufzeichnung ein, um das zu ändern.</string>
+    <string name="rides_detail_lean_dial_title">Max. Schräglage (gesch.)</string>
+    <string name="rides_detail_lean_left_short">Links</string>
+    <string name="rides_detail_lean_right_short">Rechts</string>
+    <string name="rides_cd_lean_dial">Geschätzte maximale Schräglage: %1$s links, %2$s rechts</string>
+    <string name="rides_highlight_lean_left">%d° L</string>
+    <string name="rides_highlight_lean_right">%d° R</string>
+    <string name="rides_cd_chart">%1$s: Minimum %2$s, Maximum %3$s</string>
+    <string name="rides_cd_stats_bars">Diagramm der Distanz pro Zeitraum, Maximum %1$s</string>
+    <string name="rides_cd_replay_pause">Wiedergabe der Fahrt pausieren</string>
+    <string name="rides_cd_replay_resume">Wiedergabe der Fahrt fortsetzen</string>
+    <string name="rides_share_image">Bild</string>
+    <string name="rides_postcard_title">Fahrtkarte</string>
+    <string name="rides_postcard_desc">Bild mit Streckenverlauf, wichtigsten Werten und Höhenprofil</string>
+    <string name="rides_postcard_share">Bild teilen</string>
+    <string name="rides_record_longest">Längste Fahrt</string>
+    <string name="rides_record_most_climb">Größter Anstieg</string>
+    <string name="rides_record_fastest">Schnellste</string>
+    <string name="rides_record_most_lean">Größte Schräglage</string>
+    <string name="rides_record_curviest">Kurvigste</string>
+    <string name="rides_map_open_ride">Fahrt öffnen</string>
+    <string name="rides_action_add_note">Zusammenfassung schreiben</string>
+    <string name="rides_postcard_add_photo">Foto hinzufügen</string>
+    <string name="rides_postcard_remove_photo">Foto entfernen</string>
+    <string name="rides_zone_remove_title">Private Zone entfernen?</string>
+    <plurals name="rides_zone_remove_body">
+        <item quantity="one">Diese Zone verbirgt den Ort in den Exporten aller Fahrten, nicht nur dieser.</item>
+        <item quantity="other">Diese %d Zonen verbergen den Ort in den Exporten aller Fahrten, nicht nur dieser.</item>
+    </plurals>
+    <string name="rides_zone_remove_other_end">Sie deckt auch das andere Ende dieser Fahrt ab, das dann ebenfalls sichtbar wird.</string>
+    <string name="rides_zone_remove_confirm">Entfernen</string>
+
+    <string name="settings_ai_download_ok">Lokales KI-Modell heruntergeladen und geprüft</string>
+    <string name="settings_ai_download_failed">Download des Modells fehlgeschlagen</string>
+    <string name="settings_ai_device_summary">%1$d GB RAM · %2$s · %3$s frei · %4$s</string>
+    <string name="settings_ai_tier_unsupported">Nicht unterstützt</string>
+    <string name="settings_ai_tier_light">Leichte Klasse</string>
+    <string name="settings_ai_tier_standard">Standardklasse</string>
+    <string name="settings_ai_tier_high">Klasse mit viel RAM</string>
+    <string name="settings_ai_catalog_section">Empfohlene Modelle</string>
+    <string name="settings_ai_catalog_desc">Modelle mit offener Lizenz werden direkt mit SHA-256-Prüfung geladen. Zugangsbeschränkte Modelle öffnen sich im Browser und werden von Hand importiert.</string>
+    <string name="settings_ai_recommended_badge">Empfohlen</string>
+    <string name="settings_ai_catalog_meta">%1$s · mind. %2$d GB RAM · %3$s</string>
+    <string name="settings_ai_download_button">Herunterladen</string>
+    <string name="settings_ai_open_page_button">Seite öffnen</string>
+    <string name="settings_ai_download_progress">Download %1$s / %2$s…</string>
+    <string name="settings_ai_verifying_checksum">SHA-256-Prüfsumme wird geprüft…</string>
+    <string name="settings_ai_metered_title">Über mobile Daten herunterladen?</string>
+    <string name="settings_ai_metered_body">%1$s ist %2$s groß. Verbinde dich mit dem WLAN oder mach mit mobilen Daten weiter.</string>
+    <string name="settings_ai_installed_badge">Installiert</string>
+    <string name="settings_ai_test_button">Modell testen</string>
+    <string name="settings_ai_test_running">Test auf dem Gerät läuft…</string>
+    <string name="settings_ai_test_ok">Modell geprüft · Antwort nach %1$.1f s</string>
+    <string name="settings_ai_test_failed">Das Modell hat nicht geantwortet (RAM oder Datei prüfen)</string>
+
+    <string name="settings_hub_safety_title">Unfallerkennung (eCall)</string>
+    <string name="settings_hub_safety_off">Aus</string>
+    <string name="settings_hub_safety_no_contact">An · Kein Notfallkontakt</string>
+    <string name="settings_hub_safety_on">An · %s</string>
+    <string name="settings_safety_enable_title">Motorradunfälle erkennen</string>
+    <string name="settings_safety_enable_desc">Überwacht beim Fahren den Beschleunigungssensor und startet nach einem heftigen Aufprall einen SOS-Countdown, den du abbrechen kannst</string>
+    <string name="settings_safety_contact_section">Notfallkontakt &amp; Schwelle</string>
+    <string name="settings_safety_contact_name_label">Name des Kontakts</string>
+    <string name="settings_safety_contact_phone_label">Telefon des Notfallkontakts (SMS)</string>
+    <string name="settings_safety_sensitivity_title">Aufprallempfindlichkeit</string>
+    <string name="settings_safety_sensitivity_low">Niedrig (6G)</string>
+    <string name="settings_safety_sensitivity_normal">Normal (4,5G)</string>
+    <string name="settings_safety_sensitivity_high">Hoch (3,5G)</string>
+    <string name="settings_safety_countdown_title">Countdown zum Abbrechen</string>
+    <string name="settings_safety_simulation_section">Gefahrloser Test</string>
+    <string name="settings_safety_simulation_desc">Teste den Countdown und die Warntöne, ohne eine echte SMS zu senden.</string>
+    <string name="settings_safety_simulate_button">Alarm simulieren (keine SMS)</string>
+    <string name="settings_safety_cancel_countdown">Simulierten Alarm abbrechen (%d s)</string>
+    <string name="settings_safety_sending_sos">Notfall-SOS wird gesendet</string>
+    <string name="settings_safety_cancel_real_countdown">Notfall-SOS abbrechen (%d s)</string>
+
+    <string name="settings_hub_garage_title">Garage &amp; Webhooks</string>
+    <string name="settings_hub_garage_off">Aus</string>
+    <string name="settings_hub_garage_on">An · %d Aktionen</string>
+    <string name="settings_garage_enable_title">Garage bei Annäherung anbieten</string>
+    <string name="settings_garage_enable_desc">Zeigt im Cockpit eine Aktion für einen Tastendruck, wenn du dich einer eingerichteten Zone näherst</string>
+    <string name="settings_garage_actions_section">Webhook-Aktionen</string>
+    <string name="settings_garage_empty_desc">Füge einen Home-Assistant- oder lokalen HTTP-Webhook hinzu, um dein Garagentor vom Lenker aus zu öffnen.</string>
+    <string name="settings_garage_add_action">Webhook-Aktion hinzufügen</string>
+    <string name="settings_garage_edit_action">Webhook-Aktion bearbeiten</string>
+    <string name="settings_garage_delete_action">Webhook-Aktion löschen</string>
+    <string name="settings_garage_test_button">Testen</string>
+    <string name="settings_garage_geofence_badge">Zone · %d m</string>
+    <string name="settings_garage_name_label">Name (z. B. Garage zu Hause)</string>
+    <string name="settings_garage_url_label">Webhook-URL (http:// oder https://)</string>
+    <string name="settings_garage_token_label">Bearer-Token (optional, verschlüsselt)</string>
+    <string name="settings_garage_body_label">JSON-Body (optional)</string>
+    <string name="settings_garage_geofence_toggle">Bei Ankunft anbieten (Zone)</string>
+    <string name="settings_garage_lat_label">Breitengrad</string>
+    <string name="settings_garage_lon_label">Längengrad</string>
+    <string name="settings_garage_radius_label">Radius (Meter)</string>
+    <string name="settings_garage_saved_toast">Webhook-Aktion gespeichert</string>
+    <string name="settings_garage_deleted_toast">Webhook-Aktion gelöscht</string>
+    <string name="settings_garage_test_success">Webhook ausgelöst</string>
+    <string name="settings_garage_test_failed">Webhook-Anfrage fehlgeschlagen</string>
+
+    <!-- Self-updater -->
+    <string name="settings_hub_updates_title">App-Updates</string>
+    <string name="settings_updates_current">Aktuelle Version · %s</string>
+    <string name="settings_updates_checking">Suche nach Updates…</string>
+    <string name="settings_updates_up_to_date">Aktuell · %s</string>
+    <string name="settings_updates_available">Update verfügbar · %s</string>
+    <string name="settings_updates_downloading">%s wird heruntergeladen…</string>
+    <string name="settings_updates_verifying">%s wird geprüft…</string>
+    <string name="settings_updates_ready">Bereit zur Installation · %s</string>
+    <string name="settings_updates_error">Prüfung fehlgeschlagen · %s</string>
+
+    <string name="update_banner_available_title">Update verfügbar</string>
+    <string name="update_banner_available_subtitle">%s · Tippe für die Neuerungen</string>
+    <string name="update_banner_downloading_title">%s wird heruntergeladen…</string>
+    <string name="update_banner_verifying_title">%s wird geprüft…</string>
+    <string name="update_banner_ready_title">Update bereit</string>
+    <string name="update_banner_ready_subtitle">SHA-256 geprüft, bereit zur Installation</string>
+    <string name="update_banner_ready_subtitle_archive">APK heruntergeladen &amp; Archiv geprüft</string>
+    <string name="update_download_bytes_of_total">%1$s / %2$s</string>
+    <string name="update_verifying_subtitle">Paketintegrität wird geprüft…</string>
+    <string name="update_checking_subtitle">Verbindung zu GitHub Releases…</string>
+
+    <string name="update_sheet_title_default">App-Updates</string>
+    <string name="update_sheet_title_checking">Suche nach Updates</string>
+    <string name="update_sheet_title_up_to_date">OpenSAB ist aktuell</string>
+    <string name="update_sheet_title_available">Update verfügbar</string>
+    <string name="update_sheet_title_downloading">Update wird heruntergeladen</string>
+    <string name="update_sheet_title_verifying">Paket wird geprüft</string>
+    <string name="update_sheet_title_ready">Bereit zur Installation</string>
+    <string name="update_sheet_title_error">Update fehlgeschlagen</string>
+
+    <string name="update_apk_size_label">APK · %s</string>
+    <string name="update_sha256_verified_badge">SHA-256 geprüft</string>
+    <string name="update_sha256_available_badge">SHA-256</string>
+    <string name="update_archive_verified_badge">APK heruntergeladen &amp; Archiv geprüft</string>
+    <string name="update_release_notes_title">Neuerungen</string>
+    <string name="update_release_notes_empty">Für diese Version gibt es keine Versionshinweise.</string>
+    <string name="update_view_on_github">GitHub</string>
+
+    <string name="update_unknown_sources_title">Installation von Updates erlauben</string>
+    <string name="update_unknown_sources_desc">Android verlangt einmalig eine Berechtigung, damit OpenSAB seine eigenen Updates installieren darf. Schalte „Dieser Quelle vertrauen“ ein und komm dann hierher zurück.</string>
+    <string name="update_unknown_sources_action">Installationsberechtigung öffnen</string>
+    <string name="update_unknown_sources_continue">Erlaube Installationen, um fortzufahren</string>
+
+    <string name="update_up_to_date_desc">Du nutzt die neueste stabile OpenSAB-Version von GitHub.</string>
+    <string name="update_idle_desc">OpenSAB prüft GitHub Releases direkt, ohne Store-Konto und ohne Updater von Dritten.</string>
+
+    <string name="update_action_update">Aktualisieren</string>
+    <string name="update_action_install">Installieren</string>
+    <string name="update_action_install_version">%s installieren</string>
+    <string name="update_action_download_with_size">Update herunterladen (%s)</string>
+    <string name="update_action_cancel_download">Download abbrechen</string>
+    <string name="update_action_later">Nicht jetzt</string>
+    <string name="update_action_check_now">Nach Updates suchen</string>
+    <string name="update_action_retry_download">Download wiederholen</string>
+    <string name="update_action_try_again">Noch mal versuchen</string>
+
+    <string name="update_auto_check_title">Automatisch prüfen</string>
+    <string name="update_auto_check_desc">Prüft GitHub Releases beim Öffnen der App oder nach dem Trennen am Ende einer Fahrt, höchstens einmal am Tag und nie während der Fahrt</string>
+    <string name="update_channel_name">App-Updates</string>
+    <string name="update_channel_desc">Eine stille Meldung, wenn es eine neue OpenSAB-Version gibt</string>
+    <string name="update_notification_title">OpenSAB %1$s verfügbar</string>
+    <string name="update_notification_text">Tippe, um die Neuerungen zu sehen und zu aktualisieren.</string>
+
+    <string name="update_error_network">GitHub ist nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch mal.</string>
+    <string name="update_error_http">GitHub hat HTTP %d gemeldet. Versuch es später noch mal.</string>
+    <string name="update_error_invalid_apk">Die heruntergeladene Datei ist kein gültiges Android-Paket.</string>
+    <string name="update_error_checksum">Integritätsprüfung des Pakets fehlgeschlagen. Der Download wurde zu deiner Sicherheit verworfen.</string>
+    <string name="update_error_storage">Zu wenig freier Speicher für dieses Update.</string>
+    <string name="update_error_unknown">Beim Aktualisieren ist etwas schiefgegangen. Versuch es noch mal.</string>
+    <string name="update_installer_launch_failed">Das Android-Installationsprogramm konnte nicht geöffnet werden.</string>
+</resources>

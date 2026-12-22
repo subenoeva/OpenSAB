@@ -1102,9 +1102,9 @@
     <string name="cluster_garage_failed">Failed</string>
     <string name="cluster_garage_uncertain">Check the door</string>
     <string name="speech_root_garage">Garage</string>
-    <string name="speech_root_garage_help">Press Select to choose an action.</string>
+    <string name="speech_root_garage_help">Press %1$s to choose an action.</string>
     <string name="speech_garage_action">%1$s</string>
-    <string name="speech_garage_action_help">Press Select to trigger it.</string>
+    <string name="speech_garage_action_help">Press %1$s to trigger it.</string>
     <string name="mirror_action_open_garage">Garage</string>
     <string name="mirror_action_switch_music_navigation">Music / Nav</string>
 

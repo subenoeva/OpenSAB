@@ -17,6 +17,7 @@ import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.ColorId
@@ -81,6 +82,10 @@ class GarageMenuPageProvider(
             .filterNotNull()
             .distinctUntilChanged()
             .map { listOf(SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text(it))) }
+
+    /** While a run is up SELECT does nothing, and the voice must not offer it. */
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (run.value == null) request else request.copy(help = SpeechHelp.LEAVE)
 
     override val invalidations: Flow<Unit> = redrawOn(actions, run)
 

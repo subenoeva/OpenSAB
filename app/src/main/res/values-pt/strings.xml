@@ -1124,9 +1124,9 @@
     <string name="cluster_garage_failed">Erro</string>
     <string name="cluster_garage_uncertain">Veja a porta</string>
     <string name="speech_root_garage">Garagem</string>
-    <string name="speech_root_garage_help">Carrega em Selecionar para escolher uma ação.</string>
+    <string name="speech_root_garage_help">Carrega %1$s para escolher uma ação.</string>
     <string name="speech_garage_action">%1$s</string>
-    <string name="speech_garage_action_help">Carrega em Selecionar para a acionar.</string>
+    <string name="speech_garage_action_help">Carrega %1$s para a acionar.</string>
     <string name="mirror_action_open_garage">Garagem</string>
     <string name="mirror_action_switch_music_navigation">Música / Nav</string>
 

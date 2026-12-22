@@ -1124,9 +1124,9 @@
     <string name="cluster_garage_failed">Fehler</string>
     <string name="cluster_garage_uncertain">Tor prüfen</string>
     <string name="speech_root_garage">Garage</string>
-    <string name="speech_root_garage_help">Drück Auswahl, um eine Aktion zu wählen.</string>
+    <string name="speech_root_garage_help">Drück %1$s, um eine Aktion zu wählen.</string>
     <string name="speech_garage_action">%1$s</string>
-    <string name="speech_garage_action_help">Drück Auswahl zum Auslösen.</string>
+    <string name="speech_garage_action_help">Drück %1$s zum Auslösen.</string>
     <string name="mirror_action_open_garage">Garage</string>
     <string name="mirror_action_switch_music_navigation">Musik / Navi</string>
 

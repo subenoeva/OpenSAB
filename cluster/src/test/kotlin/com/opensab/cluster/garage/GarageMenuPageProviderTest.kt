@@ -6,6 +6,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageHttpMethod
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -232,6 +233,16 @@ class GarageMenuPageProviderTest {
             spoken
         )
         assertEquals(listOf(Cue.MOVE, Cue.EDGE), cues)
+    }
+
+    @Test
+    fun `the help offers to fire only while select does`() {
+        val request = SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text("Door"))
+        assertEquals(request, page.helpNow(request))
+
+        run.value = GarageRun(door, GarageRunStatus.SENDING)
+
+        assertEquals(SpeechHelp.LEAVE, page.helpNow(request).help)
     }
 
     @Test

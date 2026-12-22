@@ -53,10 +53,15 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
     private val forwardAgainMeters = scaled(FORWARD_AGAIN_METERS, 0.1)
     private val turnMeters = scaled(TURN_METERS, 0.4)
     private val loopMeters = scaled(LOOP_METERS, 0.25)
-    private val finishMeters = scaled(FINISH_METERS, 0.1)
     private val waypointMeters = scaled(WAYPOINT_METERS, 0.1).coerceAtLeast(MIN_CORRIDOR_METERS)
 
     private val targets = targetsOf(route)
+
+    /** Never the whole last leg: the turn into it is part of the route. */
+    private val finishMeters = minOf(
+        scaled(FINISH_METERS, 0.1),
+        (path.totalMeters - (targets.getOrNull(targets.lastIndex - 1)?.along ?: 0.0)) * FINISH_LEG_SHARE,
+    )
 
     private var locked = false
     private var everLocked = false
@@ -88,7 +93,27 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
     private var courseAnchor: Fix? = null
     private var course: Double? = null
 
+    private val riding = RidingDetector()
+    private var guidance: RouteGuidance? = null
+    private var heardMillis = 0L
+
+    /** Time spent standing with the GPS working, taken off the clock so that it is not a GPS loss. */
+    private var stoodMillis = 0L
+
+    /** While the rider stands, the guidance is the one from where they stopped: only the GPS is moving. */
     override fun onFix(fix: Fix): RouteGuidance {
+        val moving = riding.isRiding(fix)
+        val silence = fix.timeMillis - heardMillis
+        heardMillis = fix.timeMillis
+        val held = guidance
+        if (!moving && held != null) {
+            if (silence < GAP_SECONDS * 1_000) stoodMillis += silence
+            return held
+        }
+        return progress(fix.copy(timeMillis = fix.timeMillis - stoodMillis)).also { guidance = it }
+    }
+
+    private fun progress(fix: Fix): RouteGuidance {
         val position = fix.position
         updateCourse(fix)
         val guidance = when {
@@ -339,6 +364,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         const val PASSED_METERS = 15.0
         const val PASSED_SHARE = 0.2
         const val FINISH_METERS = 60.0
+        const val FINISH_LEG_SHARE = 0.4
         const val SHORT_METERS = 2_000.0
         const val MIN_RIDDEN_METERS = 1_000.0
 

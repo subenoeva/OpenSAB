@@ -274,7 +274,7 @@
     <string name="gpx_route_problem_too_large">Diese Datei ist zu groß, um ihr zu folgen.</string>
     <string name="gpx_route_problem_not_gpx">Das ist keine gültige GPX-Datei.</string>
     <string name="gpx_route_problem_no_route">Diese GPX-Datei enthält weder Track noch Route noch Wegpunkte.</string>
-    <string name="gpx_route_problem_too_small">Diese Route ist zu klein, um ihr zu folgen: Sie passt ganz in 40 m, und das GPS eines Handys kann ihre Punkte nicht unterscheiden.</string>
+    <string name="gpx_route_problem_too_small">Diese Route ist zu klein, um ihr zu folgen: Sie entfernt sich nie 100 m von ihrem Start, und auf so wenig Raum kann das GPS eines Handys nicht erkennen, wo du gerade bist.</string>
     <string name="gpx_route_problem_unreadable">Die Datei konnte nicht gelesen oder gespeichert werden.</string>
 
     <string name="settings_category_messages">Nachrichten</string>

@@ -43,7 +43,8 @@ internal class Rider(private val follower: RouteFollower, private val withCourse
 
     fun gap(seconds: Int) = apply { time += seconds * 1_000L }
 
-    fun fix(place: M): RouteGuidance {
+    /** @param heading the course the receiver measures, by Doppler and not from places that carry noise. */
+    fun fix(place: M, heading: Double? = null): RouteGuidance {
         val from = at
         val moved = from != null && from != place
         time += 1_000
@@ -54,7 +55,7 @@ internal class Rider(private val follower: RouteFollower, private val withCourse
                 latitude = place.position.latitude,
                 longitude = place.position.longitude,
                 speedMps = if (withCourse) (if (moved) 20.0 else 0.0) else null,
-                bearingDegrees = if (withCourse && moved) GeoMath.bearingDegrees(from.position, place.position) else null,
+                bearingDegrees = if (withCourse && moved) heading ?: GeoMath.bearingDegrees(from.position, place.position) else null,
                 horizontalAccuracyMeters = 5.0,
             )
         ).also { seen += it }

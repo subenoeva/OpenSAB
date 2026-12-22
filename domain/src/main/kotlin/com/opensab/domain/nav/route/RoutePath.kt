@@ -54,7 +54,10 @@ internal class RoutePath(private val points: List<LatLon>) {
      * [toleranceMeters] of straight, so the bearing to the next one is worth showing. The line is cut
      * in blocks to bound the work on a hostile file.
      */
-    fun bends(toleranceMeters: Double): List<Double> {
+    fun bends(toleranceMeters: Double): List<Double> = bendIndexes(toleranceMeters).map { cumulative[it] }
+
+    /** [bends] as positions in the list of points, with the first and the last always in. */
+    fun bendIndexes(toleranceMeters: Double): List<Int> {
         val keep = sortedSetOf(0, points.lastIndex)
         var block = 0
         while (block < points.lastIndex) {
@@ -79,7 +82,7 @@ internal class RoutePath(private val points: List<LatLon>) {
             if (last != points.lastIndex) keep += last
             block = last
         }
-        return keep.map { cumulative[it] }
+        return keep.toList()
     }
 
     private fun legAt(alongMeters: Double): Int {

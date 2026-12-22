@@ -276,7 +276,7 @@
     <string name="gpx_route_problem_too_large">This file is too large to follow.</string>
     <string name="gpx_route_problem_not_gpx">This is not a valid GPX file.</string>
     <string name="gpx_route_problem_no_route">This GPX has no track, route or waypoints.</string>
-    <string name="gpx_route_problem_too_small">This route is too small to follow: it all fits within 40 m, and a phone\'s GPS cannot tell its points apart.</string>
+    <string name="gpx_route_problem_too_small">This route is too small to follow: it never gets 100 m away from its start, and in so little ground a phone\'s GPS cannot tell where you are on it.</string>
     <string name="gpx_route_problem_unreadable">The file could not be read or saved.</string>
 
     <string name="settings_category_messages">Messages</string>

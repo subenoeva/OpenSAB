@@ -32,16 +32,26 @@ class NavigationNotificationBus(private val wallClock: () -> Long = System::curr
     var forgottenUntilMillis = Long.MIN_VALUE
         private set
 
-    fun post(instruction: NavInstruction?) = synchronized(lock) {
-        if (instruction == null || accepting) _instructions.tryEmit(instruction)
-        Unit
+    /** How many times it was turned off, to be read before working on a notification and given back to [post]. */
+    @Volatile
+    var timesOff = 0
+        private set
+
+    /** @return false when it was refused: it is off, or was at some moment since [timesOff] was read. */
+    fun post(instruction: NavInstruction?, since: Int = timesOff): Boolean = synchronized(lock) {
+        val admitted = instruction == null || accepting && since == timesOff
+        if (admitted) _instructions.tryEmit(instruction)
+        admitted
     }
 
     /** The rider's "Intercept GPS Notifications". Off, what is kept is forgotten and nothing gets in. */
     fun setAccepting(accept: Boolean) = synchronized(lock) {
         if (accept && !accepting) forgottenUntilMillis = wallClock()
+        if (!accept) {
+            timesOff++
+            _instructions.tryEmit(null)
+        }
         accepting = accept
-        if (!accept) _instructions.tryEmit(null)
         Unit
     }
 }

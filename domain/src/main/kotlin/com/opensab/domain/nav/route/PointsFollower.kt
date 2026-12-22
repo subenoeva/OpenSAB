@@ -11,16 +11,17 @@ import com.opensab.domain.ride.Fix
  * The last one is stricter, because it ends the route: only reaching it counts, and it is not
  * skipped to unless most of the others were visited. Going home early is not arriving.
  *
- * Points closer together than [RESOLUTION_METERS] are one. Between the rest every distance is a share
- * of the gap to the points around, with no minimum, so no place is within reach of two in a row; and
- * each visit takes having moved since the one before: see [hasMoved].
+ * Every distance is a share of the gap to the points around, with no minimum, so no place is within
+ * reach of two in a row; and each visit takes riding, by [RidingDetector] and by [hasMoved]. Points
+ * that add nothing are left out first: see [worthShowing].
  */
 internal class PointsFollower(route: List<RoutePoint>) : RouteFollower {
 
     private class Visit(val point: LatLon, val at: LatLon)
 
-    private val points = distinguishable(route)
+    private val points = worthShowing(route)
 
+    private val riding = RidingDetector()
     private var index = 0
     private var closest = Double.MAX_VALUE
 
@@ -32,6 +33,7 @@ internal class PointsFollower(route: List<RoutePoint>) : RouteFollower {
 
     override fun onFix(fix: Fix): RouteGuidance {
         val position = fix.position
+        val moving = riding.isRiding(fix)
         if (!finished) {
             val distance = GeoMath.haversineMeters(position, points[index].position)
             closest = minOf(closest, distance)
@@ -39,6 +41,8 @@ internal class PointsFollower(route: List<RoutePoint>) : RouteFollower {
             val next = points.getOrNull(index + 1)?.let { GeoMath.haversineMeters(position, it.position) }
             if (next != null && next > reach(index + 1) * ARM_FACTOR) nextArmed = true
             when {
+                // What was near is remembered, but standing visits nothing.
+                !moving -> Unit
                 nextArmed && next != null && next <= reach(index + 1) && maySkip() && hasMoved(position, index + 1) ->
                     advance(position, by = 2)
                 !hasMoved(position, index) -> Unit
@@ -68,7 +72,8 @@ internal class PointsFollower(route: List<RoutePoint>) : RouteFollower {
 
     private fun reach(of: Int): Double = minOf(ARRIVAL_METERS, spacing(of) * REACH_SHARE)
 
-    private fun maySkip(): Boolean = index + 1 < points.lastIndex || visited * 2 > points.lastIndex
+    private fun maySkip(): Boolean =
+        index + 1 < points.lastIndex || visited * 2 > points.lastIndex || closest <= minOf(RESOLUTION_METERS, spacing(index))
 
     /** To the point [by] places on, having reached the one before it. */
     private fun advance(position: LatLon, by: Int) {
@@ -93,19 +98,34 @@ internal class PointsFollower(route: List<RoutePoint>) : RouteFollower {
         const val NEAR_METERS = 200.0
         const val RECEDE_METERS = 100.0
 
-        /** Joins each point to the one before it when they are too close; the last one leaves its name. */
-        fun distinguishable(route: List<RoutePoint>): List<RoutePoint> {
-            val kept = ArrayList<RoutePoint>()
-            route.forEachIndexed { i, point ->
-                val before = kept.lastOrNull()
-                if (before == null || GeoMath.haversineMeters(before.position, point.position) >= RESOLUTION_METERS) {
-                    kept += point
-                } else {
-                    val name = if (i == route.lastIndex) point.name ?: before.name else before.name ?: point.name
-                    kept[kept.lastIndex] = before.copy(name = name)
+        const val BEND_METERS = RESOLUTION_METERS / 2
+
+        /**
+         * Without the points that are neither a bend nor [RESOLUTION_METERS] away from the others: a
+         * route drawn with a point every few metres would ask for all of them. What is left out is on
+         * the straight way between two that stay, up to [BEND_METERS], and gives its name to the
+         * nearest without one. The first and the last always stay where they are.
+         */
+        fun worthShowing(route: List<RoutePoint>): List<RoutePoint> {
+            fun meters(a: Int, b: Int) = GeoMath.haversineMeters(route[a].position, route[b].position)
+            if (route.all { it.position == route.first().position }) return route.takeLast(1)
+            val last = route.lastIndex
+            val bends = RoutePath(route.map { it.position }).bendIndexes(BEND_METERS)
+                .filter { it == 0 || it == last || meters(it, last) >= BEND_METERS }
+            val kept = arrayListOf(0)
+            for (bend in bends.drop(1)) {
+                for (i in kept.last() + 1 until bend) {
+                    if (meters(kept.last(), i) >= RESOLUTION_METERS && meters(i, bend) >= RESOLUTION_METERS) kept += i
                 }
+                if (bend == last || meters(kept.last(), bend) >= BEND_METERS) kept += bend
             }
-            return kept
+            val names = HashMap<Int, String>()
+            for ((before, after) in kept.zipWithNext()) for (i in before + 1 until after) {
+                val name = route[i].name ?: continue
+                listOf(before, after).filter { it != last && route[it].name == null && it !in names }
+                    .minByOrNull { meters(it, i) }?.let { names[it] = name }
+            }
+            return kept.map { route[it].copy(name = route[it].name ?: names[it]) }
         }
     }
 }

@@ -121,4 +121,25 @@ class NavInterceptionTest {
         runCurrent()
         assertEquals("posted since", "Main Street", manager.currentInstruction.value?.title)
     }
+
+    @Test
+    fun `a notification being read while it goes off and on is forgotten too`() = runTest {
+        val listener = listener(NavModule.provideInterceptGpsNotifications(settings, backgroundScope, bus))
+        manager.start(backgroundScope)
+        runCurrent()
+        val toggle: () -> com.opensab.domain.nav.ArrowBits? = {
+            bus.setAccepting(false)
+            bus.setAccepting(true)
+            null
+        }
+        listener.onPosted(maps, toggle)
+        runCurrent()
+        assertNull("just posted", manager.currentInstruction.value)
+        listener.onListenerConnected(sequenceOf(maps.copy(postTimeMillis = System.currentTimeMillis() + 60_000))) { toggle() }
+        runCurrent()
+        assertNull("being restored", manager.currentInstruction.value)
+        listener.onPosted(maps) { null }
+        runCurrent()
+        assertEquals("Main Street", manager.currentInstruction.value?.title)
+    }
 }

@@ -149,8 +149,8 @@ class GpxRouteReaderTest {
             { "<gpx>${square("wpt", it)}</gpx>" },
         )
         for (gpx in kinds) {
-            for (side in listOf(10, 25)) assertFails(GpxProblem.TOO_SMALL, read(gpx(side)))
-            for (side in listOf(50, 100, 200)) assertTrue("side $side", read(gpx(side)) is GpxReadResult.Success)
+            for (side in listOf(10, 25, 50)) assertFails(GpxProblem.TOO_SMALL, read(gpx(side)))
+            for (side in listOf(100, 200)) assertTrue("side $side", read(gpx(side)) is GpxReadResult.Success)
         }
         assertEquals(2, route(points("wpt", 1 to 1, 1 to 1)).points.size)
     }

@@ -289,4 +289,16 @@ class TrackFollowerTest {
         assertFalse(seen.any { it.status == RouteStatus.OFF_ROUTE })
         assertEquals(RouteStatus.FINISHED, seen.last().status)
     }
+
+    @Test
+    fun `a short last leg is shown and ridden before arriving`() {
+        for (spur in listOf(25, 35, 45, 100)) {
+            val rider = Rider(RouteFollower.of(track(listOf(M(0, 0), M(1000, 0), M(1000, spur)))))
+            val places = dense(M(0, 0), M(1000, 0), M(1000, spur), step = 5.0)
+            val arrived = places.indexOfFirst { rider.fix(it).status == RouteStatus.FINISHED }
+            assertTrue("spur $spur arrives", arrived >= 0)
+            assertEquals("spur $spur arrives on it", 1000.0, places[arrived].north, 0.1)
+            assertTrue("spur $spur is shown", rider.seen.take(arrived).any { it.toEnd && it.bearingDegrees in 60.0..100.0 })
+        }
+    }
 }

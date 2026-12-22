@@ -47,7 +47,8 @@ class ShortRouteTest {
         var ridden = 0.0
         while (ridden <= upTo) {
             val place = at(line, ridden)
-            if (rider.fix(M(place.north + off(), place.east + off())).status == RouteStatus.FINISHED) return ridden
+            val heading = com.opensab.domain.geo.GeoMath.bearingDegrees(at(line, (ridden - 0.5).coerceAtLeast(0.0)).position, at(line, ridden + 0.5).position)
+            if (rider.fix(M(place.north + off(), place.east + off()), heading).status == RouteStatus.FINISHED) return ridden
             ridden += step
         }
         return null
@@ -56,16 +57,15 @@ class ShortRouteTest {
     @Test
     fun `short tracks end where they end`() {
         val routes = mapOf(
-            "square 50" to square(50),
             "square 100" to square(100),
             "square 200" to square(200),
-            "circle 300" to circle(300),
+            "circle 400" to circle(400),
             "circle 900" to circle(900),
             "circle 2500" to circle(2_500),
             "eight" to listOf(M(0, 0), M(50, 50), M(100, 0), M(50, -50), M(0, 0), M(-50, 50), M(-100, 0), M(-50, -50), M(0, 0)),
-            "out and back 100" to listOf(M(0, 0), M(50, 0), M(0, 0)),
+            "out and back 200" to listOf(M(0, 0), M(100, 0), M(0, 0)),
             "out and back 600" to listOf(M(0, 0), M(300, 0), M(0, 0)),
-            "straight 50" to listOf(M(0, 0), M(50, 0)),
+            "straight 100" to listOf(M(0, 0), M(100, 0)),
             "straight 300" to listOf(M(0, 0), M(300, 0)),
             "three laps" to square(100) + square(100).drop(1) + square(100).drop(1),
         )
@@ -84,7 +84,7 @@ class ShortRouteTest {
 
     @Test
     fun `cutting a short circuit back to its start is not arriving`() {
-        for (side in listOf(50, 100, 200)) {
+        for (side in listOf(100, 200)) {
             val rider = Rider(RouteFollower.of(track(square(side))))
             for (place in dense(M(0, 0), M(side, 0), M(side / 2, 0), M(0, 0), step = 5.0)) rider.fix(place)
             assertTrue("turned back, side $side", rider.seen.none { it.status == RouteStatus.FINISHED })
@@ -103,6 +103,9 @@ class ShortRouteTest {
             "out and back $size" to listOf(M(0, 0), M(size, 0), M(0, 0)),
         )
     }
+
+    /** The ones the reader lets in. */
+    private val followable = shapes.filter { !track(it.second).isTooSmall() }
 
     @Test
     fun `standing still never ends a route, wherever it is`() {
@@ -124,7 +127,7 @@ class ShortRouteTest {
     @Test
     fun `a stop on the way changes neither the point nor the end`() {
         val wrong = mutableListOf<String>()
-        for ((name, line) in shapes.filter { length(it.second) >= 100 && !it.first.endsWith(" 25") }) {
+        for ((name, line) in followable) {
             for (route in listOf(track(line), points(line))) {
                 val rider = Rider(RouteFollower.of(route))
                 val total = length(line)
@@ -169,7 +172,7 @@ class ShortRouteTest {
 
     @Test
     fun `the bearing follows the line and not the diagonal`() {
-        val wrong = shapes.filter { !it.first.endsWith(" 10") && !it.first.endsWith(" 25") }
+        val wrong = followable
             .flatMap { (name, line) -> offTheLine(name, line) }
         assertEquals(emptyList<String>(), wrong)
     }
@@ -183,7 +186,7 @@ class ShortRouteTest {
     @Test
     fun `points close together are visited one by one`() {
         val wrong = mutableListOf<String>()
-        for ((name, line) in shapes.filter { !it.first.endsWith(" 10") && !it.first.endsWith(" 25") }) {
+        for ((name, line) in followable) {
             for (step in listOf(2.0, 5.0, 10.0)) for (noise in listOf(0.0, 3.0)) for (seed in 1..(if (noise > 0) 5 else 1)) {
                 val random = Random(seed)
                 fun off() = if (noise > 0) random.nextDouble(-noise, noise) else 0.0
@@ -204,4 +207,58 @@ class ShortRouteTest {
     }
 
     private fun points(line: List<M>) = GpxRoute(null, RouteKind.POINTS, line.map { RoutePoint(it.position) })
+
+    /** A parked phone: the position wanders, the receiver says it is not moving or says nothing. */
+    private fun drift(route: GpxRoute, places: List<M>, speed: Double?, accuracy: Double): RouteFollower {
+        val follower = RouteFollower.of(route)
+        places.forEachIndexed { i, place ->
+            val at = place.position
+            val seen = follower.onFix(
+                com.opensab.domain.ride.Fix(1_000_000L + i * 1_000, at.latitude, at.longitude, speedMps = speed, horizontalAccuracyMeters = accuracy)
+            )
+            assertTrue("${route.kind}, speed $speed, accuracy $accuracy, second $i at $place", seen.status != RouteStatus.FINISHED)
+        }
+        return follower
+    }
+
+    @Test
+    fun `a position that wanders while parked never ends a route`() {
+        val lines = listOf(41, 60, 100, 150).flatMap { size ->
+            listOf(listOf(M(0, 0), M(size, 0)), listOf(M(0, 0), M(size, 0), M(0, 0)), square(size))
+        }
+        for (line in lines) for (route in listOf(track(line), points(line))) {
+            val total = length(line)
+            // Two quiet minutes, then a few jumps no larger than what the receiver admits to.
+            val jumps = List(120) { M(20, 0) } + listOf(5, 15, 25, 35, 35, 35).map { M(it, 0) }
+            drift(route, jumps, speed = 0.0, accuracy = 15.0)
+            drift(route, jumps, speed = null, accuracy = 15.0)
+            // The whole line in minutes, slower than anybody rides.
+            for (pace in listOf(0.1, 0.3, 0.6)) {
+                val slow = (0..(total / pace).toInt()).map { at(line, it * pace) } + List(60) { line.last() }
+                for (speed in listOf(0.0, 0.4, null)) for (accuracy in listOf(5.0, 15.0)) drift(route, slow, speed, accuracy)
+            }
+            // However far it wanders, a receiver that says it is still is believed.
+            drift(route, (0..total.toInt() step 5).map { at(line, it.toDouble()) }, speed = 0.0, accuracy = 15.0)
+        }
+    }
+
+    @Test
+    fun `wandering while stopped halfway does not spoil the rest of the ride`() {
+        val line = square(150)
+        for (route in listOf(track(line), points(line))) for (withCourse in listOf(true, false)) {
+            val follower = RouteFollower.of(route)
+            var time = 1_000_000L
+            fun fix(place: M, speed: Double) = place.position.let {
+                time += 1_000
+                follower.onFix(com.opensab.domain.ride.Fix(time, it.latitude, it.longitude, speedMps = speed.takeIf { withCourse }, horizontalAccuracyMeters = 5.0))
+            }
+            for (metres in 0..220 step 10) fix(at(line, metres.toDouble()), 10.0)
+            for (second in 0..300) fix(at(line, 220 + 30 * sin(second / 100.0 * PI)), 0.0)
+            var seen = fix(at(line, 230.0), 10.0)
+            for (metres in 240..500 step 10) seen = fix(at(line, metres.toDouble()), 10.0)
+            assertEquals("${route.kind}", RouteStatus.ON_ROUTE, seen.status)
+            for (metres in 510..600 step 10) seen = fix(at(line, metres.toDouble()), 10.0)
+            assertEquals("${route.kind}", RouteStatus.FINISHED, seen.status)
+        }
+    }
 }

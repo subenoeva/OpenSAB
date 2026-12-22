@@ -274,7 +274,7 @@
     <string name="gpx_route_problem_too_large">Ce fichier est trop volumineux pour être suivi.</string>
     <string name="gpx_route_problem_not_gpx">Ce fichier n\'est pas un GPX valide.</string>
     <string name="gpx_route_problem_no_route">Ce GPX ne contient ni trace, ni itinéraire, ni point.</string>
-    <string name="gpx_route_problem_too_small">Cet itinéraire est trop petit pour être suivi : il tient entièrement dans 40 m et le GPS d\'un téléphone ne distingue pas ses points.</string>
+    <string name="gpx_route_problem_too_small">Cet itinéraire est trop petit pour être suivi : il ne s\'éloigne jamais de 100 m de son départ et, sur si peu d\'espace, le GPS d\'un téléphone ne sait pas où tu en es.</string>
     <string name="gpx_route_problem_unreadable">Le fichier n\'a pas pu être lu ou enregistré.</string>
 
     <string name="settings_category_messages">Messages</string>

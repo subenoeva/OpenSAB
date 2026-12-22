@@ -27,7 +27,7 @@ enum class GpxProblem {
     /** Well formed, with nothing to follow. */
     NO_ROUTE,
 
-    /** All of it in one place as far as a phone's GPS can tell: see [isTooSmall]. */
+    /** Too little ground for a phone's GPS to tell where on it the rider is: see [isTooSmall]. */
     TOO_SMALL,
 
     /** The file could not be read or stored. */

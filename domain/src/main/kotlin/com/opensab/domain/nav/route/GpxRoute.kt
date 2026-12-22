@@ -26,11 +26,14 @@ data class GpxRoute(
     val waypoints: List<RoutePoint> = emptyList(),
 )
 
-/** What a phone's GPS tells apart while riding: two places closer than this are one to the rider. */
+/** What a phone's GPS tells apart while riding: points closer than this need a bend between them to be worth showing. */
 internal const val RESOLUTION_METERS = 40.0
 
-/** Everything is within [RESOLUTION_METERS] of the first point, so there is no progress to measure. One single place is fine. */
+/** How far from its start a route has to go. In less, the error of the GPS is too much of it to tell where the rider is. */
+internal const val MIN_EXTENT_METERS = 100.0
+
+/** The route never gets [MIN_EXTENT_METERS] away from its first point. One single place is fine. */
 internal fun GpxRoute.isTooSmall(): Boolean {
     val first = points.first().position
-    return points.any { it.position != first } && points.none { GeoMath.haversineMeters(first, it.position) >= RESOLUTION_METERS }
+    return points.any { it.position != first } && points.none { GeoMath.haversineMeters(first, it.position) >= MIN_EXTENT_METERS }
 }

@@ -7,6 +7,7 @@ import androidx.core.content.getSystemService
 import com.opensab.app.source.audio.AndroidAudioFocus
 import com.opensab.app.source.audio.AndroidCuePlayer
 import com.opensab.domain.audio.AudioFocus
+import com.opensab.domain.audio.CueOutput
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.GatedCuePlayer
 import com.opensab.domain.audio.HeadsetPresence
@@ -28,6 +29,11 @@ import javax.inject.Singleton
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class SoundCuesEnabled
+
+/** The cues of the crash alert: the earcon switch is about comfort and does not govern them. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class CrashAlertCues
 
 /**
  * Audio focus, which is neither media nor speech nor telephony but is asked for by two of the
@@ -75,6 +81,14 @@ object AudioModule {
         player: AndroidCuePlayer,
         @SoundCuesEnabled enabled: StateFlow<Boolean>
     ): CuePlayer = GatedCuePlayer(player, player) { enabled.value }
+
+    /** Same player and same containment as [provideCuePlayer], without the switch. */
+    @Provides
+    @Singleton
+    @CrashAlertCues
+    fun provideCrashAlertCues(player: AndroidCuePlayer): CuePlayer = alertCues(player, player)
+
+    internal fun alertCues(player: CuePlayer, output: CueOutput): CuePlayer = GatedCuePlayer(player, output) { true }
 
     @Provides
     @Singleton

@@ -144,13 +144,14 @@ class OrchestratorPageWiringTest {
         )
 
         val crashController = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = scope,
             smsSender = object : com.opensab.domain.message.SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
             cuePlayer = NoCuePlayer,
             clockMillis = { 0L },
             currentSettings = { com.opensab.domain.safety.CrashAlertSettings(countdownSeconds = 15) },
-        ).apply { attach(scope) }
+        )
 
         val garageController = com.opensab.cluster.garage.GaragePromptController(
             webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },

@@ -2,6 +2,7 @@ package com.opensab.app
 
 import com.opensab.app.source.ai.MemoryPressureObserver
 import com.opensab.app.source.ride.RideSavedNotifier
+import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
 import com.opensab.domain.backup.LocalBackup
@@ -76,6 +77,10 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var appUpdateNotifier: Lazy<AppUpdateNotifier>
 
+    /** Lazy for the same reason: resolving it starts the settings read. */
+    @Inject
+    lateinit var crashAlertNotifier: Lazy<CrashAlertNotifier>
+
     @Inject
     lateinit var memoryPressureObserver: Lazy<MemoryPressureObserver>
 
@@ -111,6 +116,7 @@ class OpenSabApplication : Application() {
         Timber.plant(FileLoggingTree(journal))
         journalRecordingSwitch.get().start(journal::setEnabled)
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
+        crashAlertNotifier.get().start()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }
         rideSavedNotifier.get().start()
         appUpdateNotifier.get().start()

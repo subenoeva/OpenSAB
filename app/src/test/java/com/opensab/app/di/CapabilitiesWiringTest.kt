@@ -131,6 +131,7 @@ class CapabilitiesWiringTest {
             pageFactory = createTestPageFactory(callManager, telecomAdapter),
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(
                 com.opensab.cluster.safety.CrashAlertController(
+                    alertScope = backgroundScope,
                     smsSender = object : com.opensab.domain.message.SmsSender {
                         override suspend fun send(recipientNumber: String, text: String) = true
                     },
@@ -187,6 +188,7 @@ class CapabilitiesWiringTest {
             pageFactory = createTestPageFactory(callManager, telecomAdapter),
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(
                 com.opensab.cluster.safety.CrashAlertController(
+                    alertScope = backgroundScope,
                     smsSender = object : com.opensab.domain.message.SmsSender {
                         override suspend fun send(recipientNumber: String, text: String) = true
                     },

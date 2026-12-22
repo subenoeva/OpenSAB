@@ -1051,6 +1051,7 @@
     <string name="cluster_garage_sending">Sending...</string>
     <string name="cluster_garage_done">Done</string>
     <string name="cluster_garage_failed">Failed</string>
+    <string name="cluster_garage_uncertain">Check the door</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Press Select to choose an action.</string>
     <string name="speech_garage_action">%1$s</string>

@@ -1033,6 +1033,7 @@
     <string name="cluster_garage_sending">Senden...</string>
     <string name="cluster_garage_done">Fertig</string>
     <string name="cluster_garage_failed">Fehler</string>
+    <string name="cluster_garage_uncertain">Tor prüfen</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Drück Auswahl, um eine Aktion zu wählen.</string>
     <string name="speech_garage_action">%1$s</string>

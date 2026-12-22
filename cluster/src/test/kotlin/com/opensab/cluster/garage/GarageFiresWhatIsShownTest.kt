@@ -126,6 +126,36 @@ class GarageFiresWhatIsShownTest {
         assertEquals(listOf("gate"), fired.map { it.id })
     }
 
+    /** The first door goes and the second takes its place in the list: same name, same number. */
+    @Test
+    fun `a press on a deleted door does not open the one that took its place`() = test {
+        val doors = listOf("a", "b", "c").map { door.copy(id = it, name = "Garage") }
+        actions.value = doors.take(2)
+        openGarage()
+        val onTheFirst = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+
+        actions.value = doors.drop(1)
+        input.deliver(onTheFirst)
+        runCurrent()
+        assertEquals(emptyList<GarageAction>(), fired)
+
+        press(FunctionId.SELECT)
+        assertEquals(listOf("b"), fired.map { it.id })
+    }
+
+    /** The run began and ended before the page was drawn again, so the frame never changed. */
+    @Test
+    fun `a second press on the same offer does not send again`() = test {
+        openGarage()
+
+        press(FunctionId.SELECT)
+        press(FunctionId.SELECT)
+        assertEquals(listOf(door), fired)
+
+        press(FunctionId.SELECT)
+        assertEquals(listOf(door, door), fired)
+    }
+
     @Test
     fun `an action that replaced the shown one on a rejected redraw is not fired`() = test {
         openGarage()

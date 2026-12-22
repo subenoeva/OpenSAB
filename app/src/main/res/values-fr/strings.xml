@@ -1033,6 +1033,7 @@
     <string name="cluster_garage_sending">Envoi...</string>
     <string name="cluster_garage_done">Terminé</string>
     <string name="cluster_garage_failed">Échec</string>
+    <string name="cluster_garage_uncertain">Voir la porte</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Appuie sur Sélection pour choisir une action.</string>
     <string name="speech_garage_action">%1$s</string>

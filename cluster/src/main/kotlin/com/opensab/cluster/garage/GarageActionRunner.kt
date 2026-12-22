@@ -3,6 +3,7 @@ package com.opensab.cluster.garage
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageFailureReason
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.GarageWebhookClient
@@ -18,7 +19,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-enum class GarageRunStatus { SENDING, DONE, FAILED }
+enum class GarageRunStatus {
+    SENDING,
+    DONE,
+    FAILED,
+
+    /** The request went out and no answer came back: only the rider can tell whether the door moved. */
+    UNCERTAIN
+}
 
 /** The action the rider fired and how it is going. */
 data class GarageRun(val action: GarageAction, val status: GarageRunStatus)
@@ -65,7 +73,7 @@ class GarageActionRunner(
         val scope = sessionScope ?: return false
         if (!_run.compareAndSet(null, GarageRun(action, GarageRunStatus.SENDING))) return false
         job = scope.launch {
-            val status = if (send(action)) GarageRunStatus.DONE else GarageRunStatus.FAILED
+            val status = send(action)
             _run.value = GarageRun(action, status)
             cuePlayer.play(if (status == GarageRunStatus.DONE) Cue.SUCCESS else Cue.FAILURE)
             delay(resultDisplayMillis)
@@ -74,19 +82,23 @@ class GarageActionRunner(
         return true
     }
 
-    private suspend fun send(action: GarageAction): Boolean = try {
+    private suspend fun send(action: GarageAction): GarageRunStatus = try {
         if (!isActionStillValid(action)) {
             Log.i("Garage action id=%s changed or removed before it was sent", action.id)
-            false
+            GarageRunStatus.FAILED
         } else {
-            webhookClient.trigger(action, secretStore.getToken(action.id, action.url)) is GarageTriggerResult.Success
+            when (val result = webhookClient.trigger(action, secretStore.getToken(action.id, action.url))) {
+                is GarageTriggerResult.Success -> GarageRunStatus.DONE
+                is GarageTriggerResult.Failure ->
+                    if (result.reason == GarageFailureReason.ANSWER_LOST) GarageRunStatus.UNCERTAIN else GarageRunStatus.FAILED
+            }
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         // The type only: a message could carry the webhook URL.
         Log.w("Garage action id=%s failed: %s", action.id, e.javaClass.simpleName)
-        false
+        GarageRunStatus.FAILED
     }
 
     private companion object {

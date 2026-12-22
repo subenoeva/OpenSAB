@@ -62,6 +62,9 @@ class GarageMenuPageProvider(
 
     private val focus = MutableStateFlow(Focus(id = null, index = 0))
 
+    /** Counts the presses that fired, so the same door offered again afterwards is a new question. */
+    private var offer = 0
+
     private val focused: GarageAction?
         get() = actions.value.let { it.getOrNull(focus.value.indexIn(it)) }
 
@@ -103,6 +106,7 @@ class GarageMenuPageProvider(
             GarageRunStatus.SENDING -> copy.resolve(ClusterToken.GARAGE_SENDING)
             GarageRunStatus.DONE -> copy.resolve(ClusterToken.GARAGE_DONE)
             GarageRunStatus.FAILED -> copy.resolve(ClusterToken.GARAGE_FAILED)
+            GarageRunStatus.UNCERTAIN -> copy.resolve(ClusterToken.GARAGE_UNCERTAIN)
             null -> if (list.size > 1) "${index + 1}/${list.size}" else ""
         }
 
@@ -152,7 +156,8 @@ class GarageMenuPageProvider(
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
                 enabled = canFire,
-                commitsHere = true
+                commitsHere = true,
+                subject = focused?.let { it.id to offer }
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
@@ -172,7 +177,10 @@ class GarageMenuPageProvider(
 
         FunctionId.SELECT -> {
             // The state it sets redraws the page through [invalidations].
-            if (canFire) focused?.let(fire)
+            focused?.takeIf { canFire }?.let {
+                offer++
+                fire(it)
+            }
             NavigationAction.None
         }
 

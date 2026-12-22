@@ -58,6 +58,7 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.GARAGE_SENDING -> "Sending..."
     ClusterToken.GARAGE_DONE -> "Done"
     ClusterToken.GARAGE_FAILED -> "Failed"
+    ClusterToken.GARAGE_UNCERTAIN -> "Check the door"
     ClusterToken.NAV_MENU_VOICE_SEARCH -> "Voice Search"
     ClusterToken.NAV_VOICE_LISTENING -> "Listening..."
     ClusterToken.NAV_LAUNCHING -> "Starting route..."

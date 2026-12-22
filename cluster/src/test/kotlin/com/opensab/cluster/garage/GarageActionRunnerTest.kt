@@ -90,6 +90,20 @@ class GarageActionRunnerTest {
         assertEquals(listOf(Cue.FAILURE), cues)
     }
 
+    /** The door may have moved, and "Failed" would invite the rider to send it again. */
+    @Test
+    fun `a lost answer is not reported as a failure`() = runTest {
+        val runner = runner { _, _ -> GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST) }
+        runner.onSessionStarted(newSession())
+
+        runner.fire(door)
+        runCurrent()
+
+        assertEquals(GarageRunStatus.UNCERTAIN, runner.run.value?.status)
+        assertEquals(listOf(Cue.FAILURE), cues)
+        assertEquals(1, fired.size)
+    }
+
     /** Anything thrown here would otherwise reach the scope the whole session runs on. */
     @Test
     fun `an unexpected exception is a failure, not the end of the session`() = runTest {

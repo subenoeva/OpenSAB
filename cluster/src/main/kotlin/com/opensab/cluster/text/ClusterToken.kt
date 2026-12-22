@@ -88,6 +88,9 @@ enum class ClusterToken(val budget: TextBudget) {
     GARAGE_DONE(TextBudget.LINE),
     GARAGE_FAILED(TextBudget.LINE),
 
+    /** Sent, but no answer came back: the door may have moved, so it must not read as a failure. */
+    GARAGE_UNCERTAIN(TextBudget.LINE),
+
     // ── Navigation voice search ─────────────────────────────────────────────
     NAV_MENU_VOICE_SEARCH(TextBudget.LINE),
     NAV_VOICE_LISTENING(TextBudget.LINE),

@@ -63,7 +63,8 @@ class GarageMenuPageProviderTest {
         for ((status, text) in listOf(
             GarageRunStatus.SENDING to "Sending...",
             GarageRunStatus.DONE to "Done",
-            GarageRunStatus.FAILED to "Failed"
+            GarageRunStatus.FAILED to "Failed",
+            GarageRunStatus.UNCERTAIN to "Check the door"
         )) {
             run.value = GarageRun(gate, status)
 

@@ -27,10 +27,10 @@ class AndroidCallDialer(private val context: Context) : CallDialer {
             Log.d("The call is with the system dialler")
             true
         } catch (e: SecurityException) {
-            Log.w(e, "CALL_PHONE is not granted, so the call cannot be placed")
+            Log.w("CALL_PHONE is not granted, so the call cannot be placed: %s", e.javaClass.simpleName)
             false
         } catch (e: UnsupportedOperationException) {
-            Log.w(e, "This device cannot place calls")
+            Log.w("This device cannot place calls: %s", e.javaClass.simpleName)
             false
         }
     }

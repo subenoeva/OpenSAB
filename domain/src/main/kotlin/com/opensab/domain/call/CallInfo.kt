@@ -12,4 +12,6 @@ data class CallInfo(
     val callerNumber: String,
     val status: CallStatus = CallStatus.IDLE,
     val timestamp: Long = System.currentTimeMillis()
-)
+) {
+    override fun toString(): String = "CallInfo(status=$status, timestamp=$timestamp)"
+}

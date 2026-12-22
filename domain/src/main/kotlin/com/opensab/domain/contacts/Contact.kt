@@ -14,11 +14,15 @@ data class PhoneNumber(
     val value: String,
     val kind: PhoneKind,
     val isPrimary: Boolean = false
-)
+) {
+    override fun toString(): String = "PhoneNumber(kind=$kind, isPrimary=$isPrimary)"
+}
 
 data class Contact(
     val id: Long,
     val displayName: String,
     val starred: Boolean,
     val numbers: List<PhoneNumber>
-)
+) {
+    override fun toString(): String = "Contact(starred=$starred, numbers=${numbers.size})"
+}

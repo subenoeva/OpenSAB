@@ -15,7 +15,9 @@ data class Stop(
     val longitude: Double,
     val startMillis: Long,
     val durationMillis: Long,
-)
+) {
+    override fun toString(): String = "Stop(kind=$kind, startMillis=$startMillis, durationMillis=$durationMillis)"
+}
 
 object Stops {
 

@@ -1,5 +1,6 @@
 package com.opensab.sab.session.ble
 
+import com.opensab.logging.Log
 import com.opensab.sab.protocol.ble.SabGattUuids
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -37,6 +38,7 @@ class SerializedGattQueue(
                     block()
                 }
             } catch (e: TimeoutCancellationException) {
+                Log.w("GATT %s timed out after %d ms", operation, timeout.inWholeMilliseconds)
                 throw BleTimeoutException(operation, timeout)
             }
         }

@@ -6,7 +6,9 @@ import com.opensab.domain.message.MessageNotification
 import com.opensab.domain.nav.NavigationNotification
 
 /** The `android.app.Person` a notification names, reduced to the two fields OpenSAB reads. */
-data class NotificationPerson(val name: String?, val uri: String?)
+data class NotificationPerson(val name: String?, val uri: String?) {
+    override fun toString(): String = "NotificationPerson(redacted)"
+}
 
 /**
  * One notification action as the reply picker reads it: the handle to fire, the semantic the app
@@ -58,6 +60,8 @@ data class ListenedNotification<out I : Any, out A : Any>(
     val messages: List<HistoricMessage> = emptyList(),
     val actions: List<NotificationAction<A>> = emptyList()
 ) {
+    override fun toString(): String =
+        "ListenedNotification(packageName=$packageName, category=$category, template=$template)"
 
     val route: NotificationRoute
         get() = NotificationRouter.route(packageName = packageName, category = category, template = template)

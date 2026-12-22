@@ -24,7 +24,9 @@ data class LocationFields(
     val accuracy: Float?,
     val verticalAccuracy: Float?,
     val satellites: Int?,
-)
+) {
+    override fun toString(): String = "LocationFields(timeMillis=$timeMillis, accuracy=$accuracy)"
+}
 
 object GnssRequestMapping {
 

@@ -3,6 +3,7 @@ package com.opensab.app.ble
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.ble.BleDisconnectedException
 import com.opensab.sab.session.ble.GattLink
@@ -27,7 +28,7 @@ class AndroidGattTransportFactory(context: Context) : GattTransportFactory {
         }
 
         val device = adapter.getRemoteDevice(macAddress)
-        Log.i("Building GATT transport for $macAddress")
+        Log.i("Building GATT transport for ${DeviceAlias.of(macAddress)}")
 
         AndroidGattTransport(
             context = appContext,

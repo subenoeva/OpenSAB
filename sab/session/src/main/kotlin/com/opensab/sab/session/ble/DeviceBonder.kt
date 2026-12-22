@@ -1,5 +1,6 @@
 package com.opensab.sab.session.ble
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.coroutines.runCatchingCancellable
 import kotlinx.coroutines.flow.FlowCollector
@@ -17,7 +18,9 @@ data class BondEvent(
     val state: BondState,
     /** Raw `UNBOND_REASON_*` code, only meaningful when [state] is [BondState.NONE]. */
     val reason: Int? = null
-)
+) {
+    override fun toString(): String = "BondEvent(${DeviceAlias.of(macAddress)}, state=$state, reason=$reason)"
+}
 
 /**
  * Platform port for pairing: everything [DefaultDeviceBonder] needs from `android.bluetooth`.
@@ -63,7 +66,7 @@ class DefaultDeviceBonder(
 
     override suspend fun ensureBonded(macAddress: String): Result<Unit> = runCatchingCancellable {
         if (controller.bondState(macAddress) == BondState.BONDED) {
-            Log.d("$macAddress is already bonded; skipping pairing")
+            Log.d("${DeviceAlias.of(macAddress)} is already bonded; skipping pairing")
             return@runCatchingCancellable
         }
 
@@ -80,7 +83,7 @@ class DefaultDeviceBonder(
         if (terminal.state != BondState.BONDED) {
             throw BondFailedException(macAddress, terminal.reason)
         }
-        Log.i("$macAddress is bonded; the link will come up encrypted")
+        Log.i("${DeviceAlias.of(macAddress)} is bonded; the link will come up encrypted")
     }
 
     /**
@@ -92,14 +95,14 @@ class DefaultDeviceBonder(
     private suspend fun FlowCollector<BondEvent>.startPairing(macAddress: String) {
         when (controller.bondState(macAddress)) {
             BondState.BONDED -> emit(BondEvent(macAddress, BondState.BONDED))
-            BondState.BONDING -> Log.d("Pairing with $macAddress is already in flight; waiting")
+            BondState.BONDING -> Log.d("Pairing with ${DeviceAlias.of(macAddress)} is already in flight; waiting")
             BondState.NONE -> {
-                Log.i("Pairing with $macAddress before opening GATT")
+                Log.i("Pairing with ${DeviceAlias.of(macAddress)} before opening GATT")
                 if (!controller.createBond(macAddress)) {
                     throw BondFailedException(
                         macAddress = macAddress,
                         reason = null,
-                        message = "The Bluetooth stack refused to start pairing with $macAddress"
+                        message = "The Bluetooth stack refused to start pairing"
                     )
                 }
             }

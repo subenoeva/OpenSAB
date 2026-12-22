@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.KnownVehicleCodec
@@ -33,7 +34,7 @@ class DataStoreVehicleRepository(
         dataStore.edit { preferences ->
             preferences[keyFor(vehicle.macAddress)] = KnownVehicleCodec.encode(vehicle)
         }
-        Log.d("Persisted vehicle identity for ${vehicle.macAddress}")
+        Log.d("Persisted vehicle identity for ${DeviceAlias.of(vehicle.macAddress)}")
     }
 
     override suspend fun getVehicle(macAddress: String): KnownVehicle? {
@@ -52,7 +53,7 @@ class DataStoreVehicleRepository(
         dataStore.edit { preferences ->
             preferences[profileKeyFor(macAddress)] = VehicleProfileCodec.encode(profile)
         }
-        Log.d("Persisted rider profile for $macAddress")
+        Log.d("Persisted rider profile for ${DeviceAlias.of(macAddress)}")
     }
 
     override suspend fun updateProfile(macAddress: String, profile: VehicleProfile): Boolean {

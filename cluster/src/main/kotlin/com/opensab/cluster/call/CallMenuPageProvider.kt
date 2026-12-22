@@ -131,7 +131,7 @@ class CallMenuPageProvider(
     override suspend fun work(): NavigationAction = try {
         val gates = runCatchingCancellable { access.gates() }.getOrDefault(CallMenuGates.CLOSED)
         _gates.value = gates
-        Log.d("Call menu gates: %s", gates)
+        Log.d("Call menu gates: voice=%s, favorites=%d", gates.voice, gates.favorites.size)
         _redraws.subscriptionCount.first { it > 0 }
         _redraws.emit(Unit)
         awaitCancellation()

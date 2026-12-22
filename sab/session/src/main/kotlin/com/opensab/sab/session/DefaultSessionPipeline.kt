@@ -1,5 +1,6 @@
 package com.opensab.sab.session
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -69,7 +70,7 @@ class DefaultSessionPipeline(
     ): SabSessionState.Connected {
         val scope = session.scope
         val macAddress = session.macAddress
-        Log.i("Starting OpenSAB connection pipeline for $macAddress")
+        Log.i("Starting OpenSAB connection pipeline for ${DeviceAlias.of(macAddress)}")
 
         session.onClose("indicators") { activeIndicatorsPublisher?.forget() }
         session.onClose("transport") { transport.disconnect() }
@@ -165,7 +166,7 @@ class DefaultSessionPipeline(
         check(transport.connectionState.value is BleConnectionState.Connected) { "BLE link lost during startup" }
         val connected = SabSessionState.Connected(vehicle = vehicle, session = securitySession)
         session.connected = connected
-        Log.i("OpenSAB connected successfully to ${vehicle.displayName} ($macAddress)")
+        Log.i("OpenSAB connected successfully to ${DeviceAlias.of(macAddress)}")
         return connected
     }
 }

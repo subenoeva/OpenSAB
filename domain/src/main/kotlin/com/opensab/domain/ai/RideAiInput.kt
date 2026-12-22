@@ -26,6 +26,9 @@ data class RideAiInput(
     val vehicleName: String?,
     val timeOfDay: TimeOfDay,
 ) {
+    override fun toString(): String =
+        "RideAiInput(distance=$distanceValue $distanceUnitLabel, movingMinutes=$movingMinutes)"
+
     enum class TimeOfDay { MORNING, AFTERNOON, EVENING, NIGHT }
 
     companion object {

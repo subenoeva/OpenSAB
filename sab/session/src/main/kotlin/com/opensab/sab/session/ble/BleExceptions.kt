@@ -29,7 +29,7 @@ internal class BleTimeoutException(
 class BondTimedOutException(
     val macAddress: String,
     val timeout: Duration
-) : BleTransportException("Pairing with $macAddress did not complete within ${timeout.inWholeMilliseconds}ms")
+) : BleTransportException("Pairing did not complete within ${timeout.inWholeMilliseconds}ms")
 
 class BleDisconnectedException(
     message: String = "BLE connection was terminated unexpectedly",
@@ -64,5 +64,5 @@ class GattOperationFailedException(
 class BondFailedException(
     val macAddress: String,
     val reason: Int?,
-    message: String = "Pairing with $macAddress failed: ${BondFailureReason.describe(reason)}"
+    message: String = "Pairing failed: ${BondFailureReason.describe(reason)}"
 ) : BleTransportException(message)

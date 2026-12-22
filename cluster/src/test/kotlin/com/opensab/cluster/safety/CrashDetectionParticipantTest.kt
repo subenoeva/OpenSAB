@@ -1,5 +1,6 @@
 package com.opensab.cluster.safety
 
+import com.opensab.cluster.cancelShown
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.AccelSample
@@ -56,6 +57,7 @@ class CrashDetectionParticipantTest {
             )
         )
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -67,6 +69,7 @@ class CrashDetectionParticipantTest {
             controller = controller,
             settings = settings,
             accelerometerSource = AccelerometerSource { samples },
+            monitorScope = backgroundScope,
             detector = CrashDetector(settleMillis = 1_500L, stillnessWindowMillis = 5_000L),
         )
         val session = newSession()
@@ -82,7 +85,7 @@ class CrashDetectionParticipantTest {
         assertTrue(controller.state.value is CrashAlertState.Countdown)
 
         // Rider cancels false alarm.
-        controller.cancel()
+        controller.cancelShown()
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         // Calm sample after cancellation must not re-trigger on its own.
@@ -117,6 +120,7 @@ class CrashDetectionParticipantTest {
             CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222")
         )
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -128,6 +132,7 @@ class CrashDetectionParticipantTest {
             controller = controller,
             settings = settings,
             accelerometerSource = source,
+            monitorScope = backgroundScope,
         )
         val session = newSession()
 
@@ -161,6 +166,7 @@ class CrashDetectionParticipantTest {
             )
         )
         val controller = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
@@ -172,6 +178,7 @@ class CrashDetectionParticipantTest {
             controller = controller,
             settings = settings,
             accelerometerSource = AccelerometerSource { samples },
+            monitorScope = backgroundScope,
             detector = CrashDetector(settleMillis = 1_500L, stillnessWindowMillis = 5_000L),
         )
         val session = newSession()
@@ -186,7 +193,7 @@ class CrashDetectionParticipantTest {
         runCurrent()
         assertEquals(CrashAlertState.Countdown(15, isSimulation = false), controller.state.value)
 
-        controller.cancel()
+        controller.cancelShown()
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         controller.startCountdown(isSimulation = true)

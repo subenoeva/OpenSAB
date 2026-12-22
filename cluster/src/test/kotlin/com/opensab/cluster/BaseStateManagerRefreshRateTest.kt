@@ -6,6 +6,9 @@ import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
+import com.opensab.cluster.music.MusicPageProvider
+import com.opensab.cluster.music.VolumePageProvider
+import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.contacts.CallTarget
@@ -13,10 +16,21 @@ import com.opensab.domain.contacts.PhoneKind
 import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MockMessageSource
 import com.opensab.domain.message.MockSmsSender
+import com.opensab.domain.music.MusicState
+import com.opensab.domain.music.PlaybackStatus
+import com.opensab.domain.music.RecordingMusicManager
+import com.opensab.domain.music.RecordingVolumeSource
+import com.opensab.domain.music.TrackMetadata
+import com.opensab.domain.music.VolumeLevel
+import com.opensab.domain.music.VolumeSource
+import com.opensab.domain.nav.ManeuverType
+import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
+import com.opensab.sab.protocol.projection.CommandId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
@@ -24,8 +38,11 @@ import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.ble.MockGattTransport
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.DefaultControlPointGateway
+import com.opensab.sab.session.projection.DefaultScreenProjector
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.KnownVehicle
@@ -34,6 +51,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -85,17 +103,16 @@ class BaseStateManagerRefreshRateTest {
         }
     }
 
-    private class Rig(scope: TestScope, root: PageProvider, measured: Boolean, writeMs: Long) {
-        val projector = TimedProjector(scope, writeMs)
+    private class Rig(root: PageProvider, measured: Boolean, val projector: TimedProjector, screen: ScreenProjector) {
         val input = FakeInputDispatcher()
         val claims = MutableStateFlow<PageProvider?>(null)
         private val capabilities = VehicleCapabilitiesHolder().apply { if (measured) adopt(measuredVehicle) }
         val engine = BaseStateManager(
-            screenProjector = projector,
+            screenProjector = screen,
             requestIdGenerator = RequestIdGenerator(),
             rootPageFactory = { root },
             capabilities = capabilities,
-            activeIndicators = ActiveIndicatorsPublisher(projector),
+            activeIndicators = ActiveIndicatorsPublisher(screen),
             projectionMirror = ProjectionMirror(),
             interruptSource = object : InterruptSource {
                 override val interrupting: Flow<PageProvider?> = claims
@@ -105,8 +122,14 @@ class BaseStateManagerRefreshRateTest {
         )
     }
 
-    private suspend fun TestScope.started(root: PageProvider, measured: Boolean = true, writeMs: Long = 0): Rig {
-        val rig = Rig(this, root, measured, writeMs)
+    private suspend fun TestScope.started(
+        root: PageProvider,
+        measured: Boolean = true,
+        writeMs: Long = 0,
+        screen: ScreenProjector? = null
+    ): Rig {
+        val projector = TimedProjector(this, writeMs)
+        val rig = Rig(root, measured, projector, screen ?: projector)
         rig.engine.start(rig.input, backgroundScope)
         runCurrent()
         rig.input.enterMode(DashboardMode.SAB_MODE)
@@ -197,7 +220,7 @@ class BaseStateManagerRefreshRateTest {
 
         assertTrue("Found only ${pages.size} pages", pages.size > 15)
         assertEquals(
-            setOf("MusicPageProvider", "NavigationPageProvider", "VolumePageProvider"),
+            setOf("NavigationPageProvider"),
             pages.filter { ReadoutPage::class.java.isAssignableFrom(it) }.map { it.simpleName }.toSet()
         )
     }
@@ -272,53 +295,96 @@ class BaseStateManagerRefreshRateTest {
     )
 
     @Test
-    fun `what a press changes on a reading is painted at once, even if it takes a moment`() = runTest {
-        val page = ReadoutCounterPage("volume")
-        val rig = started(page)
-
-        delay(1_000)
-        page.value.value = 1
-        runCurrent()
-        rig.input.press(FunctionId.NEXT)
-        for (step in 2..4) {
-            delay(50)
-            page.value.value = step
-            runCurrent()
+    fun `a volume press is written once, whatever was waiting`() = runTest {
+        val volume = object : VolumeSource by RecordingVolumeSource() {
+            override val level = MutableStateFlow(VolumeLevel(percent = 40, isMuted = false))
+            override fun raise() { level.value = VolumeLevel(percent = 60, isMuted = false) }
         }
-
-        assertEquals(
-            listOf(1_000L to "volume 1", 1_050L to "volume 2", 1_100L to "volume 3", 1_150L to "volume 4"),
-            rig.projector.paints.drop(1)
+        val wire = Wire(this, receiptMs = 40)
+        val rig = started(
+            VolumePageProvider(volume.level, englishClusterText, MutableStateFlow(true), volume),
+            screen = wire.projector
         )
-    }
-
-    @Test
-    fun `a press releases the repaint being held`() = runTest {
-        val page = ReadoutCounterPage("speed")
-        val rig = started(page)
 
         delay(100)
-        page.value.value = 1
-        delay(50)
-        rig.input.press(FunctionId.NEXT)
-        runCurrent()
-
-        assertEquals(listOf(0L to "speed 0", 150L to "speed 1"), rig.projector.paints)
-    }
-
-    @Test
-    fun `the limit comes back once the press has settled`() = runTest {
-        val page = ReadoutCounterPage("speed")
-        val rig = started(page)
-
-        rig.input.press(FunctionId.NEXT)
-        delay(2_000)
-        page.value.value = 1
+        volume.level.value = VolumeLevel(percent = 50, isMuted = false)
         delay(100)
-        page.value.value = 2
+        rig.input.press(FunctionId.VOLUME_UP)
         delay(1_000)
 
-        assertEquals(listOf(2_000L to "speed 1", 2_300L to "speed 2"), rig.projector.paints.drop(1))
+        assertEquals("frames repeated on the wire", wire.contents.distinct(), wire.contents)
+        assertEquals("40, 50 and 60", 3, wire.contents.size)
+    }
+
+    /** Playback answers a press from another app, whenever that app gets to it. */
+    @Test
+    fun `what the player answers to a press is painted at once, however late`() = runTest {
+        val music = RecordingMusicManager()
+        fun plays(title: String) {
+            music.state.value = MusicState(TrackMetadata(title = title, artist = "Queen"), PlaybackStatus.PLAYING)
+        }
+        plays("One")
+        val rig = started(
+            MusicPageProvider(music.currentState, englishClusterText, MutableStateFlow(true), MutableStateFlow(null), music)
+        )
+
+        delay(1_000)
+        rig.input.press(FunctionId.SELECT)
+        delay(950)
+        plays("Two")
+        delay(100)
+        plays("Three")
+        delay(1_000)
+
+        assertEquals(listOf(1_950L to "Two", 2_050L to "Three"), rig.projector.paints.drop(1))
+    }
+
+    @Test
+    fun `a slow receipt does not make a held repaint write the same frame twice`() = runTest {
+        val turn = NavInstruction(
+            title = "Turn right", streetName = "Main Street", distanceFormatted = "300 m", maneuver = ManeuverType.TURN_RIGHT
+        )
+        val instruction = MutableStateFlow<NavInstruction?>(turn)
+        val wire = Wire(this, receiptMs = 400)
+        started(NavigationPageProvider(instruction, englishClusterText, null, null), screen = wire.projector)
+
+        delay(100)
+        instruction.value = turn.copy(distanceFormatted = "200 m")
+        delay(250) // held until 300 ms, and on the wire since then
+        // Moves something this page does not show.
+        instruction.value = turn.copy(distanceFormatted = "200 m", title = "Turn")
+        delay(2_000)
+
+        assertEquals("frames repeated on the wire", wire.contents.distinct(), wire.contents)
+        assertEquals(2, wire.contents.size)
+    }
+
+    /** The real projector over a simulated link that takes [receiptMs] to acknowledge each frame. */
+    private class Wire(scope: TestScope, receiptMs: Long) {
+        /** Every base frame written, without its request id. */
+        val contents = mutableListOf<List<Byte>>()
+        val projector: ScreenProjector = DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway())
+
+        init {
+            val transport = MockGattTransport()
+            transport.connect()
+            transport.onCharacteristicWrite = { uuid, payload ->
+                if (uuid == SabGattUuids.CHAR_DATA_COMM_COMMAND) {
+                    if (payload[0].toInt() == CommandId.MYSTERY_BOX.value) {
+                        contents += payload.toList().filterIndexed { index, _ -> index != 1 }
+                    }
+                    scope.backgroundScope.launch {
+                        delay(receiptMs)
+                        transport.emitNotification(
+                            SabGattUuids.SERVICE_DATA_COMM,
+                            SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
+                            byteArrayOf(payload[0], payload[1], 0x00)
+                        )
+                    }
+                }
+            }
+            projector.start(transport, MutableStateFlow(DashboardMode.SAB_MODE), scope.backgroundScope)
+        }
     }
 
     @Test

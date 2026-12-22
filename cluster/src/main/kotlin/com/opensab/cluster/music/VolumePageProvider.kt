@@ -3,7 +3,6 @@ package com.opensab.cluster.music
 import com.opensab.cluster.CuingPage
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NavigationAction
-import com.opensab.cluster.ReadoutPage
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.cueEmitter
@@ -38,7 +37,7 @@ class VolumePageProvider(
     /** "Handlebar Volume Control". Off, the vertical keys stop changing the phone volume here; mute does not. */
     private val volumeControl: StateFlow<Boolean>,
     private val volumeSource: VolumeSource?
-) : CuingPage, SpeakingPage, ReadoutPage {
+) : CuingPage, SpeakingPage {
 
     override val name: String = "VolumePage"
 

@@ -195,6 +195,7 @@ class PersistenceFormatCompatibilityTest {
         val SETTINGS_KEYS_ADDED_AFTER_FIXTURE = setOf(
             "rootMenuOrder",
             "rootMenuHidden",
+            "restoredBy",
             "sessionLogLimitMb",
             "sessionJournalEnabled",
             "muteAction",

@@ -256,6 +256,11 @@
     <string name="settings_quick_replies_desc">Las respuestas fijas que ofrece el cuadro cuando no se puede hablar</string>
     <string name="settings_quick_replies_hint">Respuesta %1$d</string>
     <string name="settings_quick_replies_empty">Se usan las de por defecto</string>
+    <string name="settings_quick_messages_title">Avisos rápidos a favoritos</string>
+    <string name="settings_quick_messages_desc">Añade una entrada en Mensajes del cuadro para mandar por SMS una frase predefinida a un contacto favorito, sin dictar. Siempre pide confirmación. Tu operador puede cobrar el SMS.</string>
+    <string name="settings_quick_messages_edit_title">Frases de los avisos rápidos</string>
+    <string name="settings_quick_messages_edit_desc">Hasta 30 caracteres cada una, menos si llevan tildes o emojis, para que el cuadro muestre el texto entero antes de enviar</string>
+    <string name="settings_quick_messages_hint">Aviso %1$d</string>
     <string name="settings_reply_linger_title">Mantener enviado en pantalla</string>
     <string name="settings_reply_linger_desc">Cuánto tiempo muestra el cuadro Enviado antes de ceder la pantalla</string>
     <string name="settings_tunable_value_seconds">%1$d s</string>
@@ -521,6 +526,7 @@
     <string name="speech_message_menu_favorites">Favoritos</string>
     <string name="speech_message_menu_favorites_help">Pulsa Seleccionar para elegir contacto.</string>
     <string name="speech_message_menu_favorites_empty">Favoritos, vacío</string>
+    <string name="speech_message_menu_quick">Aviso rápido</string>
     <string name="speech_nav_menu_voice">Buscar por voz</string>
     <string name="speech_nav_menu_voice_help">Pulsa Seleccionar y di el destino.</string>
 
@@ -554,6 +560,14 @@
     <string name="speech_message_not_sent">No se pudo enviar</string>
     <string name="speech_message_not_sent_help">Pulsa Seleccionar para reintentar.</string>
     <string name="speech_reply_not_sent_help">Pulsa Atrás para reintentar.</string>
+    <string name="speech_quick_message_contact">%1$s</string>
+    <string name="speech_quick_message_contact_help">Pulsa Seleccionar para elegir este contacto.</string>
+    <string name="speech_quick_message_phrase">%1$s</string>
+    <string name="speech_quick_message_phrase_help">Pulsa Seleccionar para revisarlo antes de enviar.</string>
+    <string name="speech_quick_message_confirm">Para %1$s: %2$s</string>
+    <string name="speech_quick_message_confirm_help">Pulsa Seleccionar para enviar. Pulsa Atrás para cambiarlo.</string>
+    <string name="speech_quick_message_not_sent_help">Pulsa Seleccionar para revisarlo otra vez.</string>
+    <string name="speech_quick_message_unconfirmed">El teléfono no ha confirmado el mensaje. Puede que se haya enviado.</string>
     <string name="speech_nav_no_app_available">No hay app de mapas</string>
     <string name="speech_nav_no_app_available_help">Pulsa Atrás para salir.</string>
     <string name="speech_nav_ambiguous_query">No encuentro bien ese destino</string>
@@ -607,6 +621,12 @@
         <item>Vale</item>
         <item>Te llamo luego</item>
     </string-array>
+    <string-array name="default_quick_messages">
+        <item>Salgo ahora</item>
+        <item>Llego con retraso</item>
+        <item>Ya he llegado</item>
+        <item>Paro a descansar</item>
+    </string-array>
 
     <!--
       The cluster's own words. Forty strings the instrument cluster paints,
@@ -641,6 +661,8 @@
     <string name="cluster_call_menu_favorites">Favoritos</string>
     <string name="cluster_message_menu_by_voice">Por voz</string>
     <string name="cluster_message_menu_favorites">Favoritos</string>
+    <string name="cluster_message_menu_quick">Aviso rápido</string>
+    <string name="cluster_quick_message_unconfirmed">Sin confirmar</string>
     <string name="cluster_reply_say_your_message">Di tu mensaje</string>
     <string name="cluster_reply_sending">Enviando...</string>
     <string name="cluster_reply_sent">Enviado</string>

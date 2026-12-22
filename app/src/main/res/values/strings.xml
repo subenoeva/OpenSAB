@@ -255,6 +255,11 @@
     <string name="settings_quick_replies_desc">The fixed answers offered on the cluster when talking is not an option</string>
     <string name="settings_quick_replies_hint">Reply %1$d</string>
     <string name="settings_quick_replies_empty">Using the defaults</string>
+    <string name="settings_quick_messages_title">Quick Messages to Favorites</string>
+    <string name="settings_quick_messages_desc">Adds an entry to Messages on the cluster to text a favorite contact a predefined phrase, without dictating. It always asks before sending. Your carrier may charge for the SMS.</string>
+    <string name="settings_quick_messages_edit_title">Quick Message Phrases</string>
+    <string name="settings_quick_messages_edit_desc">Up to 30 characters each, fewer with accents or emoji, so the cluster shows the whole text before sending</string>
+    <string name="settings_quick_messages_hint">Message %1$d</string>
     <string name="settings_reply_linger_title">Keep Sent on Screen</string>
     <string name="settings_reply_linger_desc">How long the cluster shows Sent before giving the screen back</string>
     <string name="settings_tunable_value_seconds">%1$d s</string>
@@ -520,6 +525,7 @@
     <string name="speech_message_menu_favorites">Favorites</string>
     <string name="speech_message_menu_favorites_help">Press Select to choose a contact.</string>
     <string name="speech_message_menu_favorites_empty">Favorites, empty</string>
+    <string name="speech_message_menu_quick">Quick message</string>
     <string name="speech_nav_menu_voice">Voice search</string>
     <string name="speech_nav_menu_voice_help">Press Select and say the destination.</string>
 
@@ -553,6 +559,14 @@
     <string name="speech_message_not_sent">Could not send message</string>
     <string name="speech_message_not_sent_help">Press Select to retry.</string>
     <string name="speech_reply_not_sent_help">Press Back to retry.</string>
+    <string name="speech_quick_message_contact">%1$s</string>
+    <string name="speech_quick_message_contact_help">Press Select to choose this contact.</string>
+    <string name="speech_quick_message_phrase">%1$s</string>
+    <string name="speech_quick_message_phrase_help">Press Select to review it before sending.</string>
+    <string name="speech_quick_message_confirm">To %1$s: %2$s</string>
+    <string name="speech_quick_message_confirm_help">Press Select to send. Press Back to change it.</string>
+    <string name="speech_quick_message_not_sent_help">Press Select to review it again.</string>
+    <string name="speech_quick_message_unconfirmed">The phone did not confirm the message. It may have been sent.</string>
     <string name="speech_nav_no_app_available">No map app available</string>
     <string name="speech_nav_no_app_available_help">Press Back to exit.</string>
     <string name="speech_nav_ambiguous_query">Could not resolve destination</string>
@@ -606,6 +620,12 @@
         <item>OK</item>
         <item>Call you later</item>
     </string-array>
+    <string-array name="default_quick_messages">
+        <item>Leaving now</item>
+        <item>Running late</item>
+        <item>I\'ve arrived</item>
+        <item>Stopping for a break</item>
+    </string-array>
 
     <!--
       The cluster's own words. Forty strings the instrument cluster paints,
@@ -640,6 +660,8 @@
     <string name="cluster_call_menu_favorites">Favorites</string>
     <string name="cluster_message_menu_by_voice">By voice</string>
     <string name="cluster_message_menu_favorites">Favorites</string>
+    <string name="cluster_message_menu_quick">Quick message</string>
+    <string name="cluster_quick_message_unconfirmed">Not confirmed</string>
     <string name="cluster_reply_say_your_message">Say your message</string>
     <string name="cluster_reply_sending">Sending...</string>
     <string name="cluster_reply_sent">Sent</string>

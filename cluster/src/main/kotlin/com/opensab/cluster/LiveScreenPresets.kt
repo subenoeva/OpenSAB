@@ -685,6 +685,7 @@ object LiveScreenPresets {
      * @param rightActionBgColorId the shade behind the right block. `POSITIVE` is the send, and it
      *   is the only green button of the page: nothing else here is the last press before a message
      *   leaves the phone.
+     * @param line2 the text of a message whose recipient is on [line]. It takes the place of the icon.
      */
     fun messageReply(
         requestId: Int,
@@ -693,8 +694,10 @@ object LiveScreenPresets {
         contentIconId: IconId,
         leftActionIcon: IconId? = null,
         rightActionIcon: IconId? = null,
-        rightActionBgColorId: ColorId = ColorId.BLUE_LIGHT
+        rightActionBgColorId: ColorId = ColorId.BLUE_LIGHT,
+        line2: String = ""
     ): ProjectionFrame.LiveScreen {
+        val contentIcon = if (line2.isNotEmpty()) IconId.IC_NONE else contentIconId
         return ProjectionFrame.LiveScreen(
             requestId = requestId,
             headerBgColorId = ColorId.BLUE,
@@ -713,12 +716,12 @@ object LiveScreenPresets {
             rightActionContentIconTintColorId = ColorId.PURE_WHITE.takeIf { rightActionIcon != null },
             rightActionBgColorId = rightActionBgColorId.takeIf { rightActionIcon != null },
             contentBgColorId = ColorId.BLUE_DARK,
-            contentIconId = contentIconId,
-            contentIconTintColorId = contentIconTintFor(contentIconId),
+            contentIconId = contentIcon,
+            contentIconTintColorId = contentIconTintFor(contentIcon),
             contentTextLine1 = line,
             contentTextColorIdLine1 = ColorId.PURE_WHITE.takeIf { line.isNotEmpty() },
-            contentTextLine2 = "",
-            contentTextColorIdLine2 = null
+            contentTextLine2 = line2,
+            contentTextColorIdLine2 = ColorId.PURE_WHITE.takeIf { line2.isNotEmpty() }
         )
     }
 

@@ -102,6 +102,7 @@ class PageProviderFactoryIdentityTest {
         navigationLauncher = navigationLauncher,
         deviceUnlockSource = FakeDeviceUnlockSource(),
         quickReplies = quickReplies,
+        quickMessages = MutableStateFlow(emptyList()),
         sentLinger = sentLinger,
         rootMenuEntries = allRootMenuEntries(),
         handlebarVolumeControl = volumeControlOn,

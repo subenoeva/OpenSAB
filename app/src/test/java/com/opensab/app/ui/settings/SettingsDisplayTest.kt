@@ -71,6 +71,13 @@ class SettingsDisplayTest {
     fun countsTheRidersOwnQuickRepliesWithoutBlanks() =
         assertEquals(2, AppSettings(quickReplies = listOf("On my way", " ", "Riding")).quickRepliesInUse(listOf("Yes")))
 
+    @Test
+    fun aQuickMessageIsCutToWhatTheConfirmationCanShow() {
+        assertEquals("Running late", fitQuickMessage("Running late"))
+        assertEquals("a".repeat(30), fitQuickMessage("a".repeat(31)))
+        assertEquals("never half a character", "ñ".repeat(15), fitQuickMessage("ñ".repeat(16)))
+    }
+
     /** Clamped, because clamped is what the owner will do with it: a stored 999 never reads as 999. */
     @Test
     fun showsAStoredTunableAsItsOwnerWillReadIt() {

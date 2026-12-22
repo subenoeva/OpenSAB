@@ -43,6 +43,8 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.CALL_MENU_FAVORITES -> R.string.cluster_call_menu_favorites
     ClusterToken.MESSAGE_MENU_BY_VOICE -> R.string.cluster_message_menu_by_voice
     ClusterToken.MESSAGE_MENU_FAVORITES -> R.string.cluster_message_menu_favorites
+    ClusterToken.MESSAGE_MENU_QUICK -> R.string.cluster_message_menu_quick
+    ClusterToken.QUICK_MESSAGE_UNCONFIRMED -> R.string.cluster_quick_message_unconfirmed
     ClusterToken.REPLY_SAY_YOUR_MESSAGE -> R.string.cluster_reply_say_your_message
     ClusterToken.REPLY_SENDING -> R.string.cluster_reply_sending
     ClusterToken.REPLY_SENT -> R.string.cluster_reply_sent

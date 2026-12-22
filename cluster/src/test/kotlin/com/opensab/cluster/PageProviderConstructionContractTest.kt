@@ -11,6 +11,7 @@ import com.opensab.cluster.message.MessageMenuPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
+import com.opensab.cluster.message.QuickMessagePageProvider
 import com.opensab.cluster.music.MusicErrorPageProvider
 import com.opensab.cluster.music.MusicLoadingPageProvider
 import com.opensab.cluster.music.MusicPageProvider
@@ -310,7 +311,7 @@ class PageProviderConstructionContractTest {
                 doubles = RecordingDoubles(messageAccess = messageMenuAccess),
                 clockReads = { 0 }
             ) {
-                MessageMenuPageProvider(messageMenuAccess, { stubPage() }, englishClusterText)
+                MessageMenuPageProvider(messageMenuAccess, { stubPage() }, englishClusterText, MutableStateFlow(emptyList()), { stubPage() })
             },
 
             ConstructionScenario("MessageContactSelectPageProvider",
@@ -350,6 +351,21 @@ class PageProviderConstructionContractTest {
                 clockReads = { 0 }
             ) {
                 GarageMenuPageProvider(garageActions, garageRun, { fail("built, not pressed") }, englishClusterText)
+            },
+
+            ConstructionScenario("QuickMessagePageProvider",
+                sources = listOf(composeLinger),
+                doubles = RecordingDoubles(volume = composeVolume, smsSender = composeSender),
+                clockReads = { 0 }
+            ) {
+                QuickMessagePageProvider(
+                    contacts = listOf(composeTarget),
+                    quickMessages = MutableStateFlow(listOf("Running late")),
+                    smsSender = composeSender,
+                    sentLinger = composeLinger,
+                    copy = englishClusterText,
+                    volumeSource = composeVolume
+                )
             },
 
             ConstructionScenario("NavMenuPageProvider",
@@ -464,7 +480,8 @@ class PageProviderConstructionContractTest {
         "MusicErrorPageProvider",
         "MessageMenuPageProvider",
         "MessageContactSelectPageProvider",
-        "MessageComposePageProvider"
+        "MessageComposePageProvider",
+        "QuickMessagePageProvider"
     )
 
     /**

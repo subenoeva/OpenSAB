@@ -70,6 +70,8 @@ enum class ClusterToken(val budget: TextBudget) {
     // ── Message menu ─────────────────────────────────────────────────────────
     MESSAGE_MENU_BY_VOICE(TextBudget.LINE),
     MESSAGE_MENU_FAVORITES(TextBudget.LINE),
+    MESSAGE_MENU_QUICK(TextBudget.LINE),
+    QUICK_MESSAGE_UNCONFIRMED(TextBudget.LINE),
 
     // ── Message reply ───────────────────────────────────────────────────────
     REPLY_SAY_YOUR_MESSAGE(TextBudget.LINE),

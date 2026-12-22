@@ -14,6 +14,7 @@ import com.opensab.cluster.message.MessageMenuPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
+import com.opensab.cluster.message.QuickMessagePageProvider
 import com.opensab.cluster.message.messageEntryPage
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.music.MusicErrorPageProvider
@@ -81,6 +82,8 @@ class DefaultPageProviderFactory(
     private val navigationLauncher: NavigationLauncher,
     private val deviceUnlockSource: DeviceUnlockSource,
     private val quickReplies: StateFlow<List<String>>,
+    /** The predefined messages for favorites; empty while the rider has them switched off. */
+    private val quickMessages: StateFlow<List<String>>,
     private val sentLinger: StateFlow<Duration>,
     /** The visible root menu entries in the rider's order; the graph owns it. */
     private val rootMenuEntries: StateFlow<List<RootMenuEntry>>,
@@ -143,7 +146,9 @@ class DefaultPageProviderFactory(
         MessageMenuPageProvider(
             access = messageMenuAccess,
             selectContactPageFactory = { seed -> createMessageContactSelectPage(seed) },
-            copy = presentation.text
+            copy = presentation.text,
+            quickMessages = quickMessages,
+            quickMessagePageFactory = { contacts -> createQuickMessagePage(contacts) }
         )
 
     private val liveNavPageInstance: NavigationPageProvider by lazy {
@@ -297,6 +302,16 @@ class DefaultPageProviderFactory(
             sentLinger = sentLinger,
             copy = presentation.text,
             quickReplies = quickReplies,
+            volumeSource = volumeSource
+        )
+
+    internal fun createQuickMessagePage(contacts: List<CallTarget>): QuickMessagePageProvider =
+        QuickMessagePageProvider(
+            contacts = contacts,
+            quickMessages = quickMessages,
+            smsSender = smsSender,
+            sentLinger = sentLinger,
+            copy = presentation.text,
             volumeSource = volumeSource
         )
 

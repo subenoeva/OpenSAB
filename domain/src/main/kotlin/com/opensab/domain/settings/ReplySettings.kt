@@ -12,3 +12,7 @@ fun resolveQuickReplies(chosen: List<String>, defaults: List<String>): List<Stri
     val kept = chosen.filter { it.isNotBlank() }
     return kept.ifEmpty { defaults.filter { it.isNotBlank() } }
 }
+
+/** The phrases the message menu offers, by the rule of [resolveQuickReplies]; none while switched off. */
+fun resolveQuickMessages(settings: AppSettings, defaults: List<String>): List<String> =
+    if (settings.quickMessagesEnabled) resolveQuickReplies(settings.quickMessages, defaults) else emptyList()

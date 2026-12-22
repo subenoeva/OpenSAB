@@ -24,6 +24,7 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -41,12 +42,14 @@ class MessageMenuPageProviderTest {
     private fun menuPage(
         access: MessageMenuAccess = MockMessageMenuAccess(),
         copy: ClusterTextResolver = englishClusterText,
+        quickMessages: List<String> = emptyList(),
+        quickMessagePageFactory: (List<CallTarget>) -> PageProvider =
+            { StubPageProvider("quickMessage", frame) },
         selectContactPageFactory: (DialSeed) -> PageProvider = { StubPageProvider("selectContact", frame) }
-    ) = MessageMenuPageProvider(access, selectContactPageFactory, copy)
+    ) = MessageMenuPageProvider(access, selectContactPageFactory, copy, MutableStateFlow(quickMessages), quickMessagePageFactory)
 
     @Test
     fun `should paint two rows and nothing else`() {
-        assertEquals(listOf(MessageMenuItem.VOICE, MessageMenuItem.FAVORITES), MessageMenuItem.entries)
         val page = menuPage()
 
         val menu1 = page.render(1) as ProjectionFrame.MenuScreen
@@ -119,6 +122,71 @@ class MessageMenuPageProviderTest {
 
         assertTrue(action is NavigationAction.Next)
         assertEquals(DialSeed.Favorites(listOf(ana)), seed)
+    }
+
+    private fun TestScope.mountedOnTheLastRow(gates: MessageMenuGates, phrases: List<String>): MessageMenuPageProvider {
+        val page = menuPage(MockMessageMenuAccess(gates), quickMessages = phrases)
+        backgroundScope.launch { page.work() }
+        runCurrent()
+        repeat(3) { page.onInput(FunctionId.NEXT) }
+        return page
+    }
+
+    private val ana = CallTarget("Ana Ruiz", "600100100", PhoneKind.MOBILE)
+
+    private fun MessageMenuPageProvider.line() = (render(1) as ProjectionFrame.MenuScreen).contentTextLine1
+
+    @Test
+    fun `quick messages are the third row, open without a microphone`() = runTest {
+        var handed: List<CallTarget>? = null
+        val page = menuPage(
+            MockMessageMenuAccess(MessageMenuGates(voice = false, favorites = listOf(ana))),
+            quickMessages = listOf("Running late"),
+            quickMessagePageFactory = { contacts ->
+                handed = contacts
+                StubPageProvider("quickMessage", frame)
+            }
+        )
+        backgroundScope.launch { page.work() }
+        runCurrent()
+        repeat(2) { page.onInput(FunctionId.NEXT) }
+
+        assertEquals("Quick message", page.line())
+        assertEquals(IconId.MENU_ARROW_RIGHT, (page.render(1) as ProjectionFrame.MenuScreen).rightActionIconId)
+        assertTrue(page.onInput(FunctionId.SELECT) is NavigationAction.Next)
+        assertEquals(listOf(ana), handed)
+    }
+
+    /** Closed gates are what a missing permission looks like from here. */
+    @Test
+    fun `quick messages are absent without a favorite, a permission or a phrase`() = runTest {
+        val noFavorites = MessageMenuGates(voice = true, favorites = emptyList())
+        val open = MessageMenuGates(voice = true, favorites = listOf(ana))
+
+        assertEquals("Favorites", mountedOnTheLastRow(noFavorites, listOf("Running late")).line())
+        assertEquals("Favorites", mountedOnTheLastRow(MessageMenuGates.CLOSED, listOf("Running late")).line())
+        assertEquals("Favorites", mountedOnTheLastRow(open, emptyList()).line())
+    }
+
+    @Test
+    fun `a cursor left on the quick row survives the row going away`() = runTest {
+        val access = MockMessageMenuAccess(MessageMenuGates(voice = true, favorites = listOf(ana)))
+        val page = menuPage(access, quickMessages = listOf("Running late"))
+        val first = backgroundScope.launch { page.work() }
+        runCurrent()
+        repeat(2) { page.onInput(FunctionId.NEXT) }
+        first.cancel()
+        runCurrent()
+
+        assertEquals("the row is still under the cursor, shut", "Quick message", page.line())
+        assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
+
+        access.next = MessageMenuGates.CLOSED
+        backgroundScope.launch { page.work() }
+        runCurrent()
+
+        assertEquals("Favorites", page.line())
+        assertEquals(1, page.selectionIndex)
     }
 
     @Test

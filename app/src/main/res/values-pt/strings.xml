@@ -71,6 +71,7 @@
     <string name="scan_permissions_banner_desc">Só a procura precisa dela, mais nada na app. É, por isso, a única coisa a impedir</string>
     <string name="scan_error_permissions_missing">A permissão de Bluetooth foi retirada a meio da procura. Volta a concedê-la no ecrã das permissões.</string>
     <string name="dashboard_open_permissions">Abrir permissões</string>
+    <string name="dashboard_notification_access_missing">Falta o acesso às notificações</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Procura de motas</string>
@@ -96,10 +97,6 @@
     <!-- Dashboard Screen -->
     <string name="dashboard_title">Resumo da mota</string>
     <string name="dashboard_model_connected">Série: %1$s • SAB ligado</string>
-    <string name="dashboard_telemetry_title">Estado da projeção no painel</string>
-    <string name="dashboard_firmware_version">Versão do firmware</string>
-    <string name="dashboard_switch_type">Tipo de comandos do guiador</string>
-    <string name="dashboard_destination_id">Mercado de destino</string>
     <string name="dashboard_no_media_playing">Nada em reprodução</string>
     <string name="dashboard_ready_to_project_audio">Pronto para mostrar a música</string>
     <string name="dashboard_disconnect_button">Desligar da mota</string>
@@ -366,6 +363,21 @@
     <string name="vehicle_profile_cluster_color">A cores</string>
     <string name="vehicle_profile_cluster_segment">Segmentos</string>
     <string name="vehicle_profile_cluster_help">Se o painel não mostrar cores, escolhe Segmentos. Aplica-se na próxima ligação.</string>
+    <string name="vehicle_telemetry_title">Dados da mota</string>
+    <string name="cd_vehicle_telemetry">Dados de %1$s</string>
+    <string name="vehicle_telemetry_open">Expandido</string>
+    <string name="vehicle_telemetry_closed">Recolhido</string>
+    <string name="vehicle_telemetry_firmware">Versão do firmware</string>
+    <string name="vehicle_telemetry_switch_type">Tipo de comandos do guiador</string>
+    <string name="vehicle_telemetry_type">Tipo %1$s</string>
+    <string name="vehicle_telemetry_market">Mercado de destino</string>
+    <string name="vehicle_telemetry_missing">Não disponível</string>
+    <string name="vehicle_market_default">Predefinido</string>
+    <string name="vehicle_market_europe">Europa</string>
+    <string name="vehicle_market_california">Califórnia</string>
+    <string name="vehicle_market_latin_america">América Latina</string>
+    <string name="vehicle_market_gulf">Países do Golfo</string>
+    <string name="vehicle_market_type_two">%1$s (tipo 2)</string>
     <string name="body_style_generic">Genérica</string>
     <string name="body_style_naked">Naked</string>
     <string name="body_style_sport">Desportiva</string>
@@ -405,7 +417,6 @@
     <string name="cd_sab_compatible">Compatível com SAB</string>
     <string name="cd_cancel_pairing">Cancelar emparelhamento</string>
     <string name="cd_forget_motorcycle">Esquecer mota</string>
-    <string name="dashboard_cluster">Painel</string>
 
     <!-- Dashboard mirror: action labels, one per MirrorActionToken -->
     <string name="mirror_action_carousel_previous">Anterior</string>
@@ -447,6 +458,12 @@
     <string name="mirror_state_handover_pending">À espera do painel…</string>
     <string name="mirror_state_modal_active">Há um aviso à frente; os comandos da página estão inativos.</string>
     <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_indicator_phone">Telefone</string>
+    <string name="mirror_indicator_navigation">Navegação</string>
+    <string name="mirror_indicator_music">Música</string>
+    <string name="mirror_indicator_message">Mensagem</string>
+    <string name="mirror_indicator_mute">Sem som</string>
+    <string name="mirror_indicator_no_network">Sem rede</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
     <string name="mirror_delivery_in_flight">A enviar…</string>

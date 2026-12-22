@@ -73,6 +73,7 @@
     <string name="scan_permissions_banner_desc">El escaneo lo necesita. Nada más de la app lo necesita, así que es lo único que se interpone</string>
     <string name="scan_error_permissions_missing">El permiso de Bluetooth se fue a mitad del escaneo. Concédelo otra vez desde la pantalla de permisos.</string>
     <string name="dashboard_open_permissions">Abrir permisos</string>
+    <string name="dashboard_notification_access_missing">Falta el acceso a notificaciones</string>
 
     <!-- Pantalla de Escaneo de Vehículos -->
     <string name="scan_subtitle">Descubrimiento de motocicletas</string>
@@ -98,10 +99,6 @@
     <!-- Pantalla del Panel de Control (Dashboard) -->
     <string name="dashboard_title">Panel de la motocicleta</string>
     <string name="dashboard_model_connected">Serie: %1$s • SAB conectado</string>
-    <string name="dashboard_telemetry_title">Estado de proyección en cuadro</string>
-    <string name="dashboard_firmware_version">Versión de firmware</string>
-    <string name="dashboard_switch_type">Tipo de piña / mandos</string>
-    <string name="dashboard_destination_id">Mercado de destino</string>
     <string name="dashboard_no_media_playing">Sin reproducción activa</string>
     <string name="dashboard_ready_to_project_audio">Listo para proyectar audio</string>
     <string name="dashboard_disconnect_button">Desconectar de la motocicleta</string>
@@ -368,6 +365,21 @@
     <string name="vehicle_profile_cluster_color">Color</string>
     <string name="vehicle_profile_cluster_segment">Segmentos</string>
     <string name="vehicle_profile_cluster_help">Si el cuadro no muestra colores, elige Segmentos. Se aplica en la próxima conexión.</string>
+    <string name="vehicle_telemetry_title">Datos de la moto</string>
+    <string name="cd_vehicle_telemetry">Datos de %1$s</string>
+    <string name="vehicle_telemetry_open">Desplegado</string>
+    <string name="vehicle_telemetry_closed">Plegado</string>
+    <string name="vehicle_telemetry_firmware">Versión de firmware</string>
+    <string name="vehicle_telemetry_switch_type">Tipo de piña / mandos</string>
+    <string name="vehicle_telemetry_type">Tipo %1$s</string>
+    <string name="vehicle_telemetry_market">Mercado de destino</string>
+    <string name="vehicle_telemetry_missing">No disponible</string>
+    <string name="vehicle_market_default">Predeterminado</string>
+    <string name="vehicle_market_europe">Europa</string>
+    <string name="vehicle_market_california">California</string>
+    <string name="vehicle_market_latin_america">Latinoamérica</string>
+    <string name="vehicle_market_gulf">Países del Golfo</string>
+    <string name="vehicle_market_type_two">%1$s (tipo 2)</string>
     <string name="body_style_generic">Genérica</string>
     <string name="body_style_naked">Naked</string>
     <string name="body_style_sport">Deportiva</string>
@@ -407,7 +419,6 @@
     <string name="cd_sab_compatible">Compatible con SAB</string>
     <string name="cd_cancel_pairing">Cancelar emparejamiento</string>
     <string name="cd_forget_motorcycle">Olvidar Motocicleta</string>
-    <string name="dashboard_cluster">Cuadro</string>
 
     <!-- Espejo del cuadro: etiquetas de acción, una por MirrorActionToken -->
     <string name="mirror_action_carousel_previous">Anterior</string>
@@ -449,6 +460,12 @@
     <string name="mirror_state_handover_pending">Esperando al cuadro…</string>
     <string name="mirror_state_modal_active">El modal tiene la entrada; los controles de la página están inertes.</string>
     <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_indicator_phone">Teléfono</string>
+    <string name="mirror_indicator_navigation">Navegación</string>
+    <string name="mirror_indicator_music">Música</string>
+    <string name="mirror_indicator_message">Mensaje</string>
+    <string name="mirror_indicator_mute">Silenciado</string>
+    <string name="mirror_indicator_no_network">Sin red</string>
 
     <!-- Espejo del cuadro: destino del último frame escrito en el cuadro -->
     <string name="mirror_delivery_in_flight">Enviando…</string>

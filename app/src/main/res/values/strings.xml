@@ -72,6 +72,7 @@
     <string name="scan_permissions_banner_desc">Scanning needs it. Nothing else in the app does, so this is the only thing standing in the way</string>
     <string name="scan_error_permissions_missing">The Bluetooth permission went away mid-scan. Grant it again from the permissions screen.</string>
     <string name="dashboard_open_permissions">Open permissions</string>
+    <string name="dashboard_notification_access_missing">Notification access missing</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Motorcycle Discovery</string>
@@ -97,10 +98,6 @@
     <!-- Dashboard Screen -->
     <string name="dashboard_title">Motorcycle Dashboard</string>
     <string name="dashboard_model_connected">Series: %1$s • SAB connected</string>
-    <string name="dashboard_telemetry_title">Cluster Projection Status</string>
-    <string name="dashboard_firmware_version">Firmware Version</string>
-    <string name="dashboard_switch_type">Switch Type</string>
-    <string name="dashboard_destination_id">Destination ID</string>
     <string name="dashboard_no_media_playing">No Media Playing</string>
     <string name="dashboard_ready_to_project_audio">Ready to project audio</string>
     <string name="dashboard_disconnect_button">Disconnect from Motorcycle</string>
@@ -367,6 +364,21 @@
     <string name="vehicle_profile_cluster_color">Colour</string>
     <string name="vehicle_profile_cluster_segment">Segments</string>
     <string name="vehicle_profile_cluster_help">If the cluster shows no colours, choose Segments. It applies on the next connection.</string>
+    <string name="vehicle_telemetry_title">Motorcycle data</string>
+    <string name="cd_vehicle_telemetry">Data of %1$s</string>
+    <string name="vehicle_telemetry_open">Open</string>
+    <string name="vehicle_telemetry_closed">Closed</string>
+    <string name="vehicle_telemetry_firmware">Firmware version</string>
+    <string name="vehicle_telemetry_switch_type">Switch type</string>
+    <string name="vehicle_telemetry_type">Type %1$s</string>
+    <string name="vehicle_telemetry_market">Destination market</string>
+    <string name="vehicle_telemetry_missing">Not available</string>
+    <string name="vehicle_market_default">Default</string>
+    <string name="vehicle_market_europe">Europe</string>
+    <string name="vehicle_market_california">California</string>
+    <string name="vehicle_market_latin_america">Latin America</string>
+    <string name="vehicle_market_gulf">Gulf countries</string>
+    <string name="vehicle_market_type_two">%1$s (type 2)</string>
     <string name="body_style_generic">Generic</string>
     <string name="body_style_naked">Naked</string>
     <string name="body_style_sport">Sport</string>
@@ -406,7 +418,6 @@
     <string name="cd_sab_compatible">SAB Compatible</string>
     <string name="cd_cancel_pairing">Cancel pairing</string>
     <string name="cd_forget_motorcycle">Forget Motorcycle</string>
-    <string name="dashboard_cluster">Cluster</string>
 
     <!-- Dashboard mirror: action labels, one per MirrorActionToken -->
     <string name="mirror_action_carousel_previous">Previous</string>
@@ -448,6 +459,12 @@
     <string name="mirror_state_handover_pending">Waiting for the cluster…</string>
     <string name="mirror_state_modal_active">The modal has the input; the page controls are inert.</string>
     <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_indicator_phone">Phone</string>
+    <string name="mirror_indicator_navigation">Navigation</string>
+    <string name="mirror_indicator_music">Music</string>
+    <string name="mirror_indicator_message">Message</string>
+    <string name="mirror_indicator_mute">Muted</string>
+    <string name="mirror_indicator_no_network">No network</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
     <string name="mirror_delivery_in_flight">Sending…</string>

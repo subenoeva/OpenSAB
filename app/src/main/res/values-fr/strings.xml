@@ -71,6 +71,7 @@
     <string name="scan_permissions_banner_desc">Seule la recherche en a besoin, rien d\'autre dans l\'appli. C\'est donc la seule chose qui bloque</string>
     <string name="scan_error_permissions_missing">L\'autorisation Bluetooth a été retirée pendant la recherche. Accorde-la à nouveau depuis l\'écran des autorisations.</string>
     <string name="dashboard_open_permissions">Ouvrir les autorisations</string>
+    <string name="dashboard_notification_access_missing">Accès aux notifications manquant</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Recherche de motos</string>
@@ -96,10 +97,6 @@
     <!-- Dashboard Screen -->
     <string name="dashboard_title">Tableau de bord</string>
     <string name="dashboard_model_connected">Série : %1$s • SAB connecté</string>
-    <string name="dashboard_telemetry_title">État de l\'affichage sur la moto</string>
-    <string name="dashboard_firmware_version">Version du firmware</string>
-    <string name="dashboard_switch_type">Type de commodo</string>
-    <string name="dashboard_destination_id">Marché de destination</string>
     <string name="dashboard_no_media_playing">Aucune lecture en cours</string>
     <string name="dashboard_ready_to_project_audio">Prêt à afficher la musique</string>
     <string name="dashboard_disconnect_button">Se déconnecter de la moto</string>
@@ -366,6 +363,21 @@
     <string name="vehicle_profile_cluster_color">Couleur</string>
     <string name="vehicle_profile_cluster_segment">Segments</string>
     <string name="vehicle_profile_cluster_help">Si le tableau de bord n\'affiche pas de couleurs, choisis Segments. S\'applique à la prochaine connexion.</string>
+    <string name="vehicle_telemetry_title">Données de la moto</string>
+    <string name="cd_vehicle_telemetry">Données de %1$s</string>
+    <string name="vehicle_telemetry_open">Déplié</string>
+    <string name="vehicle_telemetry_closed">Replié</string>
+    <string name="vehicle_telemetry_firmware">Version du firmware</string>
+    <string name="vehicle_telemetry_switch_type">Type de commodo</string>
+    <string name="vehicle_telemetry_type">Type %1$s</string>
+    <string name="vehicle_telemetry_market">Marché de destination</string>
+    <string name="vehicle_telemetry_missing">Non disponible</string>
+    <string name="vehicle_market_default">Par défaut</string>
+    <string name="vehicle_market_europe">Europe</string>
+    <string name="vehicle_market_california">Californie</string>
+    <string name="vehicle_market_latin_america">Amérique latine</string>
+    <string name="vehicle_market_gulf">Pays du Golfe</string>
+    <string name="vehicle_market_type_two">%1$s (type 2)</string>
     <string name="body_style_generic">Générique</string>
     <string name="body_style_naked">Roadster</string>
     <string name="body_style_sport">Sportive</string>
@@ -405,7 +417,6 @@
     <string name="cd_sab_compatible">Compatible SAB</string>
     <string name="cd_cancel_pairing">Annuler l\'association</string>
     <string name="cd_forget_motorcycle">Oublier la moto</string>
-    <string name="dashboard_cluster">Tableau de bord</string>
 
     <!-- Dashboard mirror: action labels, one per MirrorActionToken -->
     <string name="mirror_action_carousel_previous">Précédent</string>
@@ -447,6 +458,12 @@
     <string name="mirror_state_handover_pending">En attente du tableau de bord…</string>
     <string name="mirror_state_modal_active">Une fenêtre a la main ; les commandes de la page sont inactives.</string>
     <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_indicator_phone">Téléphone</string>
+    <string name="mirror_indicator_navigation">Navigation</string>
+    <string name="mirror_indicator_music">Musique</string>
+    <string name="mirror_indicator_message">Message</string>
+    <string name="mirror_indicator_mute">Son coupé</string>
+    <string name="mirror_indicator_no_network">Pas de réseau</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
     <string name="mirror_delivery_in_flight">Envoi…</string>

@@ -1,7 +1,6 @@
 package com.opensab.app.ui.dashboard
 
 import android.content.res.Configuration
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
@@ -24,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,16 +30,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,15 +47,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
-import com.opensab.app.ui.common.ClusterBadge
 import com.opensab.app.ui.common.OpenSabCard
-import com.opensab.app.ui.common.OpenSabSectionHeader
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.PermissionNotice
 import com.opensab.app.ui.common.signalGreen
 import com.opensab.app.ui.common.toCardUi
 import com.opensab.app.ui.dashboard.mirror.ClusterMirrorCard
 import com.opensab.cluster.mirror.MirrorState
-import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 
 @Composable
@@ -151,6 +143,18 @@ fun DashboardLiveScreen(
                     updateBanner()
                 }
 
+                // Music, calls, messages and directions all come through this access, so what is
+                // missing is said once and before all of them.
+                if (!state.mediaAccessGranted) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    PermissionNotice(
+                        title = stringResource(R.string.dashboard_notification_access_missing),
+                        body = stringResource(R.string.permission_notification_access_desc),
+                        action = stringResource(R.string.dashboard_open_permissions),
+                        onAction = { onIntent(DashboardUiIntent.OpenPermissions) }
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
                 rideChip()
                 Spacer(modifier = Modifier.height(12.dp))
@@ -183,47 +187,6 @@ fun DashboardLiveScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 OpenSabCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        OpenSabSectionHeader(
-                            title = stringResource(R.string.dashboard_telemetry_title),
-                            icon = Icons.Default.Speed,
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Every value falls back to the not-available marker rather than to a
-                        // plausible default, which would be indistinguishable from real telemetry.
-                        // The rider-declared cluster is the first thing to check when the
-                        // projection looks degraded.
-                        InfoRow(
-                            label = stringResource(R.string.dashboard_cluster),
-                            value = when (connectedVehicle?.toCardUi()?.clusterBadge) {
-                                ClusterBadge.COLOR -> stringResource(R.string.vehicle_profile_cluster_color)
-                                ClusterBadge.SEGMENT -> stringResource(R.string.vehicle_profile_cluster_segment)
-                                else -> unknownValue
-                            }
-                        )
-                        // The DFU firmware lives in `firmwareVersion`; `deviceInfo` is the standard
-                        // DIS profile, which nothing reads yet and so is always N/A.
-                        InfoRow(
-                            label = stringResource(R.string.dashboard_firmware_version),
-                            value = connectedVehicle?.firmwareVersion?.versionString ?: unknownValue
-                        )
-                        InfoRow(
-                            label = stringResource(R.string.dashboard_switch_type),
-                            value = connectedVehicle?.vehicleInfo?.switchType?.name ?: unknownValue
-                        )
-                        InfoRow(
-                            label = stringResource(R.string.dashboard_destination_id),
-                            value = connectedVehicle?.vehicleInfo?.destinationId?.name
-                                ?: unknownValue
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OpenSabCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -251,13 +214,6 @@ fun DashboardLiveScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (!state.mediaAccessGranted) {
-                                MediaAccessPrompt(
-                                    onOpenPermissions = {
-                                        onIntent(DashboardUiIntent.OpenPermissions)
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -285,7 +241,7 @@ fun DashboardLiveScreen(
 /**
  * Says what the pipeline is doing while the link is not up.
  *
- * `Connecting` names its stage as a [ConnectionStep] rather than a sentence, so the wording of each
+ * `Connecting` names its stage as a [com.opensab.sab.session.ConnectionStep] rather than a sentence, so the wording of each
  * stage lives in `strings.xml` and not in the service layer.
  */
 @Composable
@@ -329,52 +285,6 @@ private fun SessionProgressBanner(sessionState: SabSessionState, modifier: Modif
                 )
             }
         }
-    }
-}
-
-@StringRes
-private fun ConnectionStep.labelRes(): Int = when (this) {
-    ConnectionStep.NEGOTIATING_MTU -> R.string.dashboard_step_negotiating_mtu
-    ConnectionStep.ESTABLISHING_SECURITY -> R.string.dashboard_step_establishing_security
-    ConnectionStep.READING_VEHICLE_IDENTITY -> R.string.dashboard_step_reading_vehicle_identity
-    ConnectionStep.ARMING_CHANNELS -> R.string.dashboard_step_arming_channels
-    ConnectionStep.RUNNING_ASSIGNMENT -> R.string.dashboard_step_running_assignment
-    ConnectionStep.STARTING_ADAPTERS -> R.string.dashboard_step_starting_adapters
-    ConnectionStep.WAITING_TO_RETRY -> R.string.dashboard_step_waiting_to_retry
-}
-
-/**
- * Says why the music slot is empty. It does not launch the system `Intent` itself: the card
- * explains, the permissions screen asks.
- */
-@Composable
-private fun MediaAccessPrompt(
-    onOpenPermissions: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    TextButton(onClick = onOpenPermissions, modifier = modifier) {
-        Text(stringResource(R.string.dashboard_open_permissions))
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 

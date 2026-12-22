@@ -1,6 +1,5 @@
 package com.opensab.app.ui.dashboard.mirror
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,13 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.SignalCellularOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,7 +26,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.openSabBorder
+import com.opensab.app.ui.dashboard.DeliveryTone
+import com.opensab.app.ui.dashboard.bodyRes
+import com.opensab.app.ui.dashboard.handoverLabelRes
+import com.opensab.app.ui.dashboard.ui
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
@@ -51,9 +46,7 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
-import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
-import com.opensab.sab.protocol.projection.ActiveIndicator
 
 /**
  * What the cluster is showing, and the zones that drive it: a semantic mirror, not a pictorial
@@ -84,8 +77,7 @@ fun ClusterMirrorCard(
             MirrorState.Idle -> IdleContent()
 
             is MirrorState.ClusterOwnsScreen -> ClusterOwnsScreenContent(
-                bodyRes = state.bodyRes(),
-                handoverPending = state.handoverPending,
+                state = state,
                 onRequestHandover = onRequestHandover
             )
 
@@ -117,26 +109,13 @@ private fun IdleContent() {
 }
 
 /**
- * What the card says under its title. Once a wait for the screen has run out it suggests the one
- * thing that has released the screen before; it cannot say why the cluster kept it.
- */
-@StringRes
-internal fun MirrorState.ClusterOwnsScreen.bodyRes(): Int =
-    if (grantOverdue && !handoverPending) {
-        R.string.mirror_state_grant_overdue_body
-    } else {
-        R.string.mirror_state_cluster_owns_body
-    }
-
-/**
  * The native tachometer owns the screen, and the way back is an explicit button. A tap on the card
  * must never take the screen on its own: that would change what a moving rider has in front of them
  * without them asking.
  */
 @Composable
 private fun ClusterOwnsScreenContent(
-    @StringRes bodyRes: Int,
-    handoverPending: Boolean,
+    state: MirrorState.ClusterOwnsScreen,
     onRequestHandover: () -> Unit
 ) {
     Column(modifier = Modifier.padding(18.dp)) {
@@ -147,25 +126,17 @@ private fun ClusterOwnsScreenContent(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(bodyRes),
+            text = stringResource(state.bodyRes()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(14.dp))
         Button(
             onClick = onRequestHandover,
-            enabled = !handoverPending,
+            enabled = !state.handoverPending,
             shape = OpenSabShapes.Control
         ) {
-            Text(
-                text = stringResource(
-                    if (handoverPending) {
-                        R.string.mirror_state_handover_pending
-                    } else {
-                        R.string.mirror_state_request_handover
-                    }
-                )
-            )
+            Text(stringResource(state.handoverLabelRes()))
         }
     }
 }
@@ -188,7 +159,7 @@ private fun ProjectingContent(
         )
 
         Column(modifier = Modifier.padding(18.dp)) {
-            IndicatorBar(state.indicators)
+            MirrorIndicators(state.indicators, Modifier.padding(bottom = 10.dp))
 
             if (state.page.pageName == "MusicLoadingPage") {
                 Box(
@@ -270,25 +241,6 @@ private fun MirrorHeader(
                 action = action,
                 enabled = enabled && action.enabled,
                 onAction = onAction
-            )
-        }
-    }
-}
-
-@Composable
-private fun IndicatorBar(indicators: Set<ActiveIndicator>) {
-    if (indicators.isEmpty()) return
-    Row(
-        modifier = Modifier.padding(bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        indicators.sortedBy { it.bit }.forEach { indicator ->
-            Icon(
-                imageVector = indicator.icon(),
-                contentDescription = indicator.name,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -442,25 +394,20 @@ private fun TrailRow(trail: List<String>) {
 
 @Composable
 private fun DeliveryRow(delivery: MirrorDelivery) {
-    val unknown = stringResource(R.string.mirror_delivery_error_position_unknown)
-    val (colour, text) = when (delivery) {
-        MirrorDelivery.InFlight ->
-            MaterialTheme.colorScheme.outline to stringResource(R.string.mirror_delivery_in_flight)
-
-        MirrorDelivery.Confirmed ->
-            MaterialTheme.colorScheme.primary to stringResource(R.string.mirror_delivery_confirmed)
-
-        MirrorDelivery.HandoverUnconfirmed ->
-            MaterialTheme.colorScheme.tertiary to stringResource(R.string.mirror_delivery_handover_unconfirmed)
-
-        is MirrorDelivery.Rejected -> MaterialTheme.colorScheme.error to stringResource(
-            R.string.mirror_delivery_rejected,
+    val ui = delivery.ui()
+    val colour = when (ui.tone) {
+        DeliveryTone.PENDING -> MaterialTheme.colorScheme.outline
+        DeliveryTone.SHOWN -> MaterialTheme.colorScheme.primary
+        DeliveryTone.UNSURE -> MaterialTheme.colorScheme.tertiary
+        DeliveryTone.FAILED -> MaterialTheme.colorScheme.error
+    }
+    val text = when (delivery) {
+        is MirrorDelivery.Rejected -> stringResource(
+            ui.textRes,
             delivery.status,
-            delivery.errorPosition?.toString() ?: unknown
+            delivery.errorPosition?.toString() ?: stringResource(R.string.mirror_delivery_error_position_unknown)
         )
-
-        MirrorDelivery.TimedOut ->
-            MaterialTheme.colorScheme.error to stringResource(R.string.mirror_delivery_timed_out)
+        else -> stringResource(ui.textRes)
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -476,19 +423,4 @@ private fun DeliveryRow(delivery: MirrorDelivery) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-}
-
-/** The header colour the cluster received, as the panel would have painted it. */
-internal fun ColorId.toComposeColor(): Color {
-    val (red, green, blue) = defaultRgb
-    return Color(red = red, green = green, blue = blue)
-}
-
-private fun ActiveIndicator.icon(): ImageVector = when (this) {
-    ActiveIndicator.PHONE -> Icons.Filled.Phone
-    ActiveIndicator.NAVIGATION -> Icons.Filled.Navigation
-    ActiveIndicator.MUSIC -> Icons.Filled.MusicNote
-    ActiveIndicator.MESSAGE -> Icons.AutoMirrored.Filled.Message
-    ActiveIndicator.MUTE -> Icons.AutoMirrored.Filled.VolumeOff
-    ActiveIndicator.NO_NETWORK -> Icons.Filled.SignalCellularOff
 }

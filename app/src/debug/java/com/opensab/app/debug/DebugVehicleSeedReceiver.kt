@@ -27,7 +27,11 @@ class DebugVehicleSeedReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != ACTION_SEED_VEHICLE) return
-        val vehicle = PreviewMockData.sampleVehicle1
+        val vehicle = when (intent.getIntExtra(EXTRA_VEHICLE, 1)) {
+            2 -> PreviewMockData.sampleVehicle2
+            3 -> PreviewMockData.sampleVehicle3
+            else -> PreviewMockData.sampleVehicle1
+        }
         val pendingResult = goAsync()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch {
@@ -47,5 +51,8 @@ class DebugVehicleSeedReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_SEED_VEHICLE = "com.opensab.debug.SEED_VEHICLE"
+
+        /** Which of the three sample motorcycles, from 1. */
+        const val EXTRA_VEHICLE = "vehicle"
     }
 }

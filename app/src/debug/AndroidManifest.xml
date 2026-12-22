@@ -29,7 +29,8 @@
         </receiver>
 
         <!-- Stores a paired vehicle without a motorcycle:
-             adb shell am broadcast -a com.opensab.debug.SEED_VEHICLE -p com.opensab.debug -->
+             adb shell am broadcast -a com.opensab.debug.SEED_VEHICLE -p com.opensab.debug, with the int extra
+             "vehicle" set to 1, 2 or 3 for another one -->
         <receiver
             android:name="com.opensab.app.debug.DebugVehicleSeedReceiver"
             android:exported="true"
@@ -54,7 +55,7 @@
 
         <!-- adb shell am start -n com.opensab.debug/com.opensab.app.debug.DebugGalleryActivity, with the
              string extra "screen" set to icons, cluster_question, profile_dialog,
-             scan_no_permission or scan_test_device -->
+             scan_no_permission, scan_test_device or dashboard_no_notification_access -->
         <activity
             android:name="com.opensab.app.debug.DebugGalleryActivity"
             android:exported="true"

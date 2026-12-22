@@ -354,7 +354,7 @@ private fun ZoneButton(
     val touch = remember { TouchInstant() }
 
     OutlinedButton(
-        onClick = { onAction(action.functionId, touch.take()) },
+        onClick = { onAction(action.functionId, touch.ofThisClick()) },
         enabled = enabled,
         modifier = modifier
             .touchInstant(touch)

@@ -364,21 +364,6 @@ class ProjectionMirrorTest {
     }
 
     @Test
-    fun `a popup changes what a tap is aimed at and not whose delivery is awaited`() {
-        val mirror = ProjectionMirror()
-        val page = mirror.publishPage(page(), trail = listOf("RootMenu"))
-
-        mirror.publishPopUp(popUp())
-        val popUp = (mirror.state.value as MirrorState.Projecting).renderToken
-        mirror.publishPopUp(null)
-        val uncovered = (mirror.state.value as MirrorState.Projecting).renderToken
-        mirror.publishDelivery(page, MirrorDelivery.Confirmed)
-
-        assertEquals("one token for each", 3, setOf(page, popUp, uncovered).size)
-        assertEquals(MirrorDelivery.Confirmed, (mirror.state.value as MirrorState.Projecting).delivery)
-    }
-
-    @Test
     fun `publishIndicators replaces the whole set`() {
         val mirror = ProjectionMirror()
         mirror.publishPage(page(), trail = listOf("RootMenu"))

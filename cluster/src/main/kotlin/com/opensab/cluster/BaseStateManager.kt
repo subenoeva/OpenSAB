@@ -62,14 +62,12 @@ class BaseStateManager(
     /** Modal layer sitting above the page stack; restores the retained page when the queue drains. */
     val popupManager = PopupManager(
         screenProjector = screenProjector,
-        onRestoreBase = {
-            accepted = null
-            projectActivePage()
-        },
+        onRestoreBase = { projectActivePage() },
         capabilities = capabilities,
         activeIndicators = activeIndicators,
         projectionMirror = projectionMirror,
-        queue = popUpQueue
+        queue = popUpQueue,
+        onCover = ::forgetAccepted
     )
 
     @Volatile
@@ -150,6 +148,12 @@ class BaseStateManager(
 
     /** Token of the last frame written, so an older one answered late cannot pass for it. */
     private var lastRender = 0L
+
+    /** Something covers the page: neither what was accepted nor what is still in flight counts. */
+    private fun forgetAccepted() {
+        accepted = null
+        lastRender = 0L
+    }
 
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
@@ -302,8 +306,7 @@ class BaseStateManager(
         workJob = null
         mount = Any()
         renderedPage = null
-        accepted = null
-        lastRender = 0L
+        forgetAccepted()
     }
 
     /** Re-projects the active page without touching the stack. */
@@ -335,7 +338,7 @@ class BaseStateManager(
             // Same coroutine as the write below, so the wipe cannot land after it.
             Log.i("Handover confirmed after projecting without it: writing the current page again")
             projectedOnAssumedGrant = false
-            accepted = null
+            forgetAccepted()
             screenProjector.invalidateShownBase()
         }
 
@@ -371,12 +374,7 @@ class BaseStateManager(
             Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
             // A lost frame would leave the key dead until the page changed. Not waited for: the next
             // press may be the one that cancels.
-            if (!isWaitingForReceipt) {
-                scope?.launch {
-                    popupManager.retryLostDismissal()
-                    projectActivePage()
-                }
-            }
+            if (!isWaitingForReceipt) scope?.launch { projectActivePage() }
             return
         }
         apply(page.onInput(functionId))
@@ -387,7 +385,7 @@ class BaseStateManager(
 
     /** Whether [press] was made with the cluster already showing what [page] holds now. */
     private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
-        accepted?.takeUnless { popupManager.coversPage }?.let {
+        accepted?.let {
             it.page === page && press.pressedAt > it.since && page.render(MIRROR_REQUEST_ID) == it.content
         } ?: false
 
@@ -510,9 +508,10 @@ class BaseStateManager(
         val before = accepted
         accepted = null
         lastRender = token
+        val underPopUp = popupManager.activePopUp != null
         val result = screenProjector.updateBaseScreen(frame)
             .onFailure { Log.w(it, "Could not project page %s", page.name) }
-        if (result.isSuccess && token == lastRender && !popupManager.coversPage) {
+        if (result.isSuccess && token == lastRender && !underPopUp) {
             val content = frame.withoutRequestId()
             // The same content painted again has been readable all along.
             accepted = before?.takeIf { it.page === page && it.content == content }

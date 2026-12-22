@@ -50,7 +50,7 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * zone for each one.
  *
  * [commits] marks a press the rider makes on the strength of what they read and cannot take back:
- * it sends, calls, answers, opens a door, or settles who the next page is about without that page
+ * it sends, calls, opens a door, or settles who the next page is about without that page
  * saying so. The engine drops such a press, from the handlebar and from the phone alike, unless the
  * last frame of the page was accepted by the cluster before the press was made and the page still
  * renders exactly that. A popup, a call or the native screen over the page starts that over: what
@@ -60,8 +60,8 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * Tokens that always mean one of those things commit by themselves. **A page that gives another
  * token such an effect has to set [commitsHere]**: `OPEN` on a garage door, `RETRY_DICTATION` on a
  * face that resends.
- * Leave it alone on cursors, volume, menus and every way out: cancelling, rejecting, hanging up and
- * going back must work whatever the cluster is showing.
+ * Leave it alone on cursors, volume, menus, answering a call and every way out: cancelling,
+ * rejecting, hanging up and going back must work whatever the cluster is showing.
  *
  * The comparison is made on the frame, so two choices that render alike count as the same one. If
  * mixing them up matters, the page has to make them read differently.
@@ -79,7 +79,6 @@ data class MirrorAction(
 
 /** `REPLY_MESSAGE` is here because the reply page does not show who it answers. */
 private val COMMITTING_TOKENS = setOf(
-    MirrorActionToken.ACCEPT_CALL,
     MirrorActionToken.PLACE_CALL,
     MirrorActionToken.RETRY_CALL,
     MirrorActionToken.REPLY_MESSAGE,

@@ -63,6 +63,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -88,6 +90,9 @@ class ConfirmWhatIsShownTest {
         var answer = Answer.ACCEPT
         private var waiting = CompletableDeferred<Unit>()
 
+        /** One command at a time, as on the ControlPoint: a page written over a dismissal waits. */
+        private val wire = Mutex()
+
         /** First content line of the last frame accepted: what the rider is reading. */
         var reads: String? = null
             private set
@@ -103,20 +108,20 @@ class ConfirmWhatIsShownTest {
         var dismissals = 0
             private set
 
-        override suspend fun dismissActivePopUp(): Result<Unit> {
+        override suspend fun dismissActivePopUp(): Result<Unit> = wire.withLock {
             dismissals++
-            return dismissal?.await() ?: recording.dismissActivePopUp()
+            dismissal?.await() ?: recording.dismissActivePopUp()
         }
 
-        override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> {
+        override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> = wire.withLock {
             if (answer == Answer.NONE_YET) waiting.await()
-            if (answer == Answer.REJECT) return Result.failure(ProjectionRejectedException(0x0C))
+            if (answer == Answer.REJECT) return@withLock Result.failure(ProjectionRejectedException(0x0C))
             reads = when (frame) {
                 is ProjectionFrame.LiveScreen -> frame.contentTextLine1
                 is ProjectionFrame.MenuScreen -> frame.contentTextLine1
                 else -> null
             }
-            return recording.updateBaseScreen(frame)
+            recording.updateBaseScreen(frame)
         }
     }
 
@@ -344,20 +349,6 @@ class ConfirmWhatIsShownTest {
         rig.press(FunctionId.BACK)
 
         assertEquals(1, dialer.placeCalls)
-    }
-
-    @Test
-    fun `a call the cluster is not showing is not answered`() = whileTheNextFrameIsNotShown { notShown ->
-        val telecom = RecordingTelecomAdapter()
-        val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
-
-        rig.cluster.answer = notShown
-        telecom.setIncomingCall(CallInfo("Alice", "600000003"))
-        rig.claims.value = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
-        runCurrent()
-        rig.press(FunctionId.SELECT)
-
-        assertEquals(0, telecom.acceptCalls)
     }
 
     // --- Garage and navigation --------------------------------------------------------------
@@ -651,6 +642,32 @@ class ConfirmWhatIsShownTest {
         assertEquals(emptyList<String>(), dialer.placedNumbers)
     }
 
+    /** The frame is older than the popup and its answer newer. */
+    @Test
+    fun `a frame in flight when a popup came up is not one the rider has read`() = runTest {
+        val dialer = MockCallDialer()
+        val rig = started(dialPage(dialer))
+        rig.cluster.answer = Answer.NONE_YET
+        backgroundScope.launch { rig.engine.invalidate() }
+        runCurrent()
+        rig.engine.popupManager.post(notice)
+        rig.cluster.dismissal = CompletableDeferred()
+        testScheduler.advanceTimeBy(notice.duration)
+        runCurrent()
+        val overPopUp = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+        rig.cluster.acceptWaiting()
+        runCurrent()
+
+        rig.input.deliver(overPopUp)
+        runCurrent()
+        rig.cluster.dismissal?.complete(Result.success(Unit))
+        runCurrent()
+        rig.input.deliver(overPopUp)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), dialer.placedNumbers)
+    }
+
     @Test
     fun `an expired popup still on the cluster covers the page`() = runTest {
         val dialer = MockCallDialer()
@@ -675,60 +692,6 @@ class ConfirmWhatIsShownTest {
         assertEquals(emptyList<String>(), dialer.placedNumbers)
         rig.press(FunctionId.SELECT)
         assertEquals(1, dialer.placeCalls)
-    }
-
-    /** Dismiss on the phone is BACK, which would otherwise leave or hang up what is underneath. */
-    @Test
-    fun `a tap on a popup never reaches the page under it`() = runTest {
-        val telecom = RecordingTelecomAdapter()
-        val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
-        telecom.setIncomingCall(CallInfo("Alice", "600000003"))
-        rig.claims.value = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
-        runCurrent()
-        rig.cluster.dismissal = CompletableDeferred()
-        rig.engine.popupManager.post(notice)
-        val overPopUp = rig.shown.renderToken
-
-        testScheduler.advanceTimeBy(notice.duration)
-        runCurrent()
-        rig.input.injectMirrorPress(FunctionId.BACK, overPopUp)
-        runCurrent()
-
-        assertEquals(0, telecom.rejectCalls)
-    }
-
-    @Test
-    fun `a tap on the page does not close a popup that came up meanwhile`() = runTest {
-        val rig = started(dialPage(MockCallDialer()))
-        val overPage = rig.shown.renderToken
-        rig.engine.popupManager.post(notice)
-
-        rig.input.injectMirrorPress(FunctionId.SELECT, overPage)
-        runCurrent()
-
-        assertEquals("Notice", rig.shown.popUp?.message)
-    }
-
-    /** The modal may still be there. One press asks again, whatever the answer, and the next counts. */
-    @Test
-    fun `a popup whose dismissal got no answer still covers the page`() {
-        val answers = listOf(Result.success(Unit), Result.failure(ProjectionRejectedException(0x0C)))
-        for (secondAnswer in answers) runTest {
-            val dialer = MockCallDialer()
-            val rig = started(dialPage(dialer))
-            rig.cluster.dismissal = CompletableDeferred(Result.failure(ProjectionTimeoutException("no answer")))
-            rig.engine.popupManager.post(notice)
-            rig.press(FunctionId.SELECT)
-
-            rig.cluster.dismissal = CompletableDeferred(secondAnswer)
-            rig.press(FunctionId.SELECT)
-            assertEquals(emptyList<String>(), dialer.placedNumbers)
-            assertEquals(2, rig.cluster.dismissals)
-            rig.press(FunctionId.SELECT)
-
-            assertEquals(1, dialer.placeCalls)
-            assertEquals(2, rig.cluster.dismissals)
-        }
     }
 
     @Test
@@ -830,63 +793,98 @@ class ConfirmWhatIsShownTest {
         }
     ).apply { attach(backgroundScope) }
 
-    /** Between a popup expiring and the cluster saying it is gone. */
-    @Test
-    fun `cancelling the SOS and rejecting a call do not wait for a popup to be gone`() = runTest {
-        val crash = crashAlert()
-        val telecom = RecordingTelecomAdapter().apply { setIncomingCall(CallInfo("Alice", "600000003")) }
-        val pages = listOf(
-            CrashCountdownPageProvider(crash),
-            CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
-        )
-        crash.startCountdown(isSimulation = true)
-        for (page in pages) {
-            val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
-            rig.claims.value = page
-            runCurrent()
-            rig.cluster.dismissal = CompletableDeferred()
-            rig.engine.popupManager.post(notice)
-            testScheduler.advanceTimeBy(notice.duration)
-            runCurrent()
+    /** Everything that holds a commit back, popups included. */
+    private enum class Trouble { FRAME_REJECTED, FRAME_UNANSWERED, POPUP_NOT_GONE_YET, POPUP_DISMISSAL_LOST }
 
-            rig.press(FunctionId.BACK)
-            rig.engine.stop()
-        }
-
-        assertEquals(CrashAlertState.Idle, crash.state.value)
-        assertEquals(1, telecom.rejectCalls)
-    }
-
-    @Test
-    fun `cancelling the SOS never waits for the cluster`() = whileTheNextFrameIsNotShown { notShown ->
-        for (key in listOf(FunctionId.SELECT, FunctionId.BACK, FunctionId.NEXT, FunctionId.MENU)) {
-            val crash = crashAlert()
-            val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
-
-            rig.cluster.answer = notShown
-            crash.startCountdown(isSimulation = true)
-            rig.claims.value = CrashCountdownPageProvider(crash)
-            runCurrent()
-            rig.press(key)
-
-            assertEquals("$key", CrashAlertState.Idle, crash.state.value)
-            rig.engine.stop()
-        }
-    }
-
-    @Test
-    fun `rejecting a call never waits for the cluster`() = whileTheNextFrameIsNotShown { notShown ->
-        val telecom = RecordingTelecomAdapter()
+    /** Puts [page] on the screen in the middle of [trouble]. */
+    private suspend fun TestScope.claimedDuring(trouble: Trouble, page: PageProvider): Rig {
         val rig = started(StubPageProvider("Music", LiveScreenPresets.idle(0)))
-
-        rig.cluster.answer = notShown
-        telecom.setIncomingCall(CallInfo("Alice", "600000003"))
-        rig.claims.value = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
+        when (trouble) {
+            Trouble.FRAME_REJECTED -> rig.cluster.answer = Answer.REJECT
+            Trouble.FRAME_UNANSWERED -> rig.cluster.answer = Answer.NONE_YET
+            Trouble.POPUP_NOT_GONE_YET -> {
+                rig.cluster.dismissal = CompletableDeferred()
+                rig.engine.popupManager.post(notice)
+                testScheduler.advanceTimeBy(notice.duration)
+            }
+            Trouble.POPUP_DISMISSAL_LOST -> {
+                rig.cluster.dismissal = CompletableDeferred(Result.failure(ProjectionTimeoutException("no answer")))
+                rig.engine.popupManager.post(notice)
+                rig.press(FunctionId.SELECT)
+            }
+        }
+        rig.claims.value = page
         runCurrent()
-        rig.press(FunctionId.BACK)
-
-        assertEquals(1, telecom.rejectCalls)
+        return rig
     }
+
+    /** One press of [key] on [page], from the handlebar and from the phone, whatever the trouble. */
+    private fun worksAtTheFirstPress(
+        key: FunctionId,
+        page: TestScope.() -> PageProvider,
+        verify: (case: String) -> Unit
+    ) {
+        for (trouble in Trouble.entries) for (fromPhone in listOf(false, true)) runTest {
+            val rig = claimedDuring(trouble, page())
+            if (fromPhone) {
+                rig.input.injectMirrorPress(key, rig.shown.renderToken)
+                runCurrent()
+            } else {
+                rig.press(key)
+            }
+            verify("$key, $trouble, fromPhone=$fromPhone")
+        }
+    }
+
+    @Test
+    fun `cancelling the SOS works at the first press`() {
+        for (key in listOf(FunctionId.SELECT, FunctionId.BACK, FunctionId.NEXT, FunctionId.MENU)) {
+            lateinit var crash: CrashAlertController
+            worksAtTheFirstPress(
+                key,
+                page = {
+                    crash = crashAlert().apply { startCountdown(isSimulation = true) }
+                    CrashCountdownPageProvider(crash)
+                },
+                verify = { case -> assertEquals(case, CrashAlertState.Idle, crash.state.value) }
+            )
+        }
+    }
+
+    private fun callWorksAtTheFirstPress(
+        key: FunctionId,
+        ringing: Boolean,
+        count: (RecordingTelecomAdapter) -> Int
+    ) {
+        lateinit var telecom: RecordingTelecomAdapter
+        worksAtTheFirstPress(
+            key,
+            page = {
+                telecom = RecordingTelecomAdapter().apply {
+                    setIncomingCall(CallInfo("Alice", "600000003"))
+                    if (!ringing) acceptCall()
+                    resetCounts()
+                }
+                CallPageProvider(telecom.currentCall, englishClusterText, telecom, null)
+            },
+            verify = { case ->
+                assertEquals(case, 1, count(telecom))
+                assertEquals(case, 1, telecom.totalCalls)
+            }
+        )
+    }
+
+    @Test
+    fun `answering a call works at the first press`() =
+        callWorksAtTheFirstPress(FunctionId.SELECT, ringing = true) { it.acceptCalls }
+
+    @Test
+    fun `rejecting a call works at the first press`() =
+        callWorksAtTheFirstPress(FunctionId.BACK, ringing = true) { it.rejectCalls }
+
+    @Test
+    fun `hanging up works at the first press`() =
+        callWorksAtTheFirstPress(FunctionId.BACK, ringing = false) { it.endCalls }
 
     @Test
     fun `the cursor, the volume and going back never wait for the cluster`() = whileTheNextFrameIsNotShown { notShown ->

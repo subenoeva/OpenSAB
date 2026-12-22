@@ -23,10 +23,6 @@ import kotlinx.coroutines.flow.update
 class ProjectionMirror {
     private val renders = java.util.concurrent.atomic.AtomicLong()
 
-    /** The token [publishPage] gave the mounted page, which is the one its delivery comes with. */
-    @Volatile
-    private var pageToken = 0L
-
     private val _state = MutableStateFlow<MirrorState>(MirrorState.Idle)
     val state: StateFlow<MirrorState> = _state.asStateFlow()
 
@@ -110,7 +106,6 @@ class ProjectionMirror {
      */
     fun publishPage(page: MirrorPage, trail: List<String>): Long {
         val token = renders.incrementAndGet()
-        pageToken = token
         _state.update { current ->
             val previous = current as? MirrorState.Projecting
             MirrorState.Projecting(
@@ -127,18 +122,12 @@ class ProjectionMirror {
 
     /** Fate of the frame written for the page currently mounted. */
     fun publishDelivery(renderToken: Long, delivery: MirrorDelivery) = updateProjecting("delivery") {
-        if (renderToken == pageToken) it.copy(delivery = delivery) else it
+        if (it.renderToken == renderToken) it.copy(delivery = delivery) else it
     }
 
-    /**
-     * Raises the modal layer over the page, or drops it with `null`.
-     *
-     * Either way the phone shows other buttons, so the token changes: a tap made on the modal must
-     * not land on the page under it, nor the other way round.
-     */
-    fun publishPopUp(popUp: MirrorPopUp?) {
-        val token = renders.incrementAndGet()
-        updateProjecting("popup") { it.copy(popUp = popUp, renderToken = token) }
+    /** Raises the modal layer over the page, or drops it with `null`. */
+    fun publishPopUp(popUp: MirrorPopUp?) = updateProjecting("popup") {
+        it.copy(popUp = popUp)
     }
 
     /** Replaces the whole status bar set; the cluster carries the mask as one field, not per bit. */

@@ -924,6 +924,85 @@
     <string name="rides_chip_needs_precise">As viagens precisam da localização exata</string>
     <string name="rides_chip_allow">Permitir</string>
     <string name="rides_chip_cd_switch">Gravar viagens</string>
+    <!-- Backup and import -->
+    <string name="backup_title">Cópia e importação</string>
+    <string name="backup_hub_desc">Definições e viagens num só ficheiro · GPX</string>
+    <string name="backup_cd_back">Voltar</string>
+    <string name="backup_export_title">Guardar uma cópia</string>
+    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, com os títulos e as notas e sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões, as motas emparelhadas e os dados de manutenção não são incluídos. Se não marcares a caixa abaixo, também não vão as respostas e as mensagens rápidas que escreveste nem a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
+    <string name="backup_sensitive">Incluir dados sensíveis</string>
+    <string name="backup_sensitive_desc">Contacto de emergência, webhooks da garagem e os respetivos tokens, as respostas e as mensagens rápidas que escreveste, com que começa o teu leitor, e o nome e o endereço Bluetooth da mota de cada viagem. Vale para uma só cópia.</string>
+    <string name="backup_sensitive_warning">O ficheiro não está cifrado. Quem o obtiver pode ler o número de telefone e as tuas frases, identificar a tua mota e usar os webhooks, que talvez abram a tua garagem.</string>
+    <string name="backup_export_action">Guardar cópia</string>
+    <string name="backup_restore_title">Restaurar uma cópia</string>
+    <string name="backup_restore_desc">Vês o que o ficheiro contém antes de algo mudar. As viagens que já estão neste telemóvel ficam como estão. As viagens restauradas não somam quilómetros na Manutenção.</string>
+    <string name="backup_restore_action">Escolher cópia</string>
+    <string name="backup_gpx_title">Importar viagens GPX</string>
+    <string name="backup_gpx_desc">Adiciona ao teu diário viagens gravadas com outras apps. Os ficheiros têm de incluir a hora de cada ponto. Não somam quilómetros na Manutenção.</string>
+    <string name="backup_gpx_action">Escolher ficheiros GPX</string>
+    <string name="backup_working">A processar…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d viagem de uma importação anterior ainda não está no diário porque o seu lugar está ocupado. Continua guardada neste telemóvel e o OpenSAB tenta de novo sempre que arranca.</item>
+        <item quantity="other">%d viagens de uma importação anterior ainda não estão no diário porque o seu lugar está ocupado. Continuam guardadas neste telemóvel e o OpenSAB tenta de novo sempre que arranca.</item>
+    </plurals>
+    <string name="backup_confirm_restore_title">Restaurar esta cópia?</string>
+    <string name="backup_confirm_gpx_title">Importar estas viagens?</string>
+    <plurals name="backup_confirm_rides">
+        <item quantity="one">Será adicionada %d viagem.</item>
+        <item quantity="other">Serão adicionadas %d viagens.</item>
+    </plurals>
+    <plurals name="backup_confirm_present">
+        <item quantity="one">%d viagem já está neste telemóvel e será ignorada.</item>
+        <item quantity="other">%d viagens já estão neste telemóvel e serão ignoradas.</item>
+    </plurals>
+    <plurals name="backup_confirm_refused">
+        <item quantity="one">%d ficheiro não pode ser usado e será ignorado.</item>
+        <item quantity="other">%d ficheiros não podem ser usados e serão ignorados.</item>
+    </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d ação da garagem da cópia está incompleta ou não é reconhecida por esta versão e será ignorada.</item>
+        <item quantity="other">%d ações da garagem da cópia estão incompletas ou não são reconhecidas por esta versão e serão ignoradas.</item>
+    </plurals>
+    <plurals name="backup_confirm_expiring">
+        <item quantity="one">%d viagem é mais antiga do que o diário conserva e será eliminada na próxima ligação. Para a manteres, altera \"Conservar viagens\" ou marca-a como favorita.</item>
+        <item quantity="other">%d viagens são mais antigas do que o diário conserva e serão eliminadas na próxima ligação. Para as manteres, altera \"Conservar viagens\" ou marca-as como favoritas.</item>
+    </plurals>
+    <string name="backup_confirm_settings">As definições da cópia vão substituir as deste telemóvel.</string>
+    <string name="backup_confirm_not_sensitive">O contacto de emergência e as ações da garagem deste telemóvel ficam como estão.</string>
+    <string name="backup_confirm_no_phrases">As respostas e as mensagens rápidas que escreveste neste telemóvel, e com que começa o teu leitor, ficam como estão.</string>
+    <string name="backup_confirm_no_motorcycle">As viagens ficarão sem mota atribuída: esta cópia foi feita sem dados sensíveis.</string>
+    <string name="backup_confirm_contact">Contacto de emergência: %1$s</string>
+    <string name="backup_confirm_garage">Ações da garagem: %1$s</string>
+    <string name="backup_confirm_trust">Restaura apenas ficheiros criados por ti.</string>
+    <string name="backup_confirm_restore">Restaurar</string>
+    <string name="backup_confirm_import">Importar</string>
+    <plurals name="backup_done_saved">
+        <item quantity="one">Cópia guardada com %d viagem.</item>
+        <item quantity="other">Cópia guardada com %d viagens.</item>
+    </plurals>
+    <plurals name="backup_done_incomplete">
+        <item quantity="one">Não foi possível guardar %d viagem por inteiro: está a ser gravada ou não pode ser lida.</item>
+        <item quantity="other">Não foi possível guardar %d viagens por inteiro: estão a ser gravadas ou não podem ser lidas.</item>
+    </plurals>
+    <string name="backup_done_sensitive">Inclui os dados sensíveis.</string>
+    <string name="backup_done_not_sensitive">Não inclui dados sensíveis.</string>
+    <string name="backup_done_restored">Cópia restaurada.</string>
+    <string name="backup_done_safety_kept">A deteção de acidentes deste telemóvel foi mantida.</string>
+    <string name="backup_done_imported">Viagens importadas.</string>
+    <string name="backup_nothing_new">Todas as viagens desses ficheiros já estão neste telemóvel.</string>
+    <string name="backup_error_save">Não foi possível guardar a cópia. Verifica o espaço livre e tenta de novo.</string>
+    <string name="backup_error_save_too_large">A cópia não foi guardada: os teus dados excedem o que cabe numa cópia. Encurta os corpos de webhook ou as respostas rápidas muito longos e tenta de novo.</string>
+    <string name="backup_error_save_check">A cópia não foi guardada: não passou na sua própria verificação.</string>
+    <string name="backup_error_open">Não foi possível ler o ficheiro. Nada foi alterado.</string>
+    <string name="backup_error_not_backup">Não é uma cópia do OpenSAB. Nada foi alterado.</string>
+    <string name="backup_error_newer">Esta cópia foi feita com uma versão mais recente do OpenSAB. Atualiza a app e tenta de novo.</string>
+    <string name="backup_error_damaged">A cópia está danificada. Nada foi alterado.</string>
+    <string name="backup_error_too_large">O ficheiro é demasiado grande para importar. Nada foi alterado.</string>
+    <string name="backup_error_not_gpx">Não é um ficheiro GPX válido. Nada foi alterado.</string>
+    <string name="backup_error_gpx_no_track">O GPX não tem nenhum percurso gravado. Nada foi alterado.</string>
+    <string name="backup_error_gpx_no_times">O GPX não tem horas: é um percurso planeado, não uma viagem gravada. Nada foi alterado.</string>
+    <string name="backup_error_apply">Não foi possível concluir. Tudo está como estava.</string>
+    <string name="backup_error_apply_later">Não foi possível concluir. O OpenSAB voltará a pôr tudo como estava no próximo arranque.</string>
     <string name="settings_rides_title">Diário de viagens</string>
     <string name="settings_rides_open">Definições do diário de viagens</string>
     <string name="settings_rides_open_on">Ligado: cada sessão grava o seu percurso neste telemóvel</string>

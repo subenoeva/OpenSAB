@@ -60,6 +60,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object Maintenance : AppRoute
 
+    /** Settings › Backup and import. */
+    @Serializable
+    data object Backup : AppRoute
+
     /** Settings › Local AI. */
     @Serializable
     data object AiSettings : AppRoute

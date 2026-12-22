@@ -2,6 +2,9 @@ package com.opensab.domain
 
 import com.opensab.domain.ai.RideSummarySuggestion
 import com.opensab.domain.autoconnect.AutoConnectDecision
+import com.opensab.domain.backup.RestoreJournal
+import com.opensab.domain.backup.SensitiveSettings
+import com.opensab.domain.backup.TokenSlot
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallNotification
 import com.opensab.domain.call.CallNotificationEvent
@@ -13,6 +16,7 @@ import com.opensab.domain.contacts.PhoneNumber
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageGeofence
 import com.opensab.domain.garage.GarageSettings
+import com.opensab.domain.garage.TokenChange
 import com.opensab.domain.geo.LatLon
 import com.opensab.domain.message.HistoricMessage
 import com.opensab.domain.message.MessageInfo
@@ -38,6 +42,7 @@ import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.MarkerKind
 import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.RideSummary
+import com.opensab.domain.ride.importer.GpxTrack
 import com.opensab.domain.ride.metrics.Stop
 import com.opensab.domain.ride.metrics.StopKind
 import com.opensab.domain.ride.store.CloseKind
@@ -176,6 +181,20 @@ class DomainLogPrivacyTest {
             AutoConnectDecision.Disconnect(MAC)
         )
         assertPrivate(models.map { it.toString() })
+    }
+
+    @Test
+    fun `nothing of a backup or an import prints personal data`() {
+        val track = GpxTrack(NAME, listOf(listOf(Fix(1L, LATITUDE, LONGITUDE), Fix(2L, LATITUDE, LONGITUDE))))
+        val ride = track.toRide()
+        val settings = AppSettings(garage = GarageSettings(true, listOf(GarageAction("id", NAME, URL, body = TEXT))), quickReplies = listOf(TEXT))
+        val slot = TokenSlot("id", URL)
+        assertPrivate(
+            listOf(
+                track, ride, ride.segments.single(), slot, RestoreJournal("folder", settings, settings, listOf(slot)),
+                SensitiveSettings(NAME, PHONE, tokens = mapOf("id" to TEXT)), TokenChange("id", URL, TEXT, NAME),
+            ).map { it.toString() }
+        )
     }
 
     private companion object {

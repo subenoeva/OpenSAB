@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -413,6 +415,143 @@ class CallManagerTest {
 
         assertEquals(1, commands.disconnects)
         assertEquals(0, commands.rejects)
+
+        callManager.stop()
+    }
+
+    /** What the bus says of one notification that several calls go through, and what the manager makes of it. */
+    private fun oneNotification(scenario: suspend TestScope.(post: (Int, CallCommands) -> CallInfo) -> Unit) = testScope.runTest {
+        var now = FIRST_STAMP
+        val callManager = manager { now }
+        callManager.start(backgroundScope)
+        runCurrent()
+        scenario { callType, commands ->
+            now += 1_000
+            bus.post(ringing(callType = callType, title = null, commands = commands))
+            runCurrent()
+            callManager.activeCall.value!!
+        }
+        callManager.stop()
+    }
+
+    private fun handles(answer: String? = null, decline: String? = null, hangUp: String? = null) =
+        PendingIntentCallCommands(answer, decline, hangUp, fallback = null) {}
+
+    @Test
+    fun anActiveCallThatRingsIsAnotherOne() = oneNotification { post ->
+        val sameHandles = handles(answer = "answer", decline = "decline", hangUp = "hang up")
+        val active = post(2, sameHandles)
+
+        val incoming = post(1, sameHandles)
+
+        assertFalse(incoming.isSameCallAs(active))
+        assertNotEquals(active.timestamp, incoming.timestamp)
+    }
+
+    /** It may be the one coming in, answered, or the one it covered, back: nothing says which. */
+    @Test
+    fun whatFollowsACallThatCoveredAnotherIsNeitherOfThem() = oneNotification { post ->
+        val covered = post(2, CountingCallCommands())
+        val incoming = post(1, CountingCallCommands())
+
+        val next = post(2, CountingCallCommands())
+
+        assertFalse(next.isSameCallAs(covered))
+        assertFalse(next.isSameCallAs(incoming))
+        assertFalse("nor is the one after", post(2, CountingCallCommands()).isSameCallAs(next))
+    }
+
+    @Test
+    fun aCoveredCallIsBackIfItHasTheSameHangUpHandle() = oneNotification { post ->
+        val covered = post(2, handles(hangUp = "first"))
+        val incoming = post(1, handles(answer = "answer", decline = "decline"))
+
+        val back = post(2, handles(hangUp = "first"))
+
+        assertEquals(covered, back)
+        assertFalse(post(1, handles(answer = "answer", decline = "decline")).isSameCallAs(incoming))
+    }
+
+    @Test
+    fun aCallThatCoveredAnotherIsTheSameWhileItsHandlesAre() = oneNotification { post ->
+        post(2, handles(hangUp = "first"))
+        val incoming = post(1, handles(answer = "answer", decline = "decline"))
+
+        assertEquals(incoming, post(1, handles(answer = "answer", decline = "decline")))
+        val another = post(1, handles(answer = "answer 2", decline = "decline 2"))
+        assertFalse(another.isSameCallAs(incoming))
+
+        val answered = post(2, handles(hangUp = "second"))
+        assertFalse(answered.isSameCallAs(another))
+        assertEquals(answered, post(2, handles(hangUp = "second")))
+        assertFalse("the first one, back", post(2, handles(hangUp = "first")).isSameCallAs(answered))
+    }
+
+    @Test
+    fun handlesThatAreMissingProveNothing() = oneNotification { post ->
+        val covered = post(2, handles())
+        val incoming = post(1, handles())
+
+        assertFalse(post(1, handles()).isSameCallAs(incoming))
+        assertFalse(post(2, handles()).isSameCallAs(covered))
+    }
+
+    /** A dialler that sends the same handles for every call: they match both, so they settle nothing. */
+    @Test
+    fun handlesThatMatchBothCallsProveNothing() = oneNotification { post ->
+        val alike = handles(answer = "answer", decline = "decline", hangUp = "hang up")
+        val covered = post(2, alike)
+        val incoming = post(1, alike)
+        assertEquals("only one of them was ringing", incoming, post(1, alike))
+
+        val next = post(2, alike)
+
+        assertFalse(next.isSameCallAs(incoming))
+        assertFalse(next.isSameCallAs(covered))
+    }
+
+    /** The one it covered is still on, but this notification no longer says how to hang it up. */
+    @Test
+    fun aCallCoveredInItsOwnNotificationGetsNoCommand() = testScope.runTest {
+        val covered = CountingCallCommands()
+        val incoming = CountingCallCommands()
+        val callManager = manager()
+        callManager.start(backgroundScope)
+        runCurrent()
+        bus.post(ringing(callType = 2, title = null, commands = covered))
+        runCurrent()
+        val shown = callManager.activeCall.value!!
+        bus.post(ringing(title = null, commands = incoming))
+        runCurrent()
+
+        callManager.endCall(shown)
+        callManager.rejectCall(shown)
+
+        assertEquals(0, covered.disconnects + covered.rejects + incoming.disconnects + incoming.rejects)
+
+        callManager.stop()
+    }
+
+    @Test
+    fun aNotificationUnderAnotherTellsItsCallsApartToo() = testScope.runTest {
+        val incoming = CountingCallCommands()
+        val callManager = manager()
+        callManager.start(backgroundScope)
+        runCurrent()
+        bus.post(ringing(callType = 2, title = null))
+        runCurrent()
+        val shown = callManager.activeCall.value!!
+        bus.post(ringing(key = OTHER_KEY, title = "Marta"))
+        bus.post(ringing(title = null, commands = incoming))
+        runCurrent()
+
+        callManager.endCall(shown)
+        assertEquals(0, incoming.disconnects)
+
+        bus.post(CallNotificationEvent.Removed(OTHER_KEY))
+        runCurrent()
+        callManager.rejectCall(callManager.activeCall.value!!)
+        assertEquals(1, incoming.rejects)
 
         callManager.stop()
     }

@@ -51,27 +51,71 @@ class DefaultCallManager(
 ) : CallManager, TelecomAdapter {
 
     /**
-     * Identity is the notification key, which the platform keeps stable across RINGING and ACTIVE.
-     * A repost under the same key is a `copy(...)` of the very same [CallInfo] and never a new one,
-     * so `CallInterruptSource` re-emits one page instance for the whole call and the engine tells
-     * pages apart by reference. The timestamp is stamped once, when the key first appears, so an
-     * identical repost produces an **equal** value and this flow stays quiet.
+     * Identity starts at the notification key, which the platform keeps stable across RINGING and
+     * ACTIVE. A repost of the same call is a `copy(...)` of the very same [CallInfo] and never a new
+     * one, so `CallInterruptSource` re-emits one page instance for the whole call and the engine
+     * tells pages apart by reference. [LiveCall.reposted] tells when a key has gone on to another
+     * call. The timestamp is stamped once, when the call first appears, so an identical repost
+     * produces an **equal** value and this flow stays quiet.
      */
     private val _activeCall = MutableStateFlow<CallInfo?>(null)
     override val activeCall: StateFlow<CallInfo?> = _activeCall.asStateFlow()
     override val currentCall: StateFlow<CallInfo?> get() = activeCall
 
     private var currentKey: String? = null
-    private var commands: CallCommands? = null
+    private var current: LiveCall? = null
     private var lastId = 0L
 
     /**
      * The other calls still live, by key, oldest first: a second call takes the screen, and when it
      * goes the one under it comes back instead of the manager forgetting a call that is still on.
      */
-    private val heldCalls = LinkedHashMap<String, HeldCall>()
+    private val heldCalls = LinkedHashMap<String, LiveCall>()
 
-    private class HeldCall(val call: CallInfo, val commands: CallCommands)
+    /**
+     * @property keyIsShared a call has come in over another under this key. From then on a repost may
+     *   be about either, or about a third.
+     * @property covered the call this one came in over under the same key. Kept to recognise it if it
+     *   comes back, and never to act on it: its handles are not in the notification any more.
+     */
+    private class LiveCall(
+        val call: CallInfo,
+        val commands: CallCommands,
+        val keyIsShared: Boolean = false,
+        val covered: LiveCall? = null
+    )
+
+    /**
+     * What this key is about now. **When in doubt, another call**: a press that gets lost can be made
+     * again, and one that reaches somebody else cannot be taken back. The name and the number settle
+     * nothing, least of all when they are hidden.
+     */
+    private fun LiveCall.reposted(parsed: CallInfo, commands: CallCommands): LiveCall {
+        val comesInOverIt = call.status == CallStatus.ACTIVE && parsed.status == CallStatus.RINGING
+        val same = when {
+            comesInOverIt -> null
+            !keyIsShared -> this
+            // The covered one was up, and a call that is up does not go back to ringing.
+            else -> listOfNotNull(this, covered.takeIf { parsed.status == CallStatus.ACTIVE })
+                .singleOrNull { commands.hasSameHandlesAs(it.commands) }
+        }
+        return LiveCall(
+            call = same?.call?.copy(
+                callerName = parsed.callerName,
+                callerNumber = parsed.callerNumber,
+                status = parsed.status
+            ) ?: parsed.asNewCall(),
+            commands = commands,
+            keyIsShared = keyIsShared || comesInOverIt,
+            covered = when {
+                comesInOverIt -> this
+                parsed.status == CallStatus.RINGING -> covered
+                else -> null
+            }
+        )
+    }
+
+    private fun CallInfo.asNewCall() = copy(timestamp = nowMillis(), id = ++lastId)
 
     private var busJob: Job? = null
     private var focusJob: Job? = null
@@ -146,9 +190,8 @@ class DefaultCallManager(
     }
 
     /** That very call as it is now, in front or under another one, or null if it is over. */
-    private fun stillOn(shown: CallInfo, what: String): HeldCall? {
-        val live = _activeCall.value?.let { call -> commands?.let { HeldCall(call, it) } }
-        val found = (listOfNotNull(live) + heldCalls.values).firstOrNull { it.call.isSameCallAs(shown) }
+    private fun stillOn(shown: CallInfo, what: String): LiveCall? {
+        val found = (listOfNotNull(current) + heldCalls.values).firstOrNull { it.call.isSameCallAs(shown) }
         if (found == null) Log.i("%s dropped: that call is over", what) else Log.i("%s the call", what)
         return found
     }
@@ -167,41 +210,28 @@ class DefaultCallManager(
         val key = event.notification.key
 
         heldCalls[key]?.let { held ->
-            heldCalls[key] = HeldCall(
-                call = held.call.copy(
-                    callerName = parsed.callerName,
-                    callerNumber = parsed.callerNumber,
-                    status = parsed.status
-                ),
-                commands = event.commands
-            )
+            heldCalls[key] = held.reposted(parsed, event.commands)
             return
-        }
-
-        val call = if (key == currentKey) {
-            // Same call. The timestamp means "when this call showed up", so it survives.
-            _activeCall.value?.copy(
-                callerName = parsed.callerName,
-                callerNumber = parsed.callerNumber,
-                status = parsed.status
-            ) ?: parsed.copy(timestamp = nowMillis(), id = ++lastId)
-        } else {
-            Log.d("Call from [redacted] (%s)", parsed.status)
-            val previousKey = currentKey
-            val previous = _activeCall.value
-            val previousCommands = commands
-            if (previousKey != null && previous != null && previousCommands != null) {
-                heldCalls[previousKey] = HeldCall(previous, previousCommands)
-            }
-            currentKey = key
-            parsed.copy(timestamp = nowMillis(), id = ++lastId)
         }
 
         // The commands are refreshed on every repost even when the call did not move: `CallStyle`
         // swaps answer/decline for hangUp the moment the call is answered, so the newest
         // notification is the only one holding intents that still work.
-        commands = event.commands
-        _activeCall.value = call
+        val previousKey = currentKey
+        val previous = current
+        if (key == previousKey && previous != null) {
+            show(key, previous.reposted(parsed, event.commands))
+        } else {
+            Log.d("Call from [redacted] (%s)", parsed.status)
+            if (previousKey != null && previous != null) heldCalls[previousKey] = previous
+            show(key, LiveCall(parsed.asNewCall(), event.commands))
+        }
+    }
+
+    private fun show(key: String, live: LiveCall) {
+        currentKey = key
+        current = live
+        _activeCall.value = live.call
     }
 
     private fun onRemoved(key: String) {
@@ -211,14 +241,12 @@ class DefaultCallManager(
         val underneath = heldCalls.keys.lastOrNull() ?: return forget()
         val held = heldCalls.getValue(underneath)
         heldCalls.remove(underneath)
-        currentKey = underneath
-        commands = held.commands
-        _activeCall.value = held.call
+        show(underneath, held)
     }
 
     private fun forget() {
         currentKey = null
-        commands = null
+        current = null
         heldCalls.clear()
         _activeCall.value = null
     }

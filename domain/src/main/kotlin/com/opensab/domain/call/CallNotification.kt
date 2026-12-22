@@ -30,6 +30,12 @@ interface CallCommands {
     fun answer(): Boolean
     fun reject(): Boolean
     fun disconnect(): Boolean
+
+    /**
+     * Whether [other] came with the very same handles, which is proof that both are about one call.
+     * False when in doubt.
+     */
+    fun hasSameHandlesAs(other: CallCommands): Boolean = false
 }
 
 sealed interface CallNotificationEvent {

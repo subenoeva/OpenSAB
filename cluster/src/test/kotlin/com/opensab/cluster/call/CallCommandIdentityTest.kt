@@ -55,6 +55,10 @@ class CallCommandIdentityTest {
         var reads: String? = null
             private set
 
+        /** And what it said of that call. */
+        var status: String? = null
+            private set
+
         fun goSilent() {
             silence = CompletableDeferred()
         }
@@ -73,6 +77,7 @@ class CallCommandIdentityTest {
             silence?.await()
             if (refusing) return Result.failure(ProjectionRejectedException(0x0C))
             reads = (frame as ProjectionFrame.LiveScreen).contentTextLine1
+            status = frame.contentTextLine2
             return recording.updateBaseScreen(frame)
         }
     }
@@ -113,8 +118,12 @@ class CallCommandIdentityTest {
         fun talking(name: String, key: String = name) = post(name, key, callType = 2)
         fun ends(key: String) = phone.remove(key)
 
-        private fun post(name: String, key: String, callType: Int) = phone.post(
-            callerName = name,
+        /** Through one notification for every call, that says no more of [who] than [label] and nothing if it is empty. */
+        fun ringsInOne(who: String, label: String) = post(who, key = "one", callType = 1, label = label)
+        fun talkingInOne(who: String, label: String) = post(who, key = "one", callType = 2, label = label)
+
+        private fun post(name: String, key: String, callType: Int, label: String = name) = phone.post(
+            callerName = label,
             callType = callType,
             key = key,
             commands = object : CallCommands {
@@ -398,6 +407,100 @@ class CallCommandIdentityTest {
             rig.press(FunctionId.BACK, fromPhone = false)()
             assertEquals("the cluster still shows $LUIS", emptyList<String>(), rig.done)
         }
+    }
+
+    /** Luis covers Ana in the only notification there is. Hidden callers look alike; so does one who calls twice. */
+    private fun Rig.luisCoversAna(hidden: Boolean) {
+        talkingInOne(ANA, if (hidden) "" else ANA)
+        pass(5_000)
+        ringsInOne(LUIS, if (hidden) "" else LUIS)
+        pass(1_500)
+        assertEquals("Ringing", cluster.status)
+    }
+
+    @Test
+    fun `one notification, a press over a call that is over does nothing to the one that is back`() {
+        for (hidden in listOf(true, false)) {
+            val ana = if (hidden) "" else ANA
+            check(
+                Case("Luis ends after it", FunctionId.BACK, null, null, { talkingInOne(ANA, ana) }) { luisCoversAna(hidden) },
+                Case("Luis ends after it", FunctionId.SELECT, null, null, { talkingInOne(ANA, ana) }) { luisCoversAna(hidden) },
+                Case("Luis ends before it, refused", FunctionId.BACK, null, "hang up $ANA") {
+                    luisCoversAna(hidden)
+                    cluster.refuse()
+                    talkingInOne(ANA, ana)
+                    pass(300)
+                },
+                Case("Ana is back and shown", FunctionId.BACK, "hang up $ANA", "hang up $ANA") {
+                    luisCoversAna(hidden)
+                    talkingInOne(ANA, ana)
+                    pass(300)
+                }
+            )
+        }
+    }
+
+    @Test
+    fun `one notification, a press over the first call of Luis does nothing to the second`() {
+        val again = "Luis again"
+        for (hidden in listOf(true, false)) for (key in listOf(FunctionId.BACK, FunctionId.SELECT)) {
+            val ana = if (hidden) "" else ANA
+            val luis = if (hidden) "" else LUIS
+            val verb = if (key == FunctionId.BACK) "reject" else "answer"
+            val callsAgain: suspend Rig.() -> Unit = { talkingInOne(ANA, ana); pass(5_000); ringsInOne(again, luis) }
+            check(
+                Case("calls again after it", key, null, null, callsAgain) { luisCoversAna(hidden) },
+                Case("calls again before it, refused", key, null, "$verb $again") {
+                    luisCoversAna(hidden)
+                    cluster.refuse()
+                    callsAgain()
+                    pass(300)
+                },
+                Case("calls again and is shown", key, "$verb $again", "$verb $again") { luisCoversAna(hidden); callsAgain(); pass(300) }
+            )
+        }
+    }
+
+    /** Ana may still be on, but nothing in that notification hangs her up any more. */
+    @Test
+    fun `one notification, a press over the call that was covered does nothing to the one covering it`() {
+        for (hidden in listOf(true, false)) {
+            val anaIsOn: suspend Rig.() -> Unit = { talkingInOne(ANA, if (hidden) "" else ANA); pass(5_000) }
+            val luisRings: suspend Rig.() -> Unit = { ringsInOne(LUIS, if (hidden) "" else LUIS) }
+            check(
+                Case("covered after it", FunctionId.BACK, null, null, luisRings) { anaIsOn() },
+                Case("covered before it, refused", FunctionId.BACK, null, "reject $LUIS") { anaIsOn(); cluster.refuse(); luisRings(); pass(300) },
+                Case("covered before it, unanswered", FunctionId.BACK, null, "reject $LUIS") { anaIsOn(); cluster.goSilent(); luisRings(); pass(300) }
+            )
+        }
+    }
+
+    @Test
+    fun `one notification, a press over the call that was covered paints the one covering it`() = runTest {
+        val rig = Rig(this).apply { start() }
+        rig.talkingInOne(ANA, "")
+        rig.pass(5_000)
+        rig.cluster.refuse()
+        rig.ringsInOne(LUIS, "")
+        rig.pass(300)
+        rig.cluster.answer()
+
+        rig.press(FunctionId.BACK, fromPhone = false)()
+        assertEquals(emptyList<String>(), rig.done)
+        assertEquals("Ringing", rig.cluster.status)
+        rig.press(FunctionId.BACK, fromPhone = false)()
+
+        assertEquals(listOf("reject $LUIS"), rig.done)
+    }
+
+    /** Answered, or Ana back: nothing says which, so only a press over what is shown then counts. */
+    @Test
+    fun `one notification, a call that covered another and is up needs a press of its own`() {
+        val up: suspend Rig.() -> Unit = { talkingInOne(LUIS, "") }
+        check(
+            Case("up after it", FunctionId.BACK, null, null, up) { luisCoversAna(hidden = true) },
+            Case("up and shown", FunctionId.BACK, "hang up $LUIS", "hang up $LUIS") { luisCoversAna(hidden = true); up(); pass(300) }
+        )
     }
 
     private companion object {

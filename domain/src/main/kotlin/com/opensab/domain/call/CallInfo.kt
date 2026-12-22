@@ -9,7 +9,7 @@ enum class CallStatus {
 
 /**
  * @property id tells one call from the next, even if the same person calls twice or the dialler uses
- *   one notification for both. Given by [DefaultCallManager].
+ *   one notification for both. Given by [DefaultCallManager], which gives a new one when in doubt.
  */
 data class CallInfo(
     val callerName: String,

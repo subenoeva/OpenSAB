@@ -17,7 +17,7 @@ interface BackupFiles {
     @Throws(IOException::class)
     fun create(document: String): OutputStream
 
-    /** Drops a document that was left half written. */
+    /** Drops a document that was left half written, or empties it where the provider cannot delete. */
     fun delete(document: String)
 
     fun temp(): File
@@ -34,7 +34,10 @@ class ContentBackupFiles(private val resolver: ContentResolver, private val dir:
     override fun create(document: String): OutputStream = guarded { resolver.openOutputStream(Uri.parse(document), "wt") }
 
     override fun delete(document: String) {
-        runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(document)) }
+        val uri = Uri.parse(document)
+        val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
+        // Half a backup may hold the sensitive half.
+        if (!deleted) runCatching { resolver.openOutputStream(uri, "wt")?.close() }
     }
 
     override fun temp(): File = File.createTempFile("backup", ".zip", dir.apply { mkdirs() })

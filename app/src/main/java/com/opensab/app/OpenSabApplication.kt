@@ -18,6 +18,7 @@ import com.opensab.app.logging.TimberLogSink
 import com.opensab.app.logging.VerboseLoggingOverride
 import com.opensab.app.logging.isDebuggableBuild
 import com.opensab.app.service.AppVisibility
+import com.opensab.app.ui.backup.BackupFiles
 import com.opensab.logging.Log
 import com.opensab.logging.journal.JournalReader
 import com.opensab.logging.journal.NoSessionJournal
@@ -91,6 +92,9 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var localBackup: Lazy<LocalBackup>
 
+    @Inject
+    lateinit var backupFiles: Lazy<BackupFiles>
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -117,6 +121,8 @@ class OpenSabApplication : Application() {
         journalRecordingSwitch.get().start(journal::setEnabled)
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
         crashAlertNotifier.get().start()
+        // At once, before any screen can use it: a backup cut by the death of the process stays there, not encrypted.
+        backupFiles.get().clearTemp()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }
         rideSavedNotifier.get().start()
         appUpdateNotifier.get().start()

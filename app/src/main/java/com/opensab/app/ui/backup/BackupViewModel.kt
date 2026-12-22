@@ -1,5 +1,6 @@
 package com.opensab.app.ui.backup
 
+import androidx.lifecycle.viewModelScope
 import com.opensab.app.R
 import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.domain.backup.BackupException
@@ -7,6 +8,7 @@ import com.opensab.domain.backup.BackupLimits
 import com.opensab.domain.backup.BackupProblem
 import com.opensab.domain.backup.LocalBackup
 import com.opensab.domain.backup.PendingImport
+import com.opensab.domain.backup.RestoreNotUndoneException
 import com.opensab.domain.ride.importer.GpxException
 import com.opensab.domain.ride.importer.GpxProblem
 import com.opensab.logging.Log
@@ -15,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
@@ -33,10 +36,15 @@ class BackupViewModel @Inject constructor(
 
     private var pending: PendingImport? = null
 
+    init {
+        viewModelScope.launch { backup.waiting.collect { updateState { copy(waiting = it) } } }
+    }
+
     override suspend fun handleIntent(intent: BackupUiIntent) {
         when (intent) {
             is BackupUiIntent.SetIncludeSensitive -> updateState { copy(includeSensitive = intent.include) }
             is BackupUiIntent.Export -> working(R.string.backup_error_save, BackupPresentation::exportError) { export(intent.document) }
+            BackupUiIntent.ExportCancelled -> updateState { copy(includeSensitive = false) }
             is BackupUiIntent.OpenBackup -> working(R.string.backup_error_open) { openBackup(intent.document) }
             is BackupUiIntent.OpenGpx -> if (intent.documents.isNotEmpty()) working(R.string.backup_error_open) { openGpx(intent.documents) }
             BackupUiIntent.Confirm -> confirm()
@@ -46,16 +54,17 @@ class BackupViewModel @Inject constructor(
 
     private suspend fun export(document: String) {
         val sensitive = currentState.includeSensitive
+        // Asked again each time, however this one ends: a box left ticked would be a leak in the next backup.
+        updateState { copy(includeSensitive = false) }
         val written = withTemp { temp ->
             // Whole on this side first: a failure while reading the rides never touches the rider's file.
-            val written = try {
-                backup.write(temp, sensitive)
+            // A document that never opened may be an older backup, still whole.
+            val (written, target) = try {
+                backup.write(temp, sensitive) to files.create(document)
             } catch (e: Exception) {
                 dropIfEmpty(document)
                 throw e
             }
-            // Outside the `try`: a document that never opened may be an older backup, still whole.
-            val target = files.create(document)
             try {
                 target.use { out -> temp.inputStream().use { it.copyCancellable(out) } }
             } catch (e: Exception) {
@@ -66,13 +75,13 @@ class BackupViewModel @Inject constructor(
         }
         updateState {
             copy(
-                // Asked again each time: a box left ticked would be a leak in the next backup.
-                includeSensitive = false,
                 result = BackupResult(
                     failed = false,
                     lines = listOfNotNull(
                         BackupLine.Count(R.plurals.backup_done_saved, written.rides),
                         written.incomplete.takeIf { it > 0 }?.let { BackupLine.Count(R.plurals.backup_done_incomplete, it) },
+                        // The picker may outlive the process, and the tick does not.
+                        BackupLine.Text(if (sensitive) R.string.backup_done_sensitive else R.string.backup_done_not_sensitive),
                     ),
                 ),
             )
@@ -183,7 +192,7 @@ internal object BackupPresentation {
             )
             is PendingImport.Backup -> {
                 val sensitive = pending.sensitive
-                val contact = sensitive?.contactPhone?.trim().orEmpty()
+                val contact = sensitive?.takeIf { it.hasContact }?.contactPhone?.trim().orEmpty()
                 val actions = sensitive?.garage?.actions.orEmpty()
                 val personal = listOfNotNull(
                     contact.takeIf { it.isNotEmpty() }?.let {
@@ -191,10 +200,13 @@ internal object BackupPresentation {
                     },
                     actions.takeIf { it.isNotEmpty() }?.let { BackupLine.Text(R.string.backup_confirm_garage, short(it.joinToString { action -> action.name })) },
                 ).ifEmpty { listOf(BackupLine.Text(R.string.backup_confirm_not_sensitive)) }
+                val motorcycle = listOfNotNull(
+                    BackupLine.Text(R.string.backup_confirm_no_motorcycle).takeIf { sensitive == null && pending.staged.rides.isNotEmpty() },
+                )
                 BackupConfirmation(
                     R.string.backup_confirm_restore_title,
                     R.string.backup_confirm_restore,
-                    listOf(BackupLine.Text(R.string.backup_confirm_settings)) + rides + personal + expiring +
+                    listOf(BackupLine.Text(R.string.backup_confirm_settings)) + rides + motorcycle + personal + expiring +
                         BackupLine.Text(R.string.backup_confirm_trust),
                 )
             }
@@ -217,6 +229,7 @@ internal object BackupPresentation {
             GpxProblem.NO_TRACK -> R.string.backup_error_gpx_no_track
             GpxProblem.NO_TIMES -> R.string.backup_error_gpx_no_times
         }
+        is RestoreNotUndoneException -> R.string.backup_error_apply_later
         else -> null
     }
 

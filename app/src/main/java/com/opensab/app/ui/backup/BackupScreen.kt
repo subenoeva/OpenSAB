@@ -61,7 +61,7 @@ fun BackupRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ShareRide.ZIP_MIME)) { uri ->
-        if (uri != null) viewModel.sendIntent(BackupUiIntent.Export(uri.toString()))
+        viewModel.sendIntent(if (uri != null) BackupUiIntent.Export(uri.toString()) else BackupUiIntent.ExportCancelled)
     }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.sendIntent(BackupUiIntent.OpenBackup(uri.toString()))
@@ -74,7 +74,7 @@ fun BackupRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         state = state,
         onIntent = viewModel::sendIntent,
         onBack = onBack,
-        onExport = { pick { create.launch("OpenSAB backup ${LocalDate.now()}.zip") } },
+        onExport = { if (!pick { create.launch("OpenSAB backup ${LocalDate.now()}.zip") }) viewModel.sendIntent(BackupUiIntent.ExportCancelled) },
         // Any type: many file apps do not know .gpx, and some mislabel .zip. The content decides.
         onRestore = { pick { openBackup.launch(arrayOf("*/*")) } },
         onImportGpx = { pick { openGpx.launch(arrayOf("*/*")) } },
@@ -82,10 +82,12 @@ fun BackupRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     )
 }
 
-private fun pick(launch: () -> Unit) = try {
+private fun pick(launch: () -> Unit): Boolean = try {
     launch()
+    true
 } catch (e: ActivityNotFoundException) {
     Log.w("No document picker on this phone")
+    false
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,6 +122,9 @@ fun BackupScreen(
         ) {
             if (state.busy || state.result != null) {
                 item(key = "status") { Status(state) }
+            }
+            if (state.waiting > 0) {
+                item(key = "waiting") { WaitingRidesNotice(state.waiting) }
             }
             item(key = "export") {
                 Group(stringResource(R.string.backup_export_title)) {
@@ -174,6 +179,18 @@ private fun Status(state: BackupUiState) {
                 state.result?.lines?.forEach { Text(it.text(), style = MaterialTheme.typography.bodyLarge, color = color) }
             }
         }
+    }
+}
+
+/** Also in the ride log, where the rider would miss them. */
+@Composable
+fun WaitingRidesNotice(count: Int) {
+    Group(null) {
+        Text(
+            pluralStringResource(R.plurals.backup_waiting, count, count),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 

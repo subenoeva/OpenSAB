@@ -30,10 +30,14 @@ internal class BackupWriter(out: OutputStream, private val nowMillis: Long, priv
     fun sensitive(sensitive: SensitiveSettings) =
         entry(BackupFormat.SENSITIVE, BackupFormat.json.encodeToString(SensitiveSettings.serializer(), sensitive).encodeToByteArray())
 
-    /** False when the ride, or part of it, could not go in: still recording, unreadable here or past the limits. */
-    fun ride(ride: LoadedRide): Boolean {
+    /**
+     * False when the ride, or part of it, could not go in: still recording, unreadable here or past
+     * the limits. [withMotorcycle] is for a backup with the sensitive part.
+     */
+    fun ride(ride: LoadedRide, withMotorcycle: Boolean): Boolean {
         val segments = ride.segments.filter { it.document != null && it.readable && it.fixes.isNotEmpty() }
         val document = ride.document.copy(segmentIds = segments.map { it.document!!.id }, summary = null, unsupported = false)
+            .let { if (withMotorcycle) it else BackupSettings.withoutMotorcycle(it) }
         if (!RideImportRules.accepts(segments.map { it.fixes }, nowMillis)) return false
         if (!RideIds.isValid(document.id) || !document.segmentIds.all(RideIds::isValid)) return false
         if (document.id in written || document.segmentIds.toSet().size != segments.size) return false

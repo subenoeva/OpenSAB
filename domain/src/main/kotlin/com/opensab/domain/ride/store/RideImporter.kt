@@ -29,13 +29,13 @@ interface RideImporter {
      */
     suspend fun commit(staged: StagedImport)
 
-    /** Drops what was staged and never committed, or the receipt of what was. */
+    /** Drops what was staged and never committed, or the receipt of what was. Never a ride that waits: see [RideLibrary.waiting]. */
     fun discard(staged: StagedImport)
 
     /** Whether the import named [folder] took effect, asked by whoever has to finish or undo the rest of it. */
     suspend fun isCommitted(folder: String): Boolean
 
-    /** Drops the receipts nobody came back for. */
+    /** Drops the receipts nobody came back for, but for those of imports with rides that wait. */
     fun forgetReceipts()
 }
 

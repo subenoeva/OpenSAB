@@ -94,7 +94,7 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
  * <root>/<rideId>/ride.json
  * <root>/<rideId>/<segmentId>/track.bin | events.ndjson | segment.json
  * <root>/.import-<id>/rides/<rideId>/...   rides staged by an import, not in the log yet
- * <root>/.import-<id>/committed            the import took effect: what is still staged moves to the log
+ * <root>/.import-<id>/committed            the import took effect: what is still staged moves to the log as soon as its place is free
  * ```
  */
 class FileRideStore(
@@ -136,6 +136,10 @@ class FileRideStore(
     /** A ride as it stands each time one of its segments closes with fixes: what the saved-ride notice reads. */
     override val saved: SharedFlow<RideDocument> = _saved.asSharedFlow()
 
+    private val _waiting = MutableStateFlow(0)
+
+    override val waiting: StateFlow<Int> = _waiting.asStateFlow()
+
     init {
         scope.launch {
             guarded("import recovery") { recoverImports() }
@@ -172,7 +176,7 @@ class FileRideStore(
             is Work.Commit -> commitNow(item)
             is Work.Discard -> guarded("discard") { drop(root.resolve(item.staged.folder)) }
             is Work.IsCommitted -> item.reply.complete(root.resolve(item.folder).resolve(COMMITTED).isFile)
-            is Work.ForgetReceipts -> guarded("receipts") { imports().filter { it.resolve(COMMITTED).isFile }.forEach(::drop) }
+            is Work.ForgetReceipts -> guarded("receipts") { committedImports().forEach(::drop) }
             is Work.DecideByTime -> guarded("decide") {
                 openSegments[item.segmentId]?.takeIf { it.rideId == null }?.let { decide(it, firstFix = null) }
             }
@@ -213,9 +217,10 @@ class FileRideStore(
         return StagedImport(folder, staged, present)
     }
 
-    /** Ride ids carry a `/`, which no segment id can, so both live in one set. */
-    private fun knownIds(): Set<String> = root.listFiles().orEmpty().filter { it.isDirectory }
-        .mapNotNull { readDocument(it.name) }
+    /** The log and what waits to get into it. Ride ids carry a `/`, which no segment id can, so both live in one set. */
+    private fun knownIds(): Set<String> = (root.listFiles().orEmpty().toList() + committedImports().flatMap(::stagedRides))
+        .filter { it.isDirectory }
+        .mapNotNull(::readDocument)
         .flatMapTo(mutableSetOf()) { listOf("${it.id}/") + it.segmentIds }
 
     private fun writeStaged(dir: File, document: RideDocument, segments: List<SegmentToImport>): RideDocument {
@@ -228,7 +233,9 @@ class FileRideStore(
                 out.flush()
                 file.fd.sync()
             }
-            appendEvents(segmentDir, segment.events)
+            if (segment.events.isNotEmpty()) {
+                writeAtomically(segmentDir.resolve(EVENTS), segment.events.joinToString("") { RideEventCodec.encodeLine(it) + "\n" })
+            }
             val last = segment.fixes.last()
             writeAtomically(
                 segmentDir.resolve(SEGMENT),
@@ -263,39 +270,67 @@ class FileRideStore(
             if (item.staged.rides.any { !dir.resolve(STAGED).resolve(it.id).resolve(RIDE).exists() }) throw IOException("The staged rides are gone")
             // From this file on, a process that dies finishes the import when it starts again.
             writeAtomically(dir.resolve(COMMITTED), "")
-            moveStaged(dir, moved)
-            guarded("list") { refreshList() }
-            Log.i("Imported %d ride(s)", moved.size)
-            item.done.complete(Unit)
+            for (ride in stagedRides(dir)) moved += place(ride) ?: throw IOException("The place of a ride is taken")
         } catch (e: Exception) {
             Log.e(e, "Ride import could not be committed")
-            // Back first and the mark last: cut half way, the next start still finds a whole import to finish.
-            for (ride in moved) {
-                val back = dir.resolve(STAGED).resolve(ride.name)
-                guarded("undoing an import") { Files.move(ride.toPath(), back.toPath()) } ?: ride.deleteRecursively()
+            if (undoCommit(dir, moved)) {
+                dir.deleteRecursively()
+                guarded("list") { refreshList() }
+                item.done.completeExceptionally(IOException("Ride import could not be committed", e))
+                return
             }
-            dir.resolve(COMMITTED).delete()
-            dir.deleteRecursively()
-            guarded("list") { refreshList() }
-            item.done.completeExceptionally(IOException("Ride import could not be committed", e))
+            // It cannot be taken back, so it stands, and what has no place yet waits for one.
+            placeAll(dir)
         }
+        guarded("list") { refreshList() }
+        countWaiting()
+        Log.i("Imported %d ride(s)", item.staged.rides.size)
+        item.done.complete(Unit)
     }
 
-    private fun moveStaged(dir: File, moved: MutableList<File>) {
-        for (ride in dir.resolve(STAGED).listFiles().orEmpty()) {
-            val target = root.resolve(ride.name)
-            if (target.exists()) continue
-            Files.move(ride.toPath(), target.toPath())
-            moved += target
+    /**
+     * Rides back first and the mark last: cut half way, the next start still finds a whole import to
+     * finish. False when something would not go back; the mark is then still there.
+     */
+    private fun undoCommit(dir: File, moved: List<File>): Boolean {
+        for (ride in moved) {
+            guarded("undoing an import") { Files.move(ride.toPath(), dir.resolve(STAGED).resolve(ride.name).toPath()) } ?: return false
+        }
+        return guarded("undoing an import") { Files.deleteIfExists(dir.resolve(COMMITTED).toPath()) } != null
+    }
+
+    /** Null when something else is there, which is never touched. An empty folder is nothing. */
+    private fun place(ride: File): File? {
+        val target = root.resolve(ride.name)
+        // `delete` refuses a folder that holds anything.
+        if (target.exists() && !(target.isDirectory && target.delete())) return null
+        Files.move(ride.toPath(), target.toPath())
+        return target
+    }
+
+    /** One that cannot be placed never holds the others back. */
+    private fun placeAll(dir: File) {
+        for (ride in stagedRides(dir)) {
+            guarded("placing an imported ride") { place(ride) ?: Log.w("An imported ride waits: its place is taken") }
         }
     }
 
     private fun imports(): List<File> = root.listFiles().orEmpty().filter { it.name.startsWith(IMPORT_PREFIX) }
 
-    /** A committed import whose rides could not all move yet keeps them: the next start tries again. */
+    /** Imports that took effect. Whatever is still staged in one is waiting for its place. */
+    private fun committedImports(): List<File> = imports().filter { it.resolve(COMMITTED).isFile }
+
+    private fun stagedRides(dir: File): List<File> = dir.resolve(STAGED).listFiles().orEmpty().toList()
+
+    private fun countWaiting() {
+        _waiting.value = guarded("waiting rides") { committedImports().sumOf { stagedRides(it).size } } ?: 0
+    }
+
+    /** A ride leaves the stage only by getting its place, so a committed import that still has one is kept. */
     private fun drop(dir: File) {
-        val waiting = dir.resolve(COMMITTED).isFile &&
-            dir.resolve(STAGED).listFiles().orEmpty().any { !root.resolve(it.name).exists() }
+        val staged = dir.resolve(STAGED)
+        // A folder that cannot be listed counts as full.
+        val waiting = dir.resolve(COMMITTED).isFile && staged.exists() && staged.list()?.isEmpty() != true
         if (!waiting) dir.deleteRecursively()
     }
 
@@ -303,9 +338,10 @@ class FileRideStore(
     private fun recoverImports() {
         for (dir in imports()) {
             guarded("recovery of an import") {
-                if (dir.resolve(COMMITTED).isFile) moveStaged(dir, mutableListOf()) else dir.deleteRecursively()
+                if (dir.resolve(COMMITTED).isFile) placeAll(dir) else dir.deleteRecursively()
             }
         }
+        countWaiting()
     }
 
     override suspend fun isCommitted(folder: String): Boolean {
@@ -536,6 +572,9 @@ class FileRideStore(
         root.listFiles().orEmpty()
             .filter { it.isDirectory && !it.name.startsWith(IMPORT_PREFIX) }
             .forEach { delete(it.name) }
+        // The rides that wait are the rider's too, or they would turn up at a later start.
+        committedImports().flatMap(::stagedRides).forEach { it.deleteRecursively() }
+        countWaiting()
         Log.i("Every ride deleted")
         refreshList()
     }
@@ -669,8 +708,10 @@ class FileRideStore(
     }
 
     /** Null for a missing or unreadable file: one bad ride never stops the list, the merge or a new ride. */
-    private fun readDocument(rideId: String): RideDocument? =
-        root.resolve(rideId).resolve(RIDE).takeIf { it.exists() }?.let { file ->
+    private fun readDocument(rideId: String): RideDocument? = readDocument(root.resolve(rideId))
+
+    private fun readDocument(rideDir: File): RideDocument? =
+        rideDir.resolve(RIDE).takeIf { it.exists() }?.let { file ->
             guarded("reading ${file.path}") { RideJson.decodeRide(file.readText()) }
         }
 

@@ -19,6 +19,8 @@ data class BackupResult(val failed: Boolean, val lines: List<BackupLine>)
 data class BackupUiState(
     val includeSensitive: Boolean = false,
     val busy: Boolean = false,
+    /** Rides of an earlier import that are not in the log yet. */
+    val waiting: Int = 0,
     val confirmation: BackupConfirmation? = null,
     val result: BackupResult? = null,
 )
@@ -26,6 +28,8 @@ data class BackupUiState(
 sealed interface BackupUiIntent {
     data class SetIncludeSensitive(val include: Boolean) : BackupUiIntent
     data class Export(val document: String) : BackupUiIntent
+    /** The rider closed the picker, or there is none. */
+    data object ExportCancelled : BackupUiIntent
     data class OpenBackup(val document: String) : BackupUiIntent
     data class OpenGpx(val documents: List<String>) : BackupUiIntent
     data object Confirm : BackupUiIntent

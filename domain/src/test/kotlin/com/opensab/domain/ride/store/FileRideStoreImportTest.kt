@@ -108,6 +108,79 @@ class FileRideStoreImportTest {
         assertEquals(setOf("b", "c"), next.rides.value.map { it.id }.toSet())
     }
 
+    /** An import that took effect and was cut before its rides moved, with [blocked] unable to. */
+    private suspend fun TestScope.cutImport(blocked: String): StagedImport {
+        val staged = store().run { stage(sequenceOf(ride("a", "a1"), ride("b", "b1"))) }
+        root.resolve(staged.folder).resolve(FileRideStore.COMMITTED).writeText("")
+        root.resolve(blocked).mkdirs()
+        root.resolve(blocked).resolve("left").writeText("something else")
+        return staged
+    }
+
+    @Test
+    fun aRideWhosePlaceIsTakenWaitsAndIsTriedAgainAtEveryStart() = runTest {
+        val staged = cutImport(blocked = "a")
+        repeat(2) {
+            val next = store()
+            next.forgetReceipts()
+            next.discard(staged)
+            next.flush()
+            assertEquals("the other one is not held back", listOf("b"), next.rides.value.map { it.id })
+            assertEquals(1, next.waiting.value)
+            assertTrue(root.resolve(staged.folder).resolve("rides/a/a1/track.bin").exists())
+            assertEquals("what took the place is not touched", "something else", root.resolve("a/left").readText())
+            assertEquals("it is not staged twice", 2, next.stage(sequenceOf(ride("a", "a1"), ride("b", "b1"))).alreadyPresent)
+        }
+        root.resolve("a").deleteRecursively()
+
+        val last = store()
+        last.forgetReceipts()
+        last.flush()
+        assertEquals(setOf("a", "b"), last.rides.value.map { it.id }.toSet())
+        assertEquals(10, last.load("a")!!.segments.single().fixes.size)
+        assertEquals(0, last.waiting.value)
+        assertFalse(root.resolve(staged.folder).exists())
+    }
+
+    @Test
+    fun anEmptyFolderInTheWayHoldsNothingAndGivesItsPlace() = runTest {
+        cutImport(blocked = "a")
+        root.resolve("a/left").delete()
+        val next = store()
+        next.forgetReceipts()
+        next.flush()
+        assertEquals(setOf("a", "b"), next.rides.value.map { it.id }.toSet())
+        assertEquals(0, next.waiting.value)
+    }
+
+    @Test
+    fun aCommitWhosePlaceIsTakenFailsWhole() = runTest {
+        val store = store()
+        val staged = store.stage(sequenceOf(ride("a", "a1"), ride("b", "b1")))
+        root.resolve("b").mkdirs()
+        root.resolve("b/left").writeText("something else")
+        try {
+            store.commit(staged)
+            fail("said it was imported")
+        } catch (_: IOException) {
+        }
+        assertEquals(emptyList<RideDocument>(), store.rides.value)
+        assertEquals(0, store.waiting.value)
+        assertEquals(listOf("b"), names())
+    }
+
+    @Test
+    fun deletingEveryRideDeletesTheOnesThatWait() = runTest {
+        cutImport(blocked = "a")
+        val next = store()
+        next.submit(RideCommand.DeleteAll)
+        next.flush()
+        assertEquals(0, next.waiting.value)
+        val last = store()
+        last.flush()
+        assertEquals(emptyList<RideDocument>(), last.rides.value)
+    }
+
     @Test
     fun deletingEveryRideLeavesAStageAlone() = runTest {
         val store = store()

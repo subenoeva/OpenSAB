@@ -44,6 +44,14 @@ class TranslationsTest {
         assertEquals(emptyMap<String, Int>(), short)
     }
 
+    /** These texts say what goes into a file that is not encrypted: no rider should have to guess them. */
+    @Test
+    fun everyLanguageHasEveryBackupText() {
+        val names = base.keys.filter { it.startsWith("backup_") }
+        assertTrue(names.size >= 40)
+        assertEquals(emptyList<String>(), translations.flatMap { (dir, table) -> (names - table.keys).map { "$dir/$it" } }.sorted())
+    }
+
     @Test
     fun noTranslationOutlivesItsEnglishString() {
         assertEquals(emptyList<String>(), problems { name, _ -> if (name in base) null else "not in values/" })

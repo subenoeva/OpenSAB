@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,6 +50,9 @@ sealed interface PendingImport {
     ) : PendingImport
 }
 
+/** The restore failed and could not be undone yet: the next start does it. */
+class RestoreNotUndoneException(cause: Throwable) : IOException("Restore failed, not undone yet", cause)
+
 /** Writes and reads the rider's own backup file, and brings in rides recorded by other apps. */
 class LocalBackup(
     private val settings: SettingsRepository,
@@ -60,6 +64,9 @@ class LocalBackup(
     private val clock: () -> Long,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
+
+    /** See [RideLibrary.waiting]. */
+    val waiting: StateFlow<Int> get() = library.waiting
 
     private val restoring = Mutex()
     private var settled = false
@@ -87,14 +94,22 @@ class LocalBackup(
         library.flush()
         val current = settings.getSettings()
         var written = 0
-        var incomplete = 0
+        // What still waits for its place in the log is not in the log to be saved.
+        var incomplete = library.waiting.value
         BackupWriter(file.outputStream().buffered(), clock()).use { backup ->
             backup.settings(current)
             if (includeSensitive) backup.sensitive(sensitiveOf(current))
             for (document in library.rides.value) {
                 currentCoroutineContext().ensureActive()
-                val ride = library.load(document.id) ?: continue
-                if (backup.ride(ride)) written++ else incomplete++
+                val ride = library.load(document.id)
+                if (ride == null) {
+                    // Deleted meanwhile is nothing to tell; still in the log is a ride left out.
+                    if (library.rides.value.any { it.id == document.id }) incomplete++
+                } else if (backup.ride(ride, withMotorcycle = includeSensitive)) {
+                    written++
+                } else {
+                    incomplete++
+                }
             }
             backup.finish()
         }
@@ -156,6 +171,7 @@ class LocalBackup(
     /**
      * All of it or none, also if the process dies: [recover] then finishes it or undoes it. Leaving
      * the screen does not stop it.
+     * @throws RestoreNotUndoneException when it failed and the next start has to undo it.
      */
     suspend fun apply(pending: PendingImport) = restoring.withLock {
         withContext(NonCancellable + io) {
@@ -189,8 +205,8 @@ class LocalBackup(
             Log.e("Restore failed, putting everything back")
             // What cannot be put back now stays in the journal, and [recover] tries again.
             settleNowOrLater()
-            importer.discard(pending.staged)
-            throw IOException("Restore failed", failure)
+            runCatching { importer.discard(pending.staged) }
+            throw if (settled) IOException("Restore failed", failure) else RestoreNotUndoneException(failure)
         }
         // The receipt goes with the journal, never before it: without one, the other would undo a finished restore.
         settleNowOrLater()

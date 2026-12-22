@@ -15,13 +15,14 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 /**
  * Reads a backup that anybody may have written. No entry name ever becomes a path here: names are
  * matched against [BackupFormat.allows] and looked up. Sizes are counted as they unpack, never
- * believed from the header, and every ride has to pass [RideImportRules].
+ * believed from the header, every entry has to match its checksum and every ride to pass [RideImportRules].
  */
 internal class BackupReader(private val file: File, private val nowMillis: Long, private val limits: BackupLimits = BackupLimits()) : Closeable {
 
@@ -59,10 +60,11 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
     private fun readManifest(): BackupManifest {
         val entry = zip.getEntry(BackupFormat.MANIFEST) ?: throw BackupException(BackupProblem.NOT_A_BACKUP)
         entries[BackupFormat.MANIFEST] = entry
+        val text = text(BackupFormat.MANIFEST)
         val manifest = try {
-            decode(BackupManifest.serializer(), BackupFormat.MANIFEST)
-        } catch (e: BackupException) {
-            throw if (e.problem == BackupProblem.DAMAGED) BackupException(BackupProblem.NOT_A_BACKUP, e) else e
+            BackupFormat.json.decodeFromString(BackupManifest.serializer(), text)
+        } catch (_: IllegalArgumentException) {
+            throw BackupException(BackupProblem.NOT_A_BACKUP)
         }
         if (manifest.format != BackupFormat.ID || manifest.version < 1) throw BackupException(BackupProblem.NOT_A_BACKUP)
         if (manifest.version > BackupFormat.VERSION) throw BackupException(BackupProblem.NEWER_VERSION)
@@ -113,7 +115,9 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
             }
         }
         if (!RideImportRules.accepts(segments.map { it.fixes }, nowMillis)) throw BackupException(BackupProblem.DAMAGED)
-        return RideToImport(document.copy(summary = null, unsupported = false), segments)
+        val clean = document.copy(summary = null, unsupported = false)
+        // The motorcycle is sensitive: a file without that part has none to give.
+        return RideToImport(if (sensitive == null) BackupSettings.withoutMotorcycle(clean) else clean, segments)
     }
 
     private fun segment(rideId: String, id: String, claimed: MutableSet<String>): SegmentToImport {
@@ -156,6 +160,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         val max = limits.forEntry(name)
         val entry = entries[name] ?: throw BackupException(BackupProblem.DAMAGED)
         val out = ByteArrayOutputStream()
+        val checksum = CRC32()
         try {
             zip.getInputStream(entry).use { input ->
                 val buffer = ByteArray(16 * 1024)
@@ -165,6 +170,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
                     unpacked += read
                     val bomb = unpacked > BackupLimits.RATIO_FROM_BYTES && unpacked > file.length() * limits.ratio
                     if (out.size() + read > max || unpacked > limits.unpackedBytes || bomb) throw BackupException(BackupProblem.TOO_LARGE)
+                    checksum.update(buffer, 0, read)
                     out.write(buffer, 0, read)
                 }
             }
@@ -173,6 +179,8 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
         } catch (e: IOException) {
             throw BackupException(BackupProblem.DAMAGED, e)
         }
+        // `ZipFile` leaves this to whoever reads.
+        if (checksum.value != entry.crc) throw BackupException(BackupProblem.DAMAGED)
         return out.toByteArray()
     }
 

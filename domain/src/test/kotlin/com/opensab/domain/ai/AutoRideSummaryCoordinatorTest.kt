@@ -225,6 +225,7 @@ class AutoRideSummaryCoordinatorTest {
     private class FakeRideLibrary : RideLibrary {
         private val _rides = MutableStateFlow<List<RideDocument>>(emptyList())
         override val rides: StateFlow<List<RideDocument>> = _rides.asStateFlow()
+        override val waiting: StateFlow<Int> = MutableStateFlow(0)
         private val _saved = MutableSharedFlow<RideDocument>(extraBufferCapacity = 16)
         override val saved: SharedFlow<RideDocument> = _saved.asSharedFlow()
 

@@ -808,10 +808,10 @@
     <string name="backup_hub_desc">Ajustes y rutas en un archivo · GPX</string>
     <string name="backup_cd_back">Volver</string>
     <string name="backup_export_title">Guardar una copia</string>
-    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye las motos emparejadas ni los registros de sesión.</string>
+    <string name="backup_export_desc">Un .zip con tus ajustes y todas las rutas, guardado donde elijas. Las rutas van enteras, sin el recorte de privacidad, y se incluyen las zonas privadas: guarda el archivo en un sitio seguro. No incluye los registros de sesión ni las motos emparejadas y, si no marcas la casilla de abajo, tampoco con qué moto se hizo cada ruta: al restaurarlas quedan sin moto asignada.</string>
     <string name="backup_sensitive">Incluir datos sensibles</string>
-    <string name="backup_sensitive_desc">Contacto de emergencia, webhooks del garaje y sus tokens.</string>
-    <string name="backup_sensitive_warning">El archivo no va cifrado. Quien lo consiga podrá leer el teléfono y usar los webhooks, que quizá abran tu garaje.</string>
+    <string name="backup_sensitive_desc">Contacto de emergencia, webhooks del garaje y sus tokens, y el nombre y la dirección Bluetooth de la moto de cada ruta. Vale para una sola copia.</string>
+    <string name="backup_sensitive_warning">El archivo no va cifrado. Quien lo consiga podrá leer el teléfono, identificar tu moto y usar los webhooks, que quizá abran tu garaje.</string>
     <string name="backup_export_action">Guardar copia</string>
     <string name="backup_restore_title">Restaurar una copia</string>
     <string name="backup_restore_desc">Verás qué contiene el archivo antes de cambiar nada. Las rutas que ya están en este móvil se quedan como están.</string>
@@ -820,6 +820,11 @@
     <string name="backup_gpx_desc">Añade a tu diario rutas grabadas con otras apps. Los archivos deben incluir la hora de cada punto.</string>
     <string name="backup_gpx_action">Elegir archivos GPX</string>
     <string name="backup_working">Trabajando…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d ruta de una importación anterior aún no está en el diario porque su sitio está ocupado. Sigue guardada en este móvil y OpenSAB lo reintenta cada vez que se inicia.</item>
+        <item quantity="many">%d rutas de una importación anterior aún no están en el diario porque su sitio está ocupado. Siguen guardadas en este móvil y OpenSAB lo reintenta cada vez que se inicia.</item>
+        <item quantity="other">%d rutas de una importación anterior aún no están en el diario porque su sitio está ocupado. Siguen guardadas en este móvil y OpenSAB lo reintenta cada vez que se inicia.</item>
+    </plurals>
     <string name="backup_confirm_restore_title">¿Restaurar esta copia?</string>
     <string name="backup_confirm_gpx_title">¿Importar estas rutas?</string>
     <plurals name="backup_confirm_rides">
@@ -844,6 +849,7 @@
     </plurals>
     <string name="backup_confirm_settings">Se reemplazarán todos tus ajustes.</string>
     <string name="backup_confirm_not_sensitive">El contacto de emergencia y las acciones de garaje de este móvil se quedan como están.</string>
+    <string name="backup_confirm_no_motorcycle">Las rutas quedarán sin moto asignada: esta copia se hizo sin datos sensibles.</string>
     <string name="backup_confirm_contact">Contacto de emergencia: %1$s</string>
     <string name="backup_confirm_garage">Acciones de garaje: %1$s</string>
     <string name="backup_confirm_trust">Restaura solo archivos que hayas creado tú.</string>
@@ -859,6 +865,8 @@
         <item quantity="many">%d rutas no se pudieron guardar enteras: se están grabando o no se pueden leer.</item>
         <item quantity="other">%d rutas no se pudieron guardar enteras: se están grabando o no se pueden leer.</item>
     </plurals>
+    <string name="backup_done_sensitive">Incluye los datos sensibles.</string>
+    <string name="backup_done_not_sensitive">No incluye datos sensibles.</string>
     <string name="backup_done_restored">Copia restaurada.</string>
     <string name="backup_done_imported">Rutas importadas.</string>
     <string name="backup_nothing_new">Todas las rutas de esos archivos ya están en este móvil.</string>
@@ -874,6 +882,7 @@
     <string name="backup_error_gpx_no_track">El GPX no tiene ningún recorrido grabado. No se ha cambiado nada.</string>
     <string name="backup_error_gpx_no_times">El GPX no tiene horas: es una ruta planificada, no una grabada. No se ha cambiado nada.</string>
     <string name="backup_error_apply">No se pudo completar. Todo sigue como estaba.</string>
+    <string name="backup_error_apply_later">No se pudo completar. OpenSAB lo dejará todo como estaba la próxima vez que se inicie.</string>
 
     <string name="settings_rides_title">Diario de rutas</string>
     <string name="settings_rides_open">Ajustes del diario</string>

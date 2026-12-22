@@ -45,12 +45,13 @@ class BackupViewModelTest {
 
     private val scope = CoroutineScope(Job() + Dispatchers.IO.limitedParallelism(1))
     private val documents = mutableMapOf<String, ByteArray>()
-    private var full = false
+    @Volatile private var full = false
+    @Volatile private var refused = false
 
     private val files = object : BackupFiles {
         val dir = lazy { folder.newFolder("temp") }
         override fun open(document: String): InputStream = documents[document]?.inputStream() ?: throw IOException("gone")
-        override fun create(document: String): OutputStream = object : ByteArrayOutputStream() {
+        override fun create(document: String): OutputStream = if (refused) throw IOException("refused") else object : ByteArrayOutputStream() {
             override fun close() {
                 documents[document] = toByteArray()
                 if (full) throw IOException("no space")
@@ -99,7 +100,7 @@ class BackupViewModelTest {
         val old = old()
         old.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
         val saved = old.send(BackupUiIntent.Export("doc")) { it.result != null }
-        assertEquals(BackupLine.Count(R.plurals.backup_done_saved, 1), saved.result!!.lines.single())
+        assertEquals(listOf(BackupLine.Count(R.plurals.backup_done_saved, 1), BackupLine.Text(R.string.backup_done_sensitive)), saved.result!!.lines)
         assertFalse("the box is ticked again for the next one", saved.includeSensitive)
         assertEquals("no copy stays in the cache", 0, files.dir.value.list()!!.size)
 
@@ -124,6 +125,57 @@ class BackupViewModelTest {
         runBlocking { new.store.flush() }
         assertEquals(0, new.root.list()!!.size)
         assertEquals(0, new.settings.updateCount)
+    }
+
+    /** One tick, one backup, however it ends. */
+    @Test
+    fun theSensitiveBoxIsClearedHoweverTheExportEnds() {
+        val huge = "x".repeat(1024 * 1024)
+        val ends = mapOf<String, (Phone) -> BackupUiState>(
+            "closing fails" to { phone -> full = true; phone.send(BackupUiIntent.Export("doc")) { it.result != null }.also { full = false } },
+            "never opens" to { phone -> refused = true; phone.send(BackupUiIntent.Export("doc")) { it.result != null }.also { refused = false } },
+            "cannot be made" to { phone ->
+                runBlocking { phone.settings.updateSettings { it.copy(quickReplies = listOf(huge)) } }
+                phone.send(BackupUiIntent.Export("doc")) { it.result != null }.also {
+                    runBlocking { phone.settings.updateSettings { it.copy(quickReplies = emptyList()) } }
+                }
+            },
+            "cancelled" to { phone ->
+                phone.viewModel.sendIntent(BackupUiIntent.ExportCancelled)
+                phone.send(BackupUiIntent.Cancel) { true }
+            },
+        )
+        val phone = old()
+        for ((end, run) in ends) {
+            phone.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
+            assertFalse(end, run(phone).includeSensitive)
+            val next = phone.send(BackupUiIntent.Export(end)) { it.result?.failed == false }
+            assertEquals(end, BackupLine.Text(R.string.backup_done_not_sensitive), next.result!!.lines.last())
+            assertFalse(end, "sensitive.json" in documents.getValue(end).decodeToString(throwOnInvalidSequence = false))
+        }
+    }
+
+    @Test
+    fun aBackupWithoutSensitiveDataSaysTheRidesComeWithoutAMotorcycle() {
+        val old = old()
+        val line = BackupLine.Text(R.string.backup_confirm_no_motorcycle)
+        for (sensitive in listOf(false, true)) {
+            old.send(BackupUiIntent.SetIncludeSensitive(sensitive)) { it.includeSensitive == sensitive }
+            old.send(BackupUiIntent.Export("doc$sensitive")) { "doc$sensitive" in documents && it.result != null }
+            val asked = Phone("new$sensitive").send(BackupUiIntent.OpenBackup("doc$sensitive")) { it.confirmation != null }
+            assertEquals(!sensitive, line in asked.confirmation!!.lines)
+        }
+    }
+
+    @Test
+    fun ridesThatWaitForTheirPlaceAreShown() {
+        val root = folder.root.resolve("phone")
+        root.resolve(".import-x/rides/r").mkdirs()
+        root.resolve(".import-x/committed").writeText("")
+        root.resolve("r").mkdirs()
+        root.resolve("r/left").writeText("something else")
+        val state = runBlocking { withTimeout(20_000) { Phone("phone").viewModel.uiState.first { it.waiting > 0 } } }
+        assertEquals(1, state.waiting)
     }
 
     @Test

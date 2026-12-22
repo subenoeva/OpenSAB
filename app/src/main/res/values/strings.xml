@@ -807,10 +807,10 @@
     <string name="backup_hub_desc">Settings and rides in one file · GPX</string>
     <string name="backup_cd_back">Back</string>
     <string name="backup_export_title">Save a backup</string>
-    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, without the privacy trim, and private zones are included: keep the file somewhere safe. Paired motorcycles and session logs are not included.</string>
+    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs and paired motorcycles are not included, and unless you tick the box below, neither is which motorcycle made each ride: restored rides then have none assigned.</string>
     <string name="backup_sensitive">Include sensitive data</string>
-    <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens.</string>
-    <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number and use the webhooks, which may open your garage.</string>
+    <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens, and the name and Bluetooth address of the motorcycle of each ride. It applies to one backup only.</string>
+    <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number, identify your motorcycle and use the webhooks, which may open your garage.</string>
     <string name="backup_export_action">Save backup</string>
     <string name="backup_restore_title">Restore a backup</string>
     <string name="backup_restore_desc">You see what is in the file before anything changes. Rides already on this phone are kept as they are.</string>
@@ -819,6 +819,10 @@
     <string name="backup_gpx_desc">Adds rides recorded by other apps to your ride log. The files need the time of each point.</string>
     <string name="backup_gpx_action">Choose GPX files</string>
     <string name="backup_working">Working…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d ride from an earlier import is not in the ride log yet because its place is taken. It is kept on this phone, and OpenSAB tries again each time it starts.</item>
+        <item quantity="other">%d rides from an earlier import are not in the ride log yet because their place is taken. They are kept on this phone, and OpenSAB tries again each time it starts.</item>
+    </plurals>
     <string name="backup_confirm_restore_title">Restore this backup?</string>
     <string name="backup_confirm_gpx_title">Import these rides?</string>
     <plurals name="backup_confirm_rides">
@@ -839,6 +843,7 @@
     </plurals>
     <string name="backup_confirm_settings">All your settings will be replaced.</string>
     <string name="backup_confirm_not_sensitive">The emergency contact and garage actions of this phone stay as they are.</string>
+    <string name="backup_confirm_no_motorcycle">The rides have no motorcycle assigned: this backup was made without sensitive data.</string>
     <string name="backup_confirm_contact">Emergency contact: %1$s</string>
     <string name="backup_confirm_garage">Garage actions: %1$s</string>
     <string name="backup_confirm_trust">Only restore files you made yourself.</string>
@@ -852,6 +857,8 @@
         <item quantity="one">%d ride could not be saved whole: it is being recorded or cannot be read.</item>
         <item quantity="other">%d rides could not be saved whole: they are being recorded or cannot be read.</item>
     </plurals>
+    <string name="backup_done_sensitive">It includes the sensitive data.</string>
+    <string name="backup_done_not_sensitive">It does not include sensitive data.</string>
     <string name="backup_done_restored">Backup restored.</string>
     <string name="backup_done_imported">Rides imported.</string>
     <string name="backup_nothing_new">Every ride in those files is already on this phone.</string>
@@ -867,6 +874,7 @@
     <string name="backup_error_gpx_no_track">The GPX has no recorded track. Nothing was changed.</string>
     <string name="backup_error_gpx_no_times">The GPX has no times: it is a planned route, not a recorded ride. Nothing was changed.</string>
     <string name="backup_error_apply">It could not be completed. Everything is as it was.</string>
+    <string name="backup_error_apply_later">It could not be completed. OpenSAB will put everything back as it was the next time it starts.</string>
 
     <string name="settings_rides_title">Ride log</string>
     <string name="settings_rides_open">Ride log settings</string>

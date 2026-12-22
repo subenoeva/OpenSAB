@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -52,7 +53,7 @@ class LocalBackupTest {
     private val configured = AppSettings(
         themeMode = ThemeMode.DARK,
         permissionsIntroSeen = true,
-        safety = CrashAlertSettings(enabled = true, emergencyContactName = "Secret-Name", emergencyContactPhone = "+34secret"),
+        safety = CrashAlertSettings(enabled = true, emergencyContactName = "Secret-Name", emergencyContactPhone = "+34 600 secret"),
         garage = GarageSettings(enabled = true, actions = listOf(action)),
     )
 
@@ -159,8 +160,8 @@ class LocalBackupTest {
         assertEquals(2, pending.staged.rides.size)
         new.backup.apply(pending)
 
-        assertEquals(old.store.rides.value, new.store.rides.value)
-        fun content(ride: LoadedRide?) = ride!!.document to ride.segments.map { Triple(it.document!!.closeReason, it.fixes, it.events) }
+        assertEquals(old.store.rides.value.map { it.copy(vehicleAddress = null, vehicleName = null) }, new.store.rides.value)
+        fun content(ride: LoadedRide?) = ride!!.document.copy(vehicleAddress = null, vehicleName = null) to ride.segments.map { Triple(it.document!!.closeReason, it.fixes, it.events) }
         assertEquals(content(old.store.load(id)), content(new.store.load(id)))
         assertArrayEquals(old.root.resolve("$id/s1/track.bin").readBytes(), new.root.resolve("$id/s1/track.bin").readBytes())
         assertEquals(ThemeMode.DARK, new.settings.getSettings().themeMode)
@@ -175,6 +176,52 @@ class LocalBackupTest {
         val written = entries(file())
         assertEquals(setOf("manifest.json", "settings.json"), written.keys)
         assertFalse(written.values.any { "secret" in it.decodeToString().lowercase() })
+    }
+
+    @Test
+    fun theMotorcycleGoesInOnlyWithTheSensitiveData() = runTest {
+        val old = Phone(this, "old", configured).apply { record("s1") }
+        for (sensitive in listOf(false, true)) {
+            old.backup.write(file(), sensitive)
+            val said = entries(file()).values.any { bytes -> bytes.decodeToString().let { "F8:55" in it || "CB650R" in it } }
+            assertEquals(sensitive, said)
+            val new = Phone(this, "new$sensitive")
+            new.backup.apply(new.backup.read(file()))
+            val ride = new.store.rides.value.single()
+            assertEquals(if (sensitive) "F8:55" to "CB650R" else null to null, ride.vehicleAddress to ride.vehicleName)
+        }
+        // The screen says so of any file without the sensitive part, whoever wrote it.
+        write(file("made.zip"), entries(file()) - "sensitive.json")
+        assertNull(Phone(this, "made").backup.read(file("made.zip")).staged.rides.single().vehicleAddress)
+    }
+
+    @Test
+    fun aRideThatCannotBeReadOrWaitsIsCountedAsLeftOut() = runTest {
+        val old = Phone(this, "old").apply { record("s1"); record("s2", 5_000) }
+        old.store.flush()
+        old.root.resolve(old.store.rides.value.first().id).resolve("ride.json").writeText("{")
+        assertEquals(BackupWritten(1, 1), old.backup.write(file(), includeSensitive = false))
+
+        val root = folder.root.resolve("waits")
+        root.resolve(".import-x/rides/r").mkdirs()
+        root.resolve(".import-x/committed").writeText("")
+        root.resolve("r").mkdirs()
+        root.resolve("r/left").writeText("something else")
+        assertEquals(BackupWritten(0, 1), Phone(this, "waits").backup.write(file(), includeSensitive = false))
+    }
+
+    @Test
+    fun aContactNobodyCanDialNeverReplacesAGoodOne() = runTest {
+        val bad = configured.copy(safety = configured.safety.copy(emergencyContactPhone = "1"))
+        Phone(this, "old", bad).backup.write(file(), includeSensitive = true)
+        val mine = CrashAlertSettings(emergencyContactName = "Ana", emergencyContactPhone = "112")
+        val new = Phone(this, "new", AppSettings(safety = mine))
+        new.backup.apply(new.backup.read(file()))
+        assertEquals("112", new.settings.getSettings().safety.emergencyContactPhone)
+
+        val nobody = Phone(this, "nobody")
+        nobody.backup.apply(nobody.backup.read(file()))
+        assertFalse(nobody.settings.getSettings().safety.enabled)
     }
 
     @Test
@@ -305,6 +352,49 @@ class LocalBackupTest {
         assertEquals(BackupProblem.NEWER_VERSION, new.problem(with("manifest.json" to """{"format":"opensab-backup","version":2}""".toByteArray())))
         assertEquals(BackupProblem.NOT_A_BACKUP, new.problem(file("text").apply { writeText("hello") }))
         assertEquals(BackupProblem.NOT_A_BACKUP, new.problem(file("cut").apply { writeBytes(file().readBytes().copyOf(500)) }))
+    }
+
+    /** The content still parses: only the checksum tells that it is not what was written. */
+    @Test
+    fun aWrongChecksumInAnyEntryIsRefusedBeforeConfirming() = runTest {
+        val old = Phone(this, "old", configured).apply { record("s1") }
+        old.backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val new = Phone(this, "new")
+        for (method in listOf(ZipEntry.STORED, ZipEntry.DEFLATED)) {
+            for (name in good.keys) {
+                writeWithWrongChecksum(file("bad.zip"), good, name, method)
+                assertEquals("$name, method $method", BackupProblem.DAMAGED, new.problem(file("bad.zip")))
+            }
+        }
+    }
+
+    /** Every entry whole and [broken] with another checksum, in both places where a zip keeps it. */
+    private fun writeWithWrongChecksum(file: File, entries: Map<String, ByteArray>, broken: String, method: Int) {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((name, content) in entries) {
+                val entry = ZipEntry(name)
+                entry.method = method
+                if (method == ZipEntry.STORED) {
+                    entry.size = content.size.toLong()
+                    entry.crc = CRC32().apply { update(content) }.value
+                }
+                zip.putNextEntry(entry)
+                zip.write(content)
+                zip.closeEntry()
+            }
+        }
+        val right = CRC32().apply { update(entries.getValue(broken)) }.value.toInt()
+        val bytes = file.readBytes()
+        var changed = 0
+        for (at in 0..bytes.size - 4) {
+            if ((0..3).all { bytes[at + it] == (right ushr (8 * it)).toByte() }) {
+                bytes[at] = (bytes[at] + 1).toByte()
+                changed++
+            }
+        }
+        assertEquals(2, changed)
+        file.writeBytes(bytes)
     }
 
     @Test
@@ -478,7 +568,9 @@ class LocalBackupTest {
                 val phone = Phone(this, name, AppSettings(garage = GarageSettings(actions = listOf(gone))), secrets, step = step)
                 val pending = phone.backup.read(file())
                 left = failing
-                val said = runCatching { phone.backup.apply(pending) }.isSuccess
+                val result = runCatching { phone.backup.apply(pending) }
+                val said = result.isSuccess
+                if (!said) assertEquals("$name: says whether it is undone", phone.journal.exists(), result.exceptionOrNull() is RestoreNotUndoneException)
 
                 val next = Phone(this, name, secrets = secrets, settingsStore = phone.settingsStore)
                 assertTrue(name, next.backup.recover())

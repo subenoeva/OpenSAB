@@ -2,8 +2,10 @@ package com.opensab.domain.backup
 
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.ride.importer.RideImportRules
+import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideIds
 import com.opensab.domain.ride.store.TrackCodec
+import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -26,7 +28,7 @@ class BackupException(val problem: BackupProblem, cause: Throwable? = null) : IO
  * manifest.json                                what this file is
  * settings.json                                AppSettings without anything sensitive
  * sensitive.json                               only when the rider asked for it
- * rides/<rideId>/ride.json                     title, notes, favourite, motorcycle
+ * rides/<rideId>/ride.json                     title, notes, favourite; the motorcycle only next to sensitive.json
  * rides/<rideId>/<segmentId>/segment.json | track.bin | events.ndjson
  * ```
  * Nothing else is allowed in. A change an older app would misread bumps [VERSION], and that includes a
@@ -108,6 +110,9 @@ data class SensitiveSettings(
     /** Bearer tokens by action id. */
     val tokens: Map<String, String> = emptyMap(),
 ) {
+    /** False when the restore leaves the phone's own contact: this one could not be called. */
+    val hasContact: Boolean get() = CrashAlertSettings(emergencyContactPhone = contactPhone).dialablePhone() != null
+
     override fun toString(): String = "SensitiveSettings(<redacted>)"
 }
 
@@ -120,18 +125,21 @@ internal object BackupSettings {
         permissionsIntroSeen = false,
     )
 
+    /** Its Bluetooth address follows the rider's motorcycle anywhere, and its name may be the rider's own. */
+    fun withoutMotorcycle(ride: RideDocument): RideDocument = ride.copy(vehicleAddress = null, vehicleName = null)
+
     /**
      * [imported] over [current]. What the backup does not carry stays as this phone has it, and
      * crash detection never comes back on with nobody to call.
      */
     fun merge(current: AppSettings, imported: AppSettings, sensitive: SensitiveSettings?): AppSettings {
-        val contact = sensitive?.takeIf { it.contactPhone.isNotBlank() }
+        val contact = sensitive?.takeIf { it.hasContact }
         val safety = imported.safety.copy(
             emergencyContactName = contact?.contactName ?: current.safety.emergencyContactName,
             emergencyContactPhone = contact?.contactPhone ?: current.safety.emergencyContactPhone,
         )
         return imported.copy(
-            safety = safety.copy(enabled = safety.enabled && safety.emergencyContactPhone.isNotBlank()),
+            safety = safety.copy(enabled = safety.enabled && safety.dialablePhone() != null),
             garage = sensitive?.garage?.takeIf { it.actions.isNotEmpty() } ?: current.garage,
             permissionsIntroSeen = current.permissionsIntroSeen,
         )

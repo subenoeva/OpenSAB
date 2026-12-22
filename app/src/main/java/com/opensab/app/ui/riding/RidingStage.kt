@@ -140,7 +140,7 @@ private val listTokens = cursorTokens + MirrorActionToken.OPEN
  * does nothing is not drawn. While it rings there are two answers and nothing to miss them for.
  *
  * Without [focusInSight] the rider has turned the list and cannot see the entry under the cursor, so
- * nothing that acts on it answers: a reply is never sent unless it is on the screen.
+ * nothing that acts on it answers: a reply is never sent unless it is on the screen. The way out does.
  */
 internal fun ridingPadOf(page: MirrorPage, focusInSight: Boolean = true): RidingPad {
     val blind = page.content is MirrorContent.Items && !focusInSight
@@ -152,7 +152,7 @@ internal fun ridingPadOf(page: MirrorPage, focusInSight: Boolean = true): Riding
             in listTokens -> page.content !is MirrorContent.Items
             else -> true
         }
-    }.map { if (blind && (it.slot == MirrorSlot.PRIMARY || it.subject != null)) it.copy(enabled = false) else it }
+    }.map { if (blind && (it.slot == MirrorSlot.PRIMARY || it.commits)) it.copy(enabled = false) else it }
     val primary = actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
     val rest = actions.filter { it !== primary && it.slot != MirrorSlot.HEADER }
     val (volume, side) = rest.partition { it.token in volumeOrder }

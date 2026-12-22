@@ -37,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -67,7 +68,6 @@ class MaintenanceReminderTest {
     private class Poster : MaintenanceReminder.Poster {
         var allowed = true
         val posted = mutableListOf<Pair<String, Map<MaintenanceKind, MaintenanceLevel>>>()
-        val cancelled = mutableListOf<String>()
         override fun createChannel() = Unit
         var whileAsked: () -> Unit = {}
         override fun canPost(): Boolean {
@@ -77,12 +77,15 @@ class MaintenanceReminderTest {
 
         /** What is in the shade now. */
         val up = mutableSetOf<String>()
+        var whilePosting: () -> Unit = {}
+        var failingToCancel: String? = null
         override fun post(address: String, bikeName: String, tasks: Map<MaintenanceKind, MaintenanceLevel>): Boolean {
+            whilePosting()
             up += address
             return posted.add(bikeName to tasks)
         }
         override fun cancel(address: String): Boolean {
-            cancelled += address
+            if (address == failingToCancel) throw IllegalStateException("The system did not answer")
             return up.remove(address)
         }
     }
@@ -329,6 +332,100 @@ class MaintenanceReminderTest {
         pass(2 * ParkedRule.QUIET_MILLIS)
         reminder.check()
         assertEquals("told already", 2, poster.posted.size)
+    }
+
+    private val other = "02:00:00:00:00:02"
+
+    /** Two bikes, each with its notice up. */
+    private suspend fun TestScope.twoNotices(): Pair<FakeMaintenanceStore, MaintenanceReminder> {
+        val store = on().apply { state.value += other to BikeMaintenance.start(today, now) }
+        val info = VehicleInformation(1, byteArrayOf(1, 2), SwitchType.TYPE_B, 3, "RH10", DestinationId.EU)
+        vehicles.saveVehicle(KnownVehicle(macAddress = other, displayName = "NT1100", vehicleInfo = info))
+        val reminder = started(store)
+        library.rides.value = listOf(
+            ride("a", 900.0),
+            RideDocument("b", vehicleAddress = other, segmentIds = listOf("sb"), mileage = listOf(SegmentMileage("sb", other, 900_000.0, now))),
+        )
+        runCurrent()
+        reminder.check()
+        runCurrent()
+        assertEquals(setOf(address, other), poster.up)
+        return store to reminder
+    }
+
+    @Test
+    fun openingASessionTakesAwayEveryNoticeThoughAWriteFails() = runTest {
+        val (store, reminder) = twoNotices()
+        store.beforeUpdate = { throw IOException("No space left") }
+        session.value = riding
+        runCurrent()
+        assertTrue(poster.up.isEmpty())
+        session.value = SabSessionState.Disconnected
+        runCurrent()
+        pass(ParkedRule.QUIET_MILLIS)
+        reminder.check()
+        assertTrue("the failure of one does not lose the other", other in poster.up)
+    }
+
+    @Test
+    fun openingASessionTakesAwayEveryNoticeThoughAWriteHangs() = runTest {
+        val (store, _) = twoNotices()
+        store.beforeUpdate = { CompletableDeferred<Unit>().await() }
+        session.value = riding
+        runCurrent()
+        assertTrue(poster.up.isEmpty())
+    }
+
+    @Test
+    fun aNoticeThatCannotBeTakenAwayDoesNotKeepTheOthers() = runTest {
+        twoNotices()
+        poster.failingToCancel = address
+        session.value = riding
+        runCurrent()
+        assertEquals(setOf(address), poster.up)
+    }
+
+    /** The check has posted and its note of it hangs. */
+    private suspend fun TestScope.postedAndStuckWriting(): FakeMaintenanceStore {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        poster.whilePosting = { store.beforeUpdate = { CompletableDeferred<Unit>().await() } }
+        backgroundScope.launch { reminder.check() }
+        runCurrent()
+        assertEquals(setOf(address), poster.up)
+        return store
+    }
+
+    @Test
+    fun openingASessionDoesNotWaitForTheCheckToWrite() = runTest {
+        postedAndStuckWriting()
+        session.value = riding
+        runCurrent()
+        assertTrue(poster.up.isEmpty())
+    }
+
+    @Test
+    fun doingTheTaskDoesNotWaitForTheCheckToWrite() = runTest {
+        val store = postedAndStuckWriting()
+        store.state.value = store.state.value.mapValues { (_, bike) -> bike.markDone(MaintenanceKind.CHAIN, today) }
+        runCurrent()
+        assertTrue(poster.up.isEmpty())
+    }
+
+    @Test
+    fun aSessionThatOpensWhileTheNoticeIsBeingPostedTakesItAway() = runTest {
+        val reminder = started(on())
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        poster.whilePosting = {
+            session.value = riding
+            runCurrent()
+        }
+        reminder.check()
+        runCurrent()
+        assertTrue(poster.up.isEmpty())
     }
 
     @Test
@@ -599,9 +696,9 @@ class MaintenanceReminderTest {
         library.rides.value = listOf(ride("a", 900.0))
         reminder.check()
         runCurrent()
-        poster.cancelled.clear()
+        assertEquals(setOf(address), poster.up)
         store.update(address) { it?.markDone(MaintenanceKind.CHAIN, today) }
         runCurrent()
-        assertEquals(listOf(address), poster.cancelled)
+        assertTrue(poster.up.isEmpty())
     }
 }

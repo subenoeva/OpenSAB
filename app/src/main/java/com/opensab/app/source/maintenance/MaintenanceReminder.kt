@@ -22,6 +22,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -85,7 +86,7 @@ class MaintenanceReminder(
 
     private val checking = Mutex()
 
-    /** Held to write the mark, to post, to withdraw and to set the alarm, so none acts on what another is changing. */
+    /** Held to write the mark, to post and to set the alarm. Never needed to take a notice away: whoever holds it may be waiting for the disk. */
     private val deciding = Mutex()
 
     /**
@@ -118,8 +119,8 @@ class MaintenanceReminder(
             riding.collect { riding ->
                 // A new process that finds nobody riding leaves the mark of the last one alone.
                 if (riding || seen.value != null) seen.value = RidingMark(riding, bootTime())
-                // On its own, as this never waits. A notice being posted right now is waited for and goes too.
-                if (riding) scope.launch { guarded("withdraw") { deciding.withLock { withdraw() } } }
+                // On its own, as this never waits. One being posted right now is taken away by [postOwed].
+                if (riding) scope.launch { guarded("withdraw") { withdraw() } }
             }
         }
         scope.launch {
@@ -134,9 +135,11 @@ class MaintenanceReminder(
         }
         scope.launch {
             // What the rider has just dealt with leaves the shade at once.
-            store.bikes.collect { bikes ->
+            store.bikes.collectLatest { bikes ->
                 guarded("cancel") {
-                    deciding.withLock { bikes.filterValues { it.outstanding(today()).isEmpty() }.keys.forEach(poster::cancel) }
+                    cancelEach(dealtWith(bikes))
+                    // Again once nothing is being posted, by what is stored then.
+                    deciding.withLock { cancelEach(dealtWith(store.bikes.first())) }
                 }
             }
         }
@@ -160,12 +163,24 @@ class MaintenanceReminder(
     private fun retryMillis(): Long =
         if (failures == 0) 0 else minOf(RETRY_MILLIS shl minOf(failures - 1, 10), ParkedRule.QUIET_MILLIS)
 
-    /** A notice still up when a ride starts leaves the shade, and is owed again after it. */
+    /** The notices still up when a ride starts leave the shade, all before anything is written, and are owed again after it. */
     private suspend fun withdraw() {
-        for (address in store.bikes.first().keys) {
-            if (poster.cancel(address)) store.update(address) { it?.withdrawn() }
+        val unread = cancelEach(store.bikes.first().keys)
+        // After the check has noted what it posted, or it would undo this.
+        for (address in unread) {
+            guarded("withdrawal") { deciding.withLock { store.update(address) { it?.withdrawn() } } }
         }
     }
+
+    /** The ones that were still up. One that fails does not stop the others. */
+    private suspend fun cancelEach(addresses: Set<String>): List<String> = addresses.filter { address ->
+        var up = false
+        guarded("cancel") { up = poster.cancel(address) }
+        up
+    }
+
+    private fun dealtWith(bikes: Map<String, BikeMaintenance>): Set<String> =
+        bikes.filterValues { it.outstanding(today()).isEmpty() }.keys
 
     private suspend fun lookAndPost() {
         val looked = relevant(store.bikes.first())
@@ -221,8 +236,14 @@ class MaintenanceReminder(
             return null
         }
         val tasks = bike.outstanding(today)
-        // A ride seen during those reads stops it here. One that opens later still withdraws it.
-        return tasks.takeIf { seen.value == sign && poster.post(address, vehicle.displayName, tasks) }
+        // A ride seen during those reads stops it here.
+        if (seen.value != sign || !poster.post(address, vehicle.displayName, tasks)) return null
+        // One seen while posting may have withdrawn too early to find it. A later one will find it.
+        if (seen.value != sign) {
+            poster.cancel(address)
+            return null
+        }
+        return tasks
     }
 
     /** Until the bike is taken for parked, or null while riding. Call with [deciding] held. */

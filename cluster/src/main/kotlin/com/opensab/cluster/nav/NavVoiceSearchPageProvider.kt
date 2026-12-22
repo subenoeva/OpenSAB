@@ -324,7 +324,7 @@ internal class NavVoiceSearchPageProvider(
         )
 
         is NavVoiceState.Confirming -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.query),
             MirrorAction(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,

@@ -476,6 +476,21 @@ class DashboardViewModelTest {
         assertEquals(emptyList<FunctionId>(), dispatcher.injected)
     }
 
+    /** The engine tells whether it is still about the same thing. Here it only has to get there. */
+    @Test
+    fun aTapReachesTheEngineAlthoughThePageWasDrawnAgain() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+        val token = mirror.mountPage()
+        mirror.mountPage()
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
+        runCurrent()
+
+        assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
+    }
+
     @Test
     fun staleTapAfterMirrorClearsIsDropped() = runTest {
         val dispatcher = RecordingMirrorInputDispatcher()

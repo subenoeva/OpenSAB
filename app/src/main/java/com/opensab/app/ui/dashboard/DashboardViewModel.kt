@@ -99,9 +99,8 @@ class DashboardViewModel @Inject constructor(
                 // The zones are already disabled outside SAB_MODE, so a refusal here means the two
                 // states crossed. Logged and dropped: taking the dashboard down over a press that
                 // simply arrived too late would be the worse failure.
-                val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
-                if (current.renderToken != intent.renderToken) return
-                val action = current.actionOn(intent.functionId) ?: return
+                val drawn = projectionMirror.drawing(intent.renderToken) ?: return
+                val action = drawn.actionOn(intent.functionId) ?: return
                 if (action.purpose != MirrorPurpose.Ordinary) {
                     Timber.w("A plain tap cannot do %s", action.token)
                     return

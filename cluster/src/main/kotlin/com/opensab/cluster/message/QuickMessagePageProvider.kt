@@ -350,7 +350,7 @@ internal class QuickMessagePageProvider(
     )
 
     private fun stepActions(): List<MirrorAction> {
-        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT)
+        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT, subject = step)
         val open = MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
         return when (val face = _state.value) {
             is QuickMessageState.ChoosingContact -> listOf(back, open.copy(subject = contacts[face.contact]))
@@ -363,6 +363,9 @@ internal class QuickMessagePageProvider(
         }
     }
 
+    /** For the keys that mean something else on each step under the same name. */
+    private val step: Any get() = _state.value::class
+
     private fun verticalActions(): List<MirrorAction> {
         val inList = _state.value.let {
             it is QuickMessageState.ChoosingContact || it is QuickMessageState.ChoosingPhrase
@@ -372,13 +375,15 @@ internal class QuickMessagePageProvider(
                 token = if (inList) MirrorActionToken.CAROUSEL_PREVIOUS else MirrorActionToken.VOLUME_UP,
                 functionId = FunctionId.PREVIOUS,
                 slot = MirrorSlot.UP,
-                aliases = setOf(FunctionId.VOLUME_UP)
+                aliases = setOf(FunctionId.VOLUME_UP),
+                subject = step.takeIf { inList }
             ),
             MirrorAction(
                 token = if (inList) MirrorActionToken.CAROUSEL_NEXT else MirrorActionToken.VOLUME_DOWN,
                 functionId = FunctionId.NEXT,
                 slot = MirrorSlot.DOWN,
-                aliases = setOf(FunctionId.VOLUME_DOWN)
+                aliases = setOf(FunctionId.VOLUME_DOWN),
+                subject = step.takeIf { inList }
             )
         )
     }

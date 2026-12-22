@@ -373,7 +373,7 @@ internal class MessageComposePageProvider(
             ) + quickListAction()
 
         is MessageComposeState.Confirming -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
             sendAction(face.text)
         )
 
@@ -391,7 +391,7 @@ internal class MessageComposePageProvider(
         )
 
         is MessageComposeState.NotSent -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
+            MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, subject = face.text),
             sendAction(face.text)
         )
     }

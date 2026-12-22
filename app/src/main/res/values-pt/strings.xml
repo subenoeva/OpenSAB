@@ -739,6 +739,8 @@
     <string name="rides_delete_body">É eliminada do telemóvel de imediato. Não há reciclagem.</string>
     <string name="rides_delete_single_title">Eliminar esta viagem?</string>
     <string name="rides_export_failed">Não foi possível exportar</string>
+    <string name="rides_delete_failed">Não foi possível eliminar algumas viagens. Verifique o espaço livre no telemóvel.</string>
+    <string name="rides_change_failed">Não foi possível alterar as viagens. Verifique o espaço livre no telemóvel.</string>
     <string name="rides_live_recording">A gravar · %1$s · %2$s</string>
     <string name="rides_live_waiting">A gravar · à espera do GPS</string>
     <string name="rides_live_needs_app">Abre a app uma vez para gravar esta viagem</string>

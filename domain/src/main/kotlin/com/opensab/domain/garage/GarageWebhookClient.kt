@@ -5,10 +5,38 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 
+/**
+ * Why a [GarageAction] webhook failed. Closed on purpose: it reaches the session journal, which riders
+ * attach to public issues, so it must never carry a host, an address or an exception message.
+ */
+enum class GarageFailureReason {
+    INVALID_URL,
+    INVALID_TOKEN,
+
+    /** `http://` to a host outside the local network. */
+    CLEARTEXT_NOT_LOCAL,
+
+    /** The phone has not been allowed to reach local network devices. Nothing was sent. */
+    LOCAL_NETWORK_DENIED,
+    HOST_NOT_FOUND,
+    TIMEOUT,
+    TLS,
+    CONNECTION,
+
+    /**
+     * The request went out and no answer came back. The server may have acted on it, so this is an
+     * unknown outcome and never a reason to send again without the rider asking.
+     */
+    ANSWER_LOST,
+
+    /** The server answered with a non-2xx status. */
+    HTTP_STATUS,
+}
+
 /** Outcome of firing a [GarageAction] webhook. */
 sealed interface GarageTriggerResult {
     data class Success(val httpCode: Int) : GarageTriggerResult
-    data class Failure(val reason: String, val httpCode: Int? = null) : GarageTriggerResult
+    data class Failure(val reason: GarageFailureReason, val httpCode: Int? = null) : GarageTriggerResult
 }
 
 /** Executes a rider-configured HTTP webhook. Pure contract; platform client lives in `:app`. */

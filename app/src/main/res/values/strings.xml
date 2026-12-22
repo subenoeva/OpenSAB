@@ -756,6 +756,8 @@
     <string name="rides_delete_body">It is removed from the phone at once. There is no bin.</string>
     <string name="rides_delete_single_title">Delete this ride?</string>
     <string name="rides_export_failed">Could not export</string>
+    <string name="rides_delete_failed">Some rides could not be deleted. Check the free space on your phone.</string>
+    <string name="rides_change_failed">The rides could not be changed. Check the free space on your phone.</string>
     <string name="rides_live_recording">Recording · %1$s · %2$s</string>
     <string name="rides_live_waiting">Recording · waiting for GPS</string>
     <string name="rides_live_needs_app">Open the app once to record this ride</string>
@@ -1069,6 +1071,46 @@
     <string name="settings_garage_deleted_toast">Webhook action deleted</string>
     <string name="settings_garage_test_success">Webhook triggered successfully</string>
     <string name="settings_garage_test_failed">Webhook request failed</string>
+    <string name="settings_garage_test_uncertain">Sent, but no answer came back. Check the door before trying again</string>
+    <string name="settings_garage_local_network_denied">Allow nearby devices for OpenSAB in Android settings to reach your local network</string>
+
+    <!-- Maintenance reminders -->
+    <string name="maintenance_title">Maintenance</string>
+    <string name="maintenance_hub_desc">Chain, oil, tyres and inspection reminders</string>
+    <string name="maintenance_enabled_desc">Reminds you on the phone, hours after your last ride. Nothing appears on the dash.</string>
+    <string name="maintenance_log_off">The ride log is off, so distance is not being counted. Turn it on, or update the odometer by hand.</string>
+    <string name="maintenance_odometer">Odometer</string>
+    <string name="maintenance_odometer_unset">Not set. Tap to enter what your bike shows.</string>
+    <string name="maintenance_odometer_help">Enter what your bike shows. Recorded rides are added from there. If it drifts, correct it here.</string>
+    <string name="maintenance_chain">Chain lube</string>
+    <string name="maintenance_oil">Oil change</string>
+    <string name="maintenance_tires">Tyres</string>
+    <string name="maintenance_inspection">Vehicle inspection</string>
+    <string name="maintenance_distance_left">%1$s left</string>
+    <string name="maintenance_distance_over">%1$s overdue</string>
+    <string name="maintenance_due_today">Due today</string>
+    <string name="maintenance_due_since">Due since %1$s</string>
+    <string name="maintenance_no_limit">No limit set. Tap to add a distance or a date.</string>
+    <string name="maintenance_task_off">Off</string>
+    <string name="maintenance_done">Done</string>
+    <string name="maintenance_done_confirm">The count starts again from today and the current odometer.</string>
+    <string name="maintenance_task_enabled">Remind me</string>
+    <string name="maintenance_task_enabled_desc">By distance, by date, or whichever comes first</string>
+    <string name="maintenance_every_distance">Every (distance)</string>
+    <string name="maintenance_every_months">Every (months)</string>
+    <string name="maintenance_last_service">Odometer at last service</string>
+    <string name="maintenance_next_date">Next date</string>
+    <string name="maintenance_no_date">No date</string>
+    <string name="maintenance_clear_date">Clear</string>
+    <string name="maintenance_channel_name">Maintenance</string>
+    <string name="maintenance_channel_desc">Chain, oil, tyres and inspection, never while riding</string>
+    <string name="maintenance_notice_title">%1$s: maintenance</string>
+    <string name="maintenance_notice_due">%1$s: due</string>
+    <string name="maintenance_notice_soon">%1$s: due soon</string>
+    <plurals name="maintenance_days_left">
+        <item quantity="one">%1$d day left (%2$s)</item>
+        <item quantity="other">%1$d days left (%2$s)</item>
+    </plurals>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">App updates</string>

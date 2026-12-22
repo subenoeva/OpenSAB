@@ -20,7 +20,19 @@ class NavigationNotificationBus {
     )
     val instructions: SharedFlow<NavInstruction?> = _instructions.asSharedFlow()
 
-    fun post(instruction: NavInstruction?) {
-        _instructions.tryEmit(instruction)
+    /** Guards [accepting] together with the emission, so a late instruction cannot follow the clearing. */
+    private val lock = Any()
+    private var accepting = true
+
+    fun post(instruction: NavInstruction?) = synchronized(lock) {
+        if (instruction == null || accepting) _instructions.tryEmit(instruction)
+        Unit
+    }
+
+    /** The rider's "Intercept GPS Notifications". Off, what is kept is forgotten and nothing gets in. */
+    fun setAccepting(accept: Boolean) = synchronized(lock) {
+        accepting = accept
+        if (!accept) _instructions.tryEmit(null)
+        Unit
     }
 }

@@ -9,6 +9,7 @@ import com.opensab.app.source.nav.ResourceRouteTextResolver
 import com.opensab.app.ui.settings.RouteDocumentOpener
 import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.NavigationLauncher
+import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.nav.route.FileRouteStore
 import com.opensab.domain.nav.route.RouteInstructionWriter
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** The rider's "Intercept GPS Notifications", as a flow the listener service reads on every notification. */
 @Qualifier
@@ -84,8 +86,11 @@ object NavModule {
     @InterceptGpsNotifications
     fun provideInterceptGpsNotifications(
         settingsRepository: SettingsRepository,
-        applicationScope: CoroutineScope
+        applicationScope: CoroutineScope,
+        navigationBus: NavigationNotificationBus
     ): StateFlow<Boolean> = settingsRepository.settingsFlow
         .map { it.interceptGpsNotifications }
         .stateIn(applicationScope, SharingStarted.Eagerly, true)
+        // The bus outlives sessions and listeners, so it has to hear the change itself.
+        .also { enabled -> applicationScope.launch { enabled.collect(navigationBus::setAccepting) } }
 }

@@ -1,0 +1,95 @@
+package com.opensab.app.di
+
+import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.message.MessageNotificationBus
+import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.OwnRouteGuidance
+import com.opensab.domain.notifications.ListenedNotification
+import com.opensab.domain.notifications.NotificationDispatcher
+import com.opensab.domain.settings.FakeSettingsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** "Intercept GPS Notifications" turned off, through the flow the listener is really given. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NavInterceptionTest {
+
+    private val settings = FakeSettingsRepository()
+    private val bus = NavigationNotificationBus()
+    private val manager = OrchestratorModule.provideNavManager(bus, OwnRouteGuidance.None)
+
+    private val maps = ListenedNotification<String, String>(
+        key = "maps",
+        packageName = "com.google.android.apps.maps",
+        category = "navigation",
+        texts = mapOf(ListenedNotification.EXTRA_TITLE to "90 m · Main Street"),
+        postTimeMillis = System.currentTimeMillis(),
+    )
+
+    private fun listener(intercept: StateFlow<Boolean>) = NotificationDispatcher<String, String>(
+        callBus = CallNotificationBus(),
+        messageBus = MessageNotificationBus(),
+        navigationBus = bus,
+        arrowReferences = { emptyMap() },
+        interceptNavigation = { intercept.value },
+        sendIntent = {},
+        sendReply = { _, _, _ -> true },
+    )
+
+    private suspend fun intercept(on: Boolean) = settings.updateSettings { it.copy(interceptGpsNotifications = on) }
+
+    @Test
+    fun `turning it off forgets the guidance kept for the next connection`() = runTest {
+        val flow = NavModule.provideInterceptGpsNotifications(settings, backgroundScope, bus)
+        val listener = listener(flow)
+        runCurrent()
+        listener.onPosted(maps) { null }
+
+        intercept(false)
+        runCurrent()
+        manager.start(backgroundScope)
+        runCurrent()
+        assertNull(manager.currentInstruction.value)
+
+        listener.onListenerDisconnected()
+        listener(flow).onListenerConnected(sequenceOf(maps))
+        runCurrent()
+        assertNull("the notification is still in the shade when the listener restarts", manager.currentInstruction.value)
+
+        intercept(true)
+        runCurrent()
+        assertNull("turning it on again brings nothing old back", manager.currentInstruction.value)
+        listener.onPosted(maps) { null }
+        runCurrent()
+        assertEquals("Main Street", manager.currentInstruction.value?.title)
+    }
+
+    @Test
+    fun `turning it off retires the guidance on the cluster at once`() = runTest {
+        val listener = listener(NavModule.provideInterceptGpsNotifications(settings, backgroundScope, bus))
+        manager.start(backgroundScope)
+        runCurrent()
+        listener.onPosted(maps) { null }
+        runCurrent()
+        assertEquals("Main Street", manager.currentInstruction.value?.title)
+        intercept(false)
+        runCurrent()
+        assertNull(manager.currentInstruction.value)
+    }
+
+    @Test
+    fun `a listener that starts before the setting is read keeps nothing if it is off`() = runTest {
+        intercept(false)
+        val flow = NavModule.provideInterceptGpsNotifications(settings, backgroundScope, bus)
+        listener(flow).onListenerConnected(sequenceOf(maps))
+        runCurrent()
+        manager.start(backgroundScope)
+        runCurrent()
+        assertNull(manager.currentInstruction.value)
+    }
+}

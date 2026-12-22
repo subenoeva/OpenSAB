@@ -15,13 +15,16 @@ import kotlin.math.abs
  * moves a rider who seems to go backwards to the pass that goes their way, if there is one.
  *
  * Arriving takes being at the end and having ridden there: see [arrived].
+ *
+ * On a short track everything is near everything, so the distances that tell places apart shrink
+ * with it: see [scaled].
  */
 internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     private class Target(val along: Double, val point: LatLon, val name: String?)
 
     /** A stretch being ridden that has not earned the match yet. */
-    private class Probe(var along: Double) {
+    private inner class Probe(var along: Double) {
         private var low = along
         private var high = along
         val advance get() = along - low
@@ -35,11 +38,22 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
         /** Forgets how far back it has gone, so turning around shows at once and noise does not. */
         fun settle() {
-            high = minOf(high, along + PROBE_METERS + FORWARD_AGAIN_METERS)
+            high = minOf(high, along + probeMeters + forwardAgainMeters)
         }
     }
 
     private val path = RoutePath(route.points.map { it.position })
+    private val corridorMeters = scaled(CORRIDOR_METERS, 0.1).coerceAtLeast(MIN_CORRIDOR_METERS)
+    private val probeMeters = scaled(PROBE_METERS, 0.25)
+    private val nearBehindMeters = scaled(NEAR_BEHIND_METERS, 0.1)
+    private val nearAheadMeters = scaled(NEAR_AHEAD_METERS, 0.1)
+    private val backwardsMeters = scaled(BACKWARDS_METERS, 0.2)
+    private val forwardAgainMeters = scaled(FORWARD_AGAIN_METERS, 0.1)
+    private val turnMeters = scaled(TURN_METERS, 0.4)
+    private val loopMeters = scaled(LOOP_METERS, 0.25)
+    private val passedMeters = scaled(PASSED_METERS, 0.1)
+    private val finishMeters = scaled(FINISH_METERS, 0.1)
+
     private val targets = targetsOf(route)
 
     private var locked = false
@@ -90,9 +104,10 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         if (match != null) {
             matched = fix
             misses = 0
+            val moved = GeoMath.haversineMeters(from.position, fix.position)
             advanceTo(match.alongMeters)
             passGoingTheirWay(fix)?.let { return lock(fix, it, restart = true) }
-            finished = arrived(fix.position)
+            finished = arrived(fix.position, moved)
             return if (finished) finish(fix.position) else onRoute(fix.position, along)
         }
         if (++misses < MISSES_TO_LEAVE) return onRoute(fix.position, along = null)
@@ -107,7 +122,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
             if (match.lateralMeters > corridor(match)) null
             else match.lateralMeters + againstCourse(match, decisive = true) + abs(match.alongMeters - reached) * ALONG_WEIGHT
         }
-        val expected = reached - NEAR_BEHIND_METERS..reached + NEAR_AHEAD_METERS
+        val expected = reached - nearBehindMeters..reached + nearAheadMeters
         if (candidate != null && candidate.alongMeters in expected && againstCourse(candidate) == 0.0) {
             return lock(fix, candidate.alongMeters)
         }
@@ -117,17 +132,17 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
             // A probe against the course is dropped as soon as another pass goes with it.
             ?.takeUnless {
                 againstCourse(it) > 0 && candidate != null && againstCourse(candidate) == 0.0 &&
-                    abs(candidate.alongMeters - it.alongMeters) >= PROBE_METERS
+                    abs(candidate.alongMeters - it.alongMeters) >= probeMeters
             }
         probe = when {
             current != null && continued != null -> current.apply { move(continued.alongMeters) }
             else -> candidate?.let { Probe(it.alongMeters) }
         }
         val riding = probe
-        if (riding != null && riding.advance >= PROBE_METERS && !closesLoopEarly(riding.along)) return lock(fix, riding.along)
+        if (riding != null && riding.advance >= probeMeters && !closesLoopEarly(riding.along)) return lock(fix, riding.along)
 
         if (!everLocked) return guidanceTo(RouteStatus.APPROACHING, position, path.start)
-        if (riding != null && riding.retreat >= PROBE_METERS) {
+        if (riding != null && riding.retreat >= probeMeters) {
             riding.settle()
             return guidanceTo(RouteStatus.WRONG_WAY, position, path.pointAt(reached))
         }
@@ -143,8 +158,8 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     /** Coming back to the start of a loop by its last stretch is not having ridden the loop. */
     private fun closesLoopEarly(along: Double): Boolean =
-        along - reached > maxOf(LOOP_METERS, unseen) && path.totalMeters - along < LOOP_METERS &&
-            GeoMath.haversineMeters(path.pointAt(reached), path.end) < LOOP_METERS
+        along - reached > maxOf(loopMeters, unseen) && path.totalMeters - along < loopMeters &&
+            GeoMath.haversineMeters(path.pointAt(reached), path.end) < loopMeters
 
     /** @param restart forgets the progress of the pass left behind, which may be ahead of this one. */
     private fun lock(fix: Fix, at: Double, restart: Boolean = false): RouteGuidance {
@@ -176,44 +191,57 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
             continuation(fix, last ?: fix, pass.along)?.takeIf { againstCourse(it) == 0.0 }?.let { pass.apply { move(it.alongMeters) } }
         }
         val pass = continued ?: path.best(fix.position, 0.0, path.totalMeters) { match ->
-            if (match.lateralMeters > corridor(match) || againstCourse(match) > 0 || abs(match.alongMeters - along) < PROBE_METERS) null
+            if (match.lateralMeters > corridor(match) || againstCourse(match) > 0 || abs(match.alongMeters - along) < probeMeters) null
             else match.lateralMeters + abs(match.alongMeters - reached) * ALONG_WEIGHT
         }?.let { Probe(it.alongMeters) }
         otherPass = pass
-        return pass?.takeIf { it.advance >= PROBE_METERS && !closesLoopEarly(it.along) }?.along
+        return pass?.takeIf { it.advance >= probeMeters && !closesLoopEarly(it.along) }?.along
     }
 
     /**
      * At the end, by distance to it and not to the line, after riding half of what was left on joining
-     * and never just the last stretch: living beside the end of a track is not arriving.
+     * and never just the last stretch: living beside the end of a track is not arriving. A short track
+     * has no room for a detour, so most of it has to be ridden.
+     *
+     * @param moved the ground since the last fix: the end counts from the fix that is nearest to it.
      */
-    private fun arrived(position: LatLon): Boolean {
+    private fun arrived(position: LatLon, moved: Double): Boolean {
         val total = path.totalMeters
-        val enough = maxOf((total - joinedAt) / 2, minOf(total / 2, MIN_RIDDEN_METERS))
-        return along >= total - FINISH_METERS && ridden >= enough &&
+        val share = if (total < SHORT_METERS) 0.8 else 0.5
+        val enough = maxOf((total - joinedAt) * share, minOf(total / 2, MIN_RIDDEN_METERS))
+        val tolerance = maxOf(finishMeters, (moved / 2).coerceAtMost(FINISH_METERS))
+        return along >= total - tolerance && ridden >= enough - tolerance &&
             GeoMath.haversineMeters(position, path.end) <= FINISH_METERS
     }
+
+    private fun scaled(meters: Double, share: Double): Double = minOf(meters, path.totalMeters * share)
 
     /** The place on the line that best continues from [along], given the time and ground since [from]. */
     private fun continuation(fix: Fix, from: Fix, along: Double): PathMatch? {
         val seconds = (fix.timeMillis - from.timeMillis).coerceAtLeast(0) / 1_000.0
         val moved = GeoMath.haversineMeters(from.position, fix.position)
-        val reach = WINDOW_METERS + seconds * MAX_SPEED_MPS
         // Unseen, the rider may have ridden any distance above the straight one: the course decides.
         val gap = seconds >= GAP_SECONDS
-        return path.best(fix.position, along - reach, along + reach) { match ->
+        val reach = if (gap) WINDOW_METERS + seconds * MAX_SPEED_MPS else NOISE_METERS + 2 * moved
+        val nearest = nearest(fix, along, moved, reach, gap)
+        if (gap || nearest == null || againstCourse(nearest) == 0.0) return nearest
+        // Where the line turns back on itself the course lags behind, and by then the way back is out of reach.
+        return nearest(fix, along, moved, reach + turnMeters, gap)?.takeIf { againstCourse(it) == 0.0 } ?: nearest
+    }
+
+    private fun nearest(fix: Fix, along: Double, moved: Double, reach: Double, gap: Boolean): PathMatch? =
+        path.best(fix.position, along - reach, along + reach) { match ->
             if (match.lateralMeters > corridor(match)) return@best null
             val travelled = abs(match.alongMeters - along)
             if (travelled > reach) return@best null
             val weight = if (gap && travelled > moved) GAP_ALONG_WEIGHT else ALONG_WEIGHT
             match.lateralMeters + againstCourse(match, decisive = gap) + abs(travelled - moved) * weight
         }
-    }
 
     private fun advanceTo(to: Double) {
         when {
             !backwards && to >= turnedAt || backwards && to <= turnedAt -> turnedAt = to
-            abs(to - turnedAt) >= (if (backwards) FORWARD_AGAIN_METERS else BACKWARDS_METERS) -> {
+            abs(to - turnedAt) >= (if (backwards) forwardAgainMeters else backwardsMeters) -> {
                 backwards = !backwards
                 turnedAt = to
             }
@@ -223,12 +251,12 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
             ridden += to - reached
             reached = to
         }
-        if (reached - unseenFrom >= PROBE_METERS) unseen = 0.0
+        if (reached - unseenFrom >= probeMeters) unseen = 0.0
     }
 
     /** @param along null while a stray fix is not on the line: the distance is then the straight one. */
     private fun onRoute(position: LatLon, along: Double?): RouteGuidance {
-        val target = targets.firstOrNull { it.along > reached + PASSED_METERS } ?: targets.last()
+        val target = targets.firstOrNull { it.along > reached + passedMeters } ?: targets.last()
         val status = if (backwards) RouteStatus.WRONG_WAY else RouteStatus.ON_ROUTE
         val straight = guidanceTo(status, position, target.point, target.name, toEnd = target === targets.last())
         return if (along == null) straight else straight.copy(distanceMeters = (target.along - along).coerceAtLeast(0.0))
@@ -238,7 +266,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     /** Wider on long legs: a line drawn with few points cuts the corners of the road. */
     private fun corridor(match: PathMatch): Double =
-        (match.legMeters * CORRIDOR_PER_LEG).coerceIn(CORRIDOR_METERS, MAX_CORRIDOR_METERS)
+        (match.legMeters * CORRIDOR_PER_LEG).coerceIn(corridorMeters, MAX_CORRIDOR_METERS)
 
     private fun againstCourse(match: PathMatch, decisive: Boolean = false): Double {
         val riding = course ?: return 0.0
@@ -277,12 +305,12 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
             path.best(waypoint.position, 0.0, path.totalMeters) { match -> match.lateralMeters.takeIf { it <= WAYPOINT_METERS } }
                 ?.let { Target(it.alongMeters, it.point, waypoint.name) }
         }.sortedBy { it.along }
-        val end = Target(path.totalMeters, path.end, named.lastOrNull { it.along >= path.totalMeters - PASSED_METERS }?.name)
+        val end = Target(path.totalMeters, path.end, named.lastOrNull { it.along >= path.totalMeters - passedMeters }?.name)
         val targets = ArrayList<Target>()
         val bends = path.bends(BEND_METERS).map { Target(it, path.pointAt(it), null) }
         val places = named.map { it.along }
         for (target in (named + bends).sortedBy { it.along }) {
-            if (target.along >= end.along - PASSED_METERS) continue
+            if (target.along >= end.along - passedMeters) continue
             if (target.name == null) {
                 val near = places.binarySearch(target.along).let { if (it >= 0) it else -it - 1 }
                 val besideNamed = listOfNotNull(places.getOrNull(near - 1), places.getOrNull(near))
@@ -297,6 +325,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     private companion object {
         const val CORRIDOR_METERS = 60.0
+        const val MIN_CORRIDOR_METERS = 20.0
         const val CORRIDOR_PER_LEG = 0.1
         const val MAX_CORRIDOR_METERS = 300.0
         const val WAYPOINT_METERS = 100.0
@@ -306,9 +335,12 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         const val SPACING_METERS = 150.0
         const val PASSED_METERS = 15.0
         const val FINISH_METERS = 60.0
+        const val SHORT_METERS = 2_000.0
         const val MIN_RIDDEN_METERS = 1_000.0
 
         const val WINDOW_METERS = 100.0
+        const val NOISE_METERS = 25.0
+        const val TURN_METERS = 60.0
         const val MAX_SPEED_MPS = 45.0
         const val GAP_SECONDS = 10.0
         const val ALONG_WEIGHT = 0.1

@@ -518,8 +518,6 @@
     <string name="riding_call_ringing">Chiamata in arrivo</string>
     <string name="riding_call_active">In chiamata</string>
     <string name="riding_call_ended">Chiamata terminata</string>
-    <string name="riding_cancel_sos">Annulla SOS</string>
-    <string name="riding_cancel_test">Annulla prova</string>
     <string name="riding_garage_handlebar">Per aprirlo, conferma dal manubrio</string>
     <string name="riding_back_to_phone">Torna al telefono</string>
     <string name="riding_hold_reject">Tieni premuto per rifiutare</string>
@@ -1184,6 +1182,10 @@
     <string name="crash_alert_countdown">SMS di emergenza tra %d s. Annulla se stai bene.</string>
     <string name="crash_alert_countdown_test">Prova: termina tra %d s e non invia nessun SMS.</string>
     <string name="crash_alert_cancel">Annulla</string>
+    <string name="crash_alert_cancel_sos">Annulla SOS</string>
+    <string name="crash_alert_cancel_test">Annulla prova</string>
+    <string name="crash_alert_dismiss">Chiudi</string>
+    <string name="crash_alert_handlebar">Puoi annullare anche con qualsiasi pulsante del manubrio.</string>
     <string name="crash_alert_sending">Invio dell\'SMS di emergenza in corso…</string>
     <string name="crash_alert_sent">SMS di emergenza inviato.</string>
     <string name="crash_alert_sent_test">Prova terminata. Non è stato inviato nessun SMS.</string>

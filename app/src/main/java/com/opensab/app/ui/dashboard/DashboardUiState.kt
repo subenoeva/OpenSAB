@@ -39,6 +39,9 @@ sealed interface DashboardUiIntent {
     /** Cancel on a mirrored crash alert, naming the one that was drawn. It is not a cluster press. */
     data class CancelCrashAlert(val runId: AlertRunId) : DashboardUiIntent
 
+    /** Dismiss on the outcome of a mirrored crash alert, which is not a way to cancel one. */
+    data class DismissCrashAlert(val runId: AlertRunId) : DashboardUiIntent
+
     /** The rider asking the cluster to hand the screen over. Never implicit. */
     data object RequestHandover : DashboardUiIntent
 

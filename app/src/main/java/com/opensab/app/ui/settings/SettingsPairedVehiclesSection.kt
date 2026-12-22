@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.TwoWheeler
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -38,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.app.ui.common.icon
 import com.opensab.app.ui.common.label
 import com.opensab.app.ui.common.toCardUi
@@ -86,6 +86,7 @@ internal fun ForgetVehicleDialog(
 ) {
     AlertDialog(
         onDismissRequest = { onDismiss() },
+        destructive = true,
         title = { Text(stringResource(R.string.dialog_forget_vehicle_title)) },
         text = {
             Text(

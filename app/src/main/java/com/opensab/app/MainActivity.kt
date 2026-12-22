@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.opensab.app.service.ForegroundPromoter
@@ -30,6 +31,11 @@ import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.AppStartViewModel
 import com.opensab.app.ui.OpenSabApp
 import com.opensab.app.ui.ScreenOnPolicy
+import com.opensab.app.ui.safety.SosHost
+import com.opensab.app.ui.safety.isHandlebarHeard
+import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.session.SabSessions
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,6 +54,12 @@ class MainActivity : ComponentActivity() {
     /** The session state, read from its one owner, `SabSessionController`. */
     @Inject
     lateinit var sabSessions: SabSessions
+
+    @Inject
+    lateinit var crashAlertController: CrashAlertController
+
+    @Inject
+    lateinit var projectionMirror: ProjectionMirror
 
     @Inject
     lateinit var foregroundPromoter: ForegroundPromoter
@@ -90,8 +102,10 @@ class MainActivity : ComponentActivity() {
 
         // The frame in which the start route is not known yet is left blank rather than filled
         // with a guess. The splash covers it: no NavDisplay is composed until DataStore has
-        // replied, and nothing flashes in between.
-        splashScreen.setKeepOnScreenCondition { startViewModel.startRoute.value == null }
+        // replied, and nothing flashes in between. A crash alert does not wait for any of it.
+        splashScreen.setKeepOnScreenCondition {
+            startViewModel.startRoute.value == null && crashAlertController.state.value is CrashAlertState.Idle
+        }
 
         // From onCreate, not STARTED: over the keyguard the activity only reaches STARTED once
         // this flag is set.
@@ -149,30 +163,42 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
 
+        val handlebar = combine(sabSessions.state, projectionMirror.state, ::isHandlebarHeard)
         setContent {
+            val alert by crashAlertController.alert.collectAsStateWithLifecycle()
+            val handlebarHeard by handlebar.collectAsStateWithLifecycle(initialValue = false)
             OpenSABTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                SosHost(
+                    alert = alert,
+                    handlebarHeard = handlebarHeard,
+                    onCancel = { runId, isSimulation ->
+                        crashAlertController.cancelIfCurrent(runId, simulationOnly = isSimulation)
+                    },
+                    onDismiss = { runId -> crashAlertController.dismissIfCurrent(runId) },
                 ) {
-                    // No permission wall here. The app opens, and the one screen that asks is a
-                    // route it navigates to.
-                    //
-                    // And no safeDrawingPadding either: consuming the insets this high up keeps
-                    // the app from ever drawing under the system bars. Every screen below
-                    // takes the insets it needs, and decides which of them it wants to scroll
-                    // content under.
-                    val ride by rideToOpen.collectAsState()
-                    val updateSheet by openUpdateSheet.collectAsState()
-                    val maintenance by openMaintenance.collectAsState()
-                    OpenSabApp(
-                        openRideId = ride,
-                        onRideOpened = { rideToOpen.value = null },
-                        openUpdateSheet = updateSheet,
-                        onUpdateSheetOpened = { openUpdateSheet.value = false },
-                        openMaintenance = maintenance,
-                        onMaintenanceOpened = { openMaintenance.value = false },
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        // No permission wall here. The app opens, and the one screen that asks is a
+                        // route it navigates to.
+                        //
+                        // And no safeDrawingPadding either: consuming the insets this high up keeps
+                        // the app from ever drawing under the system bars. Every screen below
+                        // takes the insets it needs, and decides which of them it wants to scroll
+                        // content under.
+                        val ride by rideToOpen.collectAsState()
+                        val updateSheet by openUpdateSheet.collectAsState()
+                        val maintenance by openMaintenance.collectAsState()
+                        OpenSabApp(
+                            openRideId = ride,
+                            onRideOpened = { rideToOpen.value = null },
+                            openUpdateSheet = updateSheet,
+                            onUpdateSheetOpened = { openUpdateSheet.value = false },
+                            openMaintenance = maintenance,
+                            onMaintenanceOpened = { openMaintenance.value = false },
+                        )
+                    }
                 }
             }
         }

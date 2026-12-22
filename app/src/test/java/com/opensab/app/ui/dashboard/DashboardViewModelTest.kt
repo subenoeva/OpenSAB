@@ -562,6 +562,26 @@ class DashboardViewModelTest {
         assertEquals(0, sms.sendCount)
     }
 
+    /** "Dismiss" on the mirror was sent as a Cancel, which an alert that is over refuses. */
+    @Test
+    fun dismissingFromTheMirrorPutsTheOutcomeAway() = runTest {
+        val sms = MockSmsSender()
+        val crash = crashController(sms)
+        val viewModel = createViewModel(crashAlertController = crash)
+        crash.startCountdown()
+        val drawn = crash.alert.value.runId!!
+        viewModel.sendIntent(DashboardUiIntent.DismissCrashAlert(drawn))
+        assertTrue("Not while it can be cancelled", crash.state.value is CrashAlertState.Countdown)
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertEquals(CrashAlertState.SosSent(), crash.state.value)
+
+        viewModel.sendIntent(DashboardUiIntent.DismissCrashAlert(drawn))
+
+        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertEquals(1, sms.sendCount)
+    }
+
     @Test
     fun cancellingFromTheMirrorDoesNotReachTheNextAlert() = runTest {
         val sms = MockSmsSender()

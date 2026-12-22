@@ -2,6 +2,7 @@ package com.opensab.app.ui.permissions
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -81,5 +82,27 @@ class PermissionsManifestTest {
             curr = curr.parentFile
         }
         error("Could not locate the manifest from ${File(".").canonicalPath}")
+    }
+
+    /** Garage webhooks on the LAN: Android 17 blocks them without it, over `https` too. */
+    @Test
+    fun `should declare local network access exactly once and uncapped`() {
+        val line = findManifest().readLines()
+            .single { it.contains("android.permission.ACCESS_LOCAL_NETWORK") }
+
+        assertFalse("a capped permission expires", line.contains("maxSdkVersion"))
+    }
+
+    /**
+     * Android refuses `http://` by default, and its configuration file cannot express address
+     * ranges. The webhook client is what keeps cleartext inside the local network.
+     */
+    @Test
+    fun `should let the garage client open cleartext connections`() {
+        val manifest = findManifest()
+
+        assertTrue(manifest.readText().contains("android:networkSecurityConfig=\"@xml/network_security_config\""))
+        val config = File(manifest.parentFile, "res/xml/network_security_config.xml").readText()
+        assertTrue(Regex("""<base-config[^>]*cleartextTrafficPermitted="true"""").containsMatchIn(config))
     }
 }

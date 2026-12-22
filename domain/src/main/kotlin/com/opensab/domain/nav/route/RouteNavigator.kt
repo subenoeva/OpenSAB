@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.io.InputStream
 
 enum class RoutePhase {
@@ -64,11 +65,10 @@ class RouteNavigator(
 ) : OwnRouteGuidance {
 
     /** Compared by identity: choosing the same file again starts it over. */
-    private class Active(route: GpxRoute) {
+    private class Active(route: GpxRoute, var done: Boolean = false) {
         val name = route.name
         val follower = RouteFollower.of(route)
         val filter = FixFilter()
-        var done = false
     }
 
     private val active = MutableStateFlow<Active?>(null)
@@ -95,6 +95,7 @@ class RouteNavigator(
                 .collectLatest { (route, granted, gnss) ->
                     when {
                         route == null -> publish(null, RoutePhase.NONE)
+                        route.done -> publish(route, RoutePhase.FINISHED)
                         !granted -> publish(route, RoutePhase.LOCATION_NEEDS_APP)
                         !gnss -> publish(route, RoutePhase.GNSS_OFF)
                         else -> follow(route)
@@ -112,7 +113,7 @@ class RouteNavigator(
     /** Brings back the route chosen before the process died. Does nothing the second time. */
     suspend fun restore() = changes.withLock {
         if (restored) return@withLock
-        val stored = withContext(io) { store.load()?.let(::Active) }
+        val stored = withContext(io) { store.load()?.let { Active(it, done = store.finished) } }
         restored = true
         if (stored != null) choose(stored)
     }
@@ -136,39 +137,52 @@ class RouteNavigator(
         choose(null)
     }
 
+    /** Follows the stored route from its start, after it ended. */
+    suspend fun followAgain() = changes.withLock {
+        val again = withContext(io) {
+            store.finished = false
+            store.load()?.let { Active(it) }
+        }
+        if (again != null) choose(again)
+    }
+
     private fun choose(route: Active?) {
         active.value = route
         if (job == null) publishIdle()
     }
 
     private suspend fun follow(route: Active) {
-        if (!route.done) {
-            publish(route, RoutePhase.SEARCHING_GPS, instruction = writer.searching())
-            Log.i("Following a GPX route")
-            positions.fixes(REQUEST)
-                .mapNotNull { fix -> guide(route, fix) }
-                .transformWhile { guidance ->
-                    emit(guidance)
-                    guidance.status != RouteStatus.FINISHED
-                }
-                .collectLatest { guidance ->
-                    val finished = guidance.status == RouteStatus.FINISHED
-                    route.done = finished
-                    publish(route, if (finished) RoutePhase.FINISHED else RoutePhase.FOLLOWING, guidance, writer.write(guidance))
-                    if (finished) return@collectLatest
-                    delay(SIGNAL_LOST_MILLIS)
-                    publish(route, RoutePhase.SEARCHING_GPS, instruction = writer.searching())
-                }
-        }
+        publish(route, RoutePhase.SEARCHING_GPS, instruction = writer.searching())
+        Log.i("Following a GPX route")
+        positions.fixes(REQUEST)
+            .mapNotNull { fix -> guide(route, fix) }
+            .transformWhile { guidance ->
+                emit(guidance)
+                guidance.status != RouteStatus.FINISHED
+            }
+            .collectLatest { guidance ->
+                val finished = guidance.status == RouteStatus.FINISHED
+                route.done = finished
+                publish(route, if (finished) RoutePhase.FINISHED else RoutePhase.FOLLOWING, guidance, writer.write(guidance))
+                if (finished) return@collectLatest
+                delay(SIGNAL_LOST_MILLIS)
+                publish(route, RoutePhase.SEARCHING_GPS, instruction = writer.searching())
+            }
         if (!route.done) return
         Log.i("GPX route finished")
-        delay(FINISHED_MILLIS)
         changes.withLock {
-            // Another route chosen meanwhile owns the stored file now.
-            if (active.value !== route) return@withLock
-            withContext(io) { store.clear() }
-            active.value = null
+            // Another route chosen meanwhile owns the store now.
+            if (active.value === route) withContext(io) { markFinished() }
         }
+        delay(FINISHED_MILLIS)
+        publish(route, RoutePhase.FINISHED)
+    }
+
+    /** Losing the mark only means following the route again after a restart. */
+    private fun markFinished() = try {
+        store.finished = true
+    } catch (e: IOException) {
+        Log.w(e, "Could not mark the GPX route as finished")
     }
 
     private fun guide(route: Active, fix: Fix): RouteGuidance? =
@@ -186,7 +200,12 @@ class RouteNavigator(
 
     private fun publishIdle() {
         val route = active.value
-        publish(route, if (route == null) RoutePhase.NONE else RoutePhase.WAITING_FOR_BIKE)
+        val phase = when {
+            route == null -> RoutePhase.NONE
+            route.done -> RoutePhase.FINISHED
+            else -> RoutePhase.WAITING_FOR_BIKE
+        }
+        publish(route, phase)
     }
 
     companion object {

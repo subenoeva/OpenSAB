@@ -248,6 +248,8 @@
     <string name="gpx_route_pick">Choose file</string>
     <string name="gpx_route_replace">Change file</string>
     <string name="gpx_route_clear">Stop following</string>
+    <string name="gpx_route_again">Follow again</string>
+    <string name="gpx_route_remove">Remove</string>
     <string name="gpx_route_loading">Reading...</string>
     <string name="gpx_route_unnamed">Unnamed route</string>
     <string name="gpx_route_waiting_bike">Ready. It starts when the motorcycle connects.</string>

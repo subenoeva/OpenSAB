@@ -249,6 +249,8 @@
     <string name="gpx_route_pick">Elegir archivo</string>
     <string name="gpx_route_replace">Cambiar archivo</string>
     <string name="gpx_route_clear">Dejar de seguir</string>
+    <string name="gpx_route_again">Seguir otra vez</string>
+    <string name="gpx_route_remove">Quitar</string>
     <string name="gpx_route_loading">Leyendo...</string>
     <string name="gpx_route_unnamed">Ruta sin nombre</string>
     <string name="gpx_route_waiting_bike">Lista. Empieza al conectar la moto.</string>

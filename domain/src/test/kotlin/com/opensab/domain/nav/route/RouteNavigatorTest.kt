@@ -5,6 +5,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavRelaunchPolicy
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.RidePositionSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +35,7 @@ class RouteNavigatorTest {
     private class MemoryStore(var stored: GpxRoute? = null) : RouteStore {
         override fun save(input: InputStream) = GpxRouteReader.read(input).also { if (it is GpxReadResult.Success) stored = it.route }
         override fun load() = stored
+        override var finished = false
         override fun clear() { stored = null }
     }
 
@@ -117,7 +119,7 @@ class RouteNavigatorTest {
     }
 
     @Test
-    fun `the end is shown for a while and the route is forgotten`() = runTest {
+    fun `the end is shown for a while and the file is kept, but not followed again by itself`() = runTest {
         val navigator = navigator()
         navigator.start(backgroundScope)
         runCurrent()
@@ -127,9 +129,25 @@ class RouteNavigatorTest {
         advanceTimeBy(RouteNavigator.FINISHED_MILLIS + 1)
         runCurrent()
         assertNull(navigator.instruction.value)
-        assertEquals(RoutePhase.NONE, navigator.state.value.phase)
-        assertNull(store.stored)
+        assertEquals(RoutePhase.FINISHED, navigator.state.value.phase)
+        assertEquals(line, store.stored)
         assertEquals(0, fixes.subscriptionCount.value)
+
+        // Neither the next connection nor a new process starts over a route that was ridden.
+        navigator.stop()
+        assertEquals(RoutePhase.FINISHED, navigator.state.value.phase)
+        val reborn = navigator()
+        reborn.start(backgroundScope)
+        runCurrent()
+        assertEquals(RoutePhase.FINISHED, reborn.state.value.phase)
+        assertNull(reborn.instruction.value)
+
+        reborn.followAgain()
+        runCurrent()
+        assertEquals(RoutePhase.SEARCHING_GPS, reborn.state.value.phase)
+        fixAt(0)
+        assertEquals(RoutePhase.FOLLOWING, reborn.state.value.phase)
+        assertFalse(store.finished)
     }
 
     @Test
@@ -187,6 +205,79 @@ class RouteNavigatorTest {
         manager.stop()
         runCurrent()
         assertNull(manager.currentInstruction.value)
+    }
+
+    private class OwnRoute(shown: NavInstruction) : OwnRouteGuidance {
+        override val instruction = MutableStateFlow<NavInstruction?>(shown)
+        override fun start(scope: kotlinx.coroutines.CoroutineScope) = Unit
+        override fun stop() = Unit
+    }
+
+    private val own = RouteInstructionWriter(Words).searching()
+
+    private fun TestScope.manager(bus: NavigationNotificationBus, route: OwnRouteGuidance = OwnRoute(own)) =
+        DefaultNavigationManager(bus, route) { testScheduler.currentTime }
+
+    private fun maps(at: Long) = NavInstruction("Turn", "Street", "90 m", ManeuverType.TURN_LEFT, timestamp = at)
+
+    @Test
+    fun `an app that was guiding before the motorcycle connected wins too`() = runTest {
+        val bus = NavigationNotificationBus()
+        bus.post(maps(at = 0))
+        advanceTimeBy(60_000)
+        val manager = manager(bus)
+        manager.start(backgroundScope)
+        runCurrent()
+        assertEquals(maps(at = 0), manager.currentInstruction.value)
+
+        manager.stop()
+        bus.post(null)
+        manager.start(backgroundScope)
+        runCurrent()
+        assertEquals("guidance over before connecting does not come back", own, manager.currentInstruction.value)
+    }
+
+    @Test
+    fun `an app that goes silent gives way to the route, and takes over when it speaks again`() = runTest {
+        val bus = NavigationNotificationBus()
+        val manager = manager(bus)
+        manager.start(backgroundScope)
+        runCurrent()
+        bus.post(maps(at = 0))
+        advanceTimeBy(DefaultNavigationManager.APP_SILENT_MILLIS - 1)
+        assertEquals(maps(at = 0), manager.currentInstruction.value)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(own, manager.currentInstruction.value)
+        val later = maps(at = testScheduler.currentTime)
+        bus.post(later)
+        runCurrent()
+        assertEquals(later, manager.currentInstruction.value)
+    }
+
+    @Test
+    fun `an expired notification found on connecting is not guidance`() = runTest {
+        val bus = NavigationNotificationBus()
+        bus.post(maps(at = 0))
+        advanceTimeBy(DefaultNavigationManager.APP_SILENT_MILLIS + 1)
+        for ((route, expected) in listOf(OwnRoute(own) to own, OwnRouteGuidance.None to null)) {
+            val manager = manager(bus, route)
+            manager.start(backgroundScope)
+            runCurrent()
+            assertEquals(expected, manager.currentInstruction.value)
+            manager.stop()
+        }
+    }
+
+    @Test
+    fun `with no route the last maneuver of a silent app stays`() = runTest {
+        val bus = NavigationNotificationBus()
+        val manager = manager(bus, OwnRouteGuidance.None)
+        manager.start(backgroundScope)
+        runCurrent()
+        bus.post(maps(at = 0))
+        advanceTimeBy(2 * DefaultNavigationManager.APP_SILENT_MILLIS)
+        assertEquals(maps(at = 0), manager.currentInstruction.value)
     }
 
     @Test

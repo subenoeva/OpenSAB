@@ -44,6 +44,24 @@ class PointsFollowerTest {
     }
 
     @Test
+    fun `passing near the last point is not arriving`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 0) to "B")))
+        rider.ride(M(0, 0), M(1000, 150), M(3000, 150))
+        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+    }
+
+    @Test
+    fun `coming home without the points in between is not arriving`() {
+        val trip = route(M(0, 0) to "Home", M(5000, 0) to "Pass", M(0, 0) to "Home")
+        val rider = Rider(RouteFollower.of(trip))
+        rider.ride(M(0, 0), M(1000, 0), M(0, 0))
+        assertTrue(rider.seen.none { it.status == RouteStatus.FINISHED })
+        val approaching = Rider(RouteFollower.of(route(M(0, 0) to "A", M(2000, 0) to "B")))
+        approaching.ride(M(3000, 0), M(1500, 0))
+        assertTrue(approaching.seen.none { it.status == RouteStatus.FINISHED })
+    }
+
+    @Test
     fun `a single point is reached and done`() {
         val rider = Rider(RouteFollower.of(route(M(0, 0) to "Hut")))
         assertEquals(RouteStatus.ON_ROUTE, rider.fix(M(-1000, 0)).status)

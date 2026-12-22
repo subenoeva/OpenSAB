@@ -62,7 +62,7 @@ class DebugNavLaunchReceiver : BroadcastReceiver() {
     private fun start(query: String) {
         run?.cancel()
         run = scope.launch {
-            val instructions = navigationBus.instructions.stateIn(this, SharingStarted.Eagerly, null)
+            val instructions = navigationBus.instructions.stateIn(this, SharingStarted.Eagerly, navigationBus.instructions.replayCache.lastOrNull())
             val launch = launcher.launchNavigation(query)
             Log.i("DebugNavLaunch: launched '%s': %s", query, launch)
             if (launch !is NavigationLaunch.Started) return@launch

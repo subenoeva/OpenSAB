@@ -99,6 +99,7 @@ class NotificationDispatcher<I : Any, A : Any>(
                 val arrow = arrows.recognize(drawArrow())
                 val name = (arrow as? ArrowRecognition.Known)?.match?.name
                 val instruction = reader.read(notification.toNavigationNotification(name))
+                    ?.copy(timestamp = notification.postTimeMillis)
                     ?: return PostedOutcome.UnreadableNavigation(arrow, unreadableKeys.add(notification.key))
                 activeNavigationKey = notification.key
                 navigationBus.post(instruction)
@@ -137,9 +138,17 @@ class NotificationDispatcher<I : Any, A : Any>(
         return route
     }
 
-    fun onListenerConnected(active: Sequence<ListenedNotification<I, A>>) {
-        active.filter { it.route == NotificationRoute.CALL }
-            .forEach { onPosted(it) { null } }
+    /** Restores the calls and the guidance going on, not the messages: those already happened. */
+    fun onListenerConnected(
+        active: Sequence<ListenedNotification<I, A>>,
+        drawArrow: (ListenedNotification<I, A>) -> ArrowBits? = { null }
+    ) {
+        val (calls, others) = active.partition { it.route == NotificationRoute.CALL }
+        calls.forEach { onPosted(it) { null } }
+        // Oldest first, so that the app that spoke last is the one left on the cluster.
+        others.filter { it.route == NotificationRoute.NAVIGATION }
+            .sortedBy { it.postTimeMillis }
+            .forEach { onPosted(it) { drawArrow(it) } }
     }
 
     fun onListenerDisconnected() {

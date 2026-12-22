@@ -60,6 +60,22 @@ class GpxRouteE2eTest {
     }
 
     @Test
+    fun `an app that was guiding before connecting is what the cluster shows`() = testScope.runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.routeNavigator.load(gpx.byteInputStream())
+        harness.navigationBus.post(NavInstruction("Turn", "Main Street", "90 m", ManeuverType.TURN_LEFT))
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        runCurrent()
+        fix(harness, 0, 42.5)
+        harness.btu.press(FunctionId.NEXT)
+        runCurrent()
+        harness.btu.press(FunctionId.SELECT)
+        runCurrent()
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Main Street"))
+    }
+
+    @Test
     fun `with no route loaded the only fixes asked for are the ride log's`() = testScope.runTest {
         val harness = SessionHarness(backgroundScope)
         harness.connect().getOrThrow()

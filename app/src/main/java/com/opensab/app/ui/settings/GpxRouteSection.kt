@@ -41,6 +41,7 @@ internal fun GpxRouteRoute(viewModel: GpxRouteViewModel = hiltViewModel()) {
         state = state,
         locationNeed = location.need,
         onPick = { picker.launch(arrayOf("*/*")) },
+        onFollowAgain = { viewModel.sendIntent(GpxRouteUiIntent.FollowAgain) },
         onClear = { viewModel.sendIntent(GpxRouteUiIntent.Clear) },
         onFixLocation = location.act,
     )
@@ -51,6 +52,7 @@ internal fun GpxRouteSection(
     state: GpxRouteUiState,
     locationNeed: PreciseLocationNeed,
     onPick: () -> Unit,
+    onFollowAgain: () -> Unit,
     onClear: () -> Unit,
     onFixLocation: () -> Unit,
 ) {
@@ -83,6 +85,9 @@ internal fun GpxRouteSection(
                         )
                     }
                 }
+                if (state.route.phase == RoutePhase.FINISHED) {
+                    FilledTonalButton(onClick = onFollowAgain) { Text(stringResource(R.string.gpx_route_again)) }
+                }
                 OutlinedButton(onClick = onPick, enabled = !state.loading) {
                     Text(
                         stringResource(
@@ -94,7 +99,11 @@ internal fun GpxRouteSection(
                         )
                     )
                 }
-                if (chosen) TextButton(onClick = onClear) { Text(stringResource(R.string.gpx_route_clear)) }
+                if (chosen) {
+                    TextButton(onClick = onClear) {
+                        Text(stringResource(if (state.route.phase == RoutePhase.FINISHED) R.string.gpx_route_remove else R.string.gpx_route_clear))
+                    }
+                }
             }
         }
     }
@@ -104,6 +113,7 @@ internal fun GpxRouteSection(
 private fun status(route: RouteFollowState, need: PreciseLocationNeed): String = stringResource(
     when {
         route.phase == RoutePhase.NONE -> R.string.gpx_route_desc
+        route.phase == RoutePhase.FINISHED -> R.string.gpx_route_finished
         need == PreciseLocationNeed.OPEN_SETTINGS -> R.string.gpx_route_permission_settings
         need != PreciseLocationNeed.NONE -> R.string.gpx_route_permission
         else -> when (route.phase) {
@@ -131,6 +141,7 @@ private fun GpxRouteSectionPreview() {
             state = GpxRouteUiState(RouteFollowState(RoutePhase.WAITING_FOR_BIKE, "Sunday loop")),
             locationNeed = PreciseLocationNeed.ASK,
             onPick = {},
+            onFollowAgain = {},
             onClear = {},
             onFixLocation = {},
         )

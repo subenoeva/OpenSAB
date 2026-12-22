@@ -10,6 +10,11 @@ import com.opensab.app.di.NotificationModule
 import com.opensab.app.di.OrchestratorModule
 import com.opensab.app.di.RideModule
 import com.opensab.domain.ride.BatteryState
+import com.opensab.domain.nav.route.FileRouteStore
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RouteNavigator
+import com.opensab.domain.nav.route.RouteTextResolver
+import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.ride.DeviceConditions
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.store.FileRideStore
@@ -97,11 +102,13 @@ import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import com.opensab.sab.session.vehicle.VehicleRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -235,17 +242,30 @@ class SessionHarness(
     val message: MessageSource = MessageModule.provideMessageSource(messageBus)
     val music: MusicManager =
         OrchestratorModule.provideMusicManager(media)
-    val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus)
-    val calls =
-        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus)
-
-    // --- The ride log --------------------------------------------------------------------------
 
     /** The receiver: a test emits fixes here. */
     val ridePositions = FakeRidePositions()
 
     /** Whether the foreground service holds the location type. */
     val rideLocationGranted = MutableStateFlow(true)
+
+    /** The GPX follower, with nothing to follow until a test loads a file. */
+    val routeNavigator = RouteNavigator(
+        store = FileRouteStore(File(Files.createTempDirectory("route").toFile().apply { deleteOnExit() }, "route.gpx")),
+        positions = ridePositions,
+        locationGranted = rideLocationGranted,
+        gnssAvailable = MutableStateFlow(true),
+        writer = RouteInstructionWriter(object : RouteTextResolver {
+            override val locale: Locale = Locale.ENGLISH
+            override fun resolve(word: RouteWord): String = word.name
+        }),
+        io = Dispatchers.Unconfined,
+    )
+    val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
+    val calls =
+        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus)
+
+    // --- The ride log --------------------------------------------------------------------------
 
     private var rideIds = 0
     val rideStore: FileRideStore = FileRideStore(rideRoot, sessionScope) { "ride-${rideIds++}" }
@@ -301,6 +321,23 @@ class SessionHarness(
      */
     val wrappedCuePlayer: CuePlayer = enginePlayer(cuePlayer)
 
+    /** What the garage page sent, and what the server answers next. */
+    val garageRequests = mutableListOf<com.opensab.domain.garage.GarageAction>()
+    var garageAnswer: suspend () -> com.opensab.domain.garage.GarageTriggerResult =
+        { com.opensab.domain.garage.GarageTriggerResult.Success(200) }
+
+    private val garageActions = com.opensab.app.di.GarageModule.provideGarageActions(settings, sessionScope)
+
+    val garageActionRunner = com.opensab.app.di.GarageModule.provideGarageActionRunner(
+        webhookClient = { action, _ ->
+            garageRequests += action
+            garageAnswer()
+        },
+        secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
+        cuePlayer = wrappedCuePlayer,
+        settingsRepository = settings,
+    )
+
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
         musicManager = music,
         navManager = nav,
@@ -323,6 +360,9 @@ class SessionHarness(
         rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, sessionScope),
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = MediaModule.provideMusicAutoReturnTimeout(settings, sessionScope),
+        garageActions = garageActions,
+        garageRunner = garageActionRunner,
+        holdDownAction = OrchestratorModule.provideHoldDownAction(settings, sessionScope),
         inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settings.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
         presentation = ClusterPresentation(clusterResolver, captionResolver),
@@ -428,6 +468,7 @@ class SessionHarness(
             locationGranted = rideLocationGranted,
             positionSource = ridePositions,
         ),
+        garageActionRunner = garageActionRunner,
     )
 
     /**

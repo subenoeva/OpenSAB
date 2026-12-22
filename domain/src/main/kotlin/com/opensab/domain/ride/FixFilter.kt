@@ -6,9 +6,9 @@ enum class FixVerdict { ACCEPTED, REJECTED_TIME, REJECTED_ACCURACY, REJECTED_JUM
  * Drops fixes that would lie about the route: out of order, too imprecise, or a jump no motorcycle
  * makes. It does not smooth; the track keeps what was measured.
  *
- * Its only state is the last accepted fix. Owned by the recorder that feeds it, one per segment.
+ * Its only state is the last accepted fix. Owned by whoever feeds it, one per segment.
  */
-class FixFilter {
+class FixFilter(private val maxAccuracyMeters: Double = MAX_ACCURACY_METERS) {
 
     private var last: Fix? = null
 
@@ -16,7 +16,7 @@ class FixFilter {
         val previous = last
         val verdict = when {
             previous != null && fix.timeMillis <= previous.timeMillis -> FixVerdict.REJECTED_TIME
-            (fix.horizontalAccuracyMeters ?: 0.0) > MAX_ACCURACY_METERS -> FixVerdict.REJECTED_ACCURACY
+            (fix.horizontalAccuracyMeters ?: 0.0) > maxAccuracyMeters -> FixVerdict.REJECTED_ACCURACY
             previous != null && isJump(previous, fix) -> FixVerdict.REJECTED_JUMP
             else -> FixVerdict.ACCEPTED
         }

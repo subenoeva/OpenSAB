@@ -12,4 +12,6 @@ data class CallTarget(
     val displayName: String,
     val number: String,
     val kind: PhoneKind
-)
+) {
+    override fun toString(): String = "CallTarget(kind=$kind)"
+}

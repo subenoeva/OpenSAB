@@ -8,7 +8,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A point on the WGS84 sphere, in decimal degrees. */
-data class LatLon(val latitude: Double, val longitude: Double)
+data class LatLon(val latitude: Double, val longitude: Double) {
+    override fun toString(): String = "LatLon(redacted)"
+}
 
 /** Great-circle geometry on a sphere of [EARTH_RADIUS_METERS], shared by the weather and the ride log. */
 object GeoMath {

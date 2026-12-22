@@ -2,9 +2,11 @@ package com.opensab.domain.nav
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.opensab.logging.Log
 
@@ -25,44 +27,98 @@ interface NavigationManager {
     fun repeatManeuver()
 }
 
+/** Guidance OpenSAB works out itself. [NavigationManager] starts and stops it with the session. */
+interface OwnRouteGuidance {
+    val instruction: StateFlow<NavInstruction?>
+    fun start(scope: CoroutineScope)
+    fun stop()
+
+    object None : OwnRouteGuidance {
+        override val instruction: StateFlow<NavInstruction?> = MutableStateFlow(null)
+        override fun start(scope: CoroutineScope) = Unit
+        override fun stop() = Unit
+    }
+}
+
 /**
- * Sole writer of [currentInstruction]: only the bus collector started in [start] sets it, and
- * [stop] clears it.
+ * Sole writer of [currentInstruction]: only the two collectors started in [start] set it, and
+ * [stop] clears it. A navigation app that is guiding always wins over [ownRoute], which shows only
+ * while there is no such guidance.
+ *
+ * A notification can outlive the guidance behind it, so an app that posts nothing for
+ * [APP_SILENT_MILLIS] stops holding [ownRoute] back until it posts again. With no route to show, its
+ * last maneuver stays. An instruction already that old when it arrives is not shown at all.
  *
  * @param notifications one instance per graph, built by `NotificationModule`.
+ * @param wallClock the clock of [NavInstruction.timestamp].
  */
 class DefaultNavigationManager(
-    private val notifications: NavigationNotificationBus
+    private val notifications: NavigationNotificationBus,
+    private val ownRoute: OwnRouteGuidance = OwnRouteGuidance.None,
+    private val wallClock: () -> Long = System::currentTimeMillis
 ) : NavigationManager {
 
     private val _currentInstruction = MutableStateFlow<NavInstruction?>(null)
     override val currentInstruction: StateFlow<NavInstruction?> = _currentInstruction.asStateFlow()
 
     private var busJob: Job? = null
+    private var ownRouteJob: Job? = null
+
+    /** Guards [fromApp] together with the choice made from it: the two collectors may run in parallel. */
+    private val choice = Any()
+    private var fromApp: NavInstruction? = null
 
     override fun start(scope: CoroutineScope) {
         Log.i("Starting NavigationManager service")
 
         busJob?.cancel()
+        ownRouteJob?.cancel()
         busJob = scope.launch {
-            notifications.instructions.collect { instruction ->
-                updateInstruction(instruction)
+            notifications.instructions.collectLatest { instruction ->
+                Log.d("Navigation instruction updated: ${instruction?.maneuver}")
+                val current = instruction?.takeUnless(::isSilent)
+                choose { fromApp = current }
+                if (current != null) {
+                    delay(APP_SILENT_MILLIS - age(current))
+                    choose()
+                }
             }
+        }
+        ownRoute.start(scope)
+        ownRouteJob = scope.launch {
+            ownRoute.instruction.collect { choose() }
         }
     }
 
     override fun stop() {
         busJob?.cancel()
         busJob = null
-        _currentInstruction.value = null
+        ownRouteJob?.cancel()
+        ownRouteJob = null
+        ownRoute.stop()
+        synchronized(choice) {
+            fromApp = null
+            _currentInstruction.value = null
+        }
     }
 
-    private fun updateInstruction(instruction: NavInstruction?) {
-        _currentInstruction.value = instruction
-        Log.d("Navigation instruction updated: $instruction")
+    private inline fun choose(update: () -> Unit = {}) = synchronized(choice) {
+        update()
+        val route = ownRoute.instruction.value
+        _currentInstruction.value = fromApp?.takeUnless { route != null && isSilent(it) } ?: route
     }
+
+    /** Never negative: a clock set back must not keep an old maneuver young for longer. */
+    private fun age(instruction: NavInstruction): Long = (wallClock() - instruction.timestamp).coerceAtLeast(0)
+
+    private fun isSilent(instruction: NavInstruction): Boolean = age(instruction) >= APP_SILENT_MILLIS
 
     override fun repeatManeuver() {
-        Log.i("Repeating navigation maneuver: %s", _currentInstruction.value)
+        Log.i("Repeating navigation maneuver: %s", _currentInstruction.value?.maneuver)
+    }
+
+    companion object {
+        /** Long enough for a stop or a stretch with nothing to announce. */
+        const val APP_SILENT_MILLIS = 5 * 60_000L
     }
 }

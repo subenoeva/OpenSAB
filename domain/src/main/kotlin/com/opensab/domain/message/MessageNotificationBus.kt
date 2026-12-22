@@ -24,7 +24,9 @@ sealed interface MessageNotificationEvent {
      * does: there is more than one thread alive at a time, and retiring the wrong one is worse than
      * retiring none.
      */
-    data class Removed(val key: String) : MessageNotificationEvent
+    data class Removed(val key: String) : MessageNotificationEvent {
+        override fun toString(): String = "Removed"
+    }
 
     data object ListenerDisconnected : MessageNotificationEvent
 }

@@ -25,7 +25,10 @@ data class VehicleProfile(
     val name: String? = null,
     val bodyStyle: BodyStyle = BodyStyle.GENERIC,
     val clusterDisplay: ClusterDisplay = ClusterDisplay.COLOR
-)
+) {
+    override fun toString(): String =
+        "VehicleProfile(named=${name != null}, bodyStyle=$bodyStyle, clusterDisplay=$clusterDisplay)"
+}
 
 object VehicleProfileCodec {
     private val json = Json { ignoreUnknownKeys = true }
@@ -43,7 +46,8 @@ object VehicleProfileCodec {
             VehicleProfile(it.name, BodyStyle.fromCode(it.bodyStyle), ClusterDisplay.fromCode(it.clusterDisplay))
         }
     }.getOrElse { cause ->
-        Log.w(cause, "Unreadable vehicle profile, using defaults")
+        // The decoder quotes its input in the message, and the profile holds the rider's own name for it.
+        Log.w("Unreadable vehicle profile, using defaults: %s", cause.javaClass.simpleName)
         VehicleProfile()
     }
 }

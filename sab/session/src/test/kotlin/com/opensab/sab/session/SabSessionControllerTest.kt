@@ -137,9 +137,9 @@ class SabSessionControllerTest {
             runCurrent()
 
             assertTrue(
-                "expected an opened line naming the mac and origin, got: $recorded",
+                "expected an opened line naming the origin and not the mac, got: $recorded",
                 recorded.any {
-                    it.contains("opened for") && it.contains(MAC) && it.contains("RECEIVER")
+                    it.contains("opened for") && !it.contains(MAC) && it.contains("RECEIVER")
                 }
             )
             assertTrue(

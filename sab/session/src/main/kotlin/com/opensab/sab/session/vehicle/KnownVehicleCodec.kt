@@ -26,7 +26,8 @@ object KnownVehicleCodec {
     fun decode(raw: String): KnownVehicle? = runCatchingCancellable {
         json.decodeFromString<KnownVehicleDto>(raw).toDomain()
     }.getOrElse { cause ->
-        Log.w(cause, "Discarding unreadable vehicle record")
+        // The decoder quotes its input in the message, and the record names the motorcycle.
+        Log.w("Discarding unreadable vehicle record: %s", cause.javaClass.simpleName)
         null
     }
 

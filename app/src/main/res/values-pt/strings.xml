@@ -238,6 +238,39 @@
     <string name="settings_category_navigation">Navegação e GPS (indicações)</string>
     <string name="settings_intercept_gps_title">Ler notificações de GPS</string>
     <string name="settings_intercept_gps_desc">Leva para o painel as indicações do Google Maps, Organic Maps e CoMaps</string>
+    <string name="gpx_route_title">Seguir um percurso GPX</string>
+    <string name="gpx_route_desc">Escolhe um ficheiro .gpx e o painel mostra a distância e o rumo até ao ponto seguinte, sem outra app. Não indica as curvas, e uma app de navegação que esteja a guiar tem prioridade.</string>
+    <string name="gpx_route_pick">Escolher ficheiro</string>
+    <string name="gpx_route_replace">Mudar ficheiro</string>
+    <string name="gpx_route_clear">Deixar de seguir</string>
+    <string name="gpx_route_loading">A ler...</string>
+    <string name="gpx_route_unnamed">Percurso sem nome</string>
+    <string name="gpx_route_waiting_bike">Pronto. Começa quando a mota se conectar.</string>
+    <string name="gpx_route_permission">Não começou: para seguir um percurso é precisa a tua localização exata enquanto a mota está conectada.</string>
+    <string name="gpx_route_permission_settings">Não começou: a localização exata foi recusada e o Android não volta a perguntar. Nas definições do OpenSAB, abre Permissões, depois Localização, e ativa Utilizar localização exata.</string>
+    <string name="gpx_route_needs_app">Não começou: o Android só dá a localização a uma ligação iniciada com o OpenSAB aberto. Mantém a app em primeiro plano por um momento.</string>
+    <string name="gpx_route_gps_off">Não começou: a localização do telemóvel está desligada. Liga-a para seguir o percurso.</string>
+    <string name="gpx_route_approaching">A caminho do início do percurso</string>
+    <string name="gpx_route_following">A seguir o percurso</string>
+    <string name="gpx_route_searching">À procura do GPS</string>
+    <string name="gpx_route_off">Fora do percurso</string>
+    <string name="gpx_route_wrong_way">Sentido contrário</string>
+    <string name="gpx_route_arrived">Chegaste</string>
+    <string name="gpx_route_start">Início</string>
+    <string name="gpx_route_end">Fim</string>
+    <string name="gpx_route_north">Norte</string>
+    <string name="gpx_route_northeast">Nordeste</string>
+    <string name="gpx_route_east">Este</string>
+    <string name="gpx_route_southeast">Sudeste</string>
+    <string name="gpx_route_south">Sul</string>
+    <string name="gpx_route_southwest">Sudoeste</string>
+    <string name="gpx_route_west">Oeste</string>
+    <string name="gpx_route_northwest">Noroeste</string>
+    <string name="gpx_route_problem_too_large">Este ficheiro é demasiado grande para ser seguido.</string>
+    <string name="gpx_route_problem_not_gpx">Este não é um ficheiro GPX válido.</string>
+    <string name="gpx_route_problem_no_route">Este GPX não tem trajetos, percursos nem pontos.</string>
+    <string name="gpx_route_problem_too_small">Este percurso é demasiado pequeno para ser seguido: nunca se afasta 100 m do início e, em tão pouco espaço, o GPS de um telemóvel não distingue em que ponto estás.</string>
+    <string name="gpx_route_problem_unreadable">Não foi possível ler ou guardar o ficheiro.</string>
 
     <string name="settings_category_messages">Mensagens</string>
     <string name="settings_inbound_messages_title">Mensagens recebidas</string>
@@ -1159,6 +1192,27 @@
         <item quantity="one">Falta %1$d dia (%2$s)</item>
         <item quantity="other">Faltam %1$d dias (%2$s)</item>
     </plurals>
+
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Mostrar no menu do painel</string>
+    <string name="settings_garage_root_menu_desc">Adiciona uma entrada Garagem para escolher e acionar os teus webhooks a partir do guiador. Aparece quando tiveres uma ação</string>
+    <string name="settings_hold_down_title">Manter ▼</string>
+    <string name="settings_hold_down_desc">O que faz carregar longamente para baixo no guiador</string>
+    <string name="settings_hold_down_garage_empty">Precisa de uma ação webhook. Até a adicionares, continua a silenciar</string>
+    <string name="settings_hold_down_mute_label">Silêncio</string>
+    <string name="settings_hold_down_garage_label">Garagem</string>
+    <string name="settings_hold_down_switch_label">Música / Nav</string>
+    <string name="cluster_header_garage">Garagem</string>
+    <string name="cluster_garage_sending">A enviar...</string>
+    <string name="cluster_garage_done">Feito</string>
+    <string name="cluster_garage_failed">Erro</string>
+    <string name="cluster_garage_uncertain">Veja a porta</string>
+    <string name="speech_root_garage">Garagem</string>
+    <string name="speech_root_garage_help">Carrega %1$s para escolher uma ação.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Carrega %1$s para a acionar.</string>
+    <string name="mirror_action_open_garage">Garagem</string>
+    <string name="mirror_action_switch_music_navigation">Música / Nav</string>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Atualizações da app</string>

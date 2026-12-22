@@ -61,7 +61,11 @@ class NotificationDispatcher<I : Any, A : Any>(
     private var activeNavigationKey: String? = null
 
     /** [drawArrow] is called only for a navigation notification: drawing the large icon costs. */
-    fun onPosted(notification: ListenedNotification<I, A>, drawArrow: () -> ArrowBits?): PostedOutcome {
+    fun onPosted(notification: ListenedNotification<I, A>, drawArrow: () -> ArrowBits?): PostedOutcome =
+        onPosted(notification, navigationBus.timesOff, drawArrow)
+
+    /** @param timesOff read before deciding to handle it, so guidance turned off meanwhile stays forgotten. */
+    private fun onPosted(notification: ListenedNotification<I, A>, timesOff: Int, drawArrow: () -> ArrowBits?): PostedOutcome {
         val route = notification.route
         if (route != NotificationRoute.CALL) {
             callBus.post(CallNotificationEvent.Removed(notification.key))
@@ -99,9 +103,10 @@ class NotificationDispatcher<I : Any, A : Any>(
                 val arrow = arrows.recognize(drawArrow())
                 val name = (arrow as? ArrowRecognition.Known)?.match?.name
                 val instruction = reader.read(notification.toNavigationNotification(name))
+                    ?.copy(timestamp = notification.postTimeMillis)
                     ?: return PostedOutcome.UnreadableNavigation(arrow, unreadableKeys.add(notification.key))
+                if (!navigationBus.post(instruction, timesOff)) return PostedOutcome.Ignored
                 activeNavigationKey = notification.key
-                navigationBus.post(instruction)
                 PostedOutcome.Navigation(arrow, instruction)
             }
 
@@ -137,9 +142,21 @@ class NotificationDispatcher<I : Any, A : Any>(
         return route
     }
 
-    fun onListenerConnected(active: Sequence<ListenedNotification<I, A>>) {
-        active.filter { it.route == NotificationRoute.CALL }
-            .forEach { onPosted(it) { null } }
+    /**
+     * Restores the calls and the guidance going on, not the messages: those already happened. Nor the
+     * guidance forgotten when the rider turned the interception off, until its app posts again.
+     */
+    fun onListenerConnected(
+        active: Sequence<ListenedNotification<I, A>>,
+        drawArrow: (ListenedNotification<I, A>) -> ArrowBits? = { null }
+    ) {
+        val timesOff = navigationBus.timesOff
+        val (calls, others) = active.partition { it.route == NotificationRoute.CALL }
+        calls.forEach { onPosted(it) { null } }
+        // Oldest first, so that the app that spoke last is the one left on the cluster.
+        others.filter { it.route == NotificationRoute.NAVIGATION && it.postTimeMillis > navigationBus.forgottenUntilMillis }
+            .sortedBy { it.postTimeMillis }
+            .forEach { onPosted(it, timesOff) { drawArrow(it) } }
     }
 
     fun onListenerDisconnected() {

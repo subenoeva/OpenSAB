@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.opensab.app.R
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -117,6 +119,12 @@ fun MirrorActionToken.ui(): MirrorActionUi = when (this) {
 
     MirrorActionToken.QUICK_REPLIES ->
         MirrorActionUi(R.string.mirror_action_quick_replies, Icons.AutoMirrored.Filled.Reply)
+
+    MirrorActionToken.OPEN_GARAGE ->
+        MirrorActionUi(R.string.mirror_action_open_garage, Icons.Filled.Garage)
+
+    MirrorActionToken.SWITCH_MUSIC_NAVIGATION ->
+        MirrorActionUi(R.string.mirror_action_switch_music_navigation, Icons.Filled.SwapHoriz)
 
     MirrorActionToken.DISMISS ->
         MirrorActionUi(R.string.mirror_action_dismiss, Icons.Filled.Close)

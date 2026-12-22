@@ -241,6 +241,40 @@
     <string name="settings_intercept_gps_title">Interceptar notificaciones GPS</string>
     <string name="settings_intercept_gps_desc">Lee las indicaciones giro a giro de Google Maps, Organic Maps y CoMaps para el cuadro</string>
 
+    <string name="gpx_route_title">Seguir una ruta GPX</string>
+    <string name="gpx_route_desc">Elige un archivo .gpx y el cuadro muestra la distancia y el rumbo al siguiente punto, sin otra app. No indica giros, y si una app de navegación está guiando, tiene prioridad.</string>
+    <string name="gpx_route_pick">Elegir archivo</string>
+    <string name="gpx_route_replace">Cambiar archivo</string>
+    <string name="gpx_route_clear">Dejar de seguir</string>
+    <string name="gpx_route_loading">Leyendo...</string>
+    <string name="gpx_route_unnamed">Ruta sin nombre</string>
+    <string name="gpx_route_waiting_bike">Lista. Empieza al conectar la moto.</string>
+    <string name="gpx_route_permission">No ha empezado: para seguir una ruta hace falta tu ubicación precisa mientras la moto está conectada.</string>
+    <string name="gpx_route_permission_settings">No ha empezado: la ubicación precisa está denegada y Android no volverá a preguntar. En los ajustes de OpenSAB, abre Permisos, luego Ubicación, y activa Usar ubicación precisa.</string>
+    <string name="gpx_route_needs_app">No ha empezado: Android solo da la ubicación a una conexión iniciada con OpenSAB abierta. Deja la app en primer plano un momento.</string>
+    <string name="gpx_route_gps_off">No ha empezado: la ubicación del móvil está apagada. Enciéndela para seguir la ruta.</string>
+    <string name="gpx_route_approaching">Hacia el inicio de la ruta</string>
+    <string name="gpx_route_following">Siguiendo la ruta</string>
+    <string name="gpx_route_searching">Buscando GPS</string>
+    <string name="gpx_route_off">Fuera de ruta</string>
+    <string name="gpx_route_wrong_way">Sentido contrario</string>
+    <string name="gpx_route_arrived">Has llegado</string>
+    <string name="gpx_route_start">Inicio</string>
+    <string name="gpx_route_end">Fin</string>
+    <string name="gpx_route_north">Norte</string>
+    <string name="gpx_route_northeast">Noreste</string>
+    <string name="gpx_route_east">Este</string>
+    <string name="gpx_route_southeast">Sureste</string>
+    <string name="gpx_route_south">Sur</string>
+    <string name="gpx_route_southwest">Suroeste</string>
+    <string name="gpx_route_west">Oeste</string>
+    <string name="gpx_route_northwest">Noroeste</string>
+    <string name="gpx_route_problem_too_large">Este archivo es demasiado grande para seguirlo.</string>
+    <string name="gpx_route_problem_not_gpx">Este archivo no es un GPX válido.</string>
+    <string name="gpx_route_problem_no_route">Este GPX no tiene tracks, rutas ni puntos.</string>
+    <string name="gpx_route_problem_too_small">Esta ruta es demasiado pequeña para seguirla: no se aleja 100 m de su inicio y, en tan poco espacio, el GPS del móvil no distingue en qué punto estás.</string>
+    <string name="gpx_route_problem_unreadable">No se ha podido leer o guardar el archivo.</string>
+
     <string name="settings_category_messages">Mensajes</string>
     <string name="settings_inbound_messages_title">Mensajes entrantes</string>
     <string name="settings_inbound_messages_prompt">Preguntar</string>
@@ -1138,6 +1172,27 @@
     <string name="settings_garage_test_failed">Error al ejecutar el webhook</string>
     <string name="settings_garage_test_uncertain">Enviado, pero sin respuesta. Comprueba la puerta antes de volver a intentarlo</string>
     <string name="settings_garage_local_network_denied">Permite «Dispositivos cercanos» a OpenSAB en los ajustes de Android para llegar a tu red local</string>
+
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Mostrar en el menú del cuadro</string>
+    <string name="settings_garage_root_menu_desc">Añade una entrada Garaje para elegir y lanzar tus webhooks desde el manillar. Aparece cuando tengas alguna acción</string>
+    <string name="settings_hold_down_title">Mantener ▼</string>
+    <string name="settings_hold_down_desc">Qué hace la pulsación larga hacia abajo en el manillar</string>
+    <string name="settings_hold_down_garage_empty">Necesita una acción webhook. Hasta que la añadas, seguirá silenciando</string>
+    <string name="settings_hold_down_mute_label">Silencio</string>
+    <string name="settings_hold_down_garage_label">Garaje</string>
+    <string name="settings_hold_down_switch_label">Música / Nav</string>
+    <string name="cluster_header_garage">Garaje</string>
+    <string name="cluster_garage_sending">Enviando...</string>
+    <string name="cluster_garage_done">Hecho</string>
+    <string name="cluster_garage_failed">Error</string>
+    <string name="cluster_garage_uncertain">Mira la puerta</string>
+    <string name="speech_root_garage">Garaje</string>
+    <string name="speech_root_garage_help">Pulsa %1$s para elegir una acción.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Pulsa %1$s para lanzarla.</string>
+    <string name="mirror_action_open_garage">Garaje</string>
+    <string name="mirror_action_switch_music_navigation">Música / Nav</string>
 
     <!-- Avisos de mantenimiento -->
     <string name="maintenance_title">Mantenimiento</string>

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MusicNote
@@ -339,6 +340,7 @@ private val RootMenuEntry.icon: ImageVector
         RootMenuEntry.MESSAGE -> Icons.AutoMirrored.Filled.Message
         RootMenuEntry.MUSIC -> Icons.Default.MusicNote
         RootMenuEntry.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
+        RootMenuEntry.GARAGE -> Icons.Default.Garage
     }
 
 @get:StringRes
@@ -350,6 +352,7 @@ private val RootMenuEntry.labelRes: Int
         RootMenuEntry.MESSAGE -> R.string.cluster_header_messages
         RootMenuEntry.MUSIC -> R.string.cluster_header_music
         RootMenuEntry.VOLUME -> R.string.cluster_header_volume
+        RootMenuEntry.GARAGE -> R.string.cluster_header_garage
     }
 
 @Preview(name = "Light Mode", showBackground = true)

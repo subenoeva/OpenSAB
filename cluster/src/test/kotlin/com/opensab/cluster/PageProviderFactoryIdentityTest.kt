@@ -1,5 +1,16 @@
 package com.opensab.cluster
+import com.opensab.cluster.garage.GarageMenuPageProvider
+import com.opensab.cluster.garage.inertGarageRunner
+import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.music.MusicLoadingPageProvider
+import com.opensab.cluster.music.MusicPageProvider
 import com.opensab.cluster.music.musicAutoReturnOff
+import com.opensab.cluster.nav.NavMenuPageProvider
+import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.nav.ManeuverType
+import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.HoldDownAction
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.cluster.text.englishPresentation
@@ -33,7 +44,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,6 +78,9 @@ class PageProviderFactoryIdentityTest {
     private val inboundCallMode = MutableStateFlow(InboundCallMode.ALERT)
     private val inboundMessageMode = MutableStateFlow(InboundMessageMode.PROMPT)
     private val presentation = englishPresentation
+    private val garageActions = MutableStateFlow(listOf(GarageAction("door", "Door", "https://ha.local/door")))
+    private val garageRunner = inertGarageRunner()
+    private val holdDownAction = MutableStateFlow(HoldDownAction.MUTE)
 
     private fun createFactory(
         callMode: Flow<InboundCallMode> = inboundCallMode,
@@ -91,6 +107,9 @@ class PageProviderFactoryIdentityTest {
         rootMenuEntries = allRootMenuEntries(),
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = musicAutoReturnOff,
+        garageActions = garageActions,
+        garageRunner = garageRunner,
+        holdDownAction = holdDownAction,
         inboundCallMode = callMode,
         inboundMessageMode = messageMode,
         presentation = presentation,
@@ -98,6 +117,52 @@ class PageProviderFactoryIdentityTest {
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
     )
+
+    @Test
+    fun byDefaultHoldingDownIsLeftToThePage() {
+        assertNull(createFactory().holdDownShortcut.label)
+    }
+
+    @Test
+    fun theGarageShortcutNeedsAnActionToOffer() {
+        val shortcut = createFactory().holdDownShortcut
+        holdDownAction.value = HoldDownAction.GARAGE
+        assertEquals(MirrorActionToken.OPEN_GARAGE, shortcut.label)
+
+        garageActions.value = emptyList()
+        assertNull(shortcut.label)
+    }
+
+    /** The same page as the carousel's, so holding again while on it is recognised as "already there". */
+    @Test
+    fun theGarageShortcutOpensTheOneGaragePage() {
+        val shortcut = createFactory().holdDownShortcut
+        holdDownAction.value = HoldDownAction.GARAGE
+
+        val page = shortcut.pageFrom(StubPageProvider("Other", LiveScreenPresets.idle(1)))
+
+        assertTrue(page is GarageMenuPageProvider)
+        assertSame(page, shortcut.pageFrom(page))
+    }
+
+    @Test
+    fun theSwitchGoesFromMusicToNavigationAndBack() {
+        val shortcut = createFactory().holdDownShortcut
+        holdDownAction.value = HoldDownAction.SWITCH_MUSIC_NAVIGATION
+        val elsewhere = StubPageProvider("Other", LiveScreenPresets.idle(1))
+        fun isMusic(page: PageProvider) = page is MusicPageProvider || page is MusicLoadingPageProvider
+
+        val music = shortcut.pageFrom(elsewhere)
+        assertTrue(isMusic(music))
+        val menu = shortcut.pageFrom(music)
+        assertTrue(menu is NavMenuPageProvider)
+        assertTrue(isMusic(shortcut.pageFrom(menu)))
+
+        navManager.state.value = NavInstruction("Turn", "", "200 m", ManeuverType.TURN_LEFT)
+        val live = shortcut.pageFrom(elsewhere)
+        assertTrue("guidance wins from anywhere else", live is NavigationPageProvider)
+        assertTrue(isMusic(shortcut.pageFrom(live)))
+    }
 
     @Test
     fun messageMenuReloadsGatesOnEveryEntry() {

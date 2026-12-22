@@ -12,9 +12,11 @@ import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
@@ -191,6 +193,60 @@ class ConfirmWhatIsShownTest {
     private fun whileTheNextFrameIsNotShown(scenario: suspend TestScope.(notShown: Answer) -> Unit) {
         for (answer in listOf(Answer.REJECT, Answer.NONE_YET)) runTest { scenario(answer) }
     }
+
+    // --- Subjects ---------------------------------------------------------------------------
+
+    /** One door per key, declared in the order of [doors]. The frame never says which is which. */
+    private class DoorsPage(var doors: List<Pair<FunctionId, String>>) :
+        PageProvider by StubPageProvider("Doors", LiveScreenPresets.callStandby(0, "Doors", "Open")) {
+
+        val opened = mutableListOf<String>()
+
+        override fun render(requestId: Int): ProjectionFrame =
+            LiveScreenPresets.callStandby(requestId, "Doors", "Open")
+
+        override fun mirror(): MirrorPage = mirrorPageOf(
+            name,
+            render(0),
+            doors.map { (key, door) ->
+                val slot = if (key == FunctionId.SELECT) MirrorSlot.PRIMARY else MirrorSlot.DOWN
+                MirrorAction(MirrorActionToken.OPEN, key, slot, commitsHere = true, subject = door)
+            }
+        )
+
+        override fun onInput(functionId: FunctionId): NavigationAction {
+            opened += doors.toMap().getValue(functionId)
+            return NavigationAction.None
+        }
+    }
+
+    /** What [change] leaves open of a SELECT made on door A and read by the engine after it. */
+    private fun openedAfter(change: List<Pair<FunctionId, String>>, check: (case: String, opened: List<String>) -> Unit) {
+        for (fromPhone in listOf(false, true)) runTest {
+            val page = DoorsPage(listOf(FunctionId.SELECT to "A", FunctionId.NEXT to "B"))
+            val rig = started(page)
+            if (fromPhone) {
+                rig.input.injectMirrorPress(FunctionId.SELECT, rig.shown.renderToken)
+            } else {
+                rig.input.press(FunctionId.SELECT)
+            }
+            page.doors = change
+            runCurrent()
+            check("fromPhone=$fromPhone", page.opened)
+        }
+    }
+
+    @Test
+    fun `two doors that swap keys leave the press on neither`() =
+        openedAfter(listOf(FunctionId.NEXT to "A", FunctionId.SELECT to "B")) { case, opened ->
+            assertEquals(case, emptyList<String>(), opened)
+        }
+
+    @Test
+    fun `declaring the same doors in another order does not discard the press`() =
+        openedAfter(listOf(FunctionId.NEXT to "B", FunctionId.SELECT to "A")) { case, opened ->
+            assertEquals(case, listOf("A"), opened)
+        }
 
     // --- Messages ---------------------------------------------------------------------------
 

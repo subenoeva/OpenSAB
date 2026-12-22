@@ -3,6 +3,8 @@ import com.opensab.cluster.call.CallDialPageProvider
 import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
+import com.opensab.cluster.garage.GarageMenuPageProvider
+import com.opensab.cluster.garage.GarageRun
 import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessageMenuPageProvider
@@ -31,6 +33,7 @@ import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.contacts.PhoneKind
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MockMessageMenuAccess
 import com.opensab.domain.message.MockMessageSource
@@ -140,6 +143,9 @@ class PageProviderConstructionContractTest {
 
         val menuAccess = MockCallMenuAccess()
         val messageMenuAccess = MockMessageMenuAccess()
+
+        val garageActions = MutableStateFlow(listOf(GarageAction("door", "Door", "https://ha.local/door")))
+        val garageRun = MutableStateFlow<GarageRun?>(null)
 
         val selectDirectory = MockContactDirectory()
         val selectVolume = RecordingVolumeSource()
@@ -337,6 +343,14 @@ class PageProviderConstructionContractTest {
                     quickReplies = MutableStateFlow(emptyList()),
                     volumeSource = composeVolume
                 )
+            },
+
+            ConstructionScenario("GarageMenuPageProvider",
+                sources = listOf(garageActions, garageRun),
+                doubles = RecordingDoubles(),
+                clockReads = { 0 }
+            ) {
+                GarageMenuPageProvider(garageActions, garageRun, { fail("built, not pressed") }, englishClusterText)
             },
 
             ConstructionScenario("QuickMessagePageProvider",

@@ -48,4 +48,10 @@ data class GarageAction(
 data class GarageSettings(
     val enabled: Boolean = false,
     val actions: List<GarageAction> = emptyList(),
+
+    /**
+     * Whether the cluster's root carousel offers the actions on demand. Its own switch: [enabled]
+     * governs only the proximity prompts, and either works without the other.
+     */
+    val inRootMenu: Boolean = false,
 )

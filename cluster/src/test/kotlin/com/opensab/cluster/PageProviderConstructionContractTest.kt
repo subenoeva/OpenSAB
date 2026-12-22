@@ -305,7 +305,7 @@ class PageProviderConstructionContractTest {
                 doubles = RecordingDoubles(messageAccess = messageMenuAccess),
                 clockReads = { 0 }
             ) {
-                MessageMenuPageProvider(messageMenuAccess, { stubPage() }, englishClusterText, MutableStateFlow(emptyList()), { _, _ -> stubPage() })
+                MessageMenuPageProvider(messageMenuAccess, { stubPage() }, englishClusterText, MutableStateFlow(emptyList()), { stubPage() })
             },
 
             ConstructionScenario("MessageContactSelectPageProvider",
@@ -346,7 +346,6 @@ class PageProviderConstructionContractTest {
             ) {
                 QuickMessagePageProvider(
                     contacts = listOf(composeTarget),
-                    phrases = listOf("Running late"),
                     quickMessages = MutableStateFlow(listOf("Running late")),
                     smsSender = composeSender,
                     sentLinger = composeLinger,

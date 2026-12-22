@@ -381,7 +381,7 @@ class PageProviderMirrorContractTest {
         MirrorScenario("MessageMenuPageProvider / shut") {
             val access = MockMessageMenuAccess()
             MirrorProbe(
-                provider = MessageMenuPageProvider(access, { stubPage() }, englishClusterText, MutableStateFlow(emptyList()), { _, _ -> stubPage() }),
+                provider = MessageMenuPageProvider(access, { stubPage() }, englishClusterText, MutableStateFlow(emptyList()), { stubPage() }),
                 doubles = RecordingDoubles(messageAccess = access)
             )
         },

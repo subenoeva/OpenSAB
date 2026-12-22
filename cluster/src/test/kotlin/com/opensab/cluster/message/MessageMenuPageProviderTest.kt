@@ -43,8 +43,8 @@ class MessageMenuPageProviderTest {
         access: MessageMenuAccess = MockMessageMenuAccess(),
         copy: ClusterTextResolver = englishClusterText,
         quickMessages: List<String> = emptyList(),
-        quickMessagePageFactory: (List<CallTarget>, List<String>) -> PageProvider =
-            { _, _ -> StubPageProvider("quickMessage", frame) },
+        quickMessagePageFactory: (List<CallTarget>) -> PageProvider =
+            { StubPageProvider("quickMessage", frame) },
         selectContactPageFactory: (DialSeed) -> PageProvider = { StubPageProvider("selectContact", frame) }
     ) = MessageMenuPageProvider(access, selectContactPageFactory, copy, MutableStateFlow(quickMessages), quickMessagePageFactory)
 
@@ -138,12 +138,12 @@ class MessageMenuPageProviderTest {
 
     @Test
     fun `quick messages are the third row, open without a microphone`() = runTest {
-        var handed: Pair<List<CallTarget>, List<String>>? = null
+        var handed: List<CallTarget>? = null
         val page = menuPage(
             MockMessageMenuAccess(MessageMenuGates(voice = false, favorites = listOf(ana))),
             quickMessages = listOf("Running late"),
-            quickMessagePageFactory = { contacts, phrases ->
-                handed = contacts to phrases
+            quickMessagePageFactory = { contacts ->
+                handed = contacts
                 StubPageProvider("quickMessage", frame)
             }
         )
@@ -154,7 +154,7 @@ class MessageMenuPageProviderTest {
         assertEquals("Quick message", page.line())
         assertEquals(IconId.MENU_ARROW_RIGHT, (page.render(1) as ProjectionFrame.MenuScreen).rightActionIconId)
         assertTrue(page.onInput(FunctionId.SELECT) is NavigationAction.Next)
-        assertEquals(listOf(ana) to listOf("Running late"), handed)
+        assertEquals(listOf(ana), handed)
     }
 
     /** Closed gates are what a missing permission looks like from here. */

@@ -137,7 +137,7 @@ class DefaultPageProviderFactory(
             selectContactPageFactory = { seed -> createMessageContactSelectPage(seed) },
             copy = presentation.text,
             quickMessages = quickMessages,
-            quickMessagePageFactory = { contacts, phrases -> createQuickMessagePage(contacts, phrases) }
+            quickMessagePageFactory = { contacts -> createQuickMessagePage(contacts) }
         )
 
     private val liveNavPageInstance: NavigationPageProvider by lazy {
@@ -255,13 +255,9 @@ class DefaultPageProviderFactory(
             volumeSource = volumeSource
         )
 
-    internal fun createQuickMessagePage(
-        contacts: List<CallTarget>,
-        phrases: List<String>
-    ): QuickMessagePageProvider =
+    internal fun createQuickMessagePage(contacts: List<CallTarget>): QuickMessagePageProvider =
         QuickMessagePageProvider(
             contacts = contacts,
-            phrases = phrases,
             quickMessages = quickMessages,
             smsSender = smsSender,
             sentLinger = sentLinger,

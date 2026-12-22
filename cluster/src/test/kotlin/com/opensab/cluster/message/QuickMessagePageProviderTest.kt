@@ -17,6 +17,10 @@ import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
+import com.opensab.sab.session.projection.VehicleFramePolicy
+import com.opensab.sab.session.vehicle.MeasuredCluster
+import com.opensab.sab.session.vehicle.VehicleCapabilities
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +33,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,7 +70,6 @@ class QuickMessagePageProviderTest {
         val settings = MutableStateFlow(phrases)
         val page = QuickMessagePageProvider(
             contacts = contacts,
-            phrases = phrases,
             quickMessages = settings,
             smsSender = sender,
             sentLinger = MutableStateFlow(2.seconds),
@@ -283,16 +288,95 @@ class QuickMessagePageProviderTest {
         }
     }
 
+    /**
+     * Read off the bytes of the confirmation, adapted to each kind of cluster and cut by the encoder:
+     * whatever happens to a name on the way, that is what the rider has to tell apart.
+     */
     @Test
-    fun `phrases edited under a confirmation send nothing and ask again`() = testScope.runTest {
+    fun `no two confirmations are the same bytes on any cluster`() {
+        val policy = VehicleFramePolicy(AsciiFoldingTextSanitizer())
+        val clusters = mapOf(
+            "colour" to VehicleCapabilities(),
+            "segments" to VehicleCapabilities(segmentDisplay = true),
+            "measured" to VehicleCapabilities(measured = MeasuredCluster.SERIES_0536_FW_10_01)
+        )
+        val alexandra = "Alexandra Maria de los Angeles"
+        val tables = mapOf(
+            "arabic digits" to listOf("$alexandra A" to "٠٦٠٠١١١٢٢١", "$alexandra B" to "٠٦٠٠١١١٢٢٢", "$alexandra C" to "٠٦٠٠١١١٢٢٣"),
+            "the same digits in two scripts" to listOf("Elena" to "٦٠٠١١١٢٢٢", "Elena" to "600333222", "Elena" to "६००५५५२२२"),
+            "the same number in two scripts" to listOf("Elena" to "٦٠٠١١١٢٢٢", "Elena" to "600111222", "Elena (1)" to "600111222"),
+            "a name that spells the label of another" to listOf("Elena" to "600111222", "Elena" to "600333444", "Elena 1222" to "600555666"),
+            "long names with accents" to listOf("Mª Ángeles Núñez Ibáñez-Muñiz A" to "600111222", "Mª Ángeles Núñez Ibáñez-Muñiz B" to "600333222"),
+            "accents composed and not" to listOf("José" to "600111222", "Jose\u0301" to "600333444", "Jose" to "600555666"),
+            "emoji" to listOf("Ana 😀" to "600111222", "Ana 😎" to "600333444", "Ana ?" to "600555666"),
+            "nothing but emoji" to listOf("😀".repeat(9) to "٦٠٠١١١٢٢٢", "😀".repeat(8) to "600333222", "😎".repeat(9) to "600333222"),
+            "characters that grow when folded" to listOf("…".repeat(9) + "A" to "600111222", "…".repeat(9) + "B" to "600333444"),
+            "another script" to listOf("Анна" to "600111222", "Иван" to "600333444"),
+            "spaces nobody can see" to listOf("Elena" to "600111222", "Elena " to "600333444", "Ele\u200Bna" to "600555666"),
+            "no digits at all" to listOf("Elena" to "", "Elena" to "", "Elena (1)" to "", "" to "", "" to "")
+        )
+        val failures = mutableListOf<String>()
+        for ((table, people) in tables) {
+            val h = Harness(contacts = people.map { (name, number) -> CallTarget(name, number, PhoneKind.MOBILE) })
+            val frames = people.indices.map { index ->
+                repeat(index) { h.press(FunctionId.NEXT) }
+                h.press(FunctionId.SELECT, FunctionId.SELECT)
+                val frame = h.live
+                h.press(FunctionId.BACK, FunctionId.BACK)
+                repeat(index) { h.press(FunctionId.PREVIOUS) }
+                frame
+            }
+            for ((cluster, capabilities) in clusters) {
+                val bytes = frames.map { policy.adapt(it, capabilities).encode().toList() }
+                if (bytes.toSet().size != people.size) failures += "$table, $cluster: ${frames.map { it.contentTextLine1 }}"
+            }
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    @Test
+    fun `the digits of a label are ascii whatever the address book holds`() {
+        val h = Harness(contacts = listOf(ana.copy(number = "٦٠٠١١١٢٢١"), luis.copy(displayName = "Ana")))
+        assertEquals("Ana 1221", h.lines.first())
+    }
+
+    private val Harness.subject get() = page.mirror().actions.single { it.token == MirrorActionToken.SEND_MESSAGE }.subject
+
+    @Test
+    fun `the send names the contact and the phrase it was drawn for`() {
+        val h = Harness(contacts = listOf(ana, ana))
+        h.press(FunctionId.SELECT, FunctionId.SELECT)
+        val drawn = h.subject
+        assertNotNull(drawn)
+        assertEquals("the same for as long as nothing changes", drawn, h.subject)
+
+        h.press(FunctionId.BACK, FunctionId.NEXT, FunctionId.SELECT)
+        assertNotEquals("another phrase", drawn, h.subject)
+        h.press(FunctionId.BACK, FunctionId.BACK, FunctionId.NEXT, FunctionId.SELECT, FunctionId.SELECT)
+        assertNotEquals("another contact", drawn, h.subject)
+    }
+
+    /** Not mounted, so the page has not heard of the change yet: a press can get in before it does. */
+    @Test
+    fun `no confirmation stands for phrases that are no longer in Settings`() {
+        val h = Harness()
+        h.press(FunctionId.SELECT, FunctionId.SELECT)
+        val drawn = h.subject
+
+        h.settings.value = listOf("Leaving now")
+
+        assertNotEquals(drawn, h.subject)
+        assertNotEquals("nor for one drawn meanwhile", h.subject, h.subject)
+    }
+
+    @Test
+    fun `phrases edited under a confirmation are asked for again`() = testScope.runTest {
         val h = Harness()
         h.mount(backgroundScope)
         h.press(FunctionId.SELECT, FunctionId.SELECT)
 
         // The phrase on screen is still among them, word for word.
         h.settings.value = listOf("Almost there", "Leaving now")
-        h.press(FunctionId.SELECT)
-        assertEquals(0, h.sms.sendCount)
         assertEquals("the phrases as they are now", listOf("Almost there"), h.lines)
 
         h.press(FunctionId.NEXT, FunctionId.SELECT)
@@ -302,14 +386,27 @@ class QuickMessagePageProviderTest {
     }
 
     @Test
-    fun `quick messages switched off under a confirmation send nothing and leave`() = testScope.runTest {
+    fun `phrases edited under a result keep it on screen, and the retry asks again`() = testScope.runTest {
+        val h = Harness(FailingSender())
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.NEXT, FunctionId.SELECT, FunctionId.SELECT)
+
+        h.settings.value = listOf("Almost there")
+        assertEquals(listOf("Not sent"), h.lines)
+
+        h.press(FunctionId.SELECT)
+        assertEquals(listOf("Almost there"), h.lines)
+    }
+
+    @Test
+    fun `quick messages switched off leave the page`() = testScope.runTest {
         val h = Harness()
         h.mount(backgroundScope)
         h.press(FunctionId.SELECT, FunctionId.SELECT)
 
         h.settings.value = emptyList()
 
-        assertEquals(NavigationAction.Pop, h.press(FunctionId.SELECT))
+        assertEquals(NavigationAction.Pop, h.outcome)
         assertEquals(0, h.sms.sendCount)
     }
 

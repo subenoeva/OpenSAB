@@ -65,7 +65,7 @@ class MessageMenuPageProvider(
     private val selectContactPageFactory: (DialSeed) -> PageProvider,
     private val copy: ClusterTextResolver,
     private val quickMessages: StateFlow<List<String>>,
-    private val quickMessagePageFactory: (List<CallTarget>, List<String>) -> PageProvider
+    private val quickMessagePageFactory: (List<CallTarget>) -> PageProvider
 ) : WorkingPage, CuingPage, SpeakingPage {
 
     override val name: String = "MessageMenu"
@@ -79,14 +79,14 @@ class MessageMenuPageProvider(
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
     /**
-     * The phrases behind the quick row, empty while the row is absent. Written by [work] when the
-     * gates arrive and kept across an unmount, so a retained cursor still has its row under it.
+     * Whether the quick row is listed. Written by [work] when the gates arrive and kept across an
+     * unmount, so a retained cursor still has its row under it.
      */
     @Volatile
-    private var quickPhrases: List<String> = emptyList()
+    private var offersQuick: Boolean = false
 
     private val items: List<MessageMenuItem>
-        get() = if (quickPhrases.isEmpty()) ALWAYS_LISTED else MessageMenuItem.entries
+        get() = if (offersQuick) MessageMenuItem.entries else ALWAYS_LISTED
 
     private val cursor = MutableStateFlow(0)
 
@@ -121,7 +121,7 @@ class MessageMenuPageProvider(
 
     override suspend fun work(): NavigationAction = try {
         val gates = runCatchingCancellable { access.gates() }.getOrDefault(MessageMenuGates.CLOSED)
-        quickPhrases = if (gates.favorites.isEmpty()) emptyList() else quickMessages.value
+        offersQuick = gates.favorites.isNotEmpty() && quickMessages.value.isNotEmpty()
         cursor.value = selectionIndex
         _gates.value = gates
         Log.d("Message menu gates: voice=%s, favorites=%d", gates.voice, gates.favorites.size)
@@ -229,7 +229,7 @@ class MessageMenuPageProvider(
         return when (item) {
             MessageMenuItem.VOICE -> selectContactPageFactory(DialSeed.Voice)
             MessageMenuItem.FAVORITES -> selectContactPageFactory(DialSeed.Favorites(currentGates.favorites))
-            MessageMenuItem.QUICK -> quickMessagePageFactory(currentGates.favorites, quickPhrases)
+            MessageMenuItem.QUICK -> quickMessagePageFactory(currentGates.favorites)
         }
     }
 

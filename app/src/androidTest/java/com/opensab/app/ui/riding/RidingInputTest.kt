@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +29,7 @@ import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
@@ -37,6 +39,7 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.session.projection.PopUpPriority
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -87,14 +90,16 @@ class RidingInputTest {
         lines: List<String> = listOf("Line"),
         content: MirrorContent = MirrorContent.Lines,
         renderToken: Long = 1,
-        alert: AlertSnapshot = AlertSnapshot.NONE
+        alert: AlertSnapshot = AlertSnapshot.NONE,
+        mount: Any = "page"
     ) = RidingModeUiState(
         RidingStage.Live(
             MirrorState.Projecting(
                 page = MirrorPage("Page", "Title", lines, ColorId.BLUE, actions.toList(), content, alert.runId),
                 trail = listOf("RootMenu", "Page"),
                 delivery = MirrorDelivery.Confirmed,
-                renderToken = renderToken
+                renderToken = renderToken,
+                mount = mount
             )
         ),
         alert
@@ -104,7 +109,7 @@ class RidingInputTest {
         MirrorAction(token, FunctionId.SELECT, MirrorSlot.PRIMARY, purpose = purpose)
 
     private fun items(selected: Int) = MirrorContent.Items(
-        listOf(MirrorItem("First", accent = ColorId.BLUE), MirrorItem("Second", accent = ColorId.BLUE)), selected
+        listOf(MirrorItem("First", accent = ColorId.BLUE, subject = 1), MirrorItem("Second", accent = ColorId.BLUE, subject = 2)), selected
     )
 
     private fun pad(label: Int) = composeTestRule.onNodeWithContentDescription(
@@ -133,6 +138,89 @@ class RidingInputTest {
         assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 2, 0L)), intents)
     }
 
+    /** All of them read the same: only what they are tells them apart. */
+    @Test
+    fun aTouchDiesWhenItsButtonIsForAnotherObjectOrPage() {
+        val dismiss = action(MirrorActionToken.DISMISS_MESSAGE)
+        show(live(dismiss.copy(subject = "a message")))
+        for (next in listOf(
+            live(dismiss.copy(subject = "the next message"), renderToken = 2),
+            live(dismiss.copy(subject = "a message"), renderToken = 3, mount = "the page back")
+        )) {
+            state = live(dismiss.copy(subject = "a message"))
+            pad(R.string.mirror_action_dismiss_message).performTouchInput { down(center) }
+            state = next
+            pad(R.string.mirror_action_dismiss_message).performTouchInput { up() }
+
+            assertEquals(emptyList<RidingModeUiIntent>(), intents)
+        }
+    }
+
+    /** Finger down on [button], then each of [next] in turn, then finger up. */
+    private fun touchWhileItTurnsInto(button: SemanticsNodeInteraction, vararg next: RidingModeUiState) {
+        val at = button.fetchSemanticsNode().boundsInRoot.center
+        composeTestRule.onRoot().performTouchInput { down(at) }
+        for (drawing in next) {
+            composeTestRule.runOnIdle { state = drawing }
+            composeTestRule.waitForIdle()
+        }
+        composeTestRule.onRoot().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun theHeaderButtonDiesWithItsPage() {
+        val menu = MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        show(live(menu))
+        val button = composeTestRule.onNodeWithContentDescription(context.getString(R.string.mirror_action_open_root_menu))
+
+        touchWhileItTurnsInto(button, live(menu, renderToken = 2, mount = "another"))
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    @Test
+    fun losingTheScreenVoidsTheTouchEvenIfItComesBack() {
+        val page = live(action(MirrorActionToken.OPEN))
+        show(page)
+
+        touchWhileItTurnsInto(
+            pad(R.string.mirror_action_open), RidingModeUiState(RidingStage.DashKeepsScreen(overdue = false)), page
+        )
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    @Test
+    fun aNoticeInThePlaceOfAnotherDoesNotTakeItsTouch() {
+        fun notice(subject: Long): RidingModeUiState {
+            val page = (live(action(MirrorActionToken.OPEN), renderToken = subject).stage as RidingStage.Live).mirror
+            val dismiss = MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT, subject = subject)
+            val popUp = MirrorPopUp("notice", "Notice", PopUpPriority.SYSTEM_NOTIFICATION, listOf(dismiss))
+            return RidingModeUiState(RidingStage.Live(page.copy(popUp = popUp)))
+        }
+        show(notice(1))
+
+        touchWhileItTurnsInto(pad(R.string.mirror_action_dismiss), notice(2))
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    @Test
+    fun aTouchOnAnEntryDiesWhenAnotherTakesItsPlace() {
+        show(live(action(MirrorActionToken.OPEN), content = items(0)))
+        composeTestRule.onNodeWithText("Second").performTouchInput { down(center) }
+
+        val list = items(0)
+        state = live(
+            action(MirrorActionToken.OPEN), renderToken = 2,
+            content = list.copy(entries = list.entries.map { if (it.subject == 2) it.copy(subject = 3) else it })
+        )
+        composeTestRule.onNodeWithText("Second").performTouchInput { up() }
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
     /** What was on the dash when the finger lifted is not what the rider had read. */
     @Test
     fun everyButtonIsDatedByTheFingerGoingDown() {
@@ -142,8 +230,8 @@ class RidingInputTest {
         show(live(action(MirrorActionToken.DISMISS), menu))
         fun held(node: SemanticsNodeInteraction, millis: Long) {
             node.performTouchInput { down(center) }
-            composeTestRule.mainClock.advanceTimeBy(millis)
             Thread.sleep(millis)
+            composeTestRule.mainClock.advanceTimeBy(millis)
             composeTestRule.waitForIdle()
             node.performTouchInput { up() }
             composeTestRule.waitForIdle()
@@ -193,12 +281,27 @@ class RidingInputTest {
     private fun label(id: Int) = composeTestRule.onNodeWithText(context.getString(id))
 
     @Test
-    fun theSystemBackIsHandedOverAndNeverLeavesByItself() {
+    fun theSystemBackLeavesNoAlert() {
         show(alert(first, CrashAlertState.Countdown(9)))
 
         Espresso.pressBack()
 
-        assertEquals(listOf(RidingModeUiIntent.Back(0L)), intents)
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    /** The order names it, so it cannot end up acting on what comes up later. */
+    @Test
+    fun theSystemBackIsForWhatIsOnTheScreen() {
+        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT)
+        show(live(back, renderToken = 5))
+        Espresso.pressBack()
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 5, 0L)), intents)
+
+        intents.clear()
+        state = RidingModeUiState(RidingStage.DashKeepsScreen(overdue = false))
+        composeTestRule.waitForIdle()
+        Espresso.pressBack()
+        assertEquals(listOf(RidingModeUiIntent.Close), intents)
     }
 
     @Test
@@ -300,6 +403,5 @@ class RidingInputTest {
 internal fun RidingModeUiIntent.undated(): RidingModeUiIntent = when (this) {
     is RidingModeUiIntent.Press -> copy(pressedAt = 0L)
     is RidingModeUiIntent.Select -> copy(pressedAt = 0L)
-    is RidingModeUiIntent.Back -> copy(pressedAt = 0L)
     else -> this
 }

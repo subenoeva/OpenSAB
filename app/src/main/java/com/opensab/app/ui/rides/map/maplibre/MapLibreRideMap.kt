@@ -193,6 +193,7 @@ class MapLibreRideMapEngine(
     private val prebuiltBase = ConcurrentHashMap<MapStyleKey, String>()
 
     private val http: OkHttpClient = OkHttpClient.Builder()
+        .followSslRedirects(false)
         .addNetworkInterceptor { chain ->
             chain.proceed(chain.request().newBuilder().header("User-Agent", "OpenSAB/${BuildConfig.VERSION_NAME}").build())
         }

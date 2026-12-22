@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -92,6 +93,7 @@ fun SettingsScreen(
     var showTemperatureDialog by remember { mutableStateOf(false) }
     var showMusicAppDialog by remember { mutableStateOf(false) }
     var showQuickRepliesDialog by remember { mutableStateOf(false) }
+    var showQuickMessagesDialog by remember { mutableStateOf(false) }
     var showCreditsSheet by remember { mutableStateOf(false) }
     var tunableBeingEdited by remember { mutableStateOf<Tunable?>(null) }
 
@@ -230,6 +232,7 @@ fun SettingsScreen(
                                     settings = settings,
                                     onIntent = onIntent,
                                     onEditQuickReplies = { showQuickRepliesDialog = true },
+                                    onEditQuickMessages = { showQuickMessagesDialog = true },
                                     onEditTunable = { tunableBeingEdited = it }
                                 )
                             }
@@ -336,6 +339,9 @@ fun SettingsScreen(
     if (showQuickRepliesDialog) {
         val defaults = stringArrayResource(R.array.default_quick_replies).toList()
         QuickRepliesDialog(
+            title = stringResource(R.string.settings_quick_replies_title),
+            description = stringResource(R.string.settings_quick_replies_desc),
+            hint = R.string.settings_quick_replies_hint,
             // Seeded with what the cluster is offering today, whether that is his or the app's:
             // the rider edits what he has seen, not an empty form.
             initial = resolveQuickReplies(settings.quickReplies, defaults),
@@ -344,6 +350,22 @@ fun SettingsScreen(
                 showQuickRepliesDialog = false
             },
             onDismiss = { showQuickRepliesDialog = false }
+        )
+    }
+
+    if (showQuickMessagesDialog) {
+        val defaults = stringArrayResource(R.array.default_quick_messages).toList()
+        QuickRepliesDialog(
+            title = stringResource(R.string.settings_quick_messages_edit_title),
+            description = stringResource(R.string.settings_quick_messages_edit_desc),
+            hint = R.string.settings_quick_messages_hint,
+            initial = resolveQuickReplies(settings.quickMessages, defaults),
+            onSave = { edited ->
+                onIntent(SettingsUiIntent.UpdateSettings { it.copy(quickMessages = edited) })
+                showQuickMessagesDialog = false
+            },
+            onDismiss = { showQuickMessagesDialog = false },
+            fit = ::fitQuickMessage
         )
     }
 
@@ -482,6 +504,13 @@ private fun SettingsHubContent(
                     title = stringResource(R.string.settings_rides_title),
                     subtitle = rideLogSummary,
                     onClick = { onIntent(SettingsUiIntent.OpenRideLog) },
+                )
+                SettingsHubDivider()
+                SettingsHubRow(
+                    icon = Icons.Default.Build,
+                    title = stringResource(R.string.maintenance_title),
+                    subtitle = stringResource(R.string.maintenance_hub_desc),
+                    onClick = { onIntent(SettingsUiIntent.OpenMaintenance) },
                 )
             }
         }

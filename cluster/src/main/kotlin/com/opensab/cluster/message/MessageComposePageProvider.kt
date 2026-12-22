@@ -319,7 +319,7 @@ internal class MessageComposePageProvider(
         MessageComposeState.Listening -> MirrorContent.Listening
         is MessageComposeState.Sending -> MirrorContent.Busy
         is MessageComposeState.Choosing -> MirrorContent.Items(
-            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE) },
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE, subject = it) },
             selectedIndex = face.index
         )
         is MessageComposeState.Confirming,
@@ -362,7 +362,7 @@ internal class MessageComposePageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         MessageComposeState.Listening ->
             listOf(
                 MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
@@ -370,7 +370,7 @@ internal class MessageComposePageProvider(
 
         is MessageComposeState.Confirming -> listOf(
             MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.text)
         )
 
         MessageComposeState.NothingUnderstood,
@@ -383,14 +383,17 @@ internal class MessageComposePageProvider(
 
         is MessageComposeState.Choosing -> listOf(
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.replies[face.index])
         )
 
         is MessageComposeState.NotSent -> listOf(
             MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.text)
         )
     }
+
+    private fun sendAction(text: String) =
+        MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = target to text)
 
     private fun quickListAction(): List<MirrorAction> =
         if (quickReplies.value.none { it.isNotBlank() }) {

@@ -142,13 +142,15 @@ class MessagePageProvider(
             MirrorAction(
                 token = MirrorActionToken.DISMISS_MESSAGE,
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = currentMessage.value?.subject
             ),
             MirrorAction(
                 token = MirrorActionToken.REPLY_MESSAGE,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canReplyNow()
+                enabled = canReplyNow(),
+                subject = currentMessage.value?.subject
             ),
             MirrorAction(
                 token = MirrorActionToken.VOLUME_UP,
@@ -170,7 +172,8 @@ class MessagePageProvider(
             MirrorAction(
                 token = MirrorActionToken.OPEN_ROOT_MENU,
                 functionId = FunctionId.MENU,
-                slot = MirrorSlot.HEADER
+                slot = MirrorSlot.HEADER,
+                subject = currentMessage.value?.subject
             )
         ),
         content = currentMessage.value

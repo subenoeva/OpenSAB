@@ -263,7 +263,7 @@ class MessagePageProviderTest {
 
         val page = provider.mirror()
         assertEquals("MessagePage", page.pageName)
-        assertEquals(expectedActions(canReply = true), page.actions)
+        assertEquals(expectedActions(canReply = true), page.actions.map { it.copy(subject = null) })
         assertTrue(page.actions.all { it.enabled })
     }
 

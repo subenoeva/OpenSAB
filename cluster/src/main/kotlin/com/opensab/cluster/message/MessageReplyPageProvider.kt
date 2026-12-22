@@ -365,7 +365,7 @@ class MessageReplyPageProvider(
         ReplyState.Listening -> MirrorContent.Listening
         is ReplyState.Sending -> MirrorContent.Busy
         is ReplyState.Choosing -> MirrorContent.Items(
-            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE) },
+            entries = face.replies.map { MirrorItem(title = it, accent = ColorId.BLUE, subject = it) },
             selectedIndex = face.index
         )
         is ReplyState.Confirming,
@@ -415,7 +415,7 @@ class MessageReplyPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         ReplyState.Listening ->
             listOf(
                 MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
@@ -423,7 +423,7 @@ class MessageReplyPageProvider(
 
         is ReplyState.Confirming -> listOf(
             MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.text)
         )
 
         ReplyState.NothingUnderstood,
@@ -435,7 +435,13 @@ class MessageReplyPageProvider(
         // The same key on this face does not dictate again: it sends the same text once more.
         is ReplyState.NotSent ->
             listOf(
-                MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, commitsHere = true)
+                MirrorAction(
+                    token = MirrorActionToken.RETRY_DICTATION,
+                    functionId = FunctionId.BACK,
+                    slot = MirrorSlot.LEFT,
+                    commitsHere = true,
+                    subject = expectedKey to face.text
+                )
             ) + quickListAction()
 
         // A send in flight and a send that landed answer no key of their own, so they declare none:
@@ -444,9 +450,12 @@ class MessageReplyPageProvider(
 
         is ReplyState.Choosing -> listOf(
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            sendAction(face.replies[face.index])
         )
     }
+
+    private fun sendAction(text: String) =
+        MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = expectedKey to text)
 
     private fun quickListAction(): List<MirrorAction> =
         if (quickReplies.value.none { it.isNotBlank() }) {

@@ -564,9 +564,9 @@ class BaseStateManagerTest {
     }
 
     /**
-     * A tap on the mirror is indistinguishable from a handlebar press: same event, same collector,
-     * same frame. `BaseStateManager` never reads `source` — if it did there would be two paths, and
-     * with two paths the app and the cluster could disagree again.
+     * A tap on the mirror that is let through does what a handlebar press does: same event, same
+     * collector, same frame. `BaseStateManager` reads `source` to refuse a tap, never to give it another
+     * effect, or the app and the cluster could disagree again.
      */
     @Test
     fun `a press from the mirror travels the very same path as one from the handlebar`() =
@@ -579,9 +579,11 @@ class BaseStateManagerTest {
 
             val fromMirror = RecordingScreenProjector()
             val mirrorInput = FakeInputDispatcher()
-            manager(fromMirror).start(mirrorInput, backgroundScope)
+            val mirror = ProjectionMirror()
+            manager(fromMirror, projectionMirror = mirror).start(mirrorInput, backgroundScope)
             mirrorInput.enterMode(DashboardMode.SAB_MODE)
-            mirrorInput.injectMirrorPress(FunctionId.NEXT)
+            val shown = mirror.state.value as MirrorState.Projecting
+            mirrorInput.injectMirrorPress(FunctionId.NEXT, shown.renderToken)
 
             assertEquals(listOf(FunctionId.NEXT), mirrorInput.injectedPresses)
             assertEquals(

@@ -352,7 +352,8 @@ class CallDialPageProvider(
                     title = target.displayName,
                     lines = listOf(copy.resolve(labelFor(target.kind)), target.number),
                     icon = IconId.CALL,
-                    accent = ColorId.PURPLE
+                    accent = ColorId.PURPLE,
+                    subject = target
                 )
             },
             selectedIndex = face.index
@@ -398,7 +399,7 @@ class CallDialPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         DialState.Listening -> listOf(
             MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
         )
@@ -413,7 +414,12 @@ class CallDialPageProvider(
                 functionId = FunctionId.BACK,
                 slot = MirrorSlot.LEFT
             ),
-            MirrorAction(MirrorActionToken.PLACE_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            MirrorAction(
+                token = MirrorActionToken.PLACE_CALL,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                subject = face.targets[face.index]
+            )
         )
 
         DialState.NothingUnderstood,
@@ -423,7 +429,7 @@ class CallDialPageProvider(
         )
 
         is DialState.NotPlaced -> listOf(
-            MirrorAction(MirrorActionToken.RETRY_CALL, FunctionId.BACK, MirrorSlot.LEFT)
+            MirrorAction(MirrorActionToken.RETRY_CALL, FunctionId.BACK, MirrorSlot.LEFT, subject = face.target)
         )
 
         is DialState.Placing -> listOf(

@@ -280,6 +280,20 @@ class DashboardLiveScreenTest {
         options().assertIsDisplayed()
     }
 
+    @Test
+    fun ridingModeIsOfferedOnlyWhereItIsToBeTried() {
+        var offered by mutableStateOf(false)
+        composeTestRule.setContent {
+            DashboardLiveScreen(state = connected, onIntent = ::record, offersRidingMode = offered)
+        }
+        onText(R.string.riding_open).assertDoesNotExist()
+
+        composeTestRule.runOnIdle { offered = true }
+        onText(R.string.riding_open).performClick()
+
+        assertEquals(listOf(DashboardUiIntent.OpenRidingMode), intents)
+    }
+
     /** The longest words at twice the size, on the narrowest phone. */
     @Test
     fun germanAtTwiceTheSizeIsNotCut() {

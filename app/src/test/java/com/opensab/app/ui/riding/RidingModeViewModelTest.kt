@@ -31,6 +31,7 @@ import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.PopUpPriority
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,7 +108,7 @@ class RidingModeViewModelTest {
     }
 
     private val open = MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
-    private val items = MirrorContent.Items(List(3) { MirrorItem("Entry $it", accent = ColorId.BLUE) }, 0)
+    private val items = MirrorContent.Items(List(3) { MirrorItem("Entry $it", accent = ColorId.BLUE, subject = it) }, 0)
 
     private fun mount(
         vararg actions: MirrorAction,
@@ -147,16 +148,13 @@ class RidingModeViewModelTest {
     fun `an order is dated by the finger and not by its delivery`() = runTest {
         observe()
         input.enterMode(DashboardMode.SAB_MODE)
-        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT)
-        val token = mount(open, back, content = items)
+        val token = mount(open, content = items)
 
         input.events.test {
             viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
             assertEquals(7L, (awaitItem() as HandlebarEvent.ButtonPressed).pressedAt)
             viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 8L))
             assertEquals(8L, (awaitItem() as HandlebarEvent.ItemSelected).pressedAt)
-            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 9L))
-            assertEquals(9L, (awaitItem() as HandlebarEvent.ButtonPressed).pressedAt)
         }
     }
 
@@ -260,39 +258,6 @@ class RidingModeViewModelTest {
     }
 
     @Test
-    fun `back on an alert presses nothing, closes nothing and cancels nothing`() = runTest {
-        observe()
-        input.enterMode(DashboardMode.SAB_MODE)
-        crash.startCountdown()
-        mount(open.copy(token = MirrorActionToken.DISMISS, purpose = MirrorPurpose.CancelCrash))
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
-            runCurrent()
-            expectNoEvents()
-        }
-
-        assertNothingReachedTheMotorcycle()
-        assertTrue(crash.state.value is CrashAlertState.Countdown)
-    }
-
-    /** The alert outlives the session, and with it the screen that hides everything else. */
-    @Test
-    fun `back does nothing on an alert that goes on without the motorcycle`() = runTest {
-        observe()
-        crash.startCountdown()
-        session.value = SabSessionState.Disconnected
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
-            runCurrent()
-            expectNoEvents()
-        }
-
-        assertTrue(crash.state.value is CrashAlertState.Countdown)
-    }
-
-    @Test
     fun `cancelling waits neither for the link nor for a handover nobody answers`() = runTest {
         observe()
         handoverAnswer = { awaitCancellation() }
@@ -370,34 +335,6 @@ class RidingModeViewModelTest {
     }
 
     @Test
-    fun `back on a page presses back on the motorcycle and stays`() = runTest {
-        observe()
-        input.enterMode(DashboardMode.SAB_MODE)
-        mount(MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT))
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
-            runCurrent()
-
-            expectNoEvents()
-            assertEquals(listOf(FunctionId.BACK), input.injectedPresses)
-        }
-    }
-
-    @Test
-    fun `back at the root closes the screen and presses nothing`() = runTest {
-        observe()
-        mount(trail = listOf("RootMenu"))
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
-
-            assertEquals(RidingModeUiEvent.Close, awaitItem())
-            assertEquals(emptyList<FunctionId>(), input.injectedPresses)
-        }
-    }
-
-    @Test
     fun `the close button leaves the motorcycle where it was`() = runTest {
         observe()
         mount(MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT))
@@ -408,6 +345,43 @@ class RidingModeViewModelTest {
             assertEquals(RidingModeUiEvent.Close, awaitItem())
             assertEquals(emptyList<FunctionId>(), input.injectedPresses)
         }
+    }
+
+    /** Back was meant for the dash that kept its screen, and a message has the screen since. */
+    @Test
+    fun `leaving does not wait for a handover and touches nothing that comes up meanwhile`() = runTest {
+        observe()
+        val answer = CompletableDeferred<Unit>()
+        handoverAnswer = { answer.await(); Result.success(Unit) }
+        mirror.publishClusterOwnsScreen()
+        viewModel.sendIntent(RidingModeUiIntent.RequestHandover)
+        runCurrent()
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(RidingModeUiIntent.Close)
+            assertEquals(RidingModeUiEvent.Close, awaitItem())
+
+            input.enterMode(DashboardMode.SAB_MODE)
+            mount(MirrorAction(MirrorActionToken.DISMISS_MESSAGE, FunctionId.BACK, MirrorSlot.LEFT))
+            answer.complete(Unit)
+            runCurrent()
+            expectNoEvents()
+        }
+        assertNothingReachedTheMotorcycle()
+    }
+
+    /** Whatever was on the screen when the rider left it, it was not the alert. */
+    @Test
+    fun `an alert the rider has not seen yet is not left behind`() = runTest {
+        observe()
+        crash.startCountdown()
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(RidingModeUiIntent.Close)
+            runCurrent()
+            expectNoEvents()
+        }
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
     }
 
     @Test

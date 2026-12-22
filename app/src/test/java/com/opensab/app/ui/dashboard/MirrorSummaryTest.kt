@@ -75,7 +75,7 @@ class MirrorSummaryTest {
     /** The phone may be lying on a table: who it is and what they say stays on the motorcycle. */
     @Test
     fun callsMessagesAndNoticesAreNamedByWhatTheyAre() {
-        val people = MirrorContent.Items(listOf(MirrorItem("Alice", listOf(PHONE), accent = ColorId.BLUE)), 0)
+        val people = MirrorContent.Items(listOf(MirrorItem("Alice", listOf(PHONE), accent = ColorId.BLUE, subject = 1)), 0)
         val private = CallStatus.entries.map { projecting("CallPage", MirrorContent.Call("Alice", PHONE, it)) } +
             projecting("MessagePage", MirrorContent.Message("Alice", "App", PHONE)) +
             projecting("CallMenu", people) +
@@ -94,7 +94,7 @@ class MirrorSummaryTest {
 
     @Test
     fun theMenuSaysWhichEntryIsUnderTheCursor() {
-        val entries = MirrorContent.Items(listOf("Music", "Weather").map { MirrorItem(it, accent = ColorId.BLUE) }, 1)
+        val entries = MirrorContent.Items(listOf("Music", "Weather").map { MirrorItem(it, accent = ColorId.BLUE, subject = it) }, 1)
 
         assertEquals(SummaryText.Source("Weather"), page(projecting("RootMenu", entries)).detail)
     }

@@ -23,10 +23,7 @@ sealed interface RidingModeUiIntent {
     /** The button that says so, and nothing else, ends an alert: the one it was drawn for. */
     data class CancelAlert(val runId: AlertRunId) : RidingModeUiIntent
 
-    /** The system back gesture. */
-    data class Back(val pressedAt: Long) : RidingModeUiIntent
-
-    /** The close button: leaves the screen without pressing anything on the motorcycle. */
+    /** Leaves the screen without pressing anything on the motorcycle. */
     data object Close : RidingModeUiIntent
 
     data object RequestHandover : RidingModeUiIntent

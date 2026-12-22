@@ -330,7 +330,8 @@ class RootMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canEnter
+                enabled = canEnter,
+                subject = selectedItem
             ),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
         ),
@@ -345,7 +346,8 @@ class RootMenuPageProvider(
             lines = listOfNotNull(frame.contentTextLine1, frame.contentTextLine2).filter { it.isNotEmpty() },
             icon = item.iconId,
             accent = item.headerBgColorId,
-            enabled = canEnter(item)
+            enabled = canEnter(item),
+            subject = item
         )
     }
 

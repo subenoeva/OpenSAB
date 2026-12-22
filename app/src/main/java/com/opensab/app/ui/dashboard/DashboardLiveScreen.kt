@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.opensab.app.BuildConfig
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
@@ -49,6 +50,8 @@ fun DashboardLiveScreen(
     rideChip: @Composable () -> Unit = {},
     /** Self-updater banner, never shown while actively connected to the motorcycle. */
     updateBanner: @Composable () -> Unit = {},
+    /** Riding mode has not been tried on a motorcycle yet, so only debug builds lead to it. */
+    offersRidingMode: Boolean = BuildConfig.DEBUG,
 ) {
     // The rider grants it on the permissions screen or in Android's settings, so coming back to
     // the foreground is the one reliable moment to read it again.
@@ -73,11 +76,11 @@ fun DashboardLiveScreen(
             ) {
                 if (twoColumns) {
                     Stack(Modifier.weight(0.46f)) { About(state, onIntent, rideChip, updateBanner) }
-                    Stack(Modifier.weight(0.54f)) { Now(state, onIntent) }
+                    Stack(Modifier.weight(0.54f)) { Now(state, onIntent, offersRidingMode) }
                 } else {
                     Stack(Modifier.weight(1f)) {
                         About(state, onIntent, rideChip, updateBanner)
-                        Now(state, onIntent)
+                        Now(state, onIntent, offersRidingMode)
                     }
                 }
             }
@@ -123,10 +126,11 @@ private fun About(
 
 /** What it is showing, and the way in. */
 @Composable
-private fun Now(state: DashboardUiState, onIntent: (DashboardUiIntent) -> Unit) {
+private fun Now(state: DashboardUiState, onIntent: (DashboardUiIntent) -> Unit, offersRidingMode: Boolean) {
     mirrorSummaryOf(state.sessionState, state.mirrorState)?.let {
         MirrorSummaryCard(it, onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) })
     }
+    if (!offersRidingMode) return
     Button(
         onClick = { onIntent(DashboardUiIntent.OpenRidingMode) },
         enabled = state.sessionState is SabSessionState.Connected,

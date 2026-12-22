@@ -49,7 +49,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 | **Music** | Shows the current track, play/pause, skip and handlebar volume for any Android media player (Spotify, Tidal, YouTube Music, podcasts...). Optional auto-start on connect and auto-pause on disconnect |
 | **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. *(The bike's cluster itself only displays turn prompts, not a full map)* |
 | **Calls** | Caller ID on the dash with answer and decline from the handlebar; call starred contacts or dial by voice |
-| **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies |
+| **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies, or text a favorite contact a predefined message (optional) |
 | **Weather** | Current conditions and the next few hours from Open-Meteo |
 | **Garage & safety prompts** | One-press proximity prompt on the dash to trigger a garage door webhook, plus a cancellable SOS countdown if a crash is detected |
 
@@ -57,6 +57,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 
 - **Live cluster mirror** — see and operate what the motorcycle screen is showing right on your phone.
 - **Local ride log** — records every ride automatically while connected to the bike, with dark 3D terrain relief and satellite maps, elevation, curves, estimated max lean angle, per-kilometre splits, **3D route replay**, shareable route postcards, privacy zones (to hide home/work) and **GPX / GeoJSON / CSV** export. Everything stays on your phone unless you export it.
+- **Maintenance reminders (opt-in)** — chain, oil, tyres and vehicle inspection for each bike, by distance and/or date. Distance comes from the ride log plus your own odometer reading, and the notice only appears on your phone, hours after your last ride.
 - **Optional offline AI (OpenSAB Assist)** — a compact 0.5B model that runs 100% locally on supported `arm64` phones to summarize long incoming messages in your helmet, suggest contextual quick replies on the dash and write ride summaries. Unloads from RAM when the bike disconnects.
 - **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts an SOS countdown after a heavy impact, which you can cancel from the handlebar or the phone and which keeps running if the motorcycle link drops, and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
 - **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore.

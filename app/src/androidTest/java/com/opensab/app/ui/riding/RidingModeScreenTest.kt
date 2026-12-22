@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -245,7 +246,7 @@ class RidingModeScreenTest {
     @Test
     fun aLongListTurnsByPagesWithoutMovingTheCursor() {
         size = DpSize(412.dp, 640.dp)
-        show(live(MirrorContent.Items(List(12) { MirrorItem("Entry $it", accent = ColorId.BLUE) }, 0), menu))
+        show(live(MirrorContent.Items(List(12) { MirrorItem("Entry $it", accent = ColorId.BLUE, subject = it) }, 0), menu))
         composeTestRule.onNodeWithContentDescription(text(R.string.riding_list_previous)).assertIsNotEnabled()
         composeTestRule.onNodeWithText("Entry 11").assertDoesNotExist()
 
@@ -258,6 +259,31 @@ class RidingModeScreenTest {
         composeTestRule.onNodeWithText("Entry 11").performClick()
 
         assertEquals(listOf(RidingModeUiIntent.Select(11, 1, 0L)), intents)
+    }
+
+    /** The list is turned with the thumb, and the button that sends stays under the other one. */
+    @Test
+    fun aReplyOutOfSightCannotBeSent() {
+        val send = MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Yes")
+        val replies = MirrorContent.Items(
+            listOf("Yes", "No", "Later", "Maybe").map { MirrorItem(it, accent = ColorId.BLUE, subject = it) }, 0
+        )
+        size = DpSize(412.dp, 460.dp)
+        show(live(replies, send, menu))
+        button(R.string.mirror_action_send_message).assertIsEnabled()
+
+        composeTestRule.onNodeWithContentDescription(text(R.string.riding_list_next)).performClick()
+        composeTestRule.onNodeWithText("Yes").assertDoesNotExist()
+        button(R.string.mirror_action_send_message).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.cd_mirror_action_disabled, text(R.string.mirror_action_send_message))
+        ).assertIsNotEnabled().performTouchInput { down(center); up() }
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+
+        composeTestRule.onNodeWithContentDescription(text(R.string.riding_list_previous)).performClick()
+        composeTestRule.onNodeWithText("Yes").assertIsDisplayed()
+        button(R.string.mirror_action_send_message).performClick()
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
     }
 
     private companion object {

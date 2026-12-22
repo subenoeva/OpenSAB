@@ -38,11 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,13 +71,15 @@ import java.util.Date
 @Composable
 internal fun RidingPage(
     page: MirrorPage,
+    turned: IntRange?,
+    onTurn: (IntRange?) -> Unit,
     canTapEntry: (Int) -> Boolean,
     onTapEntry: (index: Int, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = page.accent.toComposeColor()
     when (val content = page.content) {
-        is MirrorContent.Items -> EntryList(content, canTapEntry, onTapEntry, modifier)
+        is MirrorContent.Items -> EntryList(content, turned, onTurn, canTapEntry, onTapEntry, modifier)
 
         is MirrorContent.Music -> Template(Icons.Filled.MusicNote, accent, modifier) {
             Headline(content.title.ifBlank { page.title.orEmpty() })
@@ -139,10 +139,14 @@ internal fun RidingPage(
  *
  * It shows whole rows and turns by pages instead of scrolling: a list that slides under a glove is a
  * list that opens the wrong thing. Turning only looks; the next move of the cursor brings it back.
+ * [turned] is the rows it was turned to, and belongs to whoever draws the buttons that act on the
+ * cursor.
  */
 @Composable
 private fun EntryList(
     items: MirrorContent.Items,
+    turned: IntRange?,
+    onTurn: (IntRange?) -> Unit,
     canTap: (Int) -> Boolean,
     onTap: (index: Int, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier
@@ -155,7 +159,8 @@ private fun EntryList(
         val compact = height < roomy.focused + (roomy.folded + roomy.gap) * 2
         val rows = if (compact) RowMetrics(folded = 64.dp, focused = 92.dp * scale, gap = 10.dp) else roomy
 
-        var turned by remember(items.selectedIndex, items.entries.map { it.title }, height) { mutableStateOf<IntRange?>(null) }
+        // In another height other rows fit.
+        LaunchedEffect(height) { onTurn(null) }
         val window = turned ?: rows.windowOn(size, items.selectedIndex, height)
 
         Row(horizontalArrangement = Arrangement.spacedBy(PadGap)) {
@@ -167,7 +172,7 @@ private fun EntryList(
                     val entry = items.entries[index]
                     val active = index == items.selectedIndex
                     // A touch that began on this entry dies with it instead of acting on what replaced it.
-                    key(index, entry.title, active) {
+                    key(index, entry.subject, active) {
                         Entry(
                             entry = entry,
                             active = active,
@@ -182,10 +187,10 @@ private fun EntryList(
             if (window.count() < size) {
                 Column(Modifier.width(MinTouch).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(PadGap)) {
                     TurnList(Icons.Filled.KeyboardArrowUp, R.string.riding_list_previous, window.first > 0, Modifier.weight(1f)) {
-                        turned = rows.windowUpTo(window.first - 1, size, items.selectedIndex, height)
+                        onTurn(rows.windowUpTo(window.first - 1, size, items.selectedIndex, height))
                     }
                     TurnList(Icons.Filled.KeyboardArrowDown, R.string.riding_list_next, window.last < size - 1, Modifier.weight(1f)) {
-                        turned = rows.windowFrom(window.last + 1, size, items.selectedIndex, height)
+                        onTurn(rows.windowFrom(window.last + 1, size, items.selectedIndex, height))
                     }
                 }
             }
@@ -237,7 +242,8 @@ private fun Entry(
                     text = entry.title,
                     style = if (active) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    // A phrase about to be sent has nothing under it, and gets that room to be read.
+                    maxLines = if (active && entry.lines.isEmpty()) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (active) {
@@ -293,9 +299,9 @@ private fun Figure(text: String) {
 }
 
 @Composable
-private fun Headline(text: String) {
+private fun Headline(text: String, maxLines: Int = 3) {
     if (text.isBlank()) return
-    Text(text, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(text, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -316,10 +322,11 @@ private fun Body(text: String) {
     Text(text, style = MaterialTheme.typography.headlineSmall)
 }
 
+/** Whole too: one of them can be the reply the button next to it sends. */
 @Composable
 private fun Lines(page: MirrorPage) {
     if (page.lines.isEmpty()) Headline(page.title.orEmpty()) else Detail(page.title.orEmpty(), faded = true)
-    page.lines.forEach { Headline(it) }
+    page.lines.forEach { Headline(it, maxLines = Int.MAX_VALUE) }
 }
 
 @Composable

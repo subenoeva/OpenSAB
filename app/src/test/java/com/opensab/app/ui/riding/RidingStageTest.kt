@@ -46,17 +46,19 @@ class RidingStageTest {
         popUp: MirrorPopUp? = null,
         content: MirrorContent = MirrorContent.Lines,
         delivery: MirrorDelivery = MirrorDelivery.Confirmed,
-        alertRun: AlertRunId? = null
+        alertRun: AlertRunId? = null,
+        mount: Any = "page"
     ) = MirrorState.Projecting(
         page = MirrorPage("Page", "Title", emptyList(), ColorId.BLUE, actions.toList(), content, alertRun),
         popUp = popUp,
         trail = trail,
         delivery = delivery,
-        renderToken = 7
+        renderToken = 7,
+        mount = mount
     )
 
     private fun items(selected: Int = 0) = MirrorContent.Items(
-        List(3) { MirrorItem(title = "Entry $it", accent = ColorId.BLUE) }, selected
+        List(3) { MirrorItem(title = "Entry $it", accent = ColorId.BLUE, subject = it) }, selected
     )
 
     // --- Which state the rider is told about ---
@@ -213,20 +215,29 @@ class RidingStageTest {
         assertEquals(live(open, content = far).targetOf(open), live(open, content = far.copy(distance = "290 m")).targetOf(open))
     }
 
+    /** Two messages can read the same, and so can two pages. */
     @Test
-    fun `another action, page, entry, message or notice voids the touch`() {
-        val aimed = live(open, content = items(1)).targetOf(open)
-        val message = MirrorContent.Message("Alice", "Chat", "Hi")
+    fun `another action, page, object or notice voids the touch, whatever they say`() {
+        val music = open.copy(subject = "Music")
+        val aimed = live(music).targetOf(music)
         val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
 
-        assertNotEquals(aimed, live(open, content = items(1)).targetOf(open.copy(token = MirrorActionToken.SEND_MESSAGE)))
-        assertNotEquals(aimed, live(open, content = items(1), trail = listOf("RootMenu")).targetOf(open))
-        assertNotEquals(aimed, live(open, content = items(2)).targetOf(open))
-        assertNotEquals(aimed, live(open, content = items(1), popUp = popUp).targetOf(open))
-        assertNotEquals(
-            live(open, content = message).targetOf(open),
-            live(open, content = message.copy(sender = "Bob")).targetOf(open)
-        )
+        assertNotEquals(aimed, live(music).targetOf(music.copy(token = MirrorActionToken.SEND_MESSAGE)))
+        assertNotEquals(aimed, live(music, mount = "the same page, gone and back").targetOf(music))
+        assertNotEquals(aimed, live(music).targetOf(music.copy(subject = "Volume")))
+        assertNotEquals(aimed, live(music, popUp = popUp).targetOf(music))
+    }
+
+    // --- A list turned away from its cursor ---
+
+    @Test
+    fun `nothing acts on the entry under the cursor while it is out of sight`() {
+        val send = open.copy(token = MirrorActionToken.SEND_MESSAGE, subject = "Yes")
+        val page = live(send, back, content = items()).page
+
+        assertEquals(send, ridingPadOf(page, focusInSight = true).primary)
+        assertEquals(send.copy(enabled = false), ridingPadOf(page, focusInSight = false).primary)
+        assertEquals("the way out stays", listOf(back), ridingPadOf(page, focusInSight = false).side)
     }
 
     // --- Which action a press reaches ---

@@ -502,6 +502,39 @@
     <string name="cd_mirror_action">%1$s. Envía la pulsación al cuadro.</string>
     <string name="cd_mirror_action_disabled">%1$s. No disponible ahora mismo.</string>
 
+    <!-- Modo conducción -->
+    <string name="riding_open">Modo conducción</string>
+    <string name="riding_title">Menú de OpenSAB</string>
+    <string name="riding_subtitle">Se mueve a la vez que la cruceta</string>
+    <string name="riding_close">Cerrar el modo conducción</string>
+    <string name="riding_disconnected_title">No hay ninguna moto conectada</string>
+    <string name="riding_disconnected_body">El menú vuelve solo en cuanto se recupere la conexión.</string>
+    <string name="riding_connecting_title">Conectando…</string>
+    <string name="riding_connecting_body">El menú se abrirá en cuanto la moto esté lista.</string>
+    <string name="riding_dash_screen_title">El cuadro está mostrando su propia pantalla</string>
+    <string name="riding_dash_screen_body">Pide la pantalla para usar el menú de OpenSAB desde aquí y desde la cruceta.</string>
+    <string name="riding_waiting_body">El menú se abre cuando el cuadro cede su pantalla.</string>
+    <string name="riding_dash_unconfirmed">El cuadro no ha confirmado que esté mostrando este menú</string>
+    <string name="riding_dash_behind">Puede que el cuadro siga mostrando la página anterior</string>
+    <string name="riding_arrival">Llegada %1$s</string>
+    <string name="riding_muted">Silenciado</string>
+    <string name="riding_call_ringing">Llamada entrante</string>
+    <string name="riding_call_active">En llamada</string>
+    <string name="riding_call_ended">Llamada finalizada</string>
+    <string name="riding_cancel_sos">Cancelar SOS</string>
+    <string name="riding_cancel_test">Cancelar prueba</string>
+    <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
+    <string name="riding_back_to_phone">Volver al móvil</string>
+    <string name="riding_hold_reject">Mantén para rechazar</string>
+    <string name="riding_confirm_reject">Toca otra vez para rechazar</string>
+    <string name="riding_hold_hang_up">Mantén para colgar</string>
+    <string name="riding_confirm_hang_up">Toca otra vez para colgar</string>
+    <string name="riding_more">Más</string>
+    <string name="riding_back">Volver</string>
+    <string name="riding_volume">Volumen</string>
+    <string name="riding_list_previous">Ver entradas anteriores</string>
+    <string name="riding_list_next">Ver entradas siguientes</string>
+
     <!-- Voz: una frase por SpeechToken, resuelta por la plataforma -->
     <string name="speech_weather_forecast_message">El tiempo en %1$s</string>
     <string name="speech_weather_forecast_message_help">Pulsa %1$s para repetirlo, o %2$s para volver. %5$s y %6$s, volumen.</string>

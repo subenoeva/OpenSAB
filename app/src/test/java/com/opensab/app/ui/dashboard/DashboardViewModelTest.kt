@@ -433,6 +433,16 @@ class DashboardViewModelTest {
     }
 
 
+    @Test
+    fun ridingModeOpensFromTheDashboard() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(DashboardUiIntent.OpenRidingMode)
+            assertEquals(DashboardUiEvent.NavigateToRidingMode, awaitItem())
+        }
+    }
+
     /** The card shows these zones too, and a tap there is as plain as any other. */
     @Test
     fun aTapNeverOpensTheGarageNorReachesADisabledZone() = runTest {

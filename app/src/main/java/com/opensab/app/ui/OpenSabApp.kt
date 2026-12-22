@@ -83,6 +83,9 @@ import com.opensab.app.ui.rides.map.rememberMapLayerPicker
 import com.opensab.app.ui.rides.RidesUiEvent
 import com.opensab.app.ui.rides.RidesViewModel
 import com.opensab.app.ui.rides.ShareRide
+import com.opensab.app.ui.riding.RidingModeScreen
+import com.opensab.app.ui.riding.RidingModeUiEvent
+import com.opensab.app.ui.riding.RidingModeViewModel
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -300,6 +303,8 @@ private fun OpenSabNavigation(
                         dispatch(TabAction.ReplaceRoot(TopLevelTab.MOTO, AppRoute.Scan))
                     is DashboardUiEvent.NavigateToPermissions ->
                         dispatch(TabAction.Push(AppRoute.Permissions()))
+                    is DashboardUiEvent.NavigateToRidingMode ->
+                        dispatch(TabAction.Push(AppRoute.RidingMode))
                     is DashboardUiEvent.ShowToast ->
                         Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
                 }
@@ -332,6 +337,21 @@ private fun OpenSabNavigation(
                     }
                 },
             )
+        }
+        entry<AppRoute.RidingMode> {
+            val viewModel: RidingModeViewModel = hiltViewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            ObserveAsEvents(viewModel.uiEvents) { event ->
+                when (event) {
+                    RidingModeUiEvent.Close -> dispatch(TabAction.Pop)
+                }
+            }
+
+            val owner = remember { Any() }
+            LaunchedEffect(Unit) { immersiveOwner = owner }
+            DisposableEffect(Unit) { onDispose { if (immersiveOwner === owner) immersiveOwner = null } }
+            RidingModeScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
         entry<AppRoute.RootMenuSettings> {
             val viewModel: RootMenuSettingsViewModel = hiltViewModel()

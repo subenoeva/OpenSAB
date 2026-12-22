@@ -499,6 +499,39 @@
     <string name="cd_mirror_action">%1$s. Sendet den Tastendruck ans Cockpit.</string>
     <string name="cd_mirror_action_disabled">%1$s. Gerade nicht verfügbar.</string>
 
+    <!-- Riding mode -->
+    <string name="riding_open">Fahrmodus</string>
+    <string name="riding_title">OpenSAB-Menü</string>
+    <string name="riding_subtitle">Bewegt sich mit dem Steuerkreuz am Lenker</string>
+    <string name="riding_close">Fahrmodus schließen</string>
+    <string name="riding_disconnected_title">Kein Motorrad verbunden</string>
+    <string name="riding_disconnected_body">Das Menü kommt von selbst zurück, sobald die Verbindung wieder steht.</string>
+    <string name="riding_connecting_title">Verbinden…</string>
+    <string name="riding_connecting_body">Das Menü öffnet sich, sobald das Motorrad bereit ist.</string>
+    <string name="riding_dash_screen_title">Das Cockpit zeigt seine eigene Anzeige</string>
+    <string name="riding_dash_screen_body">Fordere das Display an, um das OpenSAB-Menü hier und am Lenker zu bedienen.</string>
+    <string name="riding_waiting_body">Das Menü öffnet sich, wenn das Cockpit sein Display übergibt.</string>
+    <string name="riding_dash_unconfirmed">Das Cockpit hat nicht bestätigt, dass es dieses Menü zeigt</string>
+    <string name="riding_dash_behind">Das Cockpit zeigt vielleicht noch die vorige Seite</string>
+    <string name="riding_arrival">Ankunft %1$s</string>
+    <string name="riding_muted">Stumm</string>
+    <string name="riding_call_ringing">Eingehender Anruf</string>
+    <string name="riding_call_active">Im Gespräch</string>
+    <string name="riding_call_ended">Anruf beendet</string>
+    <string name="riding_cancel_sos">SOS abbrechen</string>
+    <string name="riding_cancel_test">Test abbrechen</string>
+    <string name="riding_garage_handlebar">Zum Öffnen am Lenker bestätigen</string>
+    <string name="riding_back_to_phone">Zurück zum Handy</string>
+    <string name="riding_hold_reject">Zum Ablehnen halten</string>
+    <string name="riding_confirm_reject">Zum Ablehnen noch mal tippen</string>
+    <string name="riding_hold_hang_up">Zum Auflegen halten</string>
+    <string name="riding_confirm_hang_up">Zum Auflegen noch mal tippen</string>
+    <string name="riding_more">Mehr</string>
+    <string name="riding_back">Zurück</string>
+    <string name="riding_volume">Lautstärke</string>
+    <string name="riding_list_previous">Vorige Einträge zeigen</string>
+    <string name="riding_list_next">Nächste Einträge zeigen</string>
+
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
     <string name="speech_weather_forecast_message">Das Wetter in %1$s</string>
     <string name="speech_weather_forecast_message_help">Drück %1$s zum Wiederholen oder %2$s, um zurückzugehen. %5$s und %6$s, Lautstärke.</string>

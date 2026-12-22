@@ -180,7 +180,7 @@ class AndroidSmsSender(
                         throw e
                     } catch (e: SecurityException) {
                         if (committed) onDispatchRejected()
-                        Log.w(e, "SEND_SMS permission not granted")
+                        Log.w("SEND_SMS permission not granted: %s", e.javaClass.simpleName)
                         if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(SmsSendResult.FAILED)
@@ -189,7 +189,7 @@ class AndroidSmsSender(
                     } catch (e: Exception) {
                         val rejected = e is IllegalArgumentException
                         if (committed && rejected) onDispatchRejected()
-                        Log.e(e, "Exception while initiating SMS send")
+                        Log.e("Exception while initiating SMS send: %s", e.javaClass.simpleName)
                         if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(
@@ -208,10 +208,10 @@ class AndroidSmsSender(
         } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
-            Log.w(e, "SEND_SMS permission check failed")
+            Log.w("SEND_SMS permission check failed: %s", e.javaClass.simpleName)
             if (committed) SmsSendResult.UNCERTAIN else SmsSendResult.FAILED
         } catch (e: Exception) {
-            Log.e(e, "Unexpected error during SMS send")
+            Log.e("Unexpected error during SMS send: %s", e.javaClass.simpleName)
             if (committed) SmsSendResult.UNCERTAIN else SmsSendResult.FAILED
         } finally {
             if (isReceiverRegistered) {

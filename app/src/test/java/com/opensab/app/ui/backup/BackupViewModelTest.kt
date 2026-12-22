@@ -137,6 +137,18 @@ class BackupViewModelTest {
     }
 
     @Test
+    fun nothingOfTheScreenPrintsWhoOrWhere() {
+        val line = BackupLine.Text(R.string.backup_confirm_contact, "Ana · 555")
+        val confirmation = BackupConfirmation(1, 2, listOf(line))
+        val result = BackupResult(failed = false, lines = listOf(line))
+        val printed = listOf(
+            line, confirmation, result, BackupUiState(confirmation = confirmation, result = result),
+            BackupUiIntent.Export("content://Ana/555"), BackupUiIntent.OpenBackup("content://Ana/555"), BackupUiIntent.OpenGpx(listOf("content://Ana/555")),
+        ).map { it.toString() }
+        assertEquals(emptyList<String>(), printed.filter { "Ana" in it || "555" in it })
+    }
+
+    @Test
     fun cancellingLeavesNothingBehind() {
         old().send(BackupUiIntent.Export("doc")) { it.result != null }
         val new = Phone("new")

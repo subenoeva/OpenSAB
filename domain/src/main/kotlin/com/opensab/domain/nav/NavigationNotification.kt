@@ -16,6 +16,8 @@ data class NavigationNotification(
     val progressMax: Int?,
     val shortCriticalText: String?
 ) {
+    override fun toString(): String = "NavigationNotification(packageName=$packageName, arrow=$arrow)"
+
     companion object {
         const val EXTRA_TITLE = "android.title"
         const val EXTRA_TEXT = "android.text"

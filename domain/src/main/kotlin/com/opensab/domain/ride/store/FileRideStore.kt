@@ -32,6 +32,7 @@ import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import kotlinx.serialization.SerializationException
 
 /** How long a ride is kept. Favourites never expire. */
 enum class RideRetention(val days: Long?) {
@@ -66,9 +67,13 @@ sealed interface RideCommand {
     /** The rider's "split this segment off": it becomes a ride of its own. */
     data class SplitSegment(val rideId: String, val segmentId: String) : RideCommand
 
-    data class Rename(val rideId: String, val title: String?) : RideCommand
+    data class Rename(val rideId: String, val title: String?) : RideCommand {
+        override fun toString(): String = "Rename(rideId=$rideId)"
+    }
 
-    data class SetNotes(val rideId: String, val notes: String) : RideCommand
+    data class SetNotes(val rideId: String, val notes: String) : RideCommand {
+        override fun toString(): String = "SetNotes(rideId=$rideId, chars=${notes.length})"
+    }
 
     data class SetFavorite(val rideId: String, val favorite: Boolean) : RideCommand
 
@@ -300,7 +305,7 @@ class FileRideStore(
             writeAtomically(dir.resolve(COMMITTED), "")
             for (ride in stagedRides(dir)) moved += place(ride) ?: throw IOException("The place of a ride is taken")
         } catch (e: Exception) {
-            Log.e(e, "Ride import could not be committed")
+            Log.e("Ride import could not be committed: %s", e.javaClass.simpleName)
             if (undoCommit(dir, moved)) {
                 dir.deleteRecursively()
                 guarded("list") { refreshList() }
@@ -557,7 +562,7 @@ class FileRideStore(
                 continue
             } catch (e: InvalidTrackException) {
                 // Died before the header was whole: there is nothing in it to keep.
-                Log.w("Ride segment %s has an unreadable track (%s), dropped", segmentId, e.message)
+                Log.w("Ride segment %s has an unreadable track (%s), dropped", segmentId, e.javaClass.simpleName)
                 null
             }
             changed = true
@@ -942,6 +947,10 @@ class FileRideStore(
         block()
     } catch (e: CancellationException) {
         throw e
+    } catch (e: SerializationException) {
+        // It quotes the file, which holds the rider's notes and where the ride ended.
+        Log.e("Ride store failed on %s: %s", what, e.javaClass.simpleName)
+        null
     } catch (e: Exception) {
         Log.e(e, "Ride store failed on %s", what)
         null

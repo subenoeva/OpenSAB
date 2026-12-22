@@ -10,4 +10,8 @@ data class DeviceInformation(
     val hardwareRevision: String? = null,
     val firmwareRevision: String? = null,
     val softwareRevision: String? = null
-)
+) {
+    override fun toString(): String =
+        "DeviceInformation(manufacturer=$manufacturerName, model=$modelNumber, hardware=$hardwareRevision, " +
+            "firmware=$firmwareRevision, software=$softwareRevision)"
+}

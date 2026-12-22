@@ -74,7 +74,8 @@ class DataStoreSettingsRepository(
             val normalized = carryOverVoiceVerbosity(normalizeLegacyJson(raw))
             json.decodeFromString<AppSettings>(normalized)
         } catch (e: Exception) {
-            Log.w(e, "Corrupted settings JSON in DataStore, resetting to default")
+            // The decoder quotes its input in the message: the emergency contact, the garage addresses.
+            Log.w("Corrupted settings JSON in DataStore, resetting to default: %s", e.javaClass.simpleName)
             AppSettings()
         }
     }

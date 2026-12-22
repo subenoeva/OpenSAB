@@ -150,6 +150,10 @@ data class AppSettings(
      */
     val restoredBy: String? = null,
 ) {
+    override fun toString(): String =
+        "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +
+            "quickMessages=${quickMessages.size})"
+
     constructor(interceptIncomingCalls: Boolean) : this(
         inboundCallMode = if (interceptIncomingCalls) InboundCallMode.ALERT else InboundCallMode.IGNORE
     )

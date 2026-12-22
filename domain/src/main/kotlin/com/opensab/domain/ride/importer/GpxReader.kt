@@ -47,6 +47,7 @@ data class GpxLimits(
 
 /** One `trk`: what becomes one ride. */
 data class GpxTrack(val name: String?, val segments: List<List<Fix>>) {
+    override fun toString(): String = "GpxTrack(segments=${segments.size}, fixes=${segments.sumOf { it.size }})"
 
     /** The id comes from the track itself, so importing the same file twice finds the ride already here. */
     fun toRide(): RideToImport {

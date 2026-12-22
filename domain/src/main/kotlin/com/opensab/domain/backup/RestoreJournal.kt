@@ -17,6 +17,8 @@ internal data class TokenSlot(val actionId: String, val url: String) {
     /** The colon keeps it apart from every imported action: their ids cannot have one. */
     val undoId: String get() = "restore-undo:$actionId"
     val appliedId: String get() = "restore-applied:$actionId"
+
+    override fun toString(): String = "TokenSlot(actionId=$actionId)"
 }
 
 /**

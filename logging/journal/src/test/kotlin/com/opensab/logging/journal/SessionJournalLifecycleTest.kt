@@ -169,7 +169,7 @@ class SessionJournalLifecycleTest {
         executor.runAll()
         val s = readSummary("2026-09-24_20-00-00_s1")
         assertTrue(Attention.SUMMARY_FAILED in s.attention)
-        assertEquals("java.lang.IllegalStateException: boom", s.failure!!.exception)
+        assertEquals("java.lang.IllegalStateException", s.failure!!.exception)
     }
 
     /** The screen suspends until it is answered: a listing that throws must still answer. */

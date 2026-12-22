@@ -45,7 +45,9 @@ object SafetyModule {
         val latitude: Double,
         val longitude: Double,
         val timestampMillis: Long,
-    )
+    ) {
+        override fun toString(): String = "CachedLocationFix(timestampMillis=$timestampMillis)"
+    }
 
     @Provides
     @Singleton

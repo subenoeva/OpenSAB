@@ -1,11 +1,15 @@
 package com.opensab.sab.session.crypto
 
+import com.opensab.logging.DeviceAlias
+
 data class SecuritySession(
     val macAddress: String,
     val aesKey: ByteArray,
     val isValidated: Boolean = true,
     val incrementId: Int? = null
 ) {
+    override fun toString(): String = "SecuritySession(${DeviceAlias.of(macAddress)}, isValidated=$isValidated)"
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false

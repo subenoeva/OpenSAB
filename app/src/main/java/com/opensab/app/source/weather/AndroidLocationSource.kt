@@ -200,7 +200,7 @@ class AndroidLocationSource(
                 ?.firstOrNull()
                 ?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
         }.onFailure { cause ->
-            Log.d(cause, "Reverse geocoding failed, the page keeps its second line empty")
+            Log.d("Reverse geocoding failed (%s), the page keeps its second line empty", cause.javaClass.simpleName)
         }.getOrNull()
     }
 

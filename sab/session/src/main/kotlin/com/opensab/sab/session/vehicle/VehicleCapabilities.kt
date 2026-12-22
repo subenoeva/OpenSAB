@@ -1,5 +1,6 @@
 package com.opensab.sab.session.vehicle
 
+import com.opensab.logging.DeviceAlias
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,7 +88,7 @@ class VehicleCapabilitiesHolder {
         // "Starting projection engine loop" in the trace; below it means the frame beat the policy.
         Log.i(
             "Cluster capabilities for %s: display=%s declared=%s color=%s modals=%s measured=%s",
-            vehicle.displayName,
+            DeviceAlias.of(vehicle.macAddress),
             vehicle.clusterDisplay,
             adopted.declaredCapabilities.joinToString(",") { "0x%02X".format(it) },
             adopted.supportsColor,

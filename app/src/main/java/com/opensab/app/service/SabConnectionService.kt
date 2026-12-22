@@ -97,7 +97,7 @@ class SabConnectionService : Service() {
             stopWhenIdle(controller.idle, emergency, foreground, onHeld = ::showCrashAlertText) { startId ->
                 when (val state = controller.state.value) {
                     is SabSessionState.Error ->
-                        Log.w("Session encountered Error: %s, stopping SabConnectionService", state.cause.message)
+                        Log.w("Session encountered Error: %s, stopping SabConnectionService", state.cause.javaClass.simpleName)
                     else ->
                         Log.i("Session is Disconnected, stopping SabConnectionService")
                 }

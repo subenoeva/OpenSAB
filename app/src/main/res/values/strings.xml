@@ -1163,6 +1163,27 @@
     <string name="settings_garage_test_uncertain">Sent, but no answer came back. Check the door before trying again</string>
     <string name="settings_garage_local_network_denied">Allow nearby devices for OpenSAB in Android settings to reach your local network</string>
 
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Show in the cluster menu</string>
+    <string name="settings_garage_root_menu_desc">Adds a Garage entry to choose and trigger your webhooks from the handlebar. It appears once you have an action</string>
+    <string name="settings_hold_down_title">Hold ▼</string>
+    <string name="settings_hold_down_desc">What a long press down does on the handlebar</string>
+    <string name="settings_hold_down_garage_empty">Needs a webhook action. Until you add one, it keeps muting</string>
+    <string name="settings_hold_down_mute_label">Mute</string>
+    <string name="settings_hold_down_garage_label">Garage</string>
+    <string name="settings_hold_down_switch_label">Music / Nav</string>
+    <string name="cluster_header_garage">Garage</string>
+    <string name="cluster_garage_sending">Sending...</string>
+    <string name="cluster_garage_done">Done</string>
+    <string name="cluster_garage_failed">Failed</string>
+    <string name="cluster_garage_uncertain">Check the door</string>
+    <string name="speech_root_garage">Garage</string>
+    <string name="speech_root_garage_help">Press %1$s to choose an action.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Press %1$s to trigger it.</string>
+    <string name="mirror_action_open_garage">Garage</string>
+    <string name="mirror_action_switch_music_navigation">Music / Nav</string>
+
     <!-- Maintenance reminders -->
     <string name="maintenance_title">Maintenance</string>
     <string name="maintenance_hub_desc">Chain, oil, tyres and inspection reminders</string>

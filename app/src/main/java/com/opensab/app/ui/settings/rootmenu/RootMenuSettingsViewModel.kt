@@ -5,7 +5,7 @@ import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.domain.settings.RootMenuRow
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.moved
-import com.opensab.domain.settings.resolveRootMenu
+import com.opensab.domain.settings.rootMenuRows
 import com.opensab.domain.settings.toggled
 import com.opensab.domain.settings.withRootMenu
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +27,7 @@ class RootMenuSettingsViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settingsRepository.settingsFlow.whileSubscribed().collect { settings ->
-                updateState { copy(rows = resolveRootMenu(settings.rootMenuOrder, settings.rootMenuHidden)) }
+                updateState { copy(rows = settings.rootMenuRows()) }
             }
         }
     }
@@ -37,7 +37,11 @@ class RootMenuSettingsViewModel @Inject constructor(
             is RootMenuSettingsUiIntent.Move -> rearrange { it.moved(intent.from, intent.to) }
             is RootMenuSettingsUiIntent.Toggle -> rearrange { it.toggled(intent.entry) }
             RootMenuSettingsUiIntent.Reset -> settingsRepository.updateSettings {
-                it.copy(rootMenuOrder = emptyList(), rootMenuHidden = emptySet())
+                it.copy(
+                    rootMenuOrder = emptyList(),
+                    rootMenuHidden = emptySet(),
+                    garage = it.garage.copy(inRootMenu = false)
+                )
             }
             RootMenuSettingsUiIntent.NavigateBack -> sendEvent(RootMenuSettingsUiEvent.NavigateBack)
         }
@@ -46,7 +50,7 @@ class RootMenuSettingsViewModel @Inject constructor(
     private suspend fun rearrange(change: (List<RootMenuRow>) -> List<RootMenuRow>) {
         updateState { copy(rows = change(rows)) }
         settingsRepository.updateSettings { settings ->
-            val stored = resolveRootMenu(settings.rootMenuOrder, settings.rootMenuHidden)
+            val stored = settings.rootMenuRows()
             val changed = change(stored)
             if (changed == stored) settings else settings.withRootMenu(changed)
         }

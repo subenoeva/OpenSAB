@@ -220,6 +220,8 @@ class PersistenceFormatCompatibilityTest {
             "garage",
             "garage.enabled",
             "garage.actions",
+            "garage.inRootMenu",
+            "holdDownAction",
             "rides.privateZones",
             "rides.distanceUnit",
             "rides.notifyOnSave",

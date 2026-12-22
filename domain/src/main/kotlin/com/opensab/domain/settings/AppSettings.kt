@@ -29,6 +29,9 @@ data class AppSettings(
     val handlebarVolumeControl: Boolean = true,
     val muteAction: MuteAction = MuteAction.PAUSE_MUSIC,
 
+    /** What holding ▼ does. The default is the one it always had: whatever [muteAction] says. */
+    val holdDownAction: HoldDownAction = HoldDownAction.MUTE,
+
     /** Stored as written; [MusicAutoReturn] normalizes it on read, never on write. */
     val musicAutoReturnSeconds: Int = MusicAutoReturn.DEFAULT_SECONDS,
 

@@ -148,6 +148,7 @@ class SessionParticipantsTest {
                 locationGranted = kotlinx.coroutines.flow.MutableStateFlow(false),
                 positionSource = { kotlinx.coroutines.flow.emptyFlow() },
             ),
+            garageActionRunner = com.opensab.cluster.garage.inertGarageRunner(),
         )
 
         return Composition(participants, translators.map { it.name })
@@ -160,7 +161,7 @@ class SessionParticipantsTest {
         assertEquals(
             listOf(
                 "engine", "music", "auto-resume", "auto-pause", "navigation", "call", "weather", "message", "local-ai", "indicators",
-                "known-vehicle", "crash-detection", "garage", "ride"
+                "known-vehicle", "crash-detection", "garage", "garage-actions", "ride"
             ),
             participants.map { it.name }
         )

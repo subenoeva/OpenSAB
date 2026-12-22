@@ -67,8 +67,16 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * Leave it alone on cursors, volume, menus, answering a call and every way out: cancelling,
  * rejecting, hanging up and going back must work whatever the cluster is showing.
  *
- * The comparison is made on the frame, so two choices that render alike count as the same one. If
- * mixing them up matters, the page has to make them read differently.
+ * The comparison is made on the frame, so two choices that render alike count as the same one unless
+ * the action names its [subject]: the very object the press would act on, such as a door, a contact or
+ * a phrase. The press then also needs the subject to equal the one the accepted frame was drawn for.
+ * Set it whenever two objects can read the same, and leave it null when the frame says it all.
+ *
+ * A subject is compared with `equals` and never shown or sent to the cluster. Build it from ids, not
+ * from names, phone numbers or URLs, and return an equal one for as long as the object is the same: a
+ * new instance without `equals` on every [PageProvider.mirror][com.opensab.cluster.PageProvider.mirror]
+ * would drop every press. If the same object can be offered again as a new question, include which
+ * time it is. It only counts on an action that [commits].
  */
 data class MirrorAction(
     val token: MirrorActionToken,
@@ -76,7 +84,8 @@ data class MirrorAction(
     val slot: MirrorSlot,
     val aliases: Set<FunctionId> = emptySet(),
     val enabled: Boolean = true,
-    val commitsHere: Boolean = false
+    val commitsHere: Boolean = false,
+    val subject: Any? = null
 ) {
     val commits: Boolean get() = commitsHere || token in COMMITTING_TOKENS
 }

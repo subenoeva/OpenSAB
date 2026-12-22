@@ -3,6 +3,7 @@ package com.opensab.cluster.garage
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageFailureReason
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.GarageWebhookClient
 import com.opensab.domain.garage.InMemoryGarageSecretStore
@@ -79,7 +80,7 @@ class GarageActionRunnerTest {
 
     @Test
     fun `a refused webhook reports the failure`() = runTest {
-        val runner = runner { _, _ -> GarageTriggerResult.Failure("HTTP 500", 500) }
+        val runner = runner { _, _ -> GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, 500) }
         runner.onSessionStarted(newSession())
 
         runner.fire(door)
@@ -163,7 +164,7 @@ class GarageActionRunnerTest {
 
         runner.onSessionStarted(newSession())
         assertTrue(runner.fire(gate))
-        first.complete(GarageTriggerResult.Failure("late"))
+        first.complete(GarageTriggerResult.Failure(GarageFailureReason.CONNECTION))
         runCurrent()
         assertEquals(GarageRun(gate, GarageRunStatus.DONE), runner.run.value)
     }

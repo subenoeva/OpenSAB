@@ -155,7 +155,13 @@ class BaseStateManager(
     private var interruptingPage: PageProvider? = null
 
     /** A frame of [page] on its way out, written in [hold] and known to the mirror as [token]. */
-    private class Render(val page: PageProvider, val frame: ProjectionFrame, val token: Long, val hold: ScreenHold)
+    private class Render(
+        val page: PageProvider,
+        val frame: ProjectionFrame,
+        val subjects: List<Any>,
+        val token: Long,
+        val hold: ScreenHold
+    )
 
     /** The frame [writerJob] writes next. A newer one takes its place: only the latest is worth writing. */
     private var nextRender: Render? = null
@@ -164,12 +170,13 @@ class BaseStateManager(
     private var writerJob: Job? = null
 
     /**
-     * Content the cluster took for [page] while it was in [hold], and the moment it did, comparable
-     * like [mountedAt].
+     * Content the cluster took for [page] while it was in [hold], what its committing actions were
+     * about, and the moment it did, comparable like [mountedAt].
      */
     private class AcceptedFrame(
         val page: PageProvider,
         val content: ProjectionFrame,
+        val subjects: List<Any>,
         val hold: ScreenHold,
         val since: Long
     )
@@ -482,7 +489,7 @@ class BaseStateManager(
     private fun wasReading(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean =
         accepted?.let {
             it.page === page && it.hold == currentHold?.value && press.pressedAt > it.since &&
-                page.render(MIRROR_REQUEST_ID) == it.content
+                page.render(MIRROR_REQUEST_ID) == it.content && page.mirror().subjects() == it.subjects
         } ?: false
 
     private val isWaitingForReceipt: Boolean
@@ -604,8 +611,9 @@ class BaseStateManager(
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
-        val token = projectionMirror.publishPage(mirrorOf(page), stack.snapshot().map { it.name })
-        nextRender = Render(page, frame, token, hold)
+        val twin = mirrorOf(page)
+        val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name })
+        nextRender = Render(page, frame, twin.subjects(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                 while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -626,14 +634,19 @@ class BaseStateManager(
             .onFailure { Log.w(it, "Could not project page %s", render.page.name) }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()
-            // The same content painted again has been readable all along.
-            accepted = before?.takeIf { it.page === render.page && it.hold == render.hold && it.content == content }
-                ?: AcceptedFrame(render.page, content, render.hold, since = System.nanoTime())
+            // The same content about the same objects, painted again, has been readable all along.
+            accepted = before?.takeIf {
+                it.page === render.page && it.hold == render.hold && it.content == content &&
+                    it.subjects == render.subjects
+            } ?: AcceptedFrame(render.page, content, render.subjects, render.hold, since = System.nanoTime())
         }
         val confirmed = render.hold.grant == ScreenGrant.CONFIRMED
         projectionMirror.publishDelivery(render.token, mirrorDeliveryOf(result, handoverConfirmed = confirmed))
     }
 }
+
+/** What the committing actions of this page are about, for those that say so. */
+private fun MirrorPage.subjects(): List<Any> = actions.filter { it.commits }.mapNotNull { it.subject }
 
 private fun ProjectionFrame.withoutRequestId(): ProjectionFrame = when (this) {
     is ProjectionFrame.LiveScreen -> copy(requestId = MIRROR_REQUEST_ID)

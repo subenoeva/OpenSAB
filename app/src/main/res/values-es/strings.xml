@@ -1036,6 +1036,8 @@
     <string name="settings_garage_deleted_toast">Acción webhook borrada</string>
     <string name="settings_garage_test_success">Webhook ejecutado correctamente</string>
     <string name="settings_garage_test_failed">Error al ejecutar el webhook</string>
+    <string name="settings_garage_test_uncertain">Enviado, pero sin respuesta. Comprueba la puerta antes de volver a intentarlo</string>
+    <string name="settings_garage_local_network_denied">Permite «Dispositivos cercanos» a OpenSAB en los ajustes de Android para llegar a tu red local</string>
 
     <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
     <string name="settings_garage_root_menu_title">Mostrar en el menú del cuadro</string>

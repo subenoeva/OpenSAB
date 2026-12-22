@@ -40,7 +40,8 @@ import kotlin.coroutines.resume
  * and link-local ranges, `.local`/`.lan`/`.home`/`.internal`/`.home.arpa` names and single-label
  * names). Cleartext routes use direct connections and require every resolved address to be local.
  * Redirects are disabled for both schemes, and a request is written at most once per trigger: a
- * webhook may toggle a door, so a lost answer is reported as a failure instead of being resent.
+ * webhook may toggle a door, so a lost answer is reported as [GarageFailureReason.ANSWER_LOST]
+ * instead of being resent.
  * Without [LocalNetworkAccess] a local destination is refused before anything is sent; Android would
  * otherwise let it run into a timeout.
  * Attaches optional `Authorization: Bearer <token>` headers without ever logging the token,
@@ -145,7 +146,8 @@ class OkHttpGarageWebhookClient(
 
                     override fun onFailure(call: Call, e: IOException) {
                         if (!cont.isActive || call.isCanceled()) return
-                        val reason = reasonFor(e)
+                        val sent = call.request().tag(SentMarker::class.java)?.sent?.get() == true
+                        val reason = if (sent) GarageFailureReason.ANSWER_LOST else reasonFor(e)
                         Log.w("Garage action id=%s failed: %s", action.id, reason)
                         cont.resume(GarageTriggerResult.Failure(reason))
                     }
@@ -205,6 +207,7 @@ class OkHttpGarageWebhookClient(
             isLocalNetworkHost(host) && host != "localhost" && host != "::1" &&
                 !(host.startsWith("127.") && IPV4_LITERAL.matches(host))
 
+        /** Why nothing was sent. */
         private fun reasonFor(error: IOException): GarageFailureReason = when (error) {
             is RefusedException -> error.reason
             is UnknownHostException -> GarageFailureReason.HOST_NOT_FOUND

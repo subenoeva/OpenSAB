@@ -424,7 +424,11 @@ class SettingsViewModel @Inject constructor(
             }
             val toast = when (result) {
                 is GarageTriggerResult.Success -> R.string.settings_garage_test_success
-                is GarageTriggerResult.Failure -> R.string.settings_garage_test_failed
+                is GarageTriggerResult.Failure -> if (result.reason == GarageFailureReason.ANSWER_LOST) {
+                    R.string.settings_garage_test_uncertain
+                } else {
+                    R.string.settings_garage_test_failed
+                }
             }
             sendEvent(SettingsUiEvent.ShowToast(toast))
         }

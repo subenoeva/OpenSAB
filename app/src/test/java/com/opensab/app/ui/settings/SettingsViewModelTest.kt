@@ -1571,4 +1571,23 @@ class SettingsViewModelTest {
             assertEquals(1, sent)
         }
     }
+
+    @Test
+    fun garageTestWithALostAnswerTellsTheRiderToCheckTheDoor() = runTest {
+        val action = com.opensab.domain.garage.GarageAction(id = "g1", name = "Gate", url = "https://example.com/hook")
+        val viewModel = createViewModel(
+            settingsRepository = FakeSettingsRepository(
+                AppSettings(garage = com.opensab.domain.garage.GarageSettings(actions = listOf(action)))
+            ),
+            garageWebhookClient = { _, _ ->
+                com.opensab.domain.garage.GarageTriggerResult.Failure(
+                    com.opensab.domain.garage.GarageFailureReason.ANSWER_LOST
+                )
+            },
+        )
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(SettingsUiIntent.TestGarageAction(action))
+            assertEquals(SettingsUiEvent.ShowToast(R.string.settings_garage_test_uncertain), awaitItem())
+        }
+    }
 }

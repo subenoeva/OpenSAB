@@ -449,7 +449,11 @@ class OkHttpGarageWebhookClientTest {
                 )
 
                 assertEquals(GarageTriggerResult.Success(200), client.trigger(action, null))
-                assertTrue("$method", client.trigger(action, null) is GarageTriggerResult.Failure)
+                assertEquals(
+                    "$method",
+                    GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST),
+                    client.trigger(action, null),
+                )
                 assertEquals("$method: two presses", 2, server.requestCount)
             }
         }
@@ -562,5 +566,28 @@ class OkHttpGarageWebhookClientTest {
             bearerToken = null,
         )
         assertEquals(GarageTriggerResult.Failure(GarageFailureReason.LOCAL_NETWORK_DENIED), result)
+    }
+
+    @Test
+    fun onlyFailuresAfterSendingAreUncertain() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+            val impatient = OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build()
+            val action = GarageAction(id = "gate", name = "Gate", url = server.url("/toggle").toString())
+
+            assertEquals(
+                "sent, then silence",
+                GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST),
+                OkHttpGarageWebhookClient(impatient).trigger(action, null),
+            )
+            assertEquals(1, server.requestCount)
+
+            server.shutdown()
+            assertEquals(
+                "refused before sending",
+                GarageTriggerResult.Failure(GarageFailureReason.CONNECTION),
+                OkHttpGarageWebhookClient().trigger(action, null),
+            )
+        }
     }
 }

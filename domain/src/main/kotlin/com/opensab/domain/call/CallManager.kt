@@ -87,14 +87,17 @@ class DefaultCallManager(
 
     /**
      * What this key is about now. **When in doubt, another call**: a press that gets lost can be made
-     * again, and one that reaches somebody else cannot be taken back. The name and the number settle
-     * nothing, least of all when they are hidden.
+     * again, and one that reaches somebody else cannot be taken back. Under a shared key another name or
+     * number is another call, whatever its handles, and the same ones prove nothing: hidden callers
+     * all look alike.
      */
     private fun LiveCall.reposted(parsed: CallInfo, commands: CallCommands): LiveCall {
         val comesInOverIt = call.status == CallStatus.ACTIVE && parsed.status == CallStatus.RINGING
+        val sameCaller = call.callerName == parsed.callerName && call.callerNumber == parsed.callerNumber
         val same = when {
             comesInOverIt -> null
             !keyIsShared -> this
+            !sameCaller -> null
             // The covered one was up, and a call that is up does not go back to ringing.
             else -> listOfNotNull(this, covered.takeIf { parsed.status == CallStatus.ACTIVE })
                 .singleOrNull { commands.hasSameHandlesAs(it.commands) }

@@ -45,7 +45,8 @@ class CallManagerTest {
         key: String = DIALER_KEY,
         callType: Int = 1,
         title: String? = "Laura",
-        commands: CallCommands = CountingCallCommands()
+        commands: CallCommands = CountingCallCommands(),
+        personUri: String? = null
     ) = CallNotificationEvent.Posted(
         notification = CallNotification(
             key = key,
@@ -55,7 +56,7 @@ class CallManagerTest {
             callType = callType,
             title = title,
             personName = null,
-            personUri = null
+            personUri = personUri
         ),
         commands = commands
     )
@@ -508,6 +509,52 @@ class CallManagerTest {
 
         assertFalse(next.isSameCallAs(incoming))
         assertFalse(next.isSameCallAs(covered))
+    }
+
+    /** Handles that a dialler shares between incoming calls do not make two callers one, not even once the name is back. */
+    @Test
+    fun anotherNameOrNumberInASharedNotificationIsAnotherCall() = testScope.runTest {
+        for ((title, uri) in listOf("Marta" to null, "Laura" to "tel:600111222")) {
+            val alike = handles(answer = "answer", decline = "decline")
+            val callManager = manager()
+            callManager.start(backgroundScope)
+            runCurrent()
+            bus.post(ringing(callType = 2, title = null))
+            bus.post(ringing(commands = alike))
+            runCurrent()
+            val first = callManager.activeCall.value!!
+
+            bus.post(ringing(title = title, personUri = uri, commands = alike))
+            runCurrent()
+            val second = callManager.activeCall.value!!
+            bus.post(ringing(commands = alike))
+            runCurrent()
+            val third = callManager.activeCall.value!!
+
+            assertEquals("$title $uri", 3, setOf(first.id, second.id, third.id).size)
+            assertFalse("$title $uri", third.isSameCallAs(first))
+
+            bus.post(CallNotificationEvent.Removed(DIALER_KEY))
+            runCurrent()
+            callManager.stop()
+        }
+    }
+
+    @Test
+    fun aNameFoundLateInANotificationOfOneCallKeepsTheCall() = testScope.runTest {
+        val callManager = manager()
+        callManager.start(backgroundScope)
+        runCurrent()
+        bus.post(ringing(title = null))
+        runCurrent()
+        val unnamed = callManager.activeCall.value!!
+
+        bus.post(ringing(title = "Laura"))
+        runCurrent()
+
+        assertEquals(unnamed.copy(callerName = "Laura"), callManager.activeCall.value)
+
+        callManager.stop()
     }
 
     /** The one it covered is still on, but this notification no longer says how to hang it up. */

@@ -13,6 +13,7 @@ import com.opensab.domain.call.CallCommands
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.DefaultCallManager
+import com.opensab.domain.call.PendingIntentCallCommands
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
@@ -121,6 +122,13 @@ class CallCommandIdentityTest {
         /** Through one notification for every call, that says no more of [who] than [label] and nothing if it is empty. */
         fun ringsInOne(who: String, label: String) = post(who, key = "one", callType = 1, label = label)
         fun talkingInOne(who: String, label: String) = post(who, key = "one", callType = 2, label = label)
+
+        /** The same, from a dialler that answers and rejects whoever is ringing with the same handles. */
+        fun ringsAlike(who: String, label: String) = phone.post(
+            callerName = label,
+            key = "one",
+            commands = PendingIntentCallCommands("answer", "reject", null, fallback = null) { done.add("$it $who") }
+        )
 
         private fun post(name: String, key: String, callType: Int, label: String = name) = phone.post(
             callerName = label,
@@ -457,6 +465,34 @@ class CallCommandIdentityTest {
                     pass(300)
                 },
                 Case("calls again and is shown", key, "$verb $again", "$verb $again") { luisCoversAna(hidden); callsAgain(); pass(300) }
+            )
+        }
+    }
+
+    @Test
+    fun `one notification and the same handles, a press over Luis does nothing to another caller nor to Luis again`() {
+        val again = "Luis again"
+        val luisIsShown: suspend Rig.() -> Unit = {
+            talkingInOne(ANA, "")
+            pass(1_500)
+            ringsAlike(LUIS, LUIS)
+            pass(1_500)
+            assertEquals(LUIS, cluster.reads)
+        }
+        val martaThenLuis: suspend Rig.() -> Unit = { ringsAlike(MARTA, MARTA); pass(5_000); ringsAlike(again, LUIS) }
+        for (key in listOf(FunctionId.BACK, FunctionId.SELECT)) {
+            val verb = if (key == FunctionId.BACK) "reject" else "answer"
+            check(
+                Case("Marta after it", key, null, null, { ringsAlike(MARTA, MARTA) }) { luisIsShown() },
+                Case("Marta and Luis after it", key, null, null, martaThenLuis) { luisIsShown() },
+                Case("Marta and Luis before it, refused", key, null, "$verb $again") {
+                    luisIsShown()
+                    cluster.refuse()
+                    martaThenLuis()
+                    pass(1_500)
+                },
+                Case("Marta and Luis before it, shown", key, "$verb $again", "$verb $again") { luisIsShown(); martaThenLuis(); pass(1_500) },
+                Case("the same Luis", key, "$verb $LUIS", "$verb $LUIS", { ringsAlike(LUIS, LUIS) }) { luisIsShown() }
             )
         }
     }

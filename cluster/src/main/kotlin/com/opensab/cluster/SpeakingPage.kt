@@ -1,7 +1,10 @@
 package com.opensab.cluster
 
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 
 /**
  * A page that says something out loud while it is mounted.
@@ -32,4 +35,41 @@ interface SpeakingPage : PageProvider {
      * mechanism instead of being remembered by a flag.
      */
     val speech: Flow<List<SpeechRequest>>
+
+    /**
+     * [request] with the help that is true now. The help is said after the information, seconds after
+     * the script was written, so it is asked for again right before it sounds: a page whose help
+     * depends on something that can change without a new script answers here.
+     */
+    fun helpNow(request: SpeechRequest): SpeechRequest = request
+
+    /** The rider heard the help of [script]. For a page that has to know whether it still owes it. */
+    fun onHelpHeard(script: List<SpeechRequest>) = Unit
 }
+
+/**
+ * The script of each face of a page that has several. `opened` is true when the face has just come
+ * up and false when only its cursor moved, which is when repeating how the list works is noise.
+ */
+internal fun <S : Any> StateFlow<S>.speakFaces(
+    script: (face: S, opened: Boolean) -> List<SpeechRequest>
+): Flow<List<SpeechRequest>> = flow {
+    var previous: S? = null
+    collect { face ->
+        val opened = previous?.let { it::class != face::class } ?: true
+        previous = face
+        emit(script(face, opened))
+    }
+}
+
+/** What to add to the first row of a list that BACK leaves: one row has nowhere to move. */
+internal fun listHelp(count: Int): SpeechRequest =
+    SpeechRequest.helpOnly(if (count > 1) SpeechHelp.LIST else SpeechHelp.LEAVE)
+
+/** What to add to the first contact of a list, given what BACK does on it. */
+internal fun candidatesHelp(count: Int, listensAgainOnBack: Boolean): SpeechRequest =
+    if (listensAgainOnBack) {
+        SpeechRequest.helpOnly(if (count > 1) SpeechHelp.VOICE_RESULTS else SpeechHelp.VOICE_RESULT)
+    } else {
+        listHelp(count)
+    }

@@ -20,6 +20,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationManager
 import com.opensab.domain.speech.SpeechArg
+import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.speech.SpeechWord
@@ -28,6 +29,7 @@ import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 
 /** Live navigation page pushed when the rider selects the navigation entry of the root menu. */
@@ -44,8 +46,17 @@ class NavigationPageProvider(
     /** Conflated: a second SELECT while the first repeat is still queued replaces it. */
     private val scripts = Channel<List<SpeechRequest>>(Channel.CONFLATED)
 
-    /** Only SELECT speaks: mounting the page is not a request to hear it. */
-    override val speech: Flow<List<SpeechRequest>> = scripts.receiveAsFlow()
+    /** Only SELECT says the maneuver: mounting the page is not a request to hear it, just the help. */
+    override val speech: Flow<List<SpeechRequest>> = scripts.receiveAsFlow().onStart {
+        if (navInstruction.value != null) emit(listOf(SpeechRequest.helpOnly(SpeechHelp.NAVIGATION)))
+    }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.help == SpeechHelp.NAVIGATION && navInstruction.value == null) {
+            SpeechRequest.helpOnly(SpeechHelp.LEAVE)
+        } else {
+            request
+        }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 

@@ -6,6 +6,7 @@ import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.SpeakingPage
 import com.opensab.cluster.WorkingPage
+import com.opensab.cluster.candidatesHelp
 import com.opensab.cluster.clusterLineFor
 import com.opensab.cluster.cueEmitter
 import com.opensab.cluster.message.MessageReplyPageProvider
@@ -18,6 +19,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.speakFaces
 import com.opensab.cluster.spokenFailureFor
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -49,7 +51,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
@@ -132,11 +133,14 @@ class CallDialPageProvider(
      * reads nothing.
      */
     override val speech: Flow<List<SpeechRequest>> = _state
-        .map { face ->
+        .speakFaces { face, opened ->
             when (face) {
                 is DialState.Confirming -> {
                     val name = face.targets.getOrNull(face.index)?.displayName.orEmpty()
-                    listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)))
+                    listOfNotNull(
+                        SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)),
+                        candidatesHelp(face.targets.size, listensAgainOnBack).takeIf { opened }
+                    )
                 }
                 DialState.NothingUnderstood -> listOf(SpeechRequest(SpeechToken.VOICE_NOTHING_UNDERSTOOD))
                 is DialState.Failed -> listOf(SpeechRequest(spokenFailureFor(face.reason, SpeechToken.VOICE_FAILED)))

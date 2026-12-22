@@ -10,6 +10,9 @@ import java.util.Locale
  * three placeholders spoken with two arguments is a defect that only shows up on the bike.
  */
 enum class SpeechToken(val arity: Int) {
+    /** Says nothing of its own: it only carries a [SpeechRequest.help], so it is silent without help. */
+    HELP_ONLY(0),
+
     /** {locality} — "The weather in Vigo" */
     WEATHER_FORECAST_MESSAGE(1),
 
@@ -120,7 +123,7 @@ enum class SpeechToken(val arity: Int) {
     /** The destination search retries on SELECT and leaves on BACK, unlike the other four. */
     NAV_FAILED(0),
 
-    /** No help: the only way out is on the phone, not on any key of this page. */
+    /** Its help only says how to leave: the fix is on the phone, not on any key of this page. */
     VOICE_MIC_NEEDS_APP(0),
     VOICE_NO_MATCH(1),
     CALL_NOT_PLACED(1),
@@ -148,6 +151,42 @@ enum class SpeechToken(val arity: Int) {
 }
 
 /**
+ * Button help that depends on more than the phrase it goes with: the settings, the size of a list,
+ * or a page that has nothing essential to say. Everything else keeps the help of its [SpeechToken].
+ */
+enum class SpeechHelp {
+    /** How to move and open, until the rider has heard it once in the session. */
+    CAROUSEL,
+    /** SELECT opens what the entry shows, and there is nothing else to tell. */
+    OPEN,
+    /** Music and volume with "Handlebar Volume Control" off: up and down do nothing there. */
+    MUSIC_WITHOUT_VOLUME,
+    /** The same key that pauses resumes. */
+    MUSIC_PAUSED,
+    MUSIC_PAUSED_WITHOUT_VOLUME,
+    VOLUME_WITHOUT_ARROWS,
+    VOLUME_MUTED_WITHOUT_ARROWS,
+
+    WEATHER,
+    WEATHER_NO_DATA,
+    NAVIGATION,
+
+    /** BACK leaves, and there is nothing else to tell. */
+    LEAVE,
+    /** Several entries, and BACK leaves. */
+    LIST,
+    /** Several contacts match what was said, and BACK listens again. */
+    VOICE_RESULTS,
+    /** One contact matches what was said, and BACK listens again. */
+    VOICE_RESULT,
+    /** The contact under the cursor gets a message, not a call. */
+    MESSAGE_RECIPIENT,
+
+    /** The cluster did not hand the screen over after connecting. */
+    CLUSTER_KEEPS_SCREEN
+}
+
+/**
  * A phrase named rather than written: the engine cannot see `R`, so the only thing it can get wrong
  * on its own is how many arguments it hands over.
  *
@@ -169,7 +208,9 @@ enum class SpeechToken(val arity: Int) {
 data class SpeechRequest(
     val token: SpeechToken,
     val args: List<SpeechArg> = emptyList(),
-    val locale: Locale? = null
+    val locale: Locale? = null,
+    /** Replaces the help of [token]; null keeps it. */
+    val help: SpeechHelp? = null
 ) {
     init {
         require(args.size == token.arity) {
@@ -179,4 +220,8 @@ data class SpeechRequest(
 
     /** Sugar for the call sites in the engine: it delegates, so there is one arity check, not two. */
     constructor(token: SpeechToken, vararg args: SpeechArg) : this(token, args.toList())
+
+    companion object {
+        fun helpOnly(help: SpeechHelp): SpeechRequest = SpeechRequest(SpeechToken.HELP_ONLY, help = help)
+    }
 }

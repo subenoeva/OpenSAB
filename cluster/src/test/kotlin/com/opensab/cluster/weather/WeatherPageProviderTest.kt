@@ -231,6 +231,17 @@ class WeatherPageProviderTest {
         assertNull(withTimeoutOrNull(1.seconds) { provider.speech.first() })
     }
 
+    @Test
+    fun `a reading that arrives before the help sounds changes the help`() = runTest {
+        val weatherSource = MockWeatherSource()
+        val provider = speakingPage(weatherSource)
+        val help = provider.speech.first().last()
+
+        weatherSource.updateWeather(reading())
+
+        assertEquals(SpeechHelp.WEATHER, provider.helpNow(help).help)
+    }
+
     /** What a call silenced is still owed: not the forecast, which would start over, but the help. */
     @Test
     fun `help nobody heard is offered again, without the forecast`() = runTest {

@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -81,11 +82,17 @@ class PageVoice(
      * Suspends until the whole script has been said, or until the caller is cancelled.
      *
      * @param withHelp false when the rider has already been told what the buttons do here.
+     * @param helpNow brings the help of a request up to date, right before it is said.
      * @param onHelpHeard called when the help was said whole, or when the rider pressed something
-     *   while it was being said. Not when it never started, nor when a call or the page cut it,
-     *   nor when the script had none.
+     *   while it was being said. Not when it never started, the engine refusing it included, nor
+     *   when a call or the page cut it, nor when the script had none.
      */
-    suspend fun say(script: List<SpeechRequest>, withHelp: Boolean = true, onHelpHeard: () -> Unit = {}) {
+    suspend fun say(
+        script: List<SpeechRequest>,
+        withHelp: Boolean = true,
+        helpNow: (SpeechRequest) -> SpeechRequest = { it },
+        onHelpHeard: () -> Unit = {}
+    ) {
         val currentVerbosity = verbosity()
         if (currentVerbosity == VoiceVerbosity.NONE) return
         val helping = withHelp && currentVerbosity == VoiceVerbosity.ADVANCED
@@ -111,18 +118,23 @@ class PageVoice(
         try {
             coroutineScope {
                 val helpJob = launch(start = CoroutineStart.LAZY) {
+                    var refused = false
                     for (request in script) {
                         if (inCall.first()) {
                             interrupted = true
                             return@launch
                         }
-                        val text = resolver.help(request)
+                        val text = resolver.help(helpNow(request))
                         if (!text.isNullOrBlank()) {
-                            ownHelp?.started = true
-                            synthesizer.speak(text)
+                            val sounded = AtomicBoolean()
+                            synthesizer.speak(text) {
+                                sounded.set(true)
+                                ownHelp?.started = true
+                            }
+                            if (!sounded.get()) refused = true
                         }
                     }
-                    if (ownHelp?.started == true) onHelpHeard()
+                    if (ownHelp?.started == true && !refused) onHelpHeard()
                 }
                 ownHelp = Help(helpJob, onHelpHeard)
                 help = ownHelp

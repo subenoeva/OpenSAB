@@ -153,8 +153,11 @@ class RootMenuPageProvider(
         listOf(if (introducing) request.copy(help = SpeechHelp.CAROUSEL) else request)
     }
 
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.help == SpeechHelp.CAROUSEL && items.size > 1) request else speechFor(selectedItem)
+
     override fun onHelpHeard(script: List<SpeechRequest>) {
-        if (script.any { it.help == SpeechHelp.CAROUSEL }) introduced = true
+        if (script.any { it.help == SpeechHelp.CAROUSEL } && items.size > 1) introduced = true
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN

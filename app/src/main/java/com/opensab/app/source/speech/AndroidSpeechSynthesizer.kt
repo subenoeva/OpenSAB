@@ -41,7 +41,7 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
      * With no voice this returns silently and without throwing: the frame is already on the cluster
      * and the speech is only the layer on top of it.
      */
-    override suspend fun speak(text: String, locale: Locale?) {
+    override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit) {
         val engine = engine()
         val language = locale ?: Locale.getDefault()
 
@@ -62,7 +62,7 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
             return
         }
 
-        utter(engine.tts, text)
+        utter(engine.tts, text, onStart)
     }
 
     /** Cuts the voice and leaves the engine bound. */
@@ -100,11 +100,11 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
      * said. Cancelling is a normal end, not a failure: it cuts the voice, so a rider who presses
      * BACK mid-sentence does not hear out a page he has already left.
      */
-    private suspend fun utter(tts: TextToSpeech, text: String) {
+    private suspend fun utter(tts: TextToSpeech, text: String, onStart: () -> Unit) {
         val utteranceId = "opensab-" + utterances.incrementAndGet()
 
         suspendCancellableCoroutine { continuation ->
-            tts.setOnUtteranceProgressListener(progressListener(utteranceId, continuation))
+            tts.setOnUtteranceProgressListener(progressListener(utteranceId, onStart, continuation))
             continuation.invokeOnCancellation {
                 Log.d("Utterance %s was cancelled, cutting the voice", utteranceId)
                 tts.stop()
@@ -121,10 +121,13 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
 
     private fun progressListener(
         utteranceId: String,
+        onVoice: () -> Unit,
         continuation: CancellableContinuation<Unit>
     ): UtteranceProgressListener = object : UtteranceProgressListener() {
 
-        override fun onStart(id: String?) = Unit
+        override fun onStart(id: String?) {
+            if (id == utteranceId) onVoice()
+        }
 
         override fun onDone(id: String?) = finish(id)
 

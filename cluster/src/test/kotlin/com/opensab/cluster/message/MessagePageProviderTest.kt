@@ -587,4 +587,20 @@ class MessagePageProviderTest {
             assertEquals("canReply=$canReply", help, page.speech.first().single().help)
         }
     }
+
+    @Test
+    fun `a reply that stops being possible is not offered when the help sounds`() = runTest {
+        val source = MockMessageSource()
+        source.setMessage(MessageInfo(sender = "Elena", body = "Hi", appName = "WhatsApp"))
+        val canReply = MutableStateFlow(true)
+        val page = MessagePageProvider(
+            source.currentMessage, englishClusterText, source,
+            volumeSource = null, canReply = canReply
+        )
+        val request = page.speech.first().single()
+
+        canReply.value = false
+
+        assertEquals(SpeechHelp.LEAVE, page.helpNow(request).help)
+    }
 }

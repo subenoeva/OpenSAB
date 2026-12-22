@@ -17,6 +17,7 @@ import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -90,6 +91,9 @@ class WeatherPageProvider(
             emit(listOf(helpFor(currentForecast())))
         }
     }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.token == SpeechToken.HELP_ONLY) helpFor(currentForecast()) else request
 
     override fun onHelpHeard(script: List<SpeechRequest>) {
         helpHeard = true

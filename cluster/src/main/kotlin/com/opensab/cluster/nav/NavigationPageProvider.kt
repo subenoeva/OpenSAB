@@ -50,6 +50,13 @@ class NavigationPageProvider(
         if (navInstruction.value != null) emit(listOf(SpeechRequest.helpOnly(SpeechHelp.NAVIGATION)))
     }
 
+    override fun helpNow(request: SpeechRequest): SpeechRequest =
+        if (request.help == SpeechHelp.NAVIGATION && navInstruction.value == null) {
+            SpeechRequest.helpOnly(SpeechHelp.LEAVE)
+        } else {
+            request
+        }
+
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
     override fun render(requestId: Int): ProjectionFrame {

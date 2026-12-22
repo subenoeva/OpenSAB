@@ -42,10 +42,14 @@ class VolumePageProvider(
 
     override val name: String = "VolumePage"
 
-    override val speech: Flow<List<SpeechRequest>> = flow {
+    override val speech: Flow<List<SpeechRequest>> = flow { emit(listOf(levelRequest())) }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = levelRequest()
+
+    private fun levelRequest(): SpeechRequest {
         val state = volumeLevel.value
         val arrowsWork = volumeControl.value
-        val request = if (state.isMuted) {
+        return if (state.isMuted) {
             SpeechRequest(
                 SpeechToken.VOLUME_MUTED,
                 help = if (arrowsWork) null else SpeechHelp.VOLUME_MUTED_WITHOUT_ARROWS
@@ -57,7 +61,6 @@ class VolumePageProvider(
                 help = if (arrowsWork) null else SpeechHelp.VOLUME_WITHOUT_ARROWS
             )
         }
-        emit(listOf(request))
     }
 
     private val _cues = cueEmitter()

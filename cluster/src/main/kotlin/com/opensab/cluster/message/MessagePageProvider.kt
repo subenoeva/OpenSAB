@@ -98,10 +98,14 @@ class MessagePageProvider(
                     token = if (summary != null) SpeechToken.MESSAGE_READ_SUMMARY else SpeechToken.MESSAGE_READ,
                     args = listOf(SpeechArg.Text(spokenBody)),
                     locale = voiceLocaleFor(spokenBody),
-                    help = if (canReply.value) null else SpeechHelp.LEAVE
+                    help = replyHelp()
                 )
             )
         }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = request.copy(help = replyHelp())
+
+    private fun replyHelp(): SpeechHelp? = if (canReplyNow()) null else SpeechHelp.LEAVE
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
 

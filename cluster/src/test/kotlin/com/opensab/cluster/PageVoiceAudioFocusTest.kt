@@ -137,7 +137,7 @@ class PageVoiceAudioFocusTest {
     fun olderSpeechCannotReleaseNewerLease() = runTest {
         val focus = RecordingAudioFocus()
         val synth = object : SpeechSynthesizer by MockSpeechSynthesizer() {
-            override suspend fun speak(text: String, locale: java.util.Locale?) = awaitCancellation()
+            override suspend fun speak(text: String, locale: java.util.Locale?, onStart: () -> Unit) = awaitCancellation()
         }
         val voice = PageVoice(naming, synth, focus, { VoiceVerbosity.STANDARD }, flowOf(false), sessionScope = backgroundScope)
         val first = backgroundScope.launch { voice.say(listOf(header)) }

@@ -36,6 +36,13 @@ interface SpeakingPage : PageProvider {
      */
     val speech: Flow<List<SpeechRequest>>
 
+    /**
+     * [request] with the help that is true now. The help is said after the information, seconds after
+     * the script was written, so it is asked for again right before it sounds: a page whose help
+     * depends on something that can change without a new script answers here.
+     */
+    fun helpNow(request: SpeechRequest): SpeechRequest = request
+
     /** The rider heard the help of [script]. For a page that has to know whether it still owes it. */
     fun onHelpHeard(script: List<SpeechRequest>) = Unit
 }

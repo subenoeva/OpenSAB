@@ -497,7 +497,7 @@ class BaseStateManager(
             speechJob = if (page is SpeakingPage && pageVoice != null) {
                 s.launch {
                     page.speech.collectLatest { script ->
-                        pageVoice.say(script, withHelp = !helpGiven) {
+                        pageVoice.say(script, withHelp = !helpGiven, helpNow = page::helpNow) {
                             if (!interrupting) guidedPage = page
                             page.onHelpHeard(script)
                         }

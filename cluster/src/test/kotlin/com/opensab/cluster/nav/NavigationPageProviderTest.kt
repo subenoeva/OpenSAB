@@ -354,6 +354,18 @@ class NavigationPageProviderTest {
 
     /** Mounting the page is not a request to hear the maneuver: it only explains the buttons. */
     @Test
+    fun `guidance that ends before the help sounds leaves only the way out`() = runTest {
+        val navManager = RecordingNavigationManager()
+        navManager.updateInstruction(NavInstruction("250 m", "Calle Mayor", "250 m", ManeuverType.TURN_LEFT))
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val help = provider.speech.first().single()
+
+        navManager.updateInstruction(null)
+
+        assertEquals(SpeechHelp.LEAVE, provider.helpNow(help).help)
+    }
+
+    @Test
     fun `mounting the page only offers help`() = runTest {
         val navManager = RecordingNavigationManager()
         navManager.updateInstruction(

@@ -459,4 +459,16 @@ class VolumePageProviderTest {
             assertEquals("control=$control muted=$muted", help, page.speech.first().single().help)
         }
     }
+
+    @Test
+    fun `muting on the phone before the help sounds changes the help`() = runTest {
+        val source = RecordingVolumeSource()
+        source.state.value = VolumeLevel(percent = 40, isMuted = false)
+        val page = VolumePageProvider(source.level, englishClusterText, MutableStateFlow(true), source)
+        val request = page.speech.first().single()
+
+        source.state.value = VolumeLevel(percent = 40, isMuted = true)
+
+        assertEquals(SpeechToken.VOLUME_MUTED, page.helpNow(request).token)
+    }
 }

@@ -30,6 +30,8 @@ import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -59,18 +61,34 @@ class GuidedVoiceTest {
             if (request.token == SpeechToken.NAV_MANEUVER) null else "?" + (request.help?.name ?: request.token.name)
     }
 
-    /** Stays on the phrases in [endless] until they are cut. */
+    /**
+     * Stays on the phrases in [endless] until they are cut or [finish] is called. Those in [refused]
+     * never sound, and those in [starting] wait for an engine that is not ready.
+     */
     private class HoldingSynthesizer(var endless: (String) -> Boolean = { false }) : SpeechSynthesizer {
         val said = mutableListOf<String>()
         val cut = mutableListOf<String>()
+        var refused: (String) -> Boolean = { false }
+        var starting: (String) -> Boolean = { false }
+        private var end = CompletableDeferred<Unit>()
 
-        override suspend fun speak(text: String, locale: Locale?) {
+        fun finish() {
+            endless = { false }
+            end.complete(Unit)
+        }
+
+        override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit) {
+            if (refused(text)) return
+            if (starting(text)) awaitCancellation()
             said += text
+            onStart()
             if (!endless(text)) return
+            end = CompletableDeferred()
             try {
-                awaitCancellation()
-            } finally {
+                end.await()
+            } catch (e: CancellationException) {
                 cut += text
+                throw e
             }
         }
 
@@ -98,6 +116,9 @@ class GuidedVoiceTest {
         val inCall = MutableStateFlow(false)
         val music = MutableStateFlow(MusicState(status = PlaybackStatus.PLAYING))
         val call = MutableStateFlow<CallInfo?>(null)
+        val instruction = MutableStateFlow<NavInstruction?>(
+            NavInstruction("300 m", "Main St", "300 m", ManeuverType.UNKNOWN)
+        )
         private val projector = RecordingScreenProjector()
         private val stub = StubPageProvider("stub", LiveScreenPresets.idle(1))
 
@@ -129,7 +150,7 @@ class GuidedVoiceTest {
                                 musicManager = null
                             )
                             RootMenuItem.NAVIGATION -> NavigationPageProvider(
-                                navInstruction = MutableStateFlow(NavInstruction("300 m", "Main St", "300 m", ManeuverType.UNKNOWN)),
+                                navInstruction = instruction,
                                 copy = englishClusterText,
                                 navigationManager = null,
                                 volumeSource = null
@@ -510,6 +531,70 @@ class GuidedVoiceTest {
     }
 
     @Test
+    fun `music that stops or starts before the help sounds changes what the help says`() = testScope.runTest {
+        val changes = mapOf(
+            (PlaybackStatus.PLAYING to PlaybackStatus.PAUSED) to "?MUSIC_PAUSED",
+            (PlaybackStatus.PAUSED to PlaybackStatus.PLAYING) to "?MUSIC_LIVE"
+        )
+        for ((change, help) in changes) {
+            val rig = rig()
+            rig.voice.endless = { it == "MUSIC_LIVE" }
+            rig.music.value = MusicState(status = change.first)
+            rig.openMusic()
+
+            rig.music.value = MusicState(status = change.second)
+            rig.voice.finish()
+
+            assertEquals(listOf("MUSIC_LIVE", help), rig.voice.said)
+        }
+    }
+
+    @Test
+    fun `a carousel entry that changes before its help sounds says what it opens now`() = testScope.runTest {
+        val rig = rig()
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.input.press(FunctionId.NEXT)
+        rig.voice.said.clear()
+        rig.voice.endless = { it == "ROOT_CALL" }
+
+        rig.input.press(FunctionId.NEXT)
+        rig.call.value = CallInfo(callerName = "Ana", callerNumber = "", status = CallStatus.RINGING)
+        rig.voice.finish()
+
+        assertEquals(listOf("ROOT_CALL", "?OPEN"), rig.voice.said)
+    }
+
+    @Test
+    fun `help the engine refuses is still owed`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.refused = { it == "?CAROUSEL" || it == "?CLUSTER_KEEPS_SCREEN" }
+        rig.mirror.publishGrantOverdue()
+        rig.claims.page.value = rig.callPage()
+        rig.voice.refused = { it == "?CAROUSEL" }
+        rig.claims.page.value = null
+        assertEquals(listOf("?CLUSTER_KEEPS_SCREEN"), rig.voice.takeSaid())
+
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.voice.refused = { false }
+        rig.voice.said.clear()
+        rig.input.press(FunctionId.NEXT)
+        assertEquals(listOf("ROOT_NAVIGATION", "?CAROUSEL"), rig.voice.said)
+    }
+
+    @Test
+    fun `a press while the engine is not ready does not count the help as heard`() = testScope.runTest {
+        val rig = rig()
+        rig.voice.starting = { it == "?CAROUSEL" }
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+        rig.voice.starting = { false }
+        rig.voice.said.clear()
+
+        rig.input.press(FunctionId.NEXT)
+
+        assertEquals(listOf("ROOT_NAVIGATION", "?CAROUSEL"), rig.voice.said)
+    }
+
+    @Test
     fun `a carousel of one entry does not offer to move`() = testScope.runTest {
         val rig = rig(entries = MutableStateFlow(listOf(RootMenuEntry.MUSIC)))
 
@@ -547,7 +632,7 @@ class GuidedVoiceTest {
         val voice = PageVoice(
             resolver = NamingResolver,
             synthesizer = object : SpeechSynthesizer {
-                override suspend fun speak(text: String, locale: Locale?) { locales += locale }
+                override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit) { locales += locale }
                 override fun stop() = Unit
             },
             audioFocus = RecordingAudioFocus(),

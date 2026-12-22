@@ -65,13 +65,17 @@ class MusicPageProvider(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    override val speech: Flow<List<SpeechRequest>> = flow {
+    override val speech: Flow<List<SpeechRequest>> = flow { emit(listOf(liveRequest())) }
+
+    override fun helpNow(request: SpeechRequest): SpeechRequest = liveRequest()
+
+    private fun liveRequest(): SpeechRequest {
         val playing = musicState.value.status == PlaybackStatus.PLAYING
         val help = when {
             volumeControl.value -> if (playing) null else SpeechHelp.MUSIC_PAUSED
             else -> if (playing) SpeechHelp.MUSIC_WITHOUT_VOLUME else SpeechHelp.MUSIC_PAUSED_WITHOUT_VOLUME
         }
-        emit(listOf(SpeechRequest(SpeechToken.MUSIC_LIVE, help = help)))
+        return SpeechRequest(SpeechToken.MUSIC_LIVE, help = help)
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN

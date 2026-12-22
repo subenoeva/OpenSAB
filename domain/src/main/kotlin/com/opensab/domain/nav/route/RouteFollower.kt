@@ -32,7 +32,9 @@ data class RouteGuidance(
     val bearingDegrees: Double,
     val pointName: String? = null,
     val toEnd: Boolean = false,
-)
+) {
+    override fun toString(): String = "RouteGuidance(status=$status, distanceMeters=$distanceMeters, toEnd=$toEnd)"
+}
 
 /** Turns fixes into guidance along one route. Keeps the progress, so it lives as long as the route does. */
 interface RouteFollower {

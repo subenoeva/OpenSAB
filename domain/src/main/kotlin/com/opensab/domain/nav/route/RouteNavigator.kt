@@ -42,7 +42,9 @@ enum class RoutePhase {
 }
 
 /** What the phone shows about the chosen route. */
-data class RouteFollowState(val phase: RoutePhase = RoutePhase.NONE, val routeName: String? = null, val guidance: RouteGuidance? = null)
+data class RouteFollowState(val phase: RoutePhase = RoutePhase.NONE, val routeName: String? = null, val guidance: RouteGuidance? = null) {
+    override fun toString(): String = "RouteFollowState(phase=$phase, guidance=$guidance)"
+}
 
 /**
  * Follows the chosen route while a motorcycle is connected.

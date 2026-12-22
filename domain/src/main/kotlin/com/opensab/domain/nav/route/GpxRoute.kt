@@ -3,7 +3,9 @@ package com.opensab.domain.nav.route
 import com.opensab.domain.geo.GeoMath
 import com.opensab.domain.geo.LatLon
 
-data class RoutePoint(val position: LatLon, val name: String? = null)
+data class RoutePoint(val position: LatLon, val name: String? = null) {
+    override fun toString(): String = "RoutePoint(redacted)"
+}
 
 enum class RouteKind {
     /** A dense line that follows the road: the rider can be on it, off it or riding it backwards. */
@@ -24,7 +26,9 @@ data class GpxRoute(
     val kind: RouteKind,
     val points: List<RoutePoint>,
     val waypoints: List<RoutePoint> = emptyList(),
-)
+) {
+    override fun toString(): String = "GpxRoute(kind=$kind, points=${points.size}, waypoints=${waypoints.size})"
+}
 
 /** What a phone's GPS tells apart while riding: points closer than this need a bend between them to be worth showing. */
 internal const val RESOLUTION_METERS = 40.0

@@ -1,11 +1,15 @@
 package com.opensab.app.ui.settings
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.filled.Garage
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.HoldDownAction
 
 @Composable
 internal fun DisplaySection(
@@ -47,6 +51,35 @@ internal fun DisplaySection(
             ),
             subtitle = stringResource(R.string.settings_root_menu_desc),
             onClick = { onIntent(SettingsUiIntent.OpenRootMenu) }
+        )
+        val garageHasNothingToOpen =
+            settings.holdDownAction == HoldDownAction.GARAGE && settings.garage.actions.isEmpty()
+        SettingsSegmentedTabSelector(
+            title = stringResource(R.string.settings_hold_down_title),
+            subtitle = stringResource(
+                if (garageHasNothingToOpen) R.string.settings_hold_down_garage_empty
+                else R.string.settings_hold_down_desc
+            ),
+            options = HoldDownAction.entries,
+            selected = settings.holdDownAction,
+            optionLabel = { action ->
+                when (action) {
+                    HoldDownAction.MUTE -> stringResource(R.string.settings_hold_down_mute_label)
+                    HoldDownAction.GARAGE -> stringResource(R.string.settings_hold_down_garage_label)
+                    HoldDownAction.SWITCH_MUSIC_NAVIGATION ->
+                        stringResource(R.string.settings_hold_down_switch_label)
+                }
+            },
+            optionIcon = { action ->
+                when (action) {
+                    HoldDownAction.MUTE -> Icons.AutoMirrored.Filled.VolumeOff
+                    HoldDownAction.GARAGE -> Icons.Default.Garage
+                    HoldDownAction.SWITCH_MUSIC_NAVIGATION -> Icons.Default.SwapHoriz
+                }
+            },
+            onSelect = { action ->
+                onIntent(SettingsUiIntent.UpdateSettings { it.copy(holdDownAction = action) })
+            }
         )
         SettingsValueSelectorItem(
             title = stringResource(R.string.settings_theme_title),

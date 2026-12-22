@@ -25,8 +25,13 @@ class PolicyScreenProjector(
     override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> =
         delegate.updateBaseScreen(policy.adapt(frame, holder.state.value))
 
-    override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> =
-        delegate.postPopUp(
-            popUp.copy(message = policy.sanitizeMessage(popUp.message, holder.state.value))
+    override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> {
+        val caps = holder.state.value
+        return delegate.postPopUp(
+            popUp.copy(
+                message = policy.sanitizeMessage(popUp.message, caps),
+                iconVisible = policy.paintsPopUpIcon(popUp.icon, caps)
+            )
         )
+    }
 }

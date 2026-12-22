@@ -1,9 +1,15 @@
 package com.opensab.app.ui.riding
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -28,6 +34,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import org.junit.Assert.assertEquals
@@ -48,9 +55,31 @@ class RidingInputTest {
     private val intents = mutableListOf<RidingModeUiIntent>()
     private var state by mutableStateOf(RidingModeUiState())
 
+    /** When the finger went down, and the moments the orders say they were made. */
+    private var downAt = 0L
+    private val moments = mutableListOf<Long>()
+
+    private fun record(intent: RidingModeUiIntent) {
+        when (intent) {
+            is RidingModeUiIntent.Press -> moments += intent.pressedAt
+            is RidingModeUiIntent.Select -> moments += intent.pressedAt
+            else -> Unit
+        }
+        intents += intent.undated()
+    }
+
     private fun show(initial: RidingModeUiState) {
         state = initial
-        composeTestRule.setContent { RidingModeScreen(state = state, onIntent = { intents += it }) }
+        composeTestRule.setContent {
+            Box(Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial).changes
+                            .firstOrNull { it.changedToDown() }?.let { downAt = it.uptimeMillis * 1_000_000 }
+                    }
+                }
+            }) { RidingModeScreen(state = state, onIntent = ::record) }
+        }
     }
 
     private fun live(
@@ -101,7 +130,34 @@ class RidingInputTest {
         state = live(action(MirrorActionToken.OPEN), renderToken = 2)
         pad(R.string.mirror_action_open).performTouchInput { up() }
 
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 2)), intents)
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 2, 0L)), intents)
+    }
+
+    /** What was on the dash when the finger lifted is not what the rider had read. */
+    @Test
+    fun everyButtonIsDatedByTheFingerGoingDown() {
+        val call = MirrorContent.Call("Alice", "1", CallStatus.ACTIVE)
+        val menu = MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        val hangUp = action(MirrorActionToken.HANG_UP)
+        show(live(action(MirrorActionToken.DISMISS), menu))
+        fun held(node: SemanticsNodeInteraction, millis: Long) {
+            node.performTouchInput { down(center) }
+            composeTestRule.mainClock.advanceTimeBy(millis)
+            Thread.sleep(millis)
+            composeTestRule.waitForIdle()
+            node.performTouchInput { up() }
+            composeTestRule.waitForIdle()
+            assertEquals("$intents", listOf(downAt), moments)
+            moments.clear()
+        }
+
+        held(pad(R.string.mirror_action_dismiss), 300)
+        held(composeTestRule.onNodeWithContentDescription(context.getString(R.string.mirror_action_open_root_menu)), 300)
+        state = live(action(MirrorActionToken.OPEN), content = items(0), renderToken = 2)
+        held(composeTestRule.onNodeWithText("Second"), 300)
+        state = live(hangUp, content = call, renderToken = 3)
+        held(composeTestRule.onNodeWithContentDescription(context.getString(R.string.riding_hold_hang_up)), HOLD_MILLIS + 200)
+        assertEquals(4, intents.size)
     }
 
     @Test
@@ -142,7 +198,7 @@ class RidingInputTest {
 
         Espresso.pressBack()
 
-        assertEquals(listOf(RidingModeUiIntent.Back), intents)
+        assertEquals(listOf(RidingModeUiIntent.Back(0L)), intents)
     }
 
     @Test
@@ -238,4 +294,12 @@ class RidingInputTest {
         composeTestRule.onNode(hasText("First") and hasClickAction()).assertIsNotEnabled()
         assertEquals(emptyList<RidingModeUiIntent>(), intents)
     }
+}
+
+/** The same order without its moment, which no test can guess. */
+internal fun RidingModeUiIntent.undated(): RidingModeUiIntent = when (this) {
+    is RidingModeUiIntent.Press -> copy(pressedAt = 0L)
+    is RidingModeUiIntent.Select -> copy(pressedAt = 0L)
+    is RidingModeUiIntent.Back -> copy(pressedAt = 0L)
+    else -> this
 }

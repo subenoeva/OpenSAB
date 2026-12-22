@@ -6,9 +6,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.TouchInstant
 import com.opensab.app.ui.common.openSabBorder
+import com.opensab.app.ui.common.touchInstant
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorForecastHour
@@ -72,7 +74,7 @@ import java.util.Date
 internal fun RidingPage(
     page: MirrorPage,
     canTapEntry: (Int) -> Boolean,
-    onTapEntry: (Int) -> Unit,
+    onTapEntry: (index: Int, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = page.accent.toComposeColor()
@@ -142,7 +144,7 @@ internal fun RidingPage(
 private fun EntryList(
     items: MirrorContent.Items,
     canTap: (Int) -> Boolean,
-    onTap: (Int) -> Unit,
+    onTap: (index: Int, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -172,7 +174,7 @@ private fun EntryList(
                             enabled = canTap(index),
                             height = if (active) rows.focused else rows.folded,
                             maxLines = if (compact) 1 else 2,
-                            onTap = { onTap(index) }
+                            onTap = { pressedAt -> onTap(index, pressedAt) }
                         )
                     }
                 }
@@ -205,16 +207,24 @@ private fun TurnList(icon: ImageVector, @StringRes label: Int, enabled: Boolean,
 }
 
 @Composable
-private fun Entry(entry: MirrorItem, active: Boolean, enabled: Boolean, height: Dp, maxLines: Int, onTap: () -> Unit) {
+private fun Entry(
+    entry: MirrorItem,
+    active: Boolean,
+    enabled: Boolean,
+    height: Dp,
+    maxLines: Int,
+    onTap: (pressedAt: Long) -> Unit
+) {
+    val touch = remember { TouchInstant() }
     val accent = entry.accent.toComposeColor()
     Surface(
-        onClick = onTap,
+        onClick = { onTap(touch.ofThisClick()) },
         enabled = enabled,
         shape = OpenSabShapes.Card,
         color = if (active) accent.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (active) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else openSabBorder(),
-        modifier = Modifier.fillMaxWidth().height(height).semantics { selected = active }
+        modifier = Modifier.fillMaxWidth().height(height).touchInstant(touch).semantics { selected = active }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),

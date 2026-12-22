@@ -25,6 +25,7 @@ import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
+import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
@@ -132,12 +133,30 @@ class RidingModeViewModelTest {
         input.enterMode(DashboardMode.SAB_MODE)
         val token = mount(open, content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token))
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
         assertEquals(listOf(2), input.injectedSelections)
+    }
+
+    /** The intent queues behind whatever this ViewModel is doing, and the finger does not wait. */
+    @Test
+    fun `an order is dated by the finger and not by its delivery`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        val back = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT)
+        val token = mount(open, back, content = items)
+
+        input.events.test {
+            viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+            assertEquals(7L, (awaitItem() as HandlebarEvent.ButtonPressed).pressedAt)
+            viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 8L))
+            assertEquals(8L, (awaitItem() as HandlebarEvent.ItemSelected).pressedAt)
+            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 9L))
+            assertEquals(9L, (awaitItem() as HandlebarEvent.ButtonPressed).pressedAt)
+        }
     }
 
     @Test
@@ -147,8 +166,8 @@ class RidingModeViewModelTest {
         val old = mount(open, content = items)
         mount(open, content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old))
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -160,10 +179,10 @@ class RidingModeViewModelTest {
         input.enterMode(DashboardMode.SAB_MODE)
         val token = mount(open.copy(enabled = false), content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 3, renderToken = token))
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 3, renderToken = token, pressedAt = 7L))
         mirror.publishPopUp(MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList()))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token))
+        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -176,7 +195,7 @@ class RidingModeViewModelTest {
         val token = mount(open)
         session.value = SabSessionState.Disconnected
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token))
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -189,7 +208,7 @@ class RidingModeViewModelTest {
         crash.startCountdown()
 
         for (purpose in listOf(MirrorPurpose.TriggerGarage("a"), MirrorPurpose.CancelCrash)) {
-            viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose))))
+            viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose)), pressedAt = 7L))
         }
         runCurrent()
 
@@ -205,7 +224,7 @@ class RidingModeViewModelTest {
         mount(open.copy(token = MirrorActionToken.DISMISS, purpose = MirrorPurpose.CancelCrash))
 
         viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back)
+            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
             runCurrent()
             expectNoEvents()
         }
@@ -222,7 +241,7 @@ class RidingModeViewModelTest {
         session.value = SabSessionState.Disconnected
 
         viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back)
+            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
             runCurrent()
             expectNoEvents()
         }
@@ -314,7 +333,7 @@ class RidingModeViewModelTest {
         mount(MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT))
 
         viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back)
+            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
             runCurrent()
 
             expectNoEvents()
@@ -328,7 +347,7 @@ class RidingModeViewModelTest {
         mount(trail = listOf("RootMenu"))
 
         viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Back)
+            viewModel.sendIntent(RidingModeUiIntent.Back(pressedAt = 7L))
 
             assertEquals(RidingModeUiEvent.Close, awaitItem())
             assertEquals(emptyList<FunctionId>(), input.injectedPresses)

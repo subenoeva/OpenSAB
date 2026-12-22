@@ -96,6 +96,7 @@ class GaragePromptPageProvider(
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
                     enabled = waiting,
+                    commitsHere = true,
                     purpose = MirrorPurpose.TriggerGarage(controller.activePrompt.value?.action?.id.orEmpty()),
                 ),
                 MirrorAction(

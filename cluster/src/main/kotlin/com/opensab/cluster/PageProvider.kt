@@ -30,6 +30,15 @@ interface PageProvider {
 
     fun render(requestId: Int): ProjectionFrame
 
+    /**
+     * What [functionId] does, decided on the state the page holds **now**, which the cluster may not
+     * be showing yet: a frame takes time to be accepted and can be rejected.
+     *
+     * A page does not check that itself. If the press sends, calls, opens or otherwise commits the
+     * rider to what they read, its action in [mirror] says so (`MirrorAction.commits`), and then the engine only
+     * calls this once the cluster has accepted what [render] returns. That needs [render] to depend
+     * on nothing but the state of the page.
+     */
     fun onInput(functionId: FunctionId): NavigationAction
 
     /**

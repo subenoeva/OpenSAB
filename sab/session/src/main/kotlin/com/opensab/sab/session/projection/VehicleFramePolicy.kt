@@ -1,6 +1,7 @@
 package com.opensab.sab.session.projection
 
 import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.session.vehicle.VehicleCapabilities
 
@@ -18,8 +19,10 @@ class VehicleFramePolicy(
     fun adapt(frame: ProjectionFrame, caps: VehicleCapabilities): ProjectionFrame = when (frame) {
         is ProjectionFrame.LiveScreen -> {
             val header = frame.headerText.sanitized(caps)
-            val line1 = frame.contentTextLine1.sanitized(caps)
-            val line2 = frame.contentTextLine2.sanitized(caps)
+            val lines = contentLines(
+                frame.contentTextLine1.sanitized(caps), frame.contentTextColorIdLine1,
+                frame.contentTextLine2.sanitized(caps), frame.contentTextColorIdLine2
+            )
             frame.copy(
                 headerBgColorId = caps.background(frame.headerBgColorId),
                 headerText = header,
@@ -35,17 +38,19 @@ class VehicleFramePolicy(
                 rightActionBgColorId = caps.background(frame.rightActionBgColorId),
                 contentBgColorId = caps.background(frame.contentBgColorId),
                 contentIconTintColorId = caps.foreground(frame.contentIconTintColorId),
-                contentTextLine1 = line1,
-                contentTextColorIdLine1 = caps.pair(frame.contentTextColorIdLine1, line1),
-                contentTextLine2 = line2,
-                contentTextColorIdLine2 = caps.pair(frame.contentTextColorIdLine2, line2)
+                contentTextLine1 = lines.first,
+                contentTextColorIdLine1 = caps.pair(lines.firstColor, lines.first),
+                contentTextLine2 = lines.second,
+                contentTextColorIdLine2 = caps.pair(lines.secondColor, lines.second)
             )
         }
 
         is ProjectionFrame.MenuScreen -> {
             val header = frame.headerText.sanitized(caps)
-            val line1 = frame.contentTextLine1.sanitized(caps)
-            val line2 = frame.contentTextLine2.sanitized(caps)
+            val lines = contentLines(
+                frame.contentTextLine1.sanitized(caps), frame.contentTextColorIdLine1,
+                frame.contentTextLine2.sanitized(caps), frame.contentTextColorIdLine2
+            )
             frame.copy(
                 headerBgColorId = caps.background(frame.headerBgColorId),
                 headerText = header,
@@ -56,18 +61,20 @@ class VehicleFramePolicy(
                 leftActionIconTintColorId = caps.foreground(frame.leftActionIconTintColorId),
                 rightActionIconTintColorId = caps.foreground(frame.rightActionIconTintColorId),
                 contentIconTintColorId = caps.foreground(frame.contentIconTintColorId),
-                contentTextLine1 = line1,
-                contentTextColorIdLine1 = caps.pair(frame.contentTextColorIdLine1, line1),
-                contentTextLine2 = line2,
-                contentTextColorIdLine2 = caps.pair(frame.contentTextColorIdLine2, line2)
+                contentTextLine1 = lines.first,
+                contentTextColorIdLine1 = caps.pair(lines.firstColor, lines.first),
+                contentTextLine2 = lines.second,
+                contentTextColorIdLine2 = caps.pair(lines.secondColor, lines.second)
             )
         }
 
         is ProjectionFrame.PopUp -> {
             val text = frame.text.sanitized(caps)
+            val paintsIcon = paintsPopUpIcon(frame.iconId, caps)
             frame.copy(
                 bgColorId = caps.background(frame.bgColorId),
-                iconTintColorId = caps.foreground(frame.iconTintColorId),
+                iconId = if (paintsIcon) frame.iconId else IconId.IC_NONE,
+                iconTintColorId = if (paintsIcon) caps.foreground(frame.iconTintColorId) else null,
                 text = text,
                 textColorId = caps.pair(frame.textColorId, text),
                 leftActionIconTintColorId = caps.foreground(frame.leftActionIconTintColorId),
@@ -87,12 +94,35 @@ class VehicleFramePolicy(
         is ProjectionFrame.RequestSabMode -> frame
     }
 
-    /** Folds the plain message of a queued popup, which never reaches [adapt] as a frame. */
+    /** Also called for the plain message of a queued popup, which never reaches [adapt] as a frame. */
     fun sanitizeMessage(message: String, caps: VehicleCapabilities): String =
-        sanitizer.sanitize(message, caps.segmentDisplay)
+        if (caps.measured != null) MeasuredGlyphs.adapt(message)
+        else sanitizer.sanitize(message, caps.segmentDisplay)
+
+    /** Whether the popup slot draws [icon]. A cluster nobody has measured gets the benefit of the doubt. */
+    fun paintsPopUpIcon(icon: IconId, caps: VehicleCapabilities): Boolean =
+        caps.measured?.let { icon.id in it.popUpIconIds } ?: true
 
     private fun String?.sanitized(caps: VehicleCapabilities): String? =
-        this?.let { sanitizer.sanitize(it, caps.segmentDisplay) }
+        this?.let { sanitizeMessage(it, caps) }
+
+    private class ContentLines(
+        val first: String?,
+        val firstColor: ColorId?,
+        val second: String?,
+        val secondColor: ColorId?
+    )
+
+    /**
+     * Moves a second line that has no first one above it into the first.
+     *
+     * A cluster rejects the whole screen otherwise, and the rider is left looking at the previous
+     * page. This one does not wait for a measured cluster: nothing is lost by sending the same text
+     * one line higher, and a rejected screen loses all of it.
+     */
+    private fun contentLines(first: String?, firstColor: ColorId?, second: String?, secondColor: ColorId?) =
+        if (first.isNullOrEmpty() && !second.isNullOrEmpty()) ContentLines(second, secondColor, null, null)
+        else ContentLines(first, firstColor, second, secondColor)
 
     /**
      * A segment cluster has no palette, so every id collapses onto the two the protocol

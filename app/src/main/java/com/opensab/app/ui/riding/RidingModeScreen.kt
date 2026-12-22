@@ -69,6 +69,8 @@ import com.opensab.app.source.safety.CrashAlertText
 import com.opensab.app.theme.Graphite30
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.TouchInstant
+import com.opensab.app.ui.common.touchInstant
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.app.ui.dashboard.mirror.ui
 import com.opensab.cluster.mirror.MirrorAction
@@ -93,7 +95,7 @@ fun RidingModeScreen(
     onIntent: (RidingModeUiIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler { onIntent(RidingModeUiIntent.Back) }
+    BackHandler { onIntent(RidingModeUiIntent.Back(System.nanoTime())) }
 
     OpenSABTheme(darkTheme = true) {
         LightSystemBarIcons()
@@ -156,7 +158,7 @@ private enum class Exit { Close, BackToPhone }
  */
 @Composable
 private fun Header(
-    menu: (() -> Unit)?,
+    menu: ((pressedAt: Long) -> Unit)?,
     exit: Exit?,
     narrow: Boolean = false,
     onIntent: (RidingModeUiIntent) -> Unit
@@ -305,7 +307,7 @@ private fun LivePage(
         val menu = mirror.menuAction()?.takeUnless { mirror.page.content.isLiveCall }
         key(menu?.let(mirror::targetOf)) {
             Header(
-                menu = menu?.let { { onIntent(RidingModeUiIntent.Press(it.functionId, mirror.renderToken)) } },
+                menu = menu?.let { { at -> onIntent(RidingModeUiIntent.Press(it.functionId, mirror.renderToken, at)) } },
                 exit = if (mirror.page.content.isLiveCall) Exit.BackToPhone else Exit.Close,
                 narrow = short,
                 onIntent = onIntent
@@ -315,7 +317,9 @@ private fun LivePage(
     }
     val content = @Composable { modifier: Modifier -> LiveContent(mirror, onIntent, modifier) }
     val controls = @Composable {
-        Pad(layout, padWidth, mirror, severalFingers) { onIntent(RidingModeUiIntent.Press(it, mirror.renderToken)) }
+        Pad(layout, padWidth, mirror, severalFingers) { functionId, pressedAt ->
+            onIntent(RidingModeUiIntent.Press(functionId, mirror.renderToken, pressedAt))
+        }
     }
 
     when {
@@ -362,10 +366,10 @@ private fun LiveContent(
                 RidingPage(
                     page = mirror.page,
                     canTapEntry = { index -> mirror.tapOn(index) != null },
-                    onTapEntry = { index ->
+                    onTapEntry = { index, at ->
                         when (val tap = mirror.tapOn(index)) {
-                            is RidingTap.Select -> onIntent(RidingModeUiIntent.Select(tap.index, mirror.renderToken))
-                            is RidingTap.Press -> onIntent(RidingModeUiIntent.Press(tap.functionId, mirror.renderToken))
+                            is RidingTap.Select -> onIntent(RidingModeUiIntent.Select(tap.index, mirror.renderToken, at))
+                            is RidingTap.Press -> onIntent(RidingModeUiIntent.Press(tap.functionId, mirror.renderToken, at))
                             null -> Unit
                         }
                     },
@@ -416,7 +420,7 @@ private fun Pad(
     width: Dp,
     mirror: MirrorState.Projecting,
     severalFingers: () -> Boolean,
-    onPress: (FunctionId) -> Unit
+    onPress: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     // Another page of the menu starts from its own first buttons.
     var shown by remember(mirror.trail, mirror.popUp?.id, layout.main.size, layout.volumePages.size) {
@@ -450,7 +454,7 @@ private fun PadRow(
     labelled: Boolean,
     mirror: MirrorState.Projecting,
     severalFingers: () -> Boolean,
-    onPress: (FunctionId) -> Unit,
+    onPress: (functionId: FunctionId, pressedAt: Long) -> Unit,
     onTurn: (PadCell) -> Unit
 ) {
     val stacked = padCellWidth(width, cells.size) < StackedWidth * LocalDensity.current.fontScale
@@ -463,7 +467,7 @@ private fun PadRow(
                 val modifier = Modifier.weight(cell.weight()).fillMaxHeight()
                 when (cell) {
                     is PadCell.Do -> ActionButton(cell.action, modifier, labelled, stacked, severalFingers) {
-                        onPress(cell.action.functionId)
+                        onPress(cell.action.functionId, it)
                     }
                     PadCell.More -> TurnButton(R.string.riding_more, Icons.Filled.MoreHoriz, modifier, labelled, stacked) { onTurn(cell) }
                     PadCell.Volume -> TurnButton(R.string.riding_volume, Icons.AutoMirrored.Filled.VolumeUp, modifier, labelled, stacked) { onTurn(cell) }
@@ -497,7 +501,7 @@ private fun ActionButton(
     labelled: Boolean,
     stacked: Boolean,
     severalFingers: () -> Boolean,
-    onPress: () -> Unit
+    onPress: (pressedAt: Long) -> Unit
 ) {
     val ui = action.token.ui()
     val holdLabels = action.token.holdLabels()
@@ -556,7 +560,7 @@ private fun TurnButton(
         labelled = labelled,
         stacked = stacked,
         colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
-        onPress = onPress
+        onPress = { onPress() }
     )
 }
 
@@ -570,8 +574,9 @@ private fun PadButton(
     enabled: Boolean = true,
     labelled: Boolean = true,
     stacked: Boolean = false,
-    onPress: () -> Unit
+    onPress: (pressedAt: Long) -> Unit
 ) {
+    val touch = remember { TouchInstant() }
     val words = @Composable {
         Text(
             text = label,
@@ -583,8 +588,8 @@ private fun PadButton(
         )
     }
     Button(
-        onClick = onPress,
-        modifier = modifier.semantics { contentDescription = description },
+        onClick = { onPress(touch.ofThisClick()) },
+        modifier = modifier.touchInstant(touch).semantics { contentDescription = description },
         enabled = enabled,
         shape = OpenSabShapes.Card,
         colors = colors,

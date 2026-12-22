@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
  * indicators the music and navigation adapters had lit.
  *
  * @param onRestoreBase re-projects the page covered by the modal once the queue drains.
+ * @param onCover a modal is going up, so whatever the rider had read on the page no longer counts.
  */
 class PopupManager(
     private val screenProjector: ScreenProjector,
@@ -37,7 +38,8 @@ class PopupManager(
     private val capabilities: VehicleCapabilitiesHolder,
     private val activeIndicators: ActiveIndicatorsPublisher,
     private val projectionMirror: ProjectionMirror,
-    private val queue: PopUpQueue = PopUpQueue()
+    private val queue: PopUpQueue = PopUpQueue(),
+    private val onCover: () -> Unit = {}
 ) {
 
     var activePopUp: QueuedPopUp? = null
@@ -78,6 +80,11 @@ class PopupManager(
         this.scope = scope
     }
 
+    /**
+     * Nothing in the app posts a popup today. Before anything does: once a dismissal is lost the page
+     * takes presses although the modal may still be up, and a tap on the mirrored Dismiss that arrives
+     * after the modal expired lands on the page.
+     */
     suspend fun post(popUp: QueuedPopUp) {
         if (suspended) return
         if (!capabilities.state.value.supportsModals) {
@@ -212,6 +219,7 @@ class PopupManager(
     private suspend fun present(popUp: QueuedPopUp) {
         val started = generation
         activePopUp = popUp
+        onCover()
         projectionMirror.publishPopUp(popUp.toMirror())
         screenProjector.postPopUp(popUp)
             .onFailure { Log.w(it, "Could not project popup %s", popUp.id) }

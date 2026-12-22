@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.TouchInstant
 import kotlinx.coroutines.delay
 
 internal const val HOLD_MILLIS = 600L
@@ -58,6 +59,8 @@ internal fun holdRemaining(downAt: Long, now: Long, holdMillis: Long = HOLD_MILL
  *
  * A screen reader cannot hold, so there it is activated twice: the first time it says what the second
  * one will do.
+ *
+ * [onHeld] gets when the finger went down, like a click dated by [TouchInstant].
  */
 @Composable
 internal fun SafeHoldButton(
@@ -65,7 +68,7 @@ internal fun SafeHoldButton(
     confirmLabel: String,
     icon: ImageVector,
     color: Color,
-    onHeld: () -> Unit,
+    onHeld: (pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier,
     showIcon: Boolean = true,
     interrupted: () -> Boolean = { false },
@@ -74,6 +77,7 @@ internal fun SafeHoldButton(
     val currentOnHeld by rememberUpdatedState(onHeld)
     val currentInterrupted by rememberUpdatedState(interrupted)
     val currentClock by rememberUpdatedState(clock)
+    val touch = remember { TouchInstant() }
     var holding by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
 
@@ -98,7 +102,7 @@ internal fun SafeHoldButton(
                 contentDescription = if (asked) confirmLabel else label
                 if (asked) liveRegion = LiveRegionMode.Assertive
                 onClick {
-                    if (asked) currentOnHeld()
+                    if (asked) currentOnHeld(touch.ofThisClick())
                     asked = !asked
                     true
                 }
@@ -112,7 +116,10 @@ internal fun SafeHoldButton(
                         while (!currentInterrupted()) {
                             val remaining = holdRemaining(downAt, currentClock())
                             if (remaining == 0L) {
-                                currentOnHeld()
+                                // The hold ends on a timer and not on an event of the finger.
+                                touch.fingerEvent(down.uptimeMillis)
+                                currentOnHeld(touch.ofThisClick())
+                                touch.fingerEventHandled()
                                 break
                             }
                             val lost = withTimeoutOrNull(remaining.coerceAtMost(CHECK_MILLIS)) { awaitLoss(down.id) }

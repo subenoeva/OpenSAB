@@ -67,13 +67,14 @@ class CrossFeatureInterruptArbitrationTest {
         val input = FakeInputDispatcher()
 
         val crashController = CrashAlertController(
+            alertScope = scope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
             cuePlayer = cuePlayer,
             clockMillis = { 0L },
             currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
-        ).apply { attach(scope) }
+        )
 
         val garageController = GaragePromptController(
             webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
@@ -223,20 +224,21 @@ class CrossFeatureInterruptArbitrationTest {
     @Test
     fun crashAndGaragePagesEncodeValidWireFramesInEveryState() = testScope.runTest {
         val crashController = CrashAlertController(
+            alertScope = backgroundScope,
             smsSender = object : SmsSender {
                 override suspend fun send(recipientNumber: String, text: String) = true
             },
             cuePlayer = MockCuePlayer(),
             clockMillis = { testScope.testScheduler.currentTime },
             currentSettings = { CrashAlertSettings(countdownSeconds = 15) },
-        ).apply { attach(backgroundScope) }
+        )
         val crashPage = CrashCountdownPageProvider(crashController)
 
         // Idle + Countdown wire encoding check.
         assertTrue(crashPage.render(1).encode().isNotEmpty())
         crashController.startCountdown(isSimulation = true)
         assertTrue(crashPage.render(2).encode().isNotEmpty())
-        crashController.cancel()
+        crashController.cancelShown()
 
         val garageController = GaragePromptController(
             webhookClient = { _, _ -> GarageTriggerResult.Success(200) },

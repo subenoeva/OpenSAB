@@ -1,5 +1,6 @@
 package com.opensab.app.di
 
+import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.app.service.SessionBootstrapper
 import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.settings.SettingsRepository
@@ -26,4 +27,5 @@ interface ReceiverEntryPoint {
     fun sabSessions(): SabSessions
     fun sessionBootstrapper(): SessionBootstrapper
     fun aclPresence(): AclPresence
+    fun crashAlertController(): CrashAlertController
 }

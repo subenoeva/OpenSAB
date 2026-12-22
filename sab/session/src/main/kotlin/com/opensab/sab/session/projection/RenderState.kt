@@ -23,6 +23,8 @@ enum class PopUpPriority(val rank: Int) {
  * [leftActionIcon] and [rightActionIcon] are the two action buttons a POP_UP frame can carry. The
  * popup declares them, the projector does not invent them. A popup that declares neither emits no
  * button block at all.
+ * [iconVisible] is not the emitter's to set: [PolicyScreenProjector] turns it off when the connected
+ * cluster would leave the icon blank, and the text takes the space.
  */
 data class QueuedPopUp(
     val id: String,
@@ -32,7 +34,8 @@ data class QueuedPopUp(
     val duration: Duration = 5.seconds,
     val leftActionIcon: IconId? = IconId.POPUP_CANCEL,
     val rightActionIcon: IconId? = IconId.POPUP_CANCEL,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val iconVisible: Boolean = true
 ) {
     init {
         require(icon != IconId.IC_NONE) { "A popup declares its content icon: IC_NONE would paint a blank" }

@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ActiveIndicator
@@ -65,6 +67,7 @@ import com.opensab.sab.protocol.projection.ActiveIndicator
 fun ClusterMirrorCard(
     state: MirrorState,
     onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
+    onCancelAlert: (AlertRunId) -> Unit,
     onRequestHandover: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -88,7 +91,11 @@ fun ClusterMirrorCard(
                 onRequestHandover = onRequestHandover
             )
 
-            is MirrorState.Projecting -> ProjectingContent(state = state, onAction = onAction)
+            is MirrorState.Projecting -> ProjectingContent(
+                state = state,
+                onAction = onAction,
+                onCancelAlert = onCancelAlert
+            )
         }
     }
 }
@@ -168,7 +175,8 @@ private fun ClusterOwnsScreenContent(
 @Composable
 private fun ProjectingContent(
     state: MirrorState.Projecting,
-    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit
+    onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
+    onCancelAlert: (AlertRunId) -> Unit
 ) {
     // While a modal is up, PopupManager.onInput swallows the press before the page ever sees it,
     // so the page zones have to be inert here too.
@@ -207,11 +215,19 @@ private fun ProjectingContent(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            ZoneGrid(
-                actions = state.page.actions,
-                pageEnabled = pageEnabled,
-                onAction = onAction
-            )
+            // The buttons belong to the crash alert they were drawn for: a finger that went down on
+            // another page, or on another alert, lifts on nothing. The seconds passing keep them.
+            // They cancel that alert and press nothing on the cluster, so a modal does not stop them.
+            val alertRun = state.page.alertRun
+            key(alertRun) {
+                ZoneGrid(
+                    actions = state.page.actions,
+                    pageEnabled = pageEnabled || alertRun != null,
+                    onAction = { functionId, pressedAt ->
+                        if (alertRun != null) onCancelAlert(alertRun) else onAction(functionId, pressedAt)
+                    }
+                )
+            }
 
             state.popUp?.let { popUp ->
                 Spacer(modifier = Modifier.height(14.dp))

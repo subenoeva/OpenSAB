@@ -84,6 +84,7 @@ fun SettingsScreen(
     onOpenUpdates: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
     clusterLabLauncher: ClusterLabLauncher = NoOpClusterLabLauncher,
+    gpxRoute: @Composable () -> Unit = {},
 ) {
     val settings = state.settings
     var activeSubScreen by rememberSaveable { mutableStateOf(initialSubScreen) }
@@ -244,6 +245,9 @@ fun SettingsScreen(
                         SettingsSubScreen.NAVIGATION_AND_WEATHER -> {
                             item {
                                 NavigationSection(settings = settings, onIntent = onIntent)
+                            }
+                            item {
+                                gpxRoute()
                             }
                             item {
                                 WeatherSection(

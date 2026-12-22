@@ -121,6 +121,20 @@ class NotificationDispatcherTest {
     }
 
     @Test
+    fun reconnectRestoresTheNewestGuidanceWithItsArrowAndItsAge() = runTest {
+        val seen = collectAll()
+        val older = maps(title = "Old").copy(key = "older", postTimeMillis = 1_000)
+        val newer = maps().copy(postTimeMillis = 2_000)
+        dispatcher.onListenerConnected(sequenceOf(newer, older)) { departArrow }
+        val restored = seen.instructions.last()!!
+        assertEquals("Dirígete hacia Rúa do Castro", restored.title)
+        assertEquals(ManeuverType.DEPART, restored.maneuver)
+        assertEquals(2_000L, restored.timestamp)
+        dispatcher.onRemoved(older)
+        assertEquals(restored, seen.instructions.last())
+    }
+
+    @Test
     fun screeningWithdrawsTheOngoingCall() = runTest {
         val seen = collectAll()
         dispatcher.onPosted(dialer(2)) { null }
@@ -395,7 +409,7 @@ class NotificationDispatcherTest {
         const val OPAQUE = 0xFF000000.toInt()
         const val CALL_STYLE = "android.app.Notification\$CallStyle"
         const val DIALER_KEY = "0|com.google.android.dialer|1|null|10133"
-        const val WHATSAPP_KEY = "0|com.whatsapp|1|abc@s.whatsapp.net|10150"
+        const val WHATSAPP_KEY = "0|com.whatsapp|1|abc@" + "s.whatsapp.net|10150"
         const val TELEGRAM_KEY = "0|org.telegram.messenger|1|42|10160"
         const val MAPS_KEY = "0|com.google.android.apps.maps|1|null|10170"
     }

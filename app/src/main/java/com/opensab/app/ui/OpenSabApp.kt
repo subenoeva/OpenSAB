@@ -91,6 +91,7 @@ import com.opensab.app.ui.sessions.SessionsScreen
 import com.opensab.app.ui.sessions.SessionsUiEvent
 import com.opensab.app.ui.sessions.SessionsViewModel
 import com.opensab.app.ui.sessions.ShareZip
+import com.opensab.app.ui.settings.GpxRouteRoute
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
 import com.opensab.app.ui.settings.SettingsUiEvent
@@ -623,6 +624,7 @@ private fun SettingsRoute(
         onExitSubScreen = onExitSubScreen,
         onOpenUpdates = onOpenUpdates,
         onOpenBackup = { dispatch(TabAction.Push(AppRoute.Backup)) },
+        gpxRoute = { GpxRouteRoute() },
     )
 }
 

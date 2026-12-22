@@ -74,9 +74,10 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         try {
-            dispatcher.onListenerConnected(activeNotifications.orEmpty().asSequence().mapNotNull { it.toListened() })
+            val active = activeNotifications.orEmpty().associateBy { it.key }
+            dispatcher.onListenerConnected(active.values.asSequence().mapNotNull { it.toListened() }) { active[it.key]?.drawArrow() }
         } catch (_: SecurityException) {
-            Log.w("Cannot restore calls after listener reconnect")
+            Log.w("Cannot restore calls and guidance after listener reconnect")
         }
         Log.i("Notification listener connected: media and navigation access available")
     }

@@ -81,6 +81,7 @@ class GpxRouteViewModel @Inject constructor(
         GpxProblem.TOO_LARGE -> R.string.gpx_route_problem_too_large
         GpxProblem.NOT_GPX -> R.string.gpx_route_problem_not_gpx
         GpxProblem.NO_ROUTE -> R.string.gpx_route_problem_no_route
+        GpxProblem.TOO_SMALL -> R.string.gpx_route_problem_too_small
         GpxProblem.UNREADABLE -> R.string.gpx_route_problem_unreadable
     }
 }

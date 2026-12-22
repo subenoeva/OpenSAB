@@ -67,4 +67,14 @@ class PointsFollowerTest {
         assertEquals(RouteStatus.ON_ROUTE, rider.fix(M(-1000, 0)).status)
         assertEquals(RouteStatus.FINISHED, rider.ride(M(-980, 0), M(0, 0)).status)
     }
+
+    @Test
+    fun `points the GPS cannot tell apart are one, and the last keeps its name`() {
+        val rider = Rider(RouteFollower.of(route(M(0, 0) to "A", M(10, 0) to null, M(1000, 0) to "B", M(2000, 0) to null, M(2010, 0) to "C")))
+        assertEquals("B", rider.fix(M(0, 0)).pointName)
+        val last = rider.ride(M(20, 0), M(1000, 0), M(1100, 0))
+        assertEquals("C", last.pointName)
+        assertTrue(last.toEnd)
+        assertEquals(RouteStatus.FINISHED, rider.ride(M(1120, 0), M(2000, 0)).status)
+    }
 }

@@ -1,5 +1,6 @@
 package com.opensab.domain.nav.route
 
+import com.opensab.domain.geo.GeoMath
 import com.opensab.domain.geo.LatLon
 
 data class RoutePoint(val position: LatLon, val name: String? = null)
@@ -24,3 +25,12 @@ data class GpxRoute(
     val points: List<RoutePoint>,
     val waypoints: List<RoutePoint> = emptyList(),
 )
+
+/** What a phone's GPS tells apart while riding: two places closer than this are one to the rider. */
+internal const val RESOLUTION_METERS = 40.0
+
+/** Everything is within [RESOLUTION_METERS] of the first point, so there is no progress to measure. One single place is fine. */
+internal fun GpxRoute.isTooSmall(): Boolean {
+    val first = points.first().position
+    return points.any { it.position != first } && points.none { GeoMath.haversineMeters(first, it.position) >= RESOLUTION_METERS }
+}

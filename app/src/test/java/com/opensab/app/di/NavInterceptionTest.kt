@@ -92,4 +92,33 @@ class NavInterceptionTest {
         runCurrent()
         assertNull(manager.currentInstruction.value)
     }
+
+    @Test
+    fun `what was forgotten does not come back when it is on again and the listener reconnects`() = runTest {
+        val flow = NavModule.provideInterceptGpsNotifications(settings, backgroundScope, bus)
+        val before = listener(flow)
+        manager.start(backgroundScope)
+        runCurrent()
+        before.onPosted(maps) { null }
+        intercept(false)
+        runCurrent()
+        before.onListenerDisconnected()
+        intercept(true)
+        runCurrent()
+
+        val after = listener(flow)
+        after.onListenerConnected(sequenceOf(maps))
+        runCurrent()
+        assertNull("the same notification, still in the shade", manager.currentInstruction.value)
+        after.onListenerDisconnected()
+        after.onListenerConnected(sequenceOf(maps))
+        runCurrent()
+        assertNull("nor the second time", manager.currentInstruction.value)
+
+        after.onListenerDisconnected()
+        val fresh = maps.copy(postTimeMillis = System.currentTimeMillis() + 1_000)
+        after.onListenerConnected(sequenceOf(fresh))
+        runCurrent()
+        assertEquals("posted since", "Main Street", manager.currentInstruction.value?.title)
+    }
 }

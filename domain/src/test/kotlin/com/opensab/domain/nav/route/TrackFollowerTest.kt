@@ -60,7 +60,7 @@ class TrackFollowerTest {
         val hairpins = dense(M(0, 0), M(500, 0), M(500, 30), M(0, 30), M(0, 60), M(500, 60))
         val rider = Rider(RouteFollower.of(track(hairpins)))
         rider.ride(M(0, 0), M(500, 0), M(500, 30), M(250, 30))
-        assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 270, 175)
+        assertGuides(rider.seen.last(), RouteStatus.ON_ROUTE, 250, 180)
         rider.ride(M(230, 30), M(0, 30), M(0, 60), M(500, 60))
         assertTrue(rider.seen.none { it.status == RouteStatus.OFF_ROUTE || it.status == RouteStatus.WRONG_WAY })
         assertEquals(RouteStatus.FINISHED, rider.seen.last().status)

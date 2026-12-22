@@ -138,7 +138,10 @@ class NotificationDispatcher<I : Any, A : Any>(
         return route
     }
 
-    /** Restores the calls and the guidance going on, not the messages: those already happened. */
+    /**
+     * Restores the calls and the guidance going on, not the messages: those already happened. Nor the
+     * guidance forgotten when the rider turned the interception off, until its app posts again.
+     */
     fun onListenerConnected(
         active: Sequence<ListenedNotification<I, A>>,
         drawArrow: (ListenedNotification<I, A>) -> ArrowBits? = { null }
@@ -146,7 +149,7 @@ class NotificationDispatcher<I : Any, A : Any>(
         val (calls, others) = active.partition { it.route == NotificationRoute.CALL }
         calls.forEach { onPosted(it) { null } }
         // Oldest first, so that the app that spoke last is the one left on the cluster.
-        others.filter { it.route == NotificationRoute.NAVIGATION }
+        others.filter { it.route == NotificationRoute.NAVIGATION && it.postTimeMillis > navigationBus.forgottenUntilMillis }
             .sortedBy { it.postTimeMillis }
             .forEach { onPosted(it) { drawArrow(it) } }
     }

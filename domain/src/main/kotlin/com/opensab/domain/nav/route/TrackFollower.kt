@@ -17,11 +17,13 @@ import kotlin.math.abs
  * Arriving takes being at the end and having ridden there: see [arrived].
  *
  * On a short track everything is near everything, so the distances that tell places apart shrink
- * with it: see [scaled].
+ * with it: see [scaled]. The points shown depend on the bends around them and never on the length of
+ * the track: a small block is not cut across, alone or inside a long route.
  */
 internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
-    private class Target(val along: Double, val point: LatLon, val name: String?)
+    /** @param passedAt a little before [along], so the bearing turns with the rider and not after. */
+    private class Target(val along: Double, val point: LatLon, val name: String?, val passedAt: Double = along)
 
     /** A stretch being ridden that has not earned the match yet. */
     private inner class Probe(var along: Double) {
@@ -51,8 +53,8 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
     private val forwardAgainMeters = scaled(FORWARD_AGAIN_METERS, 0.1)
     private val turnMeters = scaled(TURN_METERS, 0.4)
     private val loopMeters = scaled(LOOP_METERS, 0.25)
-    private val passedMeters = scaled(PASSED_METERS, 0.1)
     private val finishMeters = scaled(FINISH_METERS, 0.1)
+    private val waypointMeters = scaled(WAYPOINT_METERS, 0.1).coerceAtLeast(MIN_CORRIDOR_METERS)
 
     private val targets = targetsOf(route)
 
@@ -256,7 +258,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     /** @param along null while a stray fix is not on the line: the distance is then the straight one. */
     private fun onRoute(position: LatLon, along: Double?): RouteGuidance {
-        val target = targets.firstOrNull { it.along > reached + passedMeters } ?: targets.last()
+        val target = targets.firstOrNull { it.passedAt > reached } ?: targets.last()
         val status = if (backwards) RouteStatus.WRONG_WAY else RouteStatus.ON_ROUTE
         val straight = guidanceTo(status, position, target.point, target.name, toEnd = target === targets.last())
         return if (along == null) straight else straight.copy(distanceMeters = (target.along - along).coerceAtLeast(0.0))
@@ -302,23 +304,24 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     private fun targetsOf(route: GpxRoute): List<Target> {
         val named = route.waypoints.take(MAX_WAYPOINTS).mapNotNull { waypoint ->
-            path.best(waypoint.position, 0.0, path.totalMeters) { match -> match.lateralMeters.takeIf { it <= WAYPOINT_METERS } }
+            path.best(waypoint.position, 0.0, path.totalMeters) { match -> match.lateralMeters.takeIf { it <= waypointMeters } }
                 ?.let { Target(it.alongMeters, it.point, waypoint.name) }
         }.sortedBy { it.along }
-        val end = Target(path.totalMeters, path.end, named.lastOrNull { it.along >= path.totalMeters - passedMeters }?.name)
-        val targets = ArrayList<Target>()
+        val end = Target(path.totalMeters, path.end, named.lastOrNull { it.along >= path.totalMeters - BEND_METERS }?.name)
         val bends = path.bends(BEND_METERS).map { Target(it, path.pointAt(it), null) }
         val places = named.map { it.along }
+        val targets = ArrayList<Target>()
         for (target in (named + bends).sortedBy { it.along }) {
-            if (target.along >= end.along - passedMeters) continue
+            val previous = targets.lastOrNull()?.along ?: 0.0
+            if (target.along >= end.along - BEND_METERS) continue
             if (target.name == null) {
                 val near = places.binarySearch(target.along).let { if (it >= 0) it else -it - 1 }
                 val besideNamed = listOfNotNull(places.getOrNull(near - 1), places.getOrNull(near))
-                    .any { abs(it - target.along) < SPACING_METERS }
-                val previous = targets.lastOrNull()?.along ?: 0.0
-                if (besideNamed || target.along - previous < SPACING_METERS || end.along - target.along < SPACING_METERS) continue
+                    .any { abs(it - target.along) < BEND_METERS }
+                if (besideNamed || target.along - previous < BEND_METERS) continue
             }
-            targets += target
+            val early = minOf(PASSED_METERS, (target.along - previous) * PASSED_SHARE)
+            targets += Target(target.along, target.point, target.name, passedAt = target.along - early)
         }
         return targets + end
     }
@@ -331,9 +334,10 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         const val WAYPOINT_METERS = 100.0
         const val MAX_WAYPOINTS = 500
 
-        const val BEND_METERS = 40.0
-        const val SPACING_METERS = 150.0
+        /** Half of what the GPS tells apart: a bend that strays less, or closer to another, is not seen. */
+        const val BEND_METERS = RESOLUTION_METERS / 2
         const val PASSED_METERS = 15.0
+        const val PASSED_SHARE = 0.2
         const val FINISH_METERS = 60.0
         const val SHORT_METERS = 2_000.0
         const val MIN_RIDDEN_METERS = 1_000.0

@@ -37,11 +37,17 @@ interface RouteFollower {
     fun onFix(fix: Fix): RouteGuidance
 
     companion object {
-        fun of(route: GpxRoute): RouteFollower = when (route.kind) {
-            RouteKind.TRACK -> TrackFollower(route)
-            RouteKind.POINTS -> PointsFollower(route.points)
+        fun of(route: GpxRoute): RouteFollower = when {
+            route.isTooSmall() -> TooSmallFollower(route.points.last())
+            route.kind == RouteKind.TRACK -> TrackFollower(route)
+            else -> PointsFollower(route.points)
         }
     }
+}
+
+/** [GpxRouteReader] refuses such a route. If one gets here, it only says where it is: it cannot tell when it ends. */
+private class TooSmallFollower(private val place: RoutePoint) : RouteFollower {
+    override fun onFix(fix: Fix) = guidanceTo(RouteStatus.APPROACHING, fix.position, place.position, place.name)
 }
 
 internal fun guidanceTo(status: RouteStatus, from: LatLon, to: LatLon, name: String? = null, toEnd: Boolean = false) =

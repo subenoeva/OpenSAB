@@ -27,6 +27,9 @@ enum class GpxProblem {
     /** Well formed, with nothing to follow. */
     NO_ROUTE,
 
+    /** All of it in one place as far as a phone's GPS can tell: see [isTooSmall]. */
+    TOO_SMALL,
+
     /** The file could not be read or stored. */
     UNREADABLE,
 }
@@ -54,7 +57,12 @@ object GpxRouteReader {
             reader.entityResolver = handler
             reader.errorHandler = handler
             reader.parse(InputSource(bounded))
-            handler.route()?.let(GpxReadResult::Success) ?: GpxReadResult.Failure(GpxProblem.NO_ROUTE)
+            val route = handler.route()
+            when {
+                route == null -> GpxReadResult.Failure(GpxProblem.NO_ROUTE)
+                route.isTooSmall() -> GpxReadResult.Failure(GpxProblem.TOO_SMALL)
+                else -> GpxReadResult.Success(route)
+            }
         } catch (_: SAXException) {
             GpxReadResult.Failure(if (bounded.exceeded || handler.tooManyPoints) GpxProblem.TOO_LARGE else GpxProblem.NOT_GPX)
         } catch (_: ParserConfigurationException) {

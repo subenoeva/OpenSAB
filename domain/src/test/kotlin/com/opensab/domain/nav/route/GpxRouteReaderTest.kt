@@ -138,4 +138,20 @@ class GpxRouteReaderTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `a route the GPS cannot tell apart is refused, and a single place is not`() {
+        fun square(tag: String, side: Int) = listOf(M(0, 0), M(side, 0), M(side, side), M(0, side), M(0, 0))
+            .joinToString("") { with(it.position) { "<$tag lat=\"$latitude\" lon=\"$longitude\"/>" } }
+        val kinds = listOf<(Int) -> String>(
+            { "<gpx><trk><trkseg>${square("trkpt", it)}</trkseg></trk></gpx>" },
+            { "<gpx><rte>${square("rtept", it)}</rte></gpx>" },
+            { "<gpx>${square("wpt", it)}</gpx>" },
+        )
+        for (gpx in kinds) {
+            for (side in listOf(10, 25)) assertFails(GpxProblem.TOO_SMALL, read(gpx(side)))
+            for (side in listOf(50, 100, 200)) assertTrue("side $side", read(gpx(side)) is GpxReadResult.Success)
+        }
+        assertEquals(2, route(points("wpt", 1 to 1, 1 to 1)).points.size)
+    }
 }

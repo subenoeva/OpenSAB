@@ -79,6 +79,10 @@ class FileRideStoreEditsTest {
         store.ride("a", T0)
         store.ride("b", T0 + day)
         store.submit(RideCommand.DeleteAll)
+        // Only distances wait to be counted; whoever counts them says so.
+        store.flush()
+        assertEquals(listOf("mileage.ndjson"), root.list().orEmpty().toList())
+        store.submit(RideCommand.MileageTaken(store.pendingMileage.value))
         store.flush()
 
         assertEquals(emptyList<RideDocument>(), store.rides.value)

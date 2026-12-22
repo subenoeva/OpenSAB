@@ -704,6 +704,8 @@
     <string name="rides_delete_body">Viene eliminato subito dal telefono. Non c\'è un cestino.</string>
     <string name="rides_delete_single_title">Eliminare questo giro?</string>
     <string name="rides_export_failed">Esportazione non riuscita</string>
+    <string name="rides_delete_failed">Impossibile eliminare alcuni giri. Controlla lo spazio libero del telefono.</string>
+    <string name="rides_change_failed">Impossibile modificare i giri. Controlla lo spazio libero del telefono.</string>
     <string name="rides_live_recording">Registrazione · %1$s · %2$s</string>
     <string name="rides_live_waiting">Registrazione · in attesa del GPS</string>
     <string name="rides_live_needs_app">Apri l\'app una volta per registrare questo giro</string>

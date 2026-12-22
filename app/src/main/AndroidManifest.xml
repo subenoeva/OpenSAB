@@ -265,6 +265,11 @@
                 android:resource="@xml/journal_exports" />
         </provider>
 
+        <!-- The end of the maintenance alarm, reached only by the app's own pending intent. -->
+        <receiver
+            android:name=".source.maintenance.MaintenanceCheckReceiver"
+            android:exported="false" />
+
         <!-- Automatically connects/disconnects when Honda motorcycle Bluetooth link is detected -->
         <receiver
             android:name=".service.BluetoothDeviceStateReceiver"

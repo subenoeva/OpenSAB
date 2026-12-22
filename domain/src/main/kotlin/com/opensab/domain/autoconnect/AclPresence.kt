@@ -11,9 +11,10 @@ import kotlinx.coroutines.flow.update
  *
  * It is what the phone was told, not what is true: nothing is linked until a broadcast says so, so
  * a process started for any other reason knows of no motorcycle, and a link that drops without an
- * `ACL_DISCONNECTED` stays linked here until the next one. Both errors are safe for the one reader,
- * the retry of a failed connection: the first retries nothing, the second retries a bounded number
- * of times.
+ * `ACL_DISCONNECTED` stays linked here until the next one. Both errors are safe for the
+ * retry of a failed connection: the first retries nothing, the second retries a bounded number of
+ * times. They are for the maintenance notice too: it also waits for hours without any sign of riding,
+ * and a link believed alive only delays it.
  *
  * **Written only by the ACL broadcast handler**, once per broadcast. In memory: it dies with the
  * process, and so does the retry that reads it.

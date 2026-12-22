@@ -90,6 +90,7 @@ import com.opensab.app.ui.sessions.SessionsScreen
 import com.opensab.app.ui.sessions.SessionsUiEvent
 import com.opensab.app.ui.sessions.SessionsViewModel
 import com.opensab.app.ui.sessions.ShareZip
+import com.opensab.app.ui.settings.GpxRouteRoute
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
 import com.opensab.app.ui.settings.SettingsUiEvent
@@ -618,6 +619,7 @@ private fun SettingsRoute(
         initialSubScreen = initialSubScreen,
         onExitSubScreen = onExitSubScreen,
         onOpenUpdates = onOpenUpdates,
+        gpxRoute = { GpxRouteRoute() },
     )
 }
 

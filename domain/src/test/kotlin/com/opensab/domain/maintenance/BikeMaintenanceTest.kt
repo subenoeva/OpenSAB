@@ -4,8 +4,10 @@ import com.opensab.domain.maintenance.MaintenanceKind.CHAIN
 import com.opensab.domain.maintenance.MaintenanceKind.INSPECTION
 import com.opensab.domain.maintenance.MaintenanceKind.OIL
 import com.opensab.domain.maintenance.MaintenanceKind.TIRES
-import com.opensab.domain.ride.RideSummary
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.ride.store.RideDocument
+import com.opensab.domain.ride.store.SegmentMileage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,11 +19,12 @@ class BikeMaintenanceTest {
 
     private val bike = "02:00:00:00:00:0A"
     private val today = LocalDate.of(2026, 3, 1)
+    private val now = 1_000_000L
 
     private fun ride(id: String, km: Double) =
-        RideDocument(id, vehicleAddress = bike, segmentIds = listOf("s$id"), summary = RideSummary(1, 0, 1, km * 1_000, 1, 1))
+        RideDocument(id, vehicleAddress = bike, segmentIds = listOf("s$id"), mileage = listOf(SegmentMileage("s$id", bike, km * 1_000, now + 1)))
 
-    private fun started(vararg rides: RideDocument) = BikeMaintenance.start(bike, rides.toList(), today)
+    private fun started() = BikeMaintenance.start(today, now)
     private fun BikeMaintenance.rode(vararg rides: RideDocument) = reconcile(bike, rides.toList())
     private fun BikeMaintenance.level(kind: MaintenanceKind, day: LocalDate = today) = status(kind, day).level
     private fun BikeMaintenance.kmLeft(kind: MaintenanceKind) = status(kind, today).metersLeft!! / 1_000
@@ -31,7 +34,8 @@ class BikeMaintenanceTest {
 
     @Test
     fun startingCountsFromNowAndNotFromTheRidesAlreadyInTheLog() {
-        val bike = started(ride("old", 5_000.0))
+        val old = SegmentMileage("old", bike, 5_000_000.0, now - 1)
+        val bike = started().rode(RideDocument("old", vehicleAddress = bike, segmentIds = listOf("old"), mileage = listOf(old)))
         assertTrue(bike.enabled)
         assertEquals(800.0, bike.kmLeft(CHAIN), 0.001)
         assertEquals(MaintenanceLevel.OK, bike.level(CHAIN))
@@ -104,28 +108,36 @@ class BikeMaintenanceTest {
 
     @Test
     fun theFirstReadingSetsTheOdometerWithoutCountingAsRidden() {
-        val bike = started().rode(ride("a", 100.0)).withReading(24_000_000.0)
+        val bike = started().rode(ride("a", 100.0)).withReading(24_000_000.0, now + 2)
         assertEquals(24_000_000.0, bike.odometerMeters, 0.001)
         assertEquals(700.0, bike.kmLeft(CHAIN), 0.001)
-        assertEquals(24_050_000.0, bike.rode(ride("a", 150.0)).odometerMeters, 0.001)
+        assertEquals("the ride before it is in the reading", 24_000_000.0, bike.rode(ride("a", 100.0)).odometerMeters, 0.001)
     }
 
     @Test
     fun aHigherReadingAddsTheDistanceTheLogMissed() {
-        val bike = started().withReading(24_000_000.0).rode(ride("a", 100.0)).withReading(24_400_000.0)
+        val bike = started().withReading(24_000_000.0, now).rode(ride("a", 100.0)).withReading(24_400_000.0, now + 2)
         assertEquals(400.0, 800.0 - bike.kmLeft(CHAIN), 0.001)
     }
 
     @Test
+    fun aReadingTakenDuringARideCountsOnlyTheRest() {
+        val live = LiveRide("sa", 0, 90_000.0, LiveRideStatus.RECORDING)
+        val bike = started().withReading(24_000_000.0, now, live).rode(ride("a", 100.0))
+        assertEquals(24_010_000.0, bike.odometerMeters, 0.001)
+        assertEquals(10_000.0, BikeMaintenance.start(today, now, live).rode(ride("a", 100.0)).odometerMeters, 0.001)
+    }
+
+    @Test
     fun aLowerReadingNeverLeavesAServiceInTheFuture() {
-        val bike = started().withReading(240_000_000.0).markDone(CHAIN, today).withReading(24_000_000.0)
+        val bike = started().withReading(240_000_000.0, now).markDone(CHAIN, today).withReading(24_000_000.0, now)
         assertEquals(24_000_000.0, bike.odometerMeters, 0.001)
         assertEquals(800.0, bike.kmLeft(CHAIN), 0.001)
     }
 
     @Test
     fun theLastServiceCanBeMovedBackButNotPastTheOdometer() {
-        val bike = started().withReading(24_000_000.0)
+        val bike = started().withReading(24_000_000.0, now)
         assertEquals(300.0, bike.edit(CHAIN) { it.copy(doneAtMeters = 23_500_000.0) }.kmLeft(CHAIN), 0.001)
         assertEquals(800.0, bike.edit(CHAIN) { it.copy(doneAtMeters = 99_000_000.0) }.kmLeft(CHAIN), 0.001)
     }

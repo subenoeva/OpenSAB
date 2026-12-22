@@ -1,5 +1,6 @@
 package com.opensab.domain.maintenance
 
+import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.store.RideDocument
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -40,11 +41,11 @@ data class TaskStatus(val level: MaintenanceLevel, val metersLeft: Double?, val 
 data class BikeMaintenance(
     val enabled: Boolean = false,
     val ledger: OdometerLedger = OdometerLedger(),
-    /** Real odometer minus [ledger]; null until the rider types a reading. */
-    val offsetMeters: Double? = null,
+    /** The odometer when [ledger] started, as the rider read it; null until they do. */
+    val readingMeters: Double? = null,
     val tasks: List<MaintenanceTask> = emptyList(),
 ) {
-    val odometerMeters: Double get() = (offsetMeters ?: 0.0) + ledger.totalMeters
+    val odometerMeters: Double get() = (readingMeters ?: 0.0) + ledger.totalMeters
 
     fun task(kind: MaintenanceKind): MaintenanceTask = tasks.firstOrNull { it.kind == kind } ?: MaintenanceTask(kind, enabled = false)
 
@@ -53,12 +54,14 @@ data class BikeMaintenance(
     /**
      * The rider's own reading. The first one only says where the odometer stands; a later one also
      * adds the distance the log missed. No service is ever left ahead of the odometer, or a mistyped
-     * reading would silence its reminder for good.
+     * reading would silence its reminder for good. [live] is the ride being recorded, if any: what it
+     * has covered so far is already in the reading.
      */
-    fun withReading(meters: Double): BikeMaintenance {
-        val shift = if (offsetMeters == null) meters - odometerMeters else 0.0
+    fun withReading(meters: Double, nowMillis: Long, live: LiveRide? = null): BikeMaintenance {
+        val shift = if (readingMeters == null) meters - odometerMeters else 0.0
         return copy(
-            offsetMeters = meters - ledger.totalMeters,
+            readingMeters = meters,
+            ledger = OdometerLedger.from(nowMillis, live),
             tasks = tasks.map { it.copy(doneAtMeters = minOf(it.doneAtMeters + shift, meters)) },
         )
     }
@@ -138,12 +141,11 @@ data class BikeMaintenance(
         private const val WARN_FRACTION = 0.1
         private const val WARN_METERS = 500_000.0
 
-        /** Turned on for the first time: everything counts from today, whatever the log already holds. */
-        fun start(address: String, log: List<RideDocument>, today: LocalDate): BikeMaintenance {
-            val ledger = OdometerLedger().reconcile(address, log)
-            return BikeMaintenance(
+        /** Turned on for the first time: everything counts from now, whatever the log already holds. */
+        fun start(today: LocalDate, nowMillis: Long, live: LiveRide? = null): BikeMaintenance =
+            BikeMaintenance(
                 enabled = true,
-                ledger = ledger,
+                ledger = OdometerLedger.from(nowMillis, live),
                 tasks = MaintenanceKind.entries.map { kind ->
                     val guessDate = kind != MaintenanceKind.INSPECTION
                     MaintenanceTask(
@@ -151,11 +153,9 @@ data class BikeMaintenance(
                         everyMeters = kind.defaultMeters,
                         everyMonths = kind.defaultMonths,
                         dueEpochDay = kind.defaultMonths?.takeIf { guessDate }?.let { today.plusMonths(it.toLong()).toEpochDay() },
-                        doneAtMeters = ledger.totalMeters,
                         doneEpochDay = today.toEpochDay().takeIf { guessDate },
                     )
                 },
             )
-        }
     }
 }

@@ -1017,7 +1017,7 @@
     <!-- Avisos de mantenimiento -->
     <string name="maintenance_title">Mantenimiento</string>
     <string name="maintenance_hub_desc">Avisos de cadena, aceite, neumáticos e ITV</string>
-    <string name="maintenance_enabled_desc">Te avisa en el móvil cuando ya has aparcado. En el cuadro no sale nada.</string>
+    <string name="maintenance_enabled_desc">Te avisa en el móvil, horas después de tu última ruta. En el cuadro no sale nada.</string>
     <string name="maintenance_log_off">El diario de rutas está apagado y los kilómetros no se cuentan. Enciéndelo o actualiza el cuentakilómetros a mano.</string>
     <string name="maintenance_odometer">Cuentakilómetros</string>
     <string name="maintenance_odometer_unset">Sin poner. Toca para escribir lo que marca tu moto.</string>

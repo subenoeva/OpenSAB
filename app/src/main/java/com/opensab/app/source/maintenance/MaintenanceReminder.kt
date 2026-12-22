@@ -1,10 +1,14 @@
 package com.opensab.app.source.maintenance
 
+import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.maintenance.BikeMaintenance
 import com.opensab.domain.maintenance.MaintenanceKind
 import com.opensab.domain.maintenance.MaintenanceLevel
 import com.opensab.domain.maintenance.MaintenanceStore
 import com.opensab.domain.maintenance.OdometerLedger
+import com.opensab.domain.maintenance.ParkedRule
+import com.opensab.domain.maintenance.RidingMark
+import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.logging.Log
 import com.opensab.sab.session.SabSessionState
@@ -12,9 +16,14 @@ import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.vehicle.VehicleRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -27,15 +36,20 @@ import java.time.LocalTime
  * **Owner of the maintenance notice and its channel**, and the one that keeps each bike's odometer up
  * with the ride log. Started once by the application.
  *
- * It only ever posts on the phone, and never with a session alive: the end of a session arms an
- * inexact alarm [SETTLE_MILLIS] later, so a dropped link or a stop for petrol does not count as
- * having parked. The same alarm then waits for the next date. No bike switched on, no alarm.
+ * It only ever posts on the phone, and only once [ParkedRule] takes the bike for parked: losing the
+ * link is not parking. Any sign of riding, which is a session, a recording or a paired motorcycle
+ * linked to the phone, is kept in [store] so the wait survives the process. An inexact alarm waits
+ * for it, and then for the next date. No bike switched on, no alarm.
  */
 class MaintenanceReminder(
     private val store: MaintenanceStore,
     private val library: RideLibrary,
     private val vehicles: VehicleRepository,
     private val sessions: SabSessions,
+    private val live: StateFlow<LiveRide?>,
+    private val links: AclPresence,
+    /** The app is in front of the rider, maybe on the handlebar: the notice can wait. */
+    private val appOnScreen: () -> Boolean,
     private val poster: Poster,
     private val alarm: Alarm,
     private val clock: Clock,
@@ -59,6 +73,16 @@ class MaintenanceReminder(
     }
 
     private val checking = Mutex()
+    private val marking = Mutex()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val riding: Flow<Boolean> = combine(
+        sessions.state.map { it.isOpen() },
+        live.map { it != null },
+        vehicles.vehiclesFlow.map { paired -> paired.map { it.macAddress } }.distinctUntilChanged().flatMapLatest { addresses ->
+            if (addresses.isEmpty()) flowOf(false) else combine(addresses.map(links::linked)) { linked -> linked.any { it } }
+        },
+    ) { session, recording, linked -> session || recording || linked }.distinctUntilChanged()
 
     fun start() {
         poster.createChannel()
@@ -68,13 +92,17 @@ class MaintenanceReminder(
             library.rides.collect { guarded("odometer") { reconcile() } }
         }
         scope.launch {
-            combine(sessions.state.map { it.isParked() }, store.bikes.map(::relevant)) { parked, bikes -> parked to bikes }
+            var known: Boolean? = null
+            combine(riding, store.bikes.map(::relevant)) { riding, bikes -> riding to bikes }
                 .distinctUntilChanged()
-                .collect { (parked, bikes) ->
+                .collect { (riding, bikes) ->
                     guarded("alarm") {
+                        // A new process that finds nobody riding leaves the mark of the last one alone.
+                        if (riding || known == true) marking.withLock { store.setRidingMark(RidingMark(riding, clock.millis())) }
+                        known = riding
                         when {
                             bikes.isEmpty() -> alarm.cancel()
-                            parked -> alarm.set(clock.millis() + SETTLE_MILLIS)
+                            !riding -> parkedFrom()?.let { alarm.set(maxOf(it, clock.millis() + SETTLE_MILLIS)) }
                         }
                     }
                 }
@@ -94,8 +122,16 @@ class MaintenanceReminder(
         if (store.bikes.first().values.none { it.enabled }) return@withLock
         library.flush()
         reconcile()
-        // The end of the session arms the alarm again.
-        if (!sessions.state.value.isParked()) return@withLock
+        // Null while riding: the end of it arms the alarm again.
+        val parkedFrom = parkedFrom() ?: return@withLock
+        if (clock.millis() < parkedFrom) {
+            alarm.set(parkedFrom)
+            return@withLock
+        }
+        if (appOnScreen()) {
+            alarm.set(clock.millis() + ON_SCREEN_RETRY_MILLIS)
+            return@withLock
+        }
         val today = today()
         val paired = vehicles.getAllVehicles()
         for (vehicle in paired) {
@@ -108,7 +144,7 @@ class MaintenanceReminder(
             }
             val tasks = bike.outstanding(today)
             // Asked again right before posting: a ride may have started while the log was read.
-            if (!sessions.state.value.isParked()) return@withLock
+            if (riding.first() || appOnScreen()) return@withLock
             if (poster.post(vehicle.macAddress, vehicle.displayName, tasks)) {
                 store.update(vehicle.macAddress) { it?.announced(tasks, today) }
             }
@@ -116,6 +152,17 @@ class MaintenanceReminder(
         val bikes = store.bikes.first()
         paired.mapNotNull { bikes[it.macAddress]?.nextCheck(today) }.minOrNull()?.let { day ->
             alarm.set(day.atTime(NOTICE_TIME).atZone(clock.zone).toInstant().toEpochMilli())
+        }
+    }
+
+    /** When the bike is taken for parked, or null while riding. A mark not to be trusted starts the wait over. */
+    private suspend fun parkedFrom(): Long? = marking.withLock {
+        if (riding.first()) return@withLock null
+        val now = clock.millis()
+        val lastFix = library.rides.value.mapNotNull { it.summary?.endMillis }.filter { it <= now }.maxOrNull()
+        ParkedRule.parkedFrom(store.ridingMark(), lastFix, now) ?: run {
+            store.setRidingMark(RidingMark(active = false, atMillis = now))
+            now + ParkedRule.QUIET_MILLIS
         }
     }
 
@@ -133,7 +180,7 @@ class MaintenanceReminder(
 
     private fun today(): LocalDate = LocalDate.now(clock)
 
-    private fun SabSessionState.isParked(): Boolean = this is SabSessionState.Disconnected || this is SabSessionState.Error
+    private fun SabSessionState.isOpen(): Boolean = this is SabSessionState.Connecting || this is SabSessionState.Connected
 
     private suspend fun guarded(what: String, block: suspend () -> Unit) {
         try {
@@ -149,6 +196,7 @@ class MaintenanceReminder(
         const val CHANNEL_ID = "maintenance"
         const val EXTRA_OPEN_MAINTENANCE = "com.opensab.extra.OPEN_MAINTENANCE"
         const val SETTLE_MILLIS = 3 * 60_000L
+        const val ON_SCREEN_RETRY_MILLIS = 15 * 60_000L
 
         /** Dates are announced in the morning, not at midnight. */
         val NOTICE_TIME: LocalTime = LocalTime.of(10, 0)

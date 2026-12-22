@@ -13,6 +13,11 @@ interface MaintenanceStore {
      * nothing. [transform] can run more than once. A record this version cannot read is left as is.
      */
     suspend fun update(address: String, transform: (BikeMaintenance?) -> BikeMaintenance?)
+
+    /** Null until riding has been watched for the first time. */
+    suspend fun ridingMark(): RidingMark?
+
+    suspend fun setRidingMark(mark: RidingMark)
 }
 
 object MaintenanceCodec {

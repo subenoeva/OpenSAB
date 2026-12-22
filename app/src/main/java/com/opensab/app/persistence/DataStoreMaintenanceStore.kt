@@ -2,14 +2,18 @@ package com.opensab.app.persistence
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.opensab.domain.maintenance.BikeMaintenance
 import com.opensab.domain.maintenance.MaintenanceCodec
 import com.opensab.domain.maintenance.MaintenanceStore
+import com.opensab.domain.maintenance.RidingMark
 import com.opensab.logging.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
@@ -41,7 +45,21 @@ class DataStoreMaintenanceStore(private val dataStore: DataStore<Preferences>) :
         }
     }
 
+    override suspend fun ridingMark(): RidingMark? {
+        val preferences = dataStore.data.first()
+        return RidingMark(preferences[RIDING_ACTIVE] ?: return null, preferences[RIDING_AT] ?: return null)
+    }
+
+    override suspend fun setRidingMark(mark: RidingMark) {
+        dataStore.edit {
+            it[RIDING_ACTIVE] = mark.active
+            it[RIDING_AT] = mark.atMillis
+        }
+    }
+
     private companion object {
+        val RIDING_ACTIVE = booleanPreferencesKey("riding_active")
+        val RIDING_AT = longPreferencesKey("riding_at")
         const val KEY_PREFIX = "maintenance_"
     }
 }

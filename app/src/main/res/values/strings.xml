@@ -1016,7 +1016,7 @@
     <!-- Maintenance reminders -->
     <string name="maintenance_title">Maintenance</string>
     <string name="maintenance_hub_desc">Chain, oil, tyres and inspection reminders</string>
-    <string name="maintenance_enabled_desc">Reminds you on the phone once you have parked. Nothing appears on the dash.</string>
+    <string name="maintenance_enabled_desc">Reminds you on the phone, hours after your last ride. Nothing appears on the dash.</string>
     <string name="maintenance_log_off">The ride log is off, so distance is not being counted. Turn it on, or update the odometer by hand.</string>
     <string name="maintenance_odometer">Odometer</string>
     <string name="maintenance_odometer_unset">Not set. Tap to enter what your bike shows.</string>

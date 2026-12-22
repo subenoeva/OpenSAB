@@ -7,7 +7,7 @@ import java.time.LocalDate
 
 class MaintenanceCodecTest {
 
-    private val bike = BikeMaintenance.start("AA", emptyList(), LocalDate.of(2026, 3, 1)).withReading(24_000_000.0)
+    private val bike = BikeMaintenance.start(LocalDate.of(2026, 3, 1), 1).withReading(24_000_000.0, 2)
 
     @Test
     fun aRecordSurvivesTheRoundTrip() = assertEquals(bike, MaintenanceCodec.decode(MaintenanceCodec.encode(bike)))

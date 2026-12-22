@@ -6,10 +6,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.opensab.app.persistence.DataStoreMaintenanceStore
+import com.opensab.app.service.AppVisibility
 import com.opensab.app.source.maintenance.AndroidMaintenanceAlarm
 import com.opensab.app.source.maintenance.AndroidMaintenancePoster
 import com.opensab.app.source.maintenance.MaintenanceReminder
+import com.opensab.app.ui.maintenance.LiveRideSource
+import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.maintenance.MaintenanceStore
+import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.logging.Log
 import com.opensab.sab.session.SabSessions
@@ -46,6 +50,9 @@ object MaintenanceModule {
         )
 
     @Provides
+    fun provideLiveRideSource(recorder: RideRecorder): LiveRideSource = LiveRideSource { recorder.live.value }
+
+    @Provides
     @Singleton
     fun provideMaintenanceReminder(
         @ApplicationContext context: Context,
@@ -53,6 +60,9 @@ object MaintenanceModule {
         library: RideLibrary,
         vehicles: VehicleRepository,
         sessions: SabSessions,
+        recorder: RideRecorder,
+        links: AclPresence,
+        appVisibility: AppVisibility,
         clock: Clock,
         applicationScope: CoroutineScope,
     ): MaintenanceReminder = MaintenanceReminder(
@@ -60,6 +70,9 @@ object MaintenanceModule {
         library = library,
         vehicles = vehicles,
         sessions = sessions,
+        live = recorder.live,
+        links = links,
+        appOnScreen = appVisibility::isResumed,
         poster = AndroidMaintenancePoster(context),
         alarm = AndroidMaintenanceAlarm(context),
         clock = clock,

@@ -8,11 +8,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.opensab.domain.maintenance.BikeMaintenance
 import com.opensab.domain.maintenance.MaintenanceCodec
 import com.opensab.domain.maintenance.MaintenanceKind
+import com.opensab.domain.maintenance.RidingMark
 import com.opensab.domain.ride.store.RideJson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -37,18 +39,26 @@ class DataStoreMaintenanceStoreTest {
 
     @Test
     fun eachBikeHasItsOwnRecord() = runTest {
-        val first = BikeMaintenance.start(address, emptyList(), today)
-        val second = first.withReading(1_000.0)
+        val first = BikeMaintenance.start(today, 0)
+        val second = first.withReading(1_000.0, 1)
         store.update(address) { first }
         store.update("02:00:00:00:00:02") { second }
         assertEquals(mapOf(address to first, "02:00:00:00:00:02" to second), DataStoreMaintenanceStore(dataStore).bikes.first())
     }
 
     @Test
+    fun theSignOfRidingIsKeptApartFromTheBikes() = runTest {
+        assertNull(store.ridingMark())
+        store.setRidingMark(RidingMark(true, 7))
+        assertEquals(RidingMark(true, 7), DataStoreMaintenanceStore(dataStore).ridingMark())
+        assertTrue(store.bikes.first().isEmpty())
+    }
+
+    @Test
     fun aRecordOfANewerVersionIsHiddenButNeverOverwritten() = runTest {
         val newer = """{"version":2,"bike":{}}"""
         dataStore.edit { it[key] = newer }
-        store.update(address) { BikeMaintenance.start(address, emptyList(), today) }
+        store.update(address) { BikeMaintenance.start(today, 0) }
         assertTrue(store.bikes.first().isEmpty())
         assertEquals(newer, dataStore.data.value[key])
     }
@@ -60,7 +70,7 @@ class DataStoreMaintenanceStoreTest {
             """{"id":"old","vehicleAddress":"$address","segmentIds":["s1"],"summary":{"summaryVersion":5,"startMillis":0,"endMillis":1,"distanceMeters":120000.0,"durationMillis":1,"movingMillis":1}}"""
         )
         dataStore.edit {
-            it[key] = """{"version":1,"bike":{"enabled":true,"ledger":{"rides":[{"id":"old","segmentIds":["s1"],"meters":120000.0}],"removed":[{"segmentIds":["s0"],"meters":30000.0}]},"offsetMeters":24000000.0,"tasks":[{"kind":"CHAIN","enabled":true,"everyMeters":600000.0,"doneAtMeters":24000000.0,"announced":"OK"}]}}"""
+            it[key] = """{"version":1,"bike":{"enabled":true,"ledger":{"sinceMillis":5,"segments":{"s0":30000.0,"s1":120000.0},"alreadyCounted":{}},"readingMeters":24000000.0,"tasks":[{"kind":"CHAIN","enabled":true,"everyMeters":600000.0,"doneAtMeters":24000000.0,"announced":"OK"}]}}"""
         }
         store.update(address) { it?.reconcile(address, listOf(ride)) }
 

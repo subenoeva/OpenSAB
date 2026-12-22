@@ -130,7 +130,7 @@ fun MaintenanceScreen(
         bike(key.address)?.let { bike ->
             TaskDialog(
                 task = bike.task(key.kind),
-                showLastService = bike.offsetMeters != null,
+                showLastService = bike.readingMeters != null,
                 unit = state.unit,
                 today = state.today,
                 onSave = {
@@ -178,7 +178,7 @@ private fun BikeCard(
         Column(Modifier.fillMaxWidth().clickable(onClick = onReading).padding(vertical = 6.dp)) {
             Text(stringResource(R.string.maintenance_odometer), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             val distance = MaintenanceText.distance(maintenance.odometerMeters, unit, locale)
-            Hint(if (maintenance.offsetMeters == null) stringResource(R.string.maintenance_odometer_unset) else distance)
+            Hint(if (maintenance.readingMeters == null) stringResource(R.string.maintenance_odometer_unset) else distance)
         }
         for (kind in MaintenanceKind.entries) {
             val task = maintenance.task(kind)
@@ -266,7 +266,7 @@ private fun NumberField(value: String, label: String, maxDigits: Int, suffix: St
 
 @Composable
 private fun OdometerDialog(bike: BikeMaintenance, unit: RideDistanceUnit, onSave: (Double) -> Unit, onDismiss: () -> Unit) {
-    val current = bike.odometerMeters.takeIf { bike.offsetMeters != null }
+    val current = bike.odometerMeters.takeIf { bike.readingMeters != null }
     var typed by remember { mutableStateOf(MaintenanceText.field(current, unit)) }
     val meters = MaintenanceText.meters(typed, current, unit)
     AlertDialog(
@@ -366,7 +366,7 @@ private fun MaintenancePreview() {
             MaintenanceUiState(
                 loaded = true,
                 bikes = listOf(
-                    MaintenanceBikeUi("02:00:00:00:00:01", "CB650R", BikeMaintenance.start("02:00:00:00:00:01", emptyList(), today).withReading(24_310_000.0)),
+                    MaintenanceBikeUi("02:00:00:00:00:01", "CB650R", BikeMaintenance.start(today, 0).withReading(24_310_000.0, 0)),
                     MaintenanceBikeUi("02:00:00:00:00:02", "Forza 750", BikeMaintenance()),
                 ),
                 today = today,

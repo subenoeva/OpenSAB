@@ -6,6 +6,7 @@ import com.opensab.domain.maintenance.BikeMaintenance
 import com.opensab.domain.maintenance.MaintenanceKind
 import com.opensab.domain.maintenance.MaintenanceStore
 import com.opensab.domain.maintenance.MaintenanceTask
+import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.domain.settings.RideDistanceUnit
 import com.opensab.domain.settings.SettingsRepository
@@ -16,6 +17,11 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import javax.inject.Inject
+
+/** The ride being recorded now, if any. */
+fun interface LiveRideSource {
+    fun current(): LiveRide?
+}
 
 /** One paired bike; [maintenance] is off, with no tasks, for a bike never set up. */
 data class MaintenanceBikeUi(val address: String, val name: String, val maintenance: BikeMaintenance)
@@ -49,6 +55,7 @@ class MaintenanceViewModel @Inject constructor(
     vehicles: VehicleRepository,
     settings: SettingsRepository,
     private val clock: Clock,
+    private val liveRide: LiveRideSource,
 ) : BaseViewModel<MaintenanceUiState, MaintenanceUiIntent, MaintenanceUiEvent>(MaintenanceUiState()) {
 
     init {
@@ -68,19 +75,29 @@ class MaintenanceViewModel @Inject constructor(
     override suspend fun handleIntent(intent: MaintenanceUiIntent) {
         when (intent) {
             is MaintenanceUiIntent.SetEnabled -> setEnabled(intent.address, intent.enabled)
-            is MaintenanceUiIntent.SetOdometer -> store.update(intent.address) { it?.withReading(intent.meters) }
-            is MaintenanceUiIntent.MarkDone -> store.update(intent.address) { it?.markDone(intent.kind, LocalDate.now(clock)) }
+            is MaintenanceUiIntent.SetOdometer -> {
+                // What is already in the log is in the reading too.
+                catchUp(intent.address)
+                store.update(intent.address) { it?.withReading(intent.meters, clock.millis(), liveRide.current()) }
+            }
+            is MaintenanceUiIntent.MarkDone -> {
+                catchUp(intent.address)
+                store.update(intent.address) { it?.markDone(intent.kind, LocalDate.now(clock)) }
+            }
             is MaintenanceUiIntent.Edit -> store.update(intent.address) { it?.edit(intent.kind, intent.transform) }
             MaintenanceUiIntent.Back -> sendEvent(MaintenanceUiEvent.NavigateBack)
         }
     }
 
+    private suspend fun catchUp(address: String) {
+        library.flush()
+        store.update(address) { it?.reconcile(address, library.rides.value) }
+    }
+
     private suspend fun setEnabled(address: String, enabled: Boolean) {
-        // Counting starts from the log as it stands, so it has to be read first.
-        if (enabled) library.flush()
         store.update(address) { bike ->
             bike?.copy(enabled = enabled)
-                ?: if (enabled) BikeMaintenance.start(address, library.rides.value, LocalDate.now(clock)) else null
+                ?: if (enabled) BikeMaintenance.start(LocalDate.now(clock), clock.millis(), liveRide.current()) else null
         }
     }
 }

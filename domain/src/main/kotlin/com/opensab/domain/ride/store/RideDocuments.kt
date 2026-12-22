@@ -30,6 +30,19 @@ data class SegmentDocument(
     val endLongitude: Double? = null,
 )
 
+/**
+ * One segment's distance and the motorcycle that recorded it, which joining rides never changes: a
+ * ride has one motorcycle to show, its segments keep their own.
+ */
+@Serializable
+data class SegmentMileage(
+    val segmentId: String,
+    val vehicleAddress: String? = null,
+    val meters: Double = 0.0,
+    /** Null until the segment closes and is measured. */
+    val endMillis: Long? = null,
+)
+
 /** `ride.json`: what the rider edits plus the derived summary. Every field has a default, so old files read. */
 @Serializable
 data class RideDocument(
@@ -43,7 +56,15 @@ data class RideDocument(
     val summary: RideSummary? = null,
     /** True when a segment of this ride could not be read; the ride stays, shown as unsupported. */
     val unsupported: Boolean = false,
-)
+    /** Read through [mileageBySegment]: a ride from an older version has none until it is measured again. */
+    val mileage: List<SegmentMileage> = emptyList(),
+) {
+    /** One entry per segment. A segment with none on file belongs to the ride's motorcycle. */
+    fun mileageBySegment(): List<SegmentMileage> {
+        val known = mileage.associateBy { it.segmentId }
+        return segmentIds.map { known[it] ?: SegmentMileage(it, vehicleAddress) }
+    }
+}
 
 object RideJson {
 

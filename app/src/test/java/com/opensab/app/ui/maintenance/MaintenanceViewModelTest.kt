@@ -3,6 +3,9 @@ package com.opensab.app.ui.maintenance
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.app.ui.rides.FakeRideLibrary
 import com.opensab.domain.maintenance.MaintenanceKind
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
+import com.opensab.domain.ride.store.SegmentMileage
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideDistanceUnit
 import com.opensab.sab.protocol.vehicle.DestinationId
@@ -36,15 +39,21 @@ class MaintenanceViewModelTest {
     private val two = "02:00:00:00:00:02"
     private val store = FakeMaintenanceStore()
     private val library = FakeRideLibrary(
-        listOf(FakeRideLibrary.ride("a", km = 50.0).let { it.copy(document = it.document.copy(vehicleAddress = one)) })
+        listOf(FakeRideLibrary.ride("a").let { ride ->
+            // Closed after the count starts, at the end of the ride "live" shows.
+            val mileage = listOf(SegmentMileage("s-a", one, 50_000.0, Instant.parse("2026-03-01T18:00:01Z").toEpochMilli()))
+            ride.copy(document = ride.document.copy(vehicleAddress = one, mileage = mileage))
+        })
     )
+
+    private var live: LiveRide? = null
 
     private suspend fun TestScope.viewModel(): MaintenanceViewModel {
         val vehicles = InMemoryVehicleRepository()
         val info = VehicleInformation(1, byteArrayOf(1, 2), SwitchType.TYPE_B, 3, "RH10", DestinationId.EU)
         listOf(one, two).forEach { vehicles.saveVehicle(KnownVehicle(macAddress = it, displayName = "Bike $it", vehicleInfo = info)) }
         val clock = Clock.fixed(Instant.parse("2026-03-01T18:00:00Z"), ZoneOffset.UTC)
-        val viewModel = MaintenanceViewModel(store, library, vehicles, FakeSettingsRepository(), clock)
+        val viewModel = MaintenanceViewModel(store, library, vehicles, FakeSettingsRepository(), clock, { live })
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         return viewModel
@@ -68,8 +77,20 @@ class MaintenanceViewModelTest {
         viewModel.sendIntent(MaintenanceUiIntent.SetEnabled(one, true))
         runCurrent()
         assertTrue(viewModel.bike(one).enabled)
-        assertEquals(50_000.0, viewModel.bike(one).odometerMeters, 0.001)
+        assertEquals(0.0, viewModel.bike(one).odometerMeters, 0.001)
         assertFalse(viewModel.bike(two).enabled)
+    }
+
+    @Test
+    fun aReadingDuringARideCountsOnlyWhatIsLeftOfIt() = runTest {
+        live = LiveRide("s-a", 0, 40_000.0, LiveRideStatus.RECORDING)
+        val viewModel = viewModel()
+        viewModel.sendIntent(MaintenanceUiIntent.SetEnabled(one, true))
+        viewModel.sendIntent(MaintenanceUiIntent.SetOdometer(one, 24_000_000.0))
+        viewModel.sendIntent(MaintenanceUiIntent.MarkDone(one, MaintenanceKind.CHAIN))
+        runCurrent()
+        assertEquals(24_010_000.0, viewModel.bike(one).odometerMeters, 0.001)
+        assertEquals(24_010_000.0, viewModel.bike(one).task(MaintenanceKind.CHAIN).doneAtMeters, 0.001)
     }
 
     @Test

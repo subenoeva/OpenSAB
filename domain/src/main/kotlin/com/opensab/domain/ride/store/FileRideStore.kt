@@ -7,6 +7,7 @@ import com.opensab.domain.ride.PreviousSegment
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.RideSummarizer
+import com.opensab.domain.ride.metrics.Distance
 import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -245,7 +246,12 @@ class FileRideStore(
         } else {
             readDocument(rideId) ?: RideDocument(id = rideId)
         }
-        writeDocument(ride.copy(segmentIds = ride.segmentIds + segment.open.segmentId))
+        writeDocument(
+            ride.copy(
+                segmentIds = ride.segmentIds + segment.open.segmentId,
+                mileage = ride.mileageBySegment() + SegmentMileage(segment.open.segmentId, segment.open.vehicleAddress),
+            )
+        )
         appendEvents(dir, segment.pendingEvents)
         segment.pendingEvents.clear()
     }
@@ -387,6 +393,7 @@ class FileRideStore(
             vehicleAddress = ride?.vehicleAddress,
             vehicleName = ride?.vehicleName,
             segmentIds = recording.map { it.open.segmentId },
+            mileage = recording.map { SegmentMileage(it.open.segmentId, it.open.vehicleAddress) },
         )
         root.resolve(newRide.id).mkdirs()
         recording.forEach { moveSegment(it.open.segmentId, from = rideId, to = newRide.id) }
@@ -420,10 +427,15 @@ class FileRideStore(
                 // A ride whose summary never got written (death between closing a segment and
                 // summarising) is as stale as one from an older summarizer.
                 val summary = ride.summary
-                if (summary == null) ride.segmentIds.any { readSegment(ride.id, it) != null } else summary.summaryVersion < RideSummarizer.VERSION
+                if (summary == null) ride.segmentIds.any { readSegment(ride.id, it) != null }
+                else summary.summaryVersion < RideSummarizer.VERSION || !ride.unsupported && ride.hasUnmeasuredSegment()
             }
             .forEach { recompute(it.id) }
     }
+
+    /** Rides from before distances were kept by segment, and imported ones. */
+    private fun RideDocument.hasUnmeasuredSegment(): Boolean =
+        mileageBySegment().any { it.endMillis == null && readSegment(id, it.segmentId) != null }
 
     private fun joinWithPrevious(rideId: String) {
         val ride = readDocument(rideId) ?: return
@@ -435,7 +447,7 @@ class FileRideStore(
         val previous = readDocument(previousId) ?: return
         ride.segmentIds.forEach { moveSegment(it, from = rideId, to = previous.id) }
         val joined = (previous.segmentIds + ride.segmentIds).sortedBy { segmentStart(previous.id, it) }
-        writeDocument(previous.copy(segmentIds = joined))
+        writeDocument(previous.copy(segmentIds = joined, mileage = previous.mileageBySegment() + ride.mileageBySegment()))
         root.resolve(rideId).deleteRecursively()
         recompute(previous.id)
     }
@@ -448,6 +460,7 @@ class FileRideStore(
             vehicleAddress = ride.vehicleAddress,
             vehicleName = ride.vehicleName,
             segmentIds = listOf(segmentId),
+            mileage = ride.mileageBySegment().filter { it.segmentId == segmentId },
         )
         root.resolve(newRide.id).mkdirs()
         moveSegment(segmentId, from = rideId, to = newRide.id)
@@ -475,10 +488,17 @@ class FileRideStore(
         val closed = loaded.segments.filter { it.document != null }
         val summary = RideSummarizer.summarize(closed.map { it.fixes }, closed.flatMap { it.events })
         val unsupported = loaded.segments.any { !it.readable }
-        writeDocument(loaded.document.copy(summary = summary, unsupported = unsupported))
+        writeDocument(loaded.document.copy(summary = summary, unsupported = unsupported, mileage = measure(loaded)))
         refreshList()
         return summary
     }
+
+    /** An open or unreadable segment keeps what was known of it. */
+    private fun measure(ride: LoadedRide): List<SegmentMileage> =
+        ride.document.mileageBySegment().zip(ride.segments) { known, segment ->
+            val end = segment.document?.endMillis
+            if (end == null || !segment.readable) known else known.copy(meters = Distance.meters(segment.fixes), endMillis = end)
+        }
 
     private fun readRide(rideId: String): LoadedRide? {
         val document = readDocument(rideId) ?: return null

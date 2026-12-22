@@ -1,11 +1,18 @@
 package com.opensab.cluster.garage
 
 import com.opensab.cluster.BaseStateManager
+import com.opensab.cluster.HoldDownShortcut
+import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.NoInterruptions
+import com.opensab.cluster.PageProvider
+import com.opensab.cluster.StubPageProvider
+import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageHttpMethod
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -49,22 +56,31 @@ class GarageFiresWhatIsShownTest {
         }
     }
 
-    private suspend fun TestScope.openGarage() {
+    private val mirror = ProjectionMirror()
+
+    private suspend fun TestScope.openGarage(byHolding: Boolean = false) {
+        val garage = GarageMenuPageProvider(actions, MutableStateFlow(null), { fired += it }, englishClusterText)
+        val home = StubPageProvider("Home", LiveScreenPresets.callStandby(1, "Home", "Ready"))
         BaseStateManager(
             screenProjector = projector,
             requestIdGenerator = RequestIdGenerator(),
-            rootPageFactory = {
-                GarageMenuPageProvider(actions, MutableStateFlow(null), { fired += it }, englishClusterText)
-            },
+            rootPageFactory = { if (byHolding) home else garage },
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(projector),
-            projectionMirror = ProjectionMirror(),
+            projectionMirror = mirror,
             interruptSource = NoInterruptions,
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            holdDownShortcut = object : HoldDownShortcut {
+                override val label = MirrorActionToken.OPEN_GARAGE
+                override fun pageFrom(mounted: PageProvider): PageProvider = garage
+            }
         ).start(input, backgroundScope)
+        runCurrent()
         input.enterMode(DashboardMode.SAB_MODE)
         runCurrent()
+        if (byHolding) press(FunctionId.VOLUME_MUTE)
+        assertEquals("GarageMenu", (mirror.state.value as MirrorState.Projecting).page.pageName)
     }
 
     private suspend fun TestScope.press(functionId: FunctionId) {
@@ -154,6 +170,51 @@ class GarageFiresWhatIsShownTest {
 
         press(FunctionId.SELECT)
         assertEquals(listOf(door, door), fired)
+    }
+
+    private val edits = listOf<(GarageAction) -> GarageAction>(
+        { it.copy(url = "https://ha.local/other") },
+        { it.copy(method = GarageHttpMethod.GET) },
+        { it.copy(body = "other") }
+    )
+
+    /** Same name and id, so nothing on the cluster says the door now does something else. */
+    @Test
+    fun `a press on a door edited before it is read fires nothing until pressed again`() {
+        for (edit in edits) for (byHolding in listOf(false, true)) for (fromPhone in listOf(false, true)) runTest {
+            fired.clear()
+            actions.value = listOf(door, gate)
+            openGarage(byHolding)
+            val case = "${edit(door)}, byHolding=$byHolding, fromPhone=$fromPhone"
+
+            if (fromPhone) {
+                input.injectMirrorPress(FunctionId.SELECT, (mirror.state.value as MirrorState.Projecting).renderToken)
+            } else {
+                input.press(FunctionId.SELECT)
+            }
+            actions.value = listOf(edit(door), gate)
+            runCurrent()
+            assertEquals(case, emptyList<GarageAction>(), fired)
+
+            press(FunctionId.SELECT)
+            assertEquals(case, listOf(edit(door)), fired)
+        }
+    }
+
+    @Test
+    fun `a press older than the edit does not count once the edited door is accepted`() {
+        for (edit in edits) for (byHolding in listOf(false, true)) test {
+            fired.clear()
+            actions.value = listOf(door, gate)
+            openGarage(byHolding)
+            val before = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+
+            actions.value = listOf(edit(door), gate)
+            input.deliver(before)
+            runCurrent()
+
+            assertEquals("${edit(door)}, byHolding=$byHolding", emptyList<GarageAction>(), fired)
+        }
     }
 
     @Test

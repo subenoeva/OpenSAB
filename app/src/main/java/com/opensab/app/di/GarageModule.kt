@@ -90,12 +90,12 @@ object GarageModule {
         webhookClient: GarageWebhookClient,
         secretStore: GarageSecretStore,
         cuePlayer: CuePlayer,
-        settingsRepository: SettingsRepository,
+        @GarageActions garageActions: StateFlow<@JvmSuppressWildcards List<GarageAction>>,
     ): GarageActionRunner = GarageActionRunner(
         webhookClient = webhookClient,
         secretStore = secretStore,
         cuePlayer = cuePlayer,
-        isActionStillValid = { action -> action in settingsRepository.getSettings().garage.actions },
+        isActionStillValid = { action -> action in garageActions.value },
     )
 
     @Provides

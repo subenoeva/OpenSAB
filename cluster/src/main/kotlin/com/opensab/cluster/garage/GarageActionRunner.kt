@@ -45,7 +45,7 @@ class GarageActionRunner(
     private val webhookClient: GarageWebhookClient,
     private val secretStore: GarageSecretStore,
     private val cuePlayer: CuePlayer,
-    private val isActionStillValid: suspend (GarageAction) -> Boolean,
+    private val isActionStillValid: (GarageAction) -> Boolean,
     private val resultDisplayMillis: Long = DEFAULT_RESULT_DISPLAY_MILLIS,
 ) : SessionParticipant {
 
@@ -83,11 +83,13 @@ class GarageActionRunner(
     }
 
     private suspend fun send(action: GarageAction): GarageRunStatus = try {
+        val token = secretStore.getToken(action.id, action.url)
+        // Last, with nothing slow or suspending between the answer and the request.
         if (!isActionStillValid(action)) {
             Log.i("Garage action id=%s changed or removed before it was sent", action.id)
             GarageRunStatus.FAILED
         } else {
-            when (val result = webhookClient.trigger(action, secretStore.getToken(action.id, action.url))) {
+            when (val result = webhookClient.trigger(action, token)) {
                 is GarageTriggerResult.Success -> GarageRunStatus.DONE
                 is GarageTriggerResult.Failure ->
                     if (result.reason == GarageFailureReason.ANSWER_LOST) GarageRunStatus.UNCERTAIN else GarageRunStatus.FAILED

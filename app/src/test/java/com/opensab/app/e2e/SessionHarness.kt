@@ -304,6 +304,8 @@ class SessionHarness(
     var garageAnswer: suspend () -> com.opensab.domain.garage.GarageTriggerResult =
         { com.opensab.domain.garage.GarageTriggerResult.Success(200) }
 
+    private val garageActions = com.opensab.app.di.GarageModule.provideGarageActions(settings, sessionScope)
+
     val garageActionRunner = com.opensab.app.di.GarageModule.provideGarageActionRunner(
         webhookClient = { action, _ ->
             garageRequests += action
@@ -311,7 +313,7 @@ class SessionHarness(
         },
         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
         cuePlayer = wrappedCuePlayer,
-        settingsRepository = settings,
+        garageActions = garageActions,
     )
 
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
@@ -336,7 +338,7 @@ class SessionHarness(
         rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, sessionScope),
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = MediaModule.provideMusicAutoReturnTimeout(settings, sessionScope),
-        garageActions = com.opensab.app.di.GarageModule.provideGarageActions(settings, sessionScope),
+        garageActions = garageActions,
         garageRunner = garageActionRunner,
         holdDownAction = OrchestratorModule.provideHoldDownAction(settings, sessionScope),
         inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),

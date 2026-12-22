@@ -62,14 +62,19 @@ class GarageMenuPageProvider(
 
     private val focus = MutableStateFlow(Focus(id = null, index = 0))
 
-    /** Counts the presses that fired, so the same door offered again afterwards is a new question. */
-    private var offer = 0
+    /**
+     * The action as the last frame offered it, and which offer that is. A press fires this very object,
+     * and never whatever the list holds by then: settings change on another thread. The number moves
+     * when anything about the action does, even what the cluster does not show, and after every shot.
+     */
+    private class Offer(val action: GarageAction, val number: Int)
 
-    private val focused: GarageAction?
-        get() = actions.value.let { it.getOrNull(focus.value.indexIn(it)) }
+    private var offer: Offer? = null
+    private var offers = 0
 
-    private val canFire: Boolean
-        get() = run.value == null && focused != null
+    private fun offer(action: GarageAction?) {
+        if (action != offer?.action) offer = action?.let { Offer(it, ++offers) }
+    }
 
     override val speech: Flow<List<SpeechRequest>> =
         combine(focus, actions) { focus, list -> list.getOrNull(focus.indexIn(list))?.let { spokenLabelOf(it, list) } }
@@ -93,12 +98,15 @@ class GarageMenuPageProvider(
         val list = actions.value
         val index = focus.value.indexIn(list)
         val running = run.value
-        val shown = running?.action ?: focused
+        val idle = list.getOrNull(index).takeIf { running == null }
+        val shown = running?.action ?: list.getOrNull(index)
+        // A frame read for the mirror or for a comparison never reaches the cluster: it offers nothing.
+        if (requestId != MIRROR_REQUEST_ID) offer(idle)
 
         val upIcon = if (running == null && index > 0) IconId.MENU_ARROW_UP else IconId.IC_NONE
         val downIcon =
             if (running == null && index < list.lastIndex) IconId.MENU_ARROW_DOWN else IconId.IC_NONE
-        val rightIcon = if (canFire) IconId.MENU_ARROW_RIGHT else IconId.IC_NONE
+        val rightIcon = if (idle != null) IconId.MENU_ARROW_RIGHT else IconId.IC_NONE
 
         // Idle, the line holds the place in the list: the cluster cuts long names and nothing stops two
         // from being equal, and the rider has to know which door this is before opening it.
@@ -155,9 +163,9 @@ class GarageMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canFire,
+                enabled = run.value == null && actions.value.isNotEmpty(),
                 commitsHere = true,
-                subject = focused?.let { it.id to offer }
+                subject = offer?.let { it.action.id to it.number }
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
@@ -175,20 +183,24 @@ class GarageMenuPageProvider(
             NavigationAction.Invalidate
         }
 
-        FunctionId.SELECT -> {
-            // The state it sets redraws the page through [invalidations].
-            focused?.takeIf { canFire }?.let {
-                offer++
-                fire(it)
-            }
-            NavigationAction.None
-        }
+        FunctionId.SELECT -> fireOffer()
 
         FunctionId.BACK -> NavigationAction.Pop
 
         FunctionId.MENU -> NavigationAction.Reset
 
         else -> NavigationAction.None
+    }
+
+    private fun fireOffer(): NavigationAction {
+        val action = offer?.action
+        if (action == null || run.value != null) return NavigationAction.None
+        // Edited or deleted since it was drawn: the rider has to see what there is now.
+        if (action !in actions.value) return NavigationAction.Invalidate
+        offer = null
+        // The state it sets redraws the page through [invalidations].
+        fire(action)
+        return NavigationAction.None
     }
 
     private fun moveCursor(step: Int) {

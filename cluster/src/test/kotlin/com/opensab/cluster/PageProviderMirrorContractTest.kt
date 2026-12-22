@@ -733,7 +733,7 @@ class PageProviderMirrorContractTest {
             run = MutableStateFlow(run?.let { GarageRun(door, it) }),
             fire = { fire() },
             copy = englishClusterText
-        )
+        ).also { it.render(1) } // A press fires what was drawn, so it has to have been.
     }
 
     private fun incomingCall(): CallInfo = CallInfo(

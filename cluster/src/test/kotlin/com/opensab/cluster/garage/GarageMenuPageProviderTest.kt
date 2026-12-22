@@ -4,6 +4,7 @@ import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageHttpMethod
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
@@ -11,7 +12,9 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -52,10 +55,51 @@ class GarageMenuPageProviderTest {
     fun `moving fires nothing and select fires the one on screen`() {
         page.onInput(FunctionId.NEXT)
         assertTrue(fired.isEmpty())
+        frame()
 
         assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
 
         assertEquals(listOf(gate), fired)
+    }
+
+    /** Settings change on another thread: here, right after the engine let the press through. */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    @Test
+    fun `a door deleted while the press is handled does not open the next one`() {
+        var armed = false
+        val changing = object : StateFlow<List<GarageAction>> by actions {
+            override val value: List<GarageAction>
+                get() {
+                    if (armed) actions.value = listOf(gate)
+                    return actions.value
+                }
+        }
+        val page = GarageMenuPageProvider(changing, run, { fired += it }, englishClusterText)
+        page.render(1)
+
+        armed = true
+        page.onInput(FunctionId.SELECT)
+
+        assertEquals(emptyList<GarageAction>(), fired)
+    }
+
+    @Test
+    fun `a door that is no longer as it was drawn is not fired and the page is drawn again`() {
+        for (now in listOf(
+            listOf(door.copy(url = "https://ha.local/other"), gate),
+            listOf(door.copy(method = GarageHttpMethod.GET), gate),
+            listOf(door.copy(body = "other"), gate),
+            listOf(gate),
+            emptyList()
+        )) {
+            actions.value = listOf(door, gate)
+            frame()
+
+            actions.value = now
+
+            assertEquals("$now", NavigationAction.Invalidate, page.onInput(FunctionId.SELECT))
+            assertEquals("$now", emptyList<GarageAction>(), fired)
+        }
     }
 
     @Test

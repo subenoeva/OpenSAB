@@ -4,6 +4,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageFailureReason
+import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.GarageWebhookClient
 import com.opensab.domain.garage.InMemoryGarageSecretStore
@@ -32,14 +33,15 @@ class GarageActionRunnerTest {
     private val secrets = InMemoryGarageSecretStore().apply { setToken("door", door.url, "tok") }
 
     private fun TestScope.runner(
-        valid: suspend (GarageAction) -> Boolean = { true },
+        valid: (GarageAction) -> Boolean = { true },
+        store: GarageSecretStore = secrets,
         client: GarageWebhookClient = GarageWebhookClient { _, _ -> GarageTriggerResult.Success(200) },
     ) = GarageActionRunner(
         webhookClient = { action, token ->
             fired += action.id to token
             client.trigger(action, token)
         },
-        secretStore = secrets,
+        secretStore = store,
         cuePlayer = object : CuePlayer {
             override fun play(cue: Cue) {
                 cues += cue
@@ -141,6 +143,26 @@ class GarageActionRunnerTest {
     @Test
     fun `an action edited or deleted meanwhile is never sent`() = runTest {
         val runner = runner(valid = { false })
+        runner.onSessionStarted(newSession())
+
+        runner.fire(door)
+        runCurrent()
+
+        assertTrue(fired.isEmpty())
+        assertEquals(GarageRunStatus.FAILED, runner.run.value?.status)
+    }
+
+    /** Reading the token goes through the Keystore, which takes long enough for an edit to land. */
+    @Test
+    fun `an action edited while its token is read is never sent`() = runTest {
+        var current = listOf(door)
+        val slow = object : GarageSecretStore by secrets {
+            override fun getToken(actionId: String, url: String): String? {
+                current = listOf(door.copy(url = "https://ha.local/other"))
+                return "tok"
+            }
+        }
+        val runner = runner(valid = { it in current }, store = slow)
         runner.onSessionStarted(newSession())
 
         runner.fire(door)

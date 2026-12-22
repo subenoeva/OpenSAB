@@ -658,13 +658,40 @@ class LocalBackupTest {
         assertNull(same.secrets.getToken("door", full.url))
     }
 
-    /** Dropping the whole garage here because nothing in the file is usable would be the worst of both. */
+    /** Its own switches do come, as they would with a list. */
+    @Test
+    fun theGarageSwitchesComeAlsoWithoutActions() = runTest {
+        val door = listOf(full)
+        for ((where, lists) in mapOf("backup" to (emptyList<GarageAction>() to door), "phone" to (door to emptyList()), "both" to (emptyList<GarageAction>() to emptyList()))) {
+            val (theirs, mine) = lists
+            for (on in listOf(true, false)) {
+                val from = GarageSettings(enabled = on, actions = theirs, inRootMenu = on)
+                Phone(this, "from $where $on", AppSettings(garage = from)).backup.write(file(), includeSensitive = true)
+                val good = entries(file())
+                val sensitive = Json.parseToJsonElement(good.getValue("sensitive.json").decodeToString()).jsonObject
+                val garage = sensitive.getValue("garage").jsonObject
+                suspend fun restored(without: String?): GarageSettings {
+                    write(file("less.zip"), good + ("sensitive.json" to JsonObject(sensitive + ("garage" to JsonObject(garage - setOfNotNull(without)))).toString().toByteArray()))
+                    val phone = Phone(this, "to $where $on $without", AppSettings(garage = GarageSettings(enabled = !on, actions = mine, inRootMenu = !on)))
+                    phone.backup.apply(phone.backup.read(file("less.zip")))
+                    return phone.settings.getSettings().garage
+                }
+                val name = "empty in $where, $on"
+                val actions = theirs.ifEmpty { mine }
+                assertEquals(name, GarageSettings(on, actions, on), restored(without = null))
+                assertEquals("$name, no list", GarageSettings(on, mine, on), restored(without = "actions"))
+                assertEquals("$name, no page switch", GarageSettings(on, actions, !on), restored(without = "inRootMenu"))
+                assertEquals("$name, no switch", GarageSettings(!on, actions, on), restored(without = "enabled"))
+            }
+        }
+    }
+
     @Test
     fun actionsThatCannotBeUsedNeverEmptyTheGarageHere() = runTest {
         val mine = full.copy(id = "mine")
         for ((name, action) in mapOf("no address" to JsonObject(json(other) - "url"), "no id" to JsonObject(json(other) - "id"))) {
             val (phone, pending) = restoreAction(name, action, listOf(mine), garage = GarageSettings(inRootMenu = true))
-            assertEquals(name, GarageSettings(enabled = false, actions = listOf(mine), inRootMenu = true), phone.settings.getSettings().garage)
+            assertEquals(name, GarageSettings(enabled = true, actions = listOf(mine), inRootMenu = false), phone.settings.getSettings().garage)
             assertEquals(name, 1, pending.omitted)
         }
     }

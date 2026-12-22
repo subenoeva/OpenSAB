@@ -16,6 +16,8 @@ data class GarageGeofence(
     val longitude: Double,
     val radiusMeters: Int = DEFAULT_RADIUS_METERS,
 ) {
+    override fun toString(): String = "GarageGeofence(radiusMeters=$radiusMeters)"
+
     companion object {
         const val MIN_RADIUS_METERS = 30
         const val MAX_RADIUS_METERS = 2_000
@@ -37,11 +39,19 @@ data class GarageAction(
     val method: GarageHttpMethod = GarageHttpMethod.POST,
     val body: String? = null,
     val geofence: GarageGeofence? = null,
-)
+) {
+    override fun toString(): String = "GarageAction(id=$id, method=$method, geofence=$geofence)"
+}
 
 /** Persistent user settings for garage / IoT webhook quick actions. */
 @Serializable
 data class GarageSettings(
     val enabled: Boolean = false,
     val actions: List<GarageAction> = emptyList(),
+
+    /**
+     * Whether the cluster's root carousel offers the actions on demand. Its own switch: [enabled]
+     * governs only the proximity prompts, and either works without the other.
+     */
+    val inRootMenu: Boolean = false,
 )

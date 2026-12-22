@@ -1,5 +1,7 @@
 package com.opensab.sab.session
 
+import com.opensab.logging.DeviceAlias
+
 /** An order [SabSessionController] serializes, one at a time, from its own logical thread. */
 sealed interface SessionCommand {
 
@@ -9,7 +11,10 @@ sealed interface SessionCommand {
         val origin: SessionOrigin,
         val startId: Int,
         val attempt: SessionAttemptId? = null
-    ) : SessionCommand
+    ) : SessionCommand {
+        override fun toString(): String =
+            "Start(${DeviceAlias.of(macAddress)}, origin=$origin, startId=$startId, attempt=$attempt)"
+    }
 
     /**
      * [confirmedFor] is the session a person was looking at when they confirmed. With one, the order

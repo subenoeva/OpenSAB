@@ -8,7 +8,7 @@ import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.Tunable
 import com.opensab.domain.settings.resolveQuickReplies
-import com.opensab.domain.settings.resolveRootMenu
+import com.opensab.domain.settings.rootMenuRows
 import com.opensab.sab.protocol.projection.ProjectionBuffer
 import java.util.Locale
 
@@ -66,7 +66,7 @@ fun Tunable.texts(): TunableTexts = when (this) {
 
 /** Visible entries to total entries. */
 fun AppSettings.rootMenuCounts(): Pair<Int, Int> {
-    val rootMenu = resolveRootMenu(rootMenuOrder, rootMenuHidden)
+    val rootMenu = rootMenuRows()
     return rootMenu.count { it.visible } to rootMenu.size
 }
 

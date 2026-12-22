@@ -248,6 +248,39 @@
     <string name="settings_category_navigation">Navigation et GPS (guidage)</string>
     <string name="settings_intercept_gps_title">Lire les notifications GPS</string>
     <string name="settings_intercept_gps_desc">Récupère les indications de Google Maps, Organic Maps et CoMaps pour le tableau de bord</string>
+    <string name="gpx_route_title">Suivre un itinéraire GPX</string>
+    <string name="gpx_route_desc">Choisis un fichier .gpx et le tableau de bord affiche la distance et le cap jusqu\'au point suivant, sans autre appli. Il n\'indique pas les virages, et une appli de navigation en cours de guidage est prioritaire.</string>
+    <string name="gpx_route_pick">Choisir un fichier</string>
+    <string name="gpx_route_replace">Changer de fichier</string>
+    <string name="gpx_route_clear">Arrêter le suivi</string>
+    <string name="gpx_route_loading">Lecture...</string>
+    <string name="gpx_route_unnamed">Itinéraire sans nom</string>
+    <string name="gpx_route_waiting_bike">Prêt. Le suivi démarre quand la moto se connecte.</string>
+    <string name="gpx_route_permission">Pas démarré : suivre un itinéraire demande ta position exacte tant que la moto est connectée.</string>
+    <string name="gpx_route_permission_settings">Pas démarré : la position exacte est refusée et Android ne redemandera pas. Dans les paramètres d\'OpenSAB, ouvre Autorisations, puis Position, et active Utiliser la position exacte.</string>
+    <string name="gpx_route_needs_app">Pas démarré : Android ne donne la position qu\'à une connexion lancée avec OpenSAB ouvert. Garde l\'appli au premier plan un instant.</string>
+    <string name="gpx_route_gps_off">Pas démarré : la position du téléphone est désactivée. Active-la pour suivre l\'itinéraire.</string>
+    <string name="gpx_route_approaching">Vers le début de l\'itinéraire</string>
+    <string name="gpx_route_following">Itinéraire en cours</string>
+    <string name="gpx_route_searching">Recherche du GPS</string>
+    <string name="gpx_route_off">Hors itinéraire</string>
+    <string name="gpx_route_wrong_way">Mauvais sens</string>
+    <string name="gpx_route_arrived">Tu es arrivé</string>
+    <string name="gpx_route_start">Début</string>
+    <string name="gpx_route_end">Fin</string>
+    <string name="gpx_route_north">Nord</string>
+    <string name="gpx_route_northeast">Nord-est</string>
+    <string name="gpx_route_east">Est</string>
+    <string name="gpx_route_southeast">Sud-est</string>
+    <string name="gpx_route_south">Sud</string>
+    <string name="gpx_route_southwest">Sud-ouest</string>
+    <string name="gpx_route_west">Ouest</string>
+    <string name="gpx_route_northwest">Nord-ouest</string>
+    <string name="gpx_route_problem_too_large">Ce fichier est trop volumineux pour être suivi.</string>
+    <string name="gpx_route_problem_not_gpx">Ce fichier n\'est pas un GPX valide.</string>
+    <string name="gpx_route_problem_no_route">Ce GPX ne contient ni trace, ni itinéraire, ni point.</string>
+    <string name="gpx_route_problem_too_small">Cet itinéraire est trop petit pour être suivi : il ne s\'éloigne jamais de 100 m de son départ et, sur si peu d\'espace, le GPS d\'un téléphone ne sait pas où tu en es.</string>
+    <string name="gpx_route_problem_unreadable">Le fichier n\'a pas pu être lu ou enregistré.</string>
 
     <string name="settings_category_messages">Messages</string>
     <string name="settings_inbound_messages_title">Messages entrants</string>
@@ -1162,6 +1195,27 @@
         <item quantity="one">Reste %1$d jour (%2$s)</item>
         <item quantity="other">Reste %1$d jours (%2$s)</item>
     </plurals>
+
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Afficher dans le menu du tableau de bord</string>
+    <string name="settings_garage_root_menu_desc">Ajoute une entrée Garage pour choisir et déclencher tes webhooks depuis le guidon. Elle apparaît dès que tu as une action</string>
+    <string name="settings_hold_down_title">Maintenir ▼</string>
+    <string name="settings_hold_down_desc">Ce que fait un appui long vers le bas au guidon</string>
+    <string name="settings_hold_down_garage_empty">Il faut une action webhook. En attendant, le son est coupé comme avant</string>
+    <string name="settings_hold_down_mute_label">Muet</string>
+    <string name="settings_hold_down_garage_label">Garage</string>
+    <string name="settings_hold_down_switch_label">Musique / Nav</string>
+    <string name="cluster_header_garage">Garage</string>
+    <string name="cluster_garage_sending">Envoi...</string>
+    <string name="cluster_garage_done">Terminé</string>
+    <string name="cluster_garage_failed">Échec</string>
+    <string name="cluster_garage_uncertain">Voir la porte</string>
+    <string name="speech_root_garage">Garage</string>
+    <string name="speech_root_garage_help">Appuie sur %1$s pour choisir une action.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Appuie sur %1$s pour la déclencher.</string>
+    <string name="mirror_action_open_garage">Garage</string>
+    <string name="mirror_action_switch_music_navigation">Musique / Nav</string>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Mises à jour de l\'appli</string>

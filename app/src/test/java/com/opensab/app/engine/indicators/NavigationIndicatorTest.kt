@@ -28,7 +28,7 @@ class NavigationIndicatorTest {
     private val projector = RecordingScreenProjector()
     private val publisher = ActiveIndicatorsPublisher(projector)
     private val bus = NotificationModule.provideNavigationNotificationBus()
-    private val navigation = OrchestratorModule.provideNavManager(bus)
+    private val navigation = OrchestratorModule.provideNavManager(bus, com.opensab.domain.nav.OwnRouteGuidance.None)
 
     /**
      * NAVIGATION is on while guidance is running and clears when the route ends.

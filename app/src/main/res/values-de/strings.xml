@@ -248,6 +248,39 @@
     <string name="settings_category_navigation">Navigation &amp; GPS (Abbiegehinweise)</string>
     <string name="settings_intercept_gps_title">GPS-Benachrichtigungen auslesen</string>
     <string name="settings_intercept_gps_desc">Übernimmt Abbiegehinweise aus Google Maps, Organic Maps und CoMaps ins Cockpit</string>
+    <string name="gpx_route_title">Einer GPX-Route folgen</string>
+    <string name="gpx_route_desc">Wähle eine .gpx-Datei und das Cockpit zeigt Entfernung und Richtung zum nächsten Punkt, ganz ohne andere App. Abbiegehinweise gibt es nicht, und eine Navigations-App, die gerade führt, hat Vorrang.</string>
+    <string name="gpx_route_pick">Datei wählen</string>
+    <string name="gpx_route_replace">Datei wechseln</string>
+    <string name="gpx_route_clear">Nicht mehr folgen</string>
+    <string name="gpx_route_loading">Wird gelesen...</string>
+    <string name="gpx_route_unnamed">Route ohne Namen</string>
+    <string name="gpx_route_waiting_bike">Bereit. Es geht los, sobald sich das Motorrad verbindet.</string>
+    <string name="gpx_route_permission">Nicht gestartet: Um einer Route zu folgen, wird bei verbundenem Motorrad dein genauer Standort gebraucht.</string>
+    <string name="gpx_route_permission_settings">Nicht gestartet: Der genaue Standort ist abgelehnt und Android fragt nicht noch einmal. Öffne in den Einstellungen von OpenSAB Berechtigungen, dann Standort, und schalte Genauen Standort verwenden ein.</string>
+    <string name="gpx_route_needs_app">Nicht gestartet: Android gibt den Standort nur an eine Verbindung, die bei geöffnetem OpenSAB gestartet wurde. Lass die App einen Moment im Vordergrund.</string>
+    <string name="gpx_route_gps_off">Nicht gestartet: Der Standort des Handys ist aus. Schalte ihn ein, um der Route zu folgen.</string>
+    <string name="gpx_route_approaching">Auf dem Weg zum Start der Route</string>
+    <string name="gpx_route_following">Unterwegs auf der Route</string>
+    <string name="gpx_route_searching">GPS wird gesucht</string>
+    <string name="gpx_route_off">Abseits der Route</string>
+    <string name="gpx_route_wrong_way">Falsche Richtung</string>
+    <string name="gpx_route_arrived">Ziel erreicht</string>
+    <string name="gpx_route_start">Start</string>
+    <string name="gpx_route_end">Ziel</string>
+    <string name="gpx_route_north">Norden</string>
+    <string name="gpx_route_northeast">Nordosten</string>
+    <string name="gpx_route_east">Osten</string>
+    <string name="gpx_route_southeast">Südosten</string>
+    <string name="gpx_route_south">Süden</string>
+    <string name="gpx_route_southwest">Südwesten</string>
+    <string name="gpx_route_west">Westen</string>
+    <string name="gpx_route_northwest">Nordwesten</string>
+    <string name="gpx_route_problem_too_large">Diese Datei ist zu groß, um ihr zu folgen.</string>
+    <string name="gpx_route_problem_not_gpx">Das ist keine gültige GPX-Datei.</string>
+    <string name="gpx_route_problem_no_route">Diese GPX-Datei enthält weder Track noch Route noch Wegpunkte.</string>
+    <string name="gpx_route_problem_too_small">Diese Route ist zu klein, um ihr zu folgen: Sie entfernt sich nie 100 m von ihrem Start, und auf so wenig Raum kann das GPS eines Handys nicht erkennen, wo du gerade bist.</string>
+    <string name="gpx_route_problem_unreadable">Die Datei konnte nicht gelesen oder gespeichert werden.</string>
 
     <string name="settings_category_messages">Nachrichten</string>
     <string name="settings_inbound_messages_title">Eingehende Nachrichten</string>
@@ -1162,6 +1195,27 @@
         <item quantity="one">Noch %1$d Tag (%2$s)</item>
         <item quantity="other">Noch %1$d Tage (%2$s)</item>
     </plurals>
+
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Im Cockpit-Menü anzeigen</string>
+    <string name="settings_garage_root_menu_desc">Fügt einen Eintrag Garage hinzu, um deine Webhooks vom Lenker aus zu wählen und auszulösen. Er erscheint, sobald du eine Aktion hast</string>
+    <string name="settings_hold_down_title">▼ gedrückt halten</string>
+    <string name="settings_hold_down_desc">Was ein langer Druck nach unten am Lenker macht</string>
+    <string name="settings_hold_down_garage_empty">Braucht eine Webhook-Aktion. Bis du eine hinzufügst, bleibt es beim Stummschalten</string>
+    <string name="settings_hold_down_mute_label">Stumm</string>
+    <string name="settings_hold_down_garage_label">Garage</string>
+    <string name="settings_hold_down_switch_label">Musik / Navi</string>
+    <string name="cluster_header_garage">Garage</string>
+    <string name="cluster_garage_sending">Senden...</string>
+    <string name="cluster_garage_done">Fertig</string>
+    <string name="cluster_garage_failed">Fehler</string>
+    <string name="cluster_garage_uncertain">Tor prüfen</string>
+    <string name="speech_root_garage">Garage</string>
+    <string name="speech_root_garage_help">Drück %1$s, um eine Aktion zu wählen.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Drück %1$s zum Auslösen.</string>
+    <string name="mirror_action_open_garage">Garage</string>
+    <string name="mirror_action_switch_music_navigation">Musik / Navi</string>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">App-Updates</string>

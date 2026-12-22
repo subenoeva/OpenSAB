@@ -71,6 +71,14 @@ internal fun GarageSection(
                 onIntent(SettingsUiIntent.UpdateSettings { it.copy(garage = it.garage.copy(enabled = enabled)) })
             },
         )
+        SettingsSwitchItem(
+            title = stringResource(R.string.settings_garage_root_menu_title),
+            subtitle = stringResource(R.string.settings_garage_root_menu_desc),
+            checked = garage.inRootMenu,
+            onCheckedChange = { shown ->
+                onIntent(SettingsUiIntent.UpdateSettings { it.copy(garage = it.garage.copy(inRootMenu = shown)) })
+            },
+        )
     }
 
     Spacer(Modifier.height(12.dp))

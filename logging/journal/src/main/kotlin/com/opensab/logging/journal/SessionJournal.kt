@@ -446,7 +446,7 @@ class SessionJournal(
         summarizerVersion = SUMMARIZER_VERSION,
         baseName = baseName,
         attention = listOf(Attention.SUMMARY_FAILED),
-        failure = SummaryFailure(entryIndex = -1, firstLine = "", exception = e.toString()),
+        failure = SummaryFailure(entryIndex = -1, firstLine = "", exception = e.javaClass.name),
     )
 
     /** Through a `.json.tmp` and a move, so a reader never sees half a summary. A failed write leaves none. */

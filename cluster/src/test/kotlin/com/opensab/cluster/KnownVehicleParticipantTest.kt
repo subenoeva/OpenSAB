@@ -77,6 +77,27 @@ class KnownVehicleParticipantTest {
     }
 
     @Test
+    fun `a failed save is logged without the address`() = runTest {
+        val lines = mutableListOf<String>()
+        val sink = LogSink { _, _, message, _ -> lines += message.orEmpty() }
+        Log.install(sink)
+        try {
+            val broken = object : VehicleRepository by InMemoryVehicleRepository() {
+                override suspend fun saveVehicle(vehicle: KnownVehicle) = error("disk full")
+            }
+            val session = connectedSession(SessionOrigin.SCANNER)
+            KnownVehicleParticipant(broken).onSessionStarted(session)
+            runCurrent()
+            session.closeForTest(CloseReason.DISCONNECT)
+        } finally {
+            Log.uninstall(sink)
+        }
+
+        assertTrue("got $lines", lines.any { "Could not persist" in it })
+        assertTrue("got $lines", lines.none { vehicle.macAddress in it })
+    }
+
+    @Test
     fun `a save cut short by the session closing is not logged as a failure`() = runTest {
         val errors = mutableListOf<String?>()
         val sink = LogSink { priority, _, message, _ -> if (priority == Log.ERROR) errors += message }

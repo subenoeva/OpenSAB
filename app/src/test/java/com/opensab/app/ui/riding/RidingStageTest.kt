@@ -240,6 +240,27 @@ class RidingStageTest {
         assertEquals("the way out stays", listOf(back), ridingPadOf(page, focusInSight = false).side)
     }
 
+    /** Choosing a contact, Back names the contacts it would leave, and it is still the way out. */
+    @Test
+    fun `the way out stays also when it says what it is about`() {
+        val leave = back.copy(subject = "these contacts")
+        val again = back.copy(token = MirrorActionToken.RETRY_DICTATION, subject = "these contacts")
+        for (exit in listOf(leave, again)) {
+            val page = live(open, exit, content = items()).page
+
+            assertEquals(listOf(exit), ridingPadOf(page, focusInSight = false).side)
+        }
+    }
+
+    @Test
+    fun `sending again is not offered either while what it sends is out of sight`() {
+        val resend = back.copy(token = MirrorActionToken.RETRY_DICTATION, commitsHere = true, subject = "Yes")
+
+        val page = live(resend, content = items()).page
+
+        assertEquals(listOf(resend.copy(enabled = false)), ridingPadOf(page, focusInSight = false).side)
+    }
+
     // --- Which action a press reaches ---
 
     @Test

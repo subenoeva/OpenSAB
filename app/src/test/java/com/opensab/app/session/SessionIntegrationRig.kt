@@ -215,6 +215,7 @@ internal fun TestScope.sessionIntegrationRig(
             locationGranted = kotlinx.coroutines.flow.MutableStateFlow(false),
             positionSource = { kotlinx.coroutines.flow.emptyFlow() },
         ),
+        garageActionRunner = com.opensab.cluster.garage.inertGarageRunner(),
     )
     return SessionIntegrationRig(pipeline, coordinator, participants, backgroundScope.coroutineContext, testScheduler)
 }

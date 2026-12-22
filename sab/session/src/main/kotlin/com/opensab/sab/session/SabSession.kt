@@ -1,5 +1,6 @@
 package com.opensab.sab.session
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.coroutines.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
@@ -71,7 +72,7 @@ class SabSession(
     private val closeActions = mutableListOf<Pair<String, suspend () -> Unit>>()
 
     init {
-        Log.i("SabSession #%d opened for %s (origin=%s)", id, macAddress, origin)
+        Log.i("SabSession #%d opened for %s (origin=%s)", id, DeviceAlias.of(macAddress), origin)
         if (stallThreshold != null) {
             scope.launch { watchForStalls(stallThreshold) }
         }

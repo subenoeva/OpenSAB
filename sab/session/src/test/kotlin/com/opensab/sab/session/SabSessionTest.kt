@@ -112,7 +112,7 @@ class SabSessionTest {
             "expected an opened line, got: $recordedLines",
             recordedLines.any {
                 it.contains("SabSession #3") && it.contains("opened for") &&
-                    it.contains(session.macAddress) && it.contains("SCANNER")
+                    !it.contains(session.macAddress) && it.contains("SCANNER")
             }
         )
         runBlocking { session.close(CloseReason.DISCONNECT) }

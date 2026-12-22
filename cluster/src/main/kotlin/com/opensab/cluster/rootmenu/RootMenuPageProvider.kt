@@ -30,6 +30,7 @@ import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechHelp
@@ -67,7 +68,8 @@ enum class RootMenuItem(
     CALL(ClusterToken.HEADER_PHONE, IconId.CALL, ColorId.PURPLE, ColorId.PURPLE_LIGHT),
     MESSAGE(ClusterToken.HEADER_MESSAGES, IconId.MESSAGE, ColorId.BLUE, ColorId.BLUE_LIGHT),
     MUSIC(ClusterToken.HEADER_MUSIC, IconId.MUSIC, ColorId.ORANGE, ColorId.ORANGE_LIGHT),
-    VOLUME(ClusterToken.HEADER_VOLUME, IconId.VOLUME, ColorId.GREY, ColorId.GREY_LIGHT)
+    VOLUME(ClusterToken.HEADER_VOLUME, IconId.VOLUME, ColorId.GREY, ColorId.GREY_LIGHT),
+    GARAGE(ClusterToken.HEADER_GARAGE, IconId.PARKING, ColorId.BLUE, ColorId.BLUE_LIGHT)
 }
 
 /**
@@ -81,6 +83,7 @@ internal fun rootMenuItemOf(entry: RootMenuEntry): RootMenuItem = when (entry) {
     RootMenuEntry.MESSAGE -> RootMenuItem.MESSAGE
     RootMenuEntry.MUSIC -> RootMenuItem.MUSIC
     RootMenuEntry.VOLUME -> RootMenuItem.VOLUME
+    RootMenuEntry.GARAGE -> RootMenuItem.GARAGE
 }
 
 /**
@@ -98,7 +101,7 @@ internal data class RootMenuFocus(val item: RootMenuItem?, val index: Int, val s
 }
 
 private fun itemsOf(entries: List<RootMenuEntry>): List<RootMenuItem> =
-    entries.map(::rootMenuItemOf).ifEmpty { RootMenuItem.entries }
+    entries.map(::rootMenuItemOf).ifEmpty { FACTORY_ROOT_MENU.map(::rootMenuItemOf) }
 
 /**
  * Root page mounted when the cluster switches to SAB mode: a vertical carousel list of features
@@ -260,7 +263,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.sender ?: ""
-            RootMenuItem.VOLUME -> ""
+            RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
         }
 
         val line2 = when (item) {
@@ -283,7 +286,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.body ?: ""
-            RootMenuItem.VOLUME -> ""
+            RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
         }
 
         // The MENU body follows the same rule as the live one: an entry sends **either** a content
@@ -376,7 +379,7 @@ class RootMenuPageProvider(
         RootMenuItem.MESSAGE -> item to currentMessage?.value?.subject
         RootMenuItem.CALL -> item to activeCall?.value?.timestamp
         RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
-        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME -> item
+        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.GARAGE -> item
     }
 
     override val invalidations: Flow<Unit> = redrawOn(
@@ -490,6 +493,8 @@ class RootMenuPageProvider(
         }
 
         RootMenuItem.VOLUME -> SpeechRequest(SpeechToken.ROOT_VOLUME)
+
+        RootMenuItem.GARAGE -> SpeechRequest(SpeechToken.ROOT_GARAGE)
     }
 
     private companion object {

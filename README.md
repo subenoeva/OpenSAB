@@ -47,7 +47,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 | Feature | What it does |
 |---|---|
 | **Music** | Shows the current track, play/pause, skip and handlebar volume for any Android media player (Spotify, Tidal, YouTube Music, podcasts...). Optional auto-start on connect and auto-pause on disconnect |
-| **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. *(The bike's cluster itself only displays turn prompts, not a full map)* |
+| **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. It can also follow a **.gpx** file with no other app, showing the distance and bearing to its next point. *(The bike's cluster itself only displays turn prompts, not a full map)* |
 | **Calls** | Caller ID on the dash with answer and decline from the handlebar; call starred contacts or dial by voice |
 | **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies, or text a favorite contact a predefined message (optional) |
 | **Weather** | Current conditions and the next few hours from Open-Meteo |
@@ -60,7 +60,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 - **Maintenance reminders (opt-in)** — chain, oil, tyres and vehicle inspection for each bike, by distance and/or date. Distance comes from the ride log plus your own odometer reading, and the notice only appears on your phone, hours after your last ride.
 - **Optional offline AI (OpenSAB Assist)** — a compact 0.5B model that runs 100% locally on supported `arm64` phones to summarize long incoming messages in your helmet, suggest contextual quick replies on the dash and write ride summaries. Unloads from RAM when the bike disconnects.
 - **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts an SOS countdown after a heavy impact, which you can cancel from the handlebar or the phone and which keeps running if the motorcycle link drops, and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
-- **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore.
+- **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore. They can also be picked and triggered on demand from the cluster menu, or opened by holding ▼ (both off by default).
 - **Built-in app updater** — checks official GitHub Releases inside the app (never while riding), verifies the downloaded APK against SHA-256 and launches the Android installer directly.
 
 <p align="center">

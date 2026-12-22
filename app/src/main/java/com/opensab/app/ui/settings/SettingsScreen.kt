@@ -82,6 +82,7 @@ fun SettingsScreen(
     onExitSubScreen: (() -> Unit)? = null,
     onOpenUpdates: () -> Unit = {},
     clusterLabLauncher: ClusterLabLauncher = NoOpClusterLabLauncher,
+    gpxRoute: @Composable () -> Unit = {},
 ) {
     val settings = state.settings
     var activeSubScreen by rememberSaveable { mutableStateOf(initialSubScreen) }
@@ -241,6 +242,9 @@ fun SettingsScreen(
                         SettingsSubScreen.NAVIGATION_AND_WEATHER -> {
                             item {
                                 NavigationSection(settings = settings, onIntent = onIntent)
+                            }
+                            item {
+                                gpxRoute()
                             }
                             item {
                                 WeatherSection(
@@ -549,7 +553,7 @@ private fun SettingsHubContent(
                     onClick = { onOpenSubScreen(SettingsSubScreen.SAFETY) },
                 )
                 SettingsHubDivider()
-                val garageSummary = if (!settings.garage.enabled) {
+                val garageSummary = if (!settings.garage.enabled && !settings.garage.inRootMenu) {
                     stringResource(R.string.settings_hub_garage_off)
                 } else {
                     stringResource(R.string.settings_hub_garage_on, settings.garage.actions.size)

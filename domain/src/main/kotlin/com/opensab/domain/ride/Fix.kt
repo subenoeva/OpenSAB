@@ -21,5 +21,8 @@ data class Fix(
     val satellites: Int? = null,
     val pressureHpa: Double? = null,
 ) {
+    override fun toString(): String =
+        "Fix(timeMillis=$timeMillis, accuracy=$horizontalAccuracyMeters, satellites=$satellites)"
+
     val position: LatLon get() = LatLon(latitude, longitude)
 }

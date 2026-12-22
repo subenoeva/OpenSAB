@@ -460,18 +460,23 @@ class OkHttpGarageWebhookClientTest {
     }
 
     @Test
-    fun retryAfterZeroNeverResendsTheRequest() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
-            server.enqueue(MockResponse().setResponseCode(200))
+    fun anAnswerAskingForARepeatKeepsItsCodeAndIsNotResent() = runBlocking {
+        for (method in GarageHttpMethod.entries) for ((code, retryAfter) in listOf(503 to "0", 408 to "0", 408 to null)) {
+            MockWebServer().use { server ->
+                val answer = MockResponse().setResponseCode(code)
+                retryAfter?.let { answer.setHeader("Retry-After", it) }
+                server.enqueue(answer)
+                server.enqueue(MockResponse().setResponseCode(200))
 
-            val result = OkHttpGarageWebhookClient().trigger(
-                GarageAction(id = "gate", name = "Gate", url = server.url("/toggle").toString()),
-                bearerToken = null,
-            )
+                val result = OkHttpGarageWebhookClient().trigger(
+                    GarageAction(id = "gate", name = "Gate", url = server.url("/toggle").toString(), method = method),
+                    bearerToken = null,
+                )
 
-            assertTrue(result is GarageTriggerResult.Failure)
-            assertEquals(1, server.requestCount)
+                val case = "$method $code Retry-After=$retryAfter"
+                assertEquals(case, GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, code), result)
+                assertEquals(case, 1, server.requestCount)
+            }
         }
     }
 

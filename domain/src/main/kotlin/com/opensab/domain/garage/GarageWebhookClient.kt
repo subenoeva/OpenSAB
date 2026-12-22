@@ -87,6 +87,9 @@ object GarageUrlOrigin {
     }
 }
 
+/** One token going from [from] to [to]; null is none. Not a data class: its text would show both. */
+class TokenChange(val actionId: String, val url: String, val from: String?, val to: String?)
+
 /**
  * Encrypted storage for optional per-action Bearer tokens, keeping credentials out of plain
  * `AppSettings` JSON and binding every secret to `(actionId, canonicalOrigin)`.
@@ -97,6 +100,13 @@ interface GarageSecretStore {
 
     /** Stores or clears [token] bound to ([actionId], canonical origin of [url]). */
     fun setToken(actionId: String, url: String, token: String?)
+
+    /**
+     * Makes every one of [changes] or none: only if each token is still [TokenChange.from], or already
+     * [TokenChange.to] from an attempt that was cut. No other call to the store gets in between.
+     * @return whether they were made.
+     */
+    fun replaceTokens(changes: List<TokenChange>): Boolean
 
     /** Removes the token bound to ([actionId], canonical origin of [url]). */
     fun removeToken(actionId: String, url: String)
@@ -124,6 +134,12 @@ class InMemoryGarageSecretStore : GarageSecretStore {
                 tokens[actionId to origin] = trimmed
             }
         }
+    }
+
+    override fun replaceTokens(changes: List<TokenChange>): Boolean = synchronized(tokens) {
+        val asExpected = changes.all { change -> getToken(change.actionId, change.url).let { it == change.from || it == change.to } }
+        if (asExpected) changes.forEach { setToken(it.actionId, it.url, it.to) }
+        asExpected
     }
 
     override fun removeToken(actionId: String, url: String) {

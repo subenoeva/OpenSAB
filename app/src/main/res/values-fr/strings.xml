@@ -904,6 +904,85 @@
     <string name="rides_chip_needs_precise">Les trajets ont besoin de la position exacte</string>
     <string name="rides_chip_allow">Autoriser</string>
     <string name="rides_chip_cd_switch">Enregistrer les trajets</string>
+    <!-- Backup and import -->
+    <string name="backup_title">Sauvegarde et import</string>
+    <string name="backup_hub_desc">Réglages et trajets dans un seul fichier · GPX</string>
+    <string name="backup_cd_back">Retour</string>
+    <string name="backup_export_title">Enregistrer une sauvegarde</string>
+    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, avec leurs titres et notes et sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session, les motos associées et les données d\'entretien ne sont pas inclus. Si tu ne coches pas la case ci-dessous, les réponses et messages rapides que tu as écrits et la moto de chaque trajet ne le sont pas non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
+    <string name="backup_sensitive">Inclure les données sensibles</string>
+    <string name="backup_sensitive_desc">Contact d\'urgence, webhooks du garage et leurs jetons, réponses et messages rapides que tu as écrits, ce que ton lecteur joue en premier, ainsi que le nom et l\'adresse Bluetooth de la moto de chaque trajet. Valable pour une seule sauvegarde.</string>
+    <string name="backup_sensitive_warning">Le fichier n\'est pas chiffré. Quiconque l\'obtient peut lire le numéro de téléphone et tes phrases, identifier ta moto et utiliser les webhooks, qui ouvrent peut-être ton garage.</string>
+    <string name="backup_export_action">Enregistrer</string>
+    <string name="backup_restore_title">Restaurer une sauvegarde</string>
+    <string name="backup_restore_desc">Tu vois ce que contient le fichier avant tout changement. Les trajets déjà présents sur ce téléphone restent tels quels. Les trajets restaurés n\'ajoutent aucune distance à l\'entretien.</string>
+    <string name="backup_restore_action">Choisir une sauvegarde</string>
+    <string name="backup_gpx_title">Importer des trajets GPX</string>
+    <string name="backup_gpx_desc">Ajoute à ton journal des trajets enregistrés avec d\'autres applis. Les fichiers doivent contenir l\'heure de chaque point. Ils n\'ajoutent aucune distance à l\'entretien.</string>
+    <string name="backup_gpx_action">Choisir des fichiers GPX</string>
+    <string name="backup_working">En cours…</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%d trajet d\'un import précédent n\'est pas encore dans le journal, car sa place est occupée. Il reste enregistré sur ce téléphone et OpenSAB réessaie à chaque démarrage.</item>
+        <item quantity="other">%d trajets d\'un import précédent ne sont pas encore dans le journal, car leur place est occupée. Ils restent enregistrés sur ce téléphone et OpenSAB réessaie à chaque démarrage.</item>
+    </plurals>
+    <string name="backup_confirm_restore_title">Restaurer cette sauvegarde ?</string>
+    <string name="backup_confirm_gpx_title">Importer ces trajets ?</string>
+    <plurals name="backup_confirm_rides">
+        <item quantity="one">%d trajet sera ajouté.</item>
+        <item quantity="other">%d trajets seront ajoutés.</item>
+    </plurals>
+    <plurals name="backup_confirm_present">
+        <item quantity="one">%d trajet est déjà sur ce téléphone et sera ignoré.</item>
+        <item quantity="other">%d trajets sont déjà sur ce téléphone et seront ignorés.</item>
+    </plurals>
+    <plurals name="backup_confirm_refused">
+        <item quantity="one">%d fichier est inutilisable et sera ignoré.</item>
+        <item quantity="other">%d fichiers sont inutilisables et seront ignorés.</item>
+    </plurals>
+    <plurals name="backup_confirm_omitted">
+        <item quantity="one">%d action de garage de la sauvegarde est incomplète ou inconnue de cette version et sera ignorée.</item>
+        <item quantity="other">%d actions de garage de la sauvegarde sont incomplètes ou inconnues de cette version et seront ignorées.</item>
+    </plurals>
+    <plurals name="backup_confirm_expiring">
+        <item quantity="one">%d trajet est plus ancien que ce que conserve le journal et sera supprimé à la prochaine connexion. Pour le garder, change \"Conserver les trajets\" ou ajoute-le aux favoris.</item>
+        <item quantity="other">%d trajets sont plus anciens que ce que conserve le journal et seront supprimés à la prochaine connexion. Pour les garder, change \"Conserver les trajets\" ou ajoute-les aux favoris.</item>
+    </plurals>
+    <string name="backup_confirm_settings">Les réglages de la sauvegarde remplaceront ceux de ce téléphone.</string>
+    <string name="backup_confirm_not_sensitive">Le contact d\'urgence et les actions de garage de ce téléphone restent tels quels.</string>
+    <string name="backup_confirm_no_phrases">Les réponses et messages rapides que tu as écrits sur ce téléphone, et ce que ton lecteur joue en premier, restent tels quels.</string>
+    <string name="backup_confirm_no_motorcycle">Les trajets n\'auront aucune moto attribuée : cette sauvegarde a été faite sans données sensibles.</string>
+    <string name="backup_confirm_contact">Contact d\'urgence : %1$s</string>
+    <string name="backup_confirm_garage">Actions de garage : %1$s</string>
+    <string name="backup_confirm_trust">Ne restaure que des fichiers que tu as créés toi-même.</string>
+    <string name="backup_confirm_restore">Restaurer</string>
+    <string name="backup_confirm_import">Importer</string>
+    <plurals name="backup_done_saved">
+        <item quantity="one">Sauvegarde enregistrée avec %d trajet.</item>
+        <item quantity="other">Sauvegarde enregistrée avec %d trajets.</item>
+    </plurals>
+    <plurals name="backup_done_incomplete">
+        <item quantity="one">%d trajet n\'a pas pu être sauvegardé en entier : il est en cours d\'enregistrement ou illisible.</item>
+        <item quantity="other">%d trajets n\'ont pas pu être sauvegardés en entier : ils sont en cours d\'enregistrement ou illisibles.</item>
+    </plurals>
+    <string name="backup_done_sensitive">Elle contient les données sensibles.</string>
+    <string name="backup_done_not_sensitive">Elle ne contient pas de données sensibles.</string>
+    <string name="backup_done_restored">Sauvegarde restaurée.</string>
+    <string name="backup_done_safety_kept">La détection d\'accident de ce téléphone a été conservée.</string>
+    <string name="backup_done_imported">Trajets importés.</string>
+    <string name="backup_nothing_new">Tous les trajets de ces fichiers sont déjà sur ce téléphone.</string>
+    <string name="backup_error_save">La sauvegarde n\'a pas pu être enregistrée. Vérifie l\'espace libre et réessaie.</string>
+    <string name="backup_error_save_too_large">La sauvegarde n\'a pas été enregistrée : tes données dépassent ce qu\'elle peut contenir. Raccourcis les corps de webhook ou les réponses rapides très longs et réessaie.</string>
+    <string name="backup_error_save_check">La sauvegarde n\'a pas été enregistrée : elle n\'a pas passé sa propre vérification.</string>
+    <string name="backup_error_open">Le fichier n\'a pas pu être lu. Rien n\'a été modifié.</string>
+    <string name="backup_error_not_backup">Ce n\'est pas une sauvegarde OpenSAB. Rien n\'a été modifié.</string>
+    <string name="backup_error_newer">Cette sauvegarde vient d\'une version plus récente d\'OpenSAB. Mets l\'appli à jour et réessaie.</string>
+    <string name="backup_error_damaged">La sauvegarde est endommagée. Rien n\'a été modifié.</string>
+    <string name="backup_error_too_large">Le fichier est trop volumineux pour être importé. Rien n\'a été modifié.</string>
+    <string name="backup_error_not_gpx">Ce n\'est pas un fichier GPX valide. Rien n\'a été modifié.</string>
+    <string name="backup_error_gpx_no_track">Le GPX ne contient aucun parcours enregistré. Rien n\'a été modifié.</string>
+    <string name="backup_error_gpx_no_times">Le GPX ne contient pas d\'heures : c\'est un itinéraire prévu, pas un trajet enregistré. Rien n\'a été modifié.</string>
+    <string name="backup_error_apply">L\'opération n\'a pas pu aboutir. Tout est resté comme avant.</string>
+    <string name="backup_error_apply_later">L\'opération n\'a pas pu aboutir. OpenSAB remettra tout comme avant à son prochain démarrage.</string>
     <string name="settings_rides_title">Journal de trajets</string>
     <string name="settings_rides_open">Réglages du journal de trajets</string>
     <string name="settings_rides_open_on">Activé : chaque session enregistre son itinéraire sur ce téléphone</string>

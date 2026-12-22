@@ -8,6 +8,8 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
+import com.opensab.domain.message.SmsSendResult
+import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
@@ -59,7 +61,18 @@ class CrashPressOwnershipTest {
         )
         val controller = CrashAlertController(
             alertScope = test.backgroundScope,
-            smsSender = sms,
+            smsSender = object : SmsSender by sms {
+                override suspend fun send(
+                    recipientNumber: String,
+                    text: String,
+                    tryCommit: () -> Boolean,
+                    onDispatchRejected: () -> Unit,
+                ): SmsSendResult = when {
+                    !tryCommit() -> SmsSendResult.FAILED
+                    sms.send(recipientNumber, text) -> SmsSendResult.SENT
+                    else -> SmsSendResult.FAILED
+                }
+            },
             cuePlayer = NoCuePlayer,
             clockMillis = { test.testScheduler.currentTime },
             currentSettings = {
@@ -217,5 +230,28 @@ class CrashPressOwnershipTest {
         runCurrent()
 
         assertEquals(emptyList<FunctionId>(), rig.pressesOnRoot)
+    }
+
+    @Test
+    fun aPressWhileItWaitsToRetryCancelsTheRest() = inBothModes { rig ->
+        rig.sms.nextResult = false
+        rig.controller.startCountdown()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(CrashAlertState.SosRetryPending, rig.controller.state.value)
+        rig.input.press(FunctionId.SELECT)
+
+        assertEquals(1, rig.smsSentAtTheEnd())
+    }
+
+    @Test
+    fun aPressMadeDuringATestDoesNotStopTheRetriesOfTheRealAlertThatReplacesIt() = inBothModes { rig ->
+        rig.sms.nextResult = false
+        rig.controller.startCountdown(isSimulation = true)
+        runCurrent()
+        rig.input.press(FunctionId.SELECT)
+        rig.controller.startCountdown()
+
+        assertEquals("The first attempt and one retry", 2, rig.smsSentAtTheEnd())
     }
 }

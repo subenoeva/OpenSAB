@@ -1,5 +1,6 @@
 package com.opensab.sab.session.crypto
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.crypto.ChecksumMismatchException
@@ -44,7 +45,7 @@ class DefaultSecuritySessionManager(
         transport: GattTransport,
         mayRecover: Boolean
     ): SecuritySession {
-        Log.d("Establishing secure session for MAC: $macAddress")
+        Log.d("Establishing secure session for MAC: ${DeviceAlias.of(macAddress)}")
 
         val statusResult = transport.readCharacteristic(
             serviceUuid = SabGattUuids.SERVICE_SECURITY,
@@ -57,8 +58,8 @@ class DefaultSecuritySessionManager(
 
         val aesKey = if (isAlreadySecured) {
             val persistedKey = keyStore.getSessionKey(macAddress)
-                ?: throw NoStoredKeyException("BTU is already secured but no stored key found for $macAddress")
-            Log.i("BTU is already secured. Reusing persisted session key for $macAddress")
+                ?: throw NoStoredKeyException("BTU is already secured but no stored key found")
+            Log.i("BTU is already secured. Reusing persisted session key for ${DeviceAlias.of(macAddress)}")
             persistedKey
         } else {
             performSecureExchange(transport)

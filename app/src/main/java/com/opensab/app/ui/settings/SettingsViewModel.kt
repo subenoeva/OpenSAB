@@ -34,6 +34,7 @@ import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.SessionLogLimit
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.resolveVerboseLogging
+import com.opensab.logging.DeviceAlias
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.crypto.SecureKeyStore
@@ -517,7 +518,7 @@ class SettingsViewModel @Inject constructor(
      * later pairing reuse credentials the rider believed were gone.
      */
     private suspend fun forgetVehicle(macAddress: String) {
-        Timber.i("Removing vehicle profile for $macAddress")
+        Timber.i("Removing vehicle profile for ${DeviceAlias.of(macAddress)}")
         vehicleRepository.removeVehicle(macAddress)
         keyStore.removeSessionKey(macAddress)
         sendEvent(SettingsUiEvent.ShowToast(R.string.settings_toast_vehicle_forgotten))

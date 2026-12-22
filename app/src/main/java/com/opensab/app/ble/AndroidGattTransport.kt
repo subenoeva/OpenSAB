@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.content.Context
 import android.os.Build
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.sab.session.ble.BleConnectionState
 import com.opensab.sab.session.ble.BleDisconnectedException
@@ -111,14 +112,14 @@ class AndroidGattTransport(
      */
     suspend fun connect(): Result<Unit> {
         if (!link.connecting()) {
-            return Result.failure(IllegalStateException("GATT to ${device.address} is already connecting or connected"))
+            return Result.failure(IllegalStateException("GATT is already connecting or connected"))
         }
         pending.reopen()
         return bringUp()
     }
 
     private suspend fun bringUp(): Result<Unit> = runCatchingCancellable {
-        Log.i("Connecting GATT to ${device.address}")
+        Log.i("Connecting GATT to ${DeviceAlias.of(device.address)}")
 
         withTimeout(CONNECT_TIMEOUT) {
             suspendCancellableCoroutine { continuation ->
@@ -140,9 +141,9 @@ class AndroidGattTransport(
         discoverServices()
 
         link.ready()
-        Log.i("GATT ready on ${device.address} with MTU ${link.negotiatedMtu}")
+        Log.i("GATT ready on ${DeviceAlias.of(device.address)} with MTU ${link.negotiatedMtu}")
     }.onFailure { cause ->
-        Log.e(cause, "GATT connection to ${device.address} failed")
+        Log.e(cause, "GATT connection to ${DeviceAlias.of(device.address)} failed")
         closeGatt()
         link.lost()
     }
@@ -156,7 +157,7 @@ class AndroidGattTransport(
     }
 
     override suspend fun disconnect() {
-        Log.i("Disconnecting GATT from ${device.address}")
+        Log.i("Disconnecting GATT from ${DeviceAlias.of(device.address)}")
         gatt?.disconnect()
         closeGatt()
         link.lost()
@@ -332,7 +333,7 @@ class AndroidGattTransport(
                 is LinkEvent.ConnectFailed -> pending.complete(GattOp.Connect, Result.failure(event.cause))
                 is LinkEvent.Down -> {
                     val linkStatus = GattStatus.describe(status, GattStatus.Domain.LINK)
-                    Log.w("GATT disconnected from ${device.address} with status $linkStatus")
+                    Log.w("GATT disconnected from ${DeviceAlias.of(device.address)} with status $linkStatus")
                     link.lost()
                     pending.failAll(event.cause)
                 }
@@ -420,7 +421,7 @@ class AndroidGattTransport(
 
 
     private fun requireGatt(): BluetoothGatt =
-        gatt ?: throw BleDisconnectedException("No active GATT connection to ${device.address}")
+        gatt ?: throw BleDisconnectedException("No active GATT connection")
 
     private fun requireCharacteristic(
         serviceUuid: UUID,

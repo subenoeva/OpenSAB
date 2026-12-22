@@ -49,6 +49,7 @@ import kotlin.time.Duration
  * means nothing without the list, so the phrases travel along as Settings had them.
  */
 internal data class QuickMessageChoice(val contact: Int, val phrase: Int, val offered: List<String>) {
+    override fun toString(): String = "QuickMessageChoice(contact=$contact, phrase=$phrase, offered=${offered.size})"
 
     /** Cut to the line that shows it: the rider confirms what they read, so nothing else is sent. */
     val text: String get() = fitLine(offered[phrase])

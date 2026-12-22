@@ -11,7 +11,9 @@ data class GeoPosition(
     val longitude: Double,
     val locality: String?,
     val timestampMillis: Long? = null,
-)
+) {
+    override fun toString(): String = "GeoPosition(timestampMillis=$timestampMillis)"
+}
 
 /** Where the rider is: an input to the query, never a stored preference. */
 interface LocationSource {

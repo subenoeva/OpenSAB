@@ -16,7 +16,9 @@ sealed interface ReplyState {
     data object Listening : ReplyState
 
     /** [text] was understood and is being read back before it goes. */
-    data class Confirming(val text: String) : ReplyState
+    data class Confirming(val text: String) : ReplyState {
+        override fun toString(): String = "Confirming(textChars=${text.length})"
+    }
 
     /**
      * The rider said nothing, or nothing intelligible.
@@ -37,10 +39,14 @@ sealed interface ReplyState {
      * the page for the reason [NotSent] keeps its text: there is no way to reach this face without
      * the thing it needs to leave it.
      */
-    data class Choosing(val index: Int, val replies: List<String>, val from: ReplyState) : ReplyState
+    data class Choosing(val index: Int, val replies: List<String>, val from: ReplyState) : ReplyState {
+        override fun toString(): String = "Choosing(index=$index, replies=${replies.size}, from=$from)"
+    }
 
     /** [text] is with the messaging app and not yet acknowledged. */
-    data class Sending(val text: String) : ReplyState
+    data class Sending(val text: String) : ReplyState {
+        override fun toString(): String = "Sending(textChars=${text.length})"
+    }
 
     /** The app took it. The only face that ends the page's work. */
     data object Sent : ReplyState
@@ -51,5 +57,7 @@ sealed interface ReplyState {
      * Keeping the text here rather than in a field of the page is what makes the retry impossible
      * to get wrong: there is no way to reach this face without the message it is about.
      */
-    data class NotSent(val text: String) : ReplyState
+    data class NotSent(val text: String) : ReplyState {
+        override fun toString(): String = "NotSent(textChars=${text.length})"
+    }
 }

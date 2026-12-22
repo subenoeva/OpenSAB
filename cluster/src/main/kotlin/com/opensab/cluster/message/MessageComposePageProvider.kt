@@ -56,7 +56,9 @@ internal sealed interface MessageComposeState {
     data object Listening : MessageComposeState
 
     /** [text] was understood and is reviewed via TTS and on the cluster screen. */
-    data class Confirming(val text: String) : MessageComposeState
+    data class Confirming(val text: String) : MessageComposeState {
+        override fun toString(): String = "Confirming(textChars=${text.length})"
+    }
 
     /** The microphone opened and nothing was understood or silence was captured. */
     data object NothingUnderstood : MessageComposeState
@@ -65,10 +67,14 @@ internal sealed interface MessageComposeState {
     data class Failed(val reason: RecognitionFailure) : MessageComposeState
 
     /** The quick replies list, with cursor on [index], returning to [from] on back. */
-    data class Choosing(val index: Int, val replies: List<String>, val from: MessageComposeState) : MessageComposeState
+    data class Choosing(val index: Int, val replies: List<String>, val from: MessageComposeState) : MessageComposeState {
+        override fun toString(): String = "Choosing(index=$index, replies=${replies.size}, from=$from)"
+    }
 
     /** [text] is being transmitted through telephony via [SmsSender]. */
     data class Sending(val text: String) : MessageComposeState {
+        override fun toString(): String = "Sending(textChars=${text.length})"
+
         private val started = java.util.concurrent.atomic.AtomicBoolean()
         fun tryStart(): Boolean = started.compareAndSet(false, true)
     }
@@ -77,7 +83,9 @@ internal sealed interface MessageComposeState {
     data object Sent : MessageComposeState
 
     /** The transmission failed and [text] is kept for retry. */
-    data class NotSent(val text: String) : MessageComposeState
+    data class NotSent(val text: String) : MessageComposeState {
+        override fun toString(): String = "NotSent(textChars=${text.length})"
+    }
 }
 
 /**

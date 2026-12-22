@@ -29,6 +29,7 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlinx.serialization.SerializationException
 
 /** How long a ride is kept. Favourites never expire. */
 enum class RideRetention(val days: Long?) { FOREVER(null), ONE_YEAR(365), TWO_YEARS(730) }
@@ -55,9 +56,13 @@ sealed interface RideCommand {
     /** The rider's "split this segment off": it becomes a ride of its own. */
     data class SplitSegment(val rideId: String, val segmentId: String) : RideCommand
 
-    data class Rename(val rideId: String, val title: String?) : RideCommand
+    data class Rename(val rideId: String, val title: String?) : RideCommand {
+        override fun toString(): String = "Rename(rideId=$rideId)"
+    }
 
-    data class SetNotes(val rideId: String, val notes: String) : RideCommand
+    data class SetNotes(val rideId: String, val notes: String) : RideCommand {
+        override fun toString(): String = "SetNotes(rideId=$rideId, chars=${notes.length})"
+    }
 
     data class SetFavorite(val rideId: String, val favorite: Boolean) : RideCommand
 
@@ -728,6 +733,10 @@ class FileRideStore(
         block()
     } catch (e: CancellationException) {
         throw e
+    } catch (e: SerializationException) {
+        // It quotes the file, which holds the rider's notes and where the ride ended.
+        Log.e("Ride store failed on %s: %s", what, e.javaClass.simpleName)
+        null
     } catch (e: Exception) {
         Log.e(e, "Ride store failed on %s", what)
         null

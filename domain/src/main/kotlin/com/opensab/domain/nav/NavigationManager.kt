@@ -59,10 +59,10 @@ class DefaultNavigationManager(
 
     private fun updateInstruction(instruction: NavInstruction?) {
         _currentInstruction.value = instruction
-        Log.d("Navigation instruction updated: $instruction")
+        Log.d("Navigation instruction updated: ${instruction?.maneuver}")
     }
 
     override fun repeatManeuver() {
-        Log.i("Repeating navigation maneuver: %s", _currentInstruction.value)
+        Log.i("Repeating navigation maneuver: %s", _currentInstruction.value?.maneuver)
     }
 }

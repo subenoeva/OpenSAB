@@ -134,7 +134,8 @@ class AndroidCuePlayer(
             return "route unknown"
         }
         if (devices.isEmpty()) return "no output device"
-        return devices.joinToString(" + ") { "${deviceTypeName(it.type)} ${it.productName}" }
+        // The type and not the name: people give their own name to their headsets.
+        return devices.joinToString(" + ") { deviceTypeName(it.type) }
     }
 
     private fun deviceTypeName(type: Int): String = when (type) {

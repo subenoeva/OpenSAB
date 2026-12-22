@@ -29,7 +29,8 @@ class JdkHttpGetClient(
         try {
             val status = connection.responseCode
             if (status !in 200..299) {
-                throw IOException("HTTP $status for $url")
+                // Without the address: it carries the coordinates of the rider and this message is logged.
+                throw IOException("HTTP $status")
             }
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally {

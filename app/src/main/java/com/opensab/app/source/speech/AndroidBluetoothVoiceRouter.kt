@@ -15,6 +15,7 @@ import android.media.AudioManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.opensab.domain.speech.BluetoothVoiceRouter
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -115,7 +116,7 @@ class AndroidBluetoothVoiceRouter(context: Context) : BluetoothVoiceRouter {
             return true
         }
 
-        Log.d("Starting voice routing for headset device: %s", device.address)
+        Log.d("Starting voice routing for headset device: %s", DeviceAlias.of(device.address))
         currentDevice = device
 
         val connected = withTimeoutOrNull(VOICE_ROUTING_TIMEOUT) {
@@ -232,7 +233,7 @@ class AndroidBluetoothVoiceRouter(context: Context) : BluetoothVoiceRouter {
         if (device != null) {
             try {
                 val stopped = headsetProxy?.stopVoiceRecognition(device)
-                Log.d("stopVoiceRecognition(%s): %s", device.address, stopped)
+                Log.d("stopVoiceRecognition(%s): %s", DeviceAlias.of(device.address), stopped)
             } catch (e: SecurityException) {
                 Log.w(e, "SecurityException calling stopVoiceRecognition")
             }

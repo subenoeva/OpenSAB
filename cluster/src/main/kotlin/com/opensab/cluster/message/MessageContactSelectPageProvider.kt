@@ -63,7 +63,9 @@ internal sealed interface MessageContactSelectState {
     data object NothingUnderstood : MessageContactSelectState
 
     /** A name was understood but the address book has no matching contact. */
-    data class NoMatch(val heard: String) : MessageContactSelectState
+    data class NoMatch(val heard: String) : MessageContactSelectState {
+        override fun toString(): String = "NoMatch(heardChars=${heard.length})"
+    }
 
     /** Speech recognition failed with an actionable error. */
     data class Failed(val reason: RecognitionFailure) : MessageContactSelectState

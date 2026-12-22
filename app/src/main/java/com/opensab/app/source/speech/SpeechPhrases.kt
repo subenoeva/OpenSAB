@@ -145,6 +145,10 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         help = R.string.speech_message_menu_favorites_help
     )
     SpeechToken.MESSAGE_MENU_FAVORITES_EMPTY -> SpeechPhrases(R.string.speech_message_menu_favorites_empty)
+    SpeechToken.MESSAGE_MENU_QUICK -> SpeechPhrases(
+        both = R.string.speech_message_menu_quick,
+        help = R.string.speech_message_menu_favorites_help
+    )
     SpeechToken.NAV_MENU_VOICE -> SpeechPhrases(
         both = R.string.speech_nav_menu_voice,
         help = R.string.speech_nav_menu_voice_help
@@ -210,6 +214,23 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_message_not_sent,
         help = R.string.speech_message_not_sent_help
     )
+    SpeechToken.QUICK_MESSAGE_CONTACT -> SpeechPhrases(
+        both = R.string.speech_quick_message_contact,
+        help = R.string.speech_quick_message_contact_help
+    )
+    SpeechToken.QUICK_MESSAGE_PHRASE -> SpeechPhrases(
+        both = R.string.speech_quick_message_phrase,
+        help = R.string.speech_quick_message_phrase_help
+    )
+    SpeechToken.QUICK_MESSAGE_CONFIRM -> SpeechPhrases(
+        both = R.string.speech_quick_message_confirm,
+        help = R.string.speech_quick_message_confirm_help
+    )
+    SpeechToken.QUICK_MESSAGE_NOT_SENT -> SpeechPhrases(
+        both = R.string.speech_message_not_sent,
+        help = R.string.speech_quick_message_not_sent_help
+    )
+    SpeechToken.QUICK_MESSAGE_UNCONFIRMED -> SpeechPhrases(R.string.speech_quick_message_unconfirmed)
     SpeechToken.REPLY_NOT_SENT -> SpeechPhrases(
         both = R.string.speech_message_not_sent,
         help = R.string.speech_reply_not_sent_help

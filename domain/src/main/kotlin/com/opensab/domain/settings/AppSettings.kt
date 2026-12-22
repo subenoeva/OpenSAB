@@ -77,6 +77,12 @@ data class AppSettings(
      */
     val quickReplies: List<String> = emptyList(),
 
+    /** Whether the message menu offers predefined messages to favorites. Off until the rider asks. */
+    val quickMessagesEnabled: Boolean = false,
+
+    /** The rider's own quick messages; empty means untouched, like [quickReplies]. */
+    val quickMessages: List<String> = emptyList(),
+
     /** Stored as written; [Tunable.REPLY_SENT_LINGER] clamps it on read, never on write. */
     val replySentLingerSeconds: Int = Tunable.REPLY_SENT_LINGER.default,
 

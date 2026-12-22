@@ -16,7 +16,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.ui.dashboard.DashboardLiveScreen
-import com.opensab.app.ui.dashboard.DashboardUiEvent
 import com.opensab.app.ui.dashboard.DashboardViewModel
 import com.opensab.app.ui.permissions.PermissionCatalog
 import com.opensab.app.ui.permissions.PermissionEntry
@@ -25,7 +24,6 @@ import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.app.ui.scan.VehicleScanScreen
-import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.MirrorContent
@@ -45,6 +43,7 @@ import com.opensab.sab.session.ble.MockBleScanner
 import com.opensab.sab.session.projection.PopUpPriority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -80,6 +79,8 @@ class MotoJourney : ViewModel() {
         Dispatchers.Main.immediate,
         alertOngoing = { crash.state.value !is CrashAlertState.Idle },
     )
+    internal val link: StateFlow<SabSessionState> get() = session.state
+
     private val scanner = MockBleScanner()
     private val mirror = ProjectionMirror()
     private var accessGranted = false
@@ -181,25 +182,15 @@ class MotoJourney : ViewModel() {
     }
 }
 
-/** Goes between the two screens as the app does; any other event is only told, as in [UiScenarioHost]. */
+/** Which of the two screens is up follows the session; events are only told, as in [UiScenarioHost]. */
 @Composable
 fun MotoJourneyHost(journey: MotoJourney) {
-    var onDashboard by rememberSaveable { mutableStateOf(false) }
     var lastEvent by rememberSaveable { mutableStateOf("none") }
     LaunchedEffect(journey) {
-        launch {
-            journey.scan.uiEvents.collect {
-                if (it is VehicleScanUiEvent.NavigateToDashboard) onDashboard = true
-                lastEvent = it.toString()
-            }
-        }
-        launch {
-            journey.dashboard.uiEvents.collect {
-                if (it is DashboardUiEvent.NavigateToScan) onDashboard = false
-                lastEvent = it.toString()
-            }
-        }
+        launch { journey.scan.uiEvents.collect { lastEvent = it.toString() } }
+        launch { journey.dashboard.uiEvents.collect { lastEvent = it.toString() } }
     }
+    val link by journey.link.collectAsStateWithLifecycle()
     val scan by journey.scan.uiState.collectAsStateWithLifecycle()
     val dashboard by journey.dashboard.uiState.collectAsStateWithLifecycle()
 
@@ -208,7 +199,7 @@ fun MotoJourneyHost(journey: MotoJourney) {
             .fillMaxSize()
             .semantics { contentDescription = lastEventDescription(lastEvent) }
     ) {
-        if (onDashboard) {
+        if (link is SabSessionState.Connected) {
             DashboardLiveScreen(state = dashboard, onIntent = journey.dashboard::sendIntent)
         } else {
             VehicleScanScreen(state = scan, onIntent = journey.scan::sendIntent)

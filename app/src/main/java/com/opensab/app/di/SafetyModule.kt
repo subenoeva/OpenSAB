@@ -194,5 +194,5 @@ object SafetyModule {
         @ApplicationContext context: Context,
         controller: CrashAlertController,
         applicationScope: CoroutineScope,
-    ): CrashAlertNotifier = CrashAlertNotifier(controller.state, AndroidCrashAlertPoster(context), applicationScope)
+    ): CrashAlertNotifier = CrashAlertNotifier(controller.alert, AndroidCrashAlertPoster(context), applicationScope)
 }

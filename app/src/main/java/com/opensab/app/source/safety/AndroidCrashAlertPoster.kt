@@ -9,6 +9,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.opensab.app.R
 import com.opensab.app.ui.safety.CrashAlertActivity
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.logging.Log
 
@@ -37,7 +39,8 @@ class AndroidCrashAlertPoster(context: Context) : CrashAlertNotifier.Poster {
      * The full-screen intent is always set. A system that does not let the app use it drops the
      * intent by itself and keeps the notification up as a heads-up one, Cancel included.
      */
-    override fun showAlert(state: CrashAlertState) {
+    override fun showAlert(alert: AlertSnapshot) {
+        val state = alert.state
         val screen = screenIntent()
         val builder = base(state)
             .setContentIntent(screen)
@@ -45,11 +48,12 @@ class AndroidCrashAlertPoster(context: Context) : CrashAlertNotifier.Poster {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-        if (state.isCancellable) {
+        val runId = alert.runId
+        if (runId != null && state.isCancellable) {
             builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 context.getString(R.string.crash_alert_cancel),
-                cancelIntent(state.isSimulationState()),
+                cancelIntent(runId, state.isSimulationState()),
             )
         }
         post(ALERT_ID, builder)
@@ -90,11 +94,17 @@ class AndroidCrashAlertPoster(context: Context) : CrashAlertNotifier.Poster {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Extras do not tell two `PendingIntent`s apart; the request code does. */
-    private fun cancelIntent(isSimulation: Boolean): PendingIntent = PendingIntent.getBroadcast(
+    /**
+     * One per alert, and the same one through its ticks. Extras do not tell two `PendingIntent`s
+     * apart, so the run goes in the action too: otherwise updating the intent of a new alert would
+     * hand its identity to a button drawn for the one before.
+     */
+    internal fun cancelIntent(runId: AlertRunId, isSimulation: Boolean): PendingIntent = PendingIntent.getBroadcast(
         context,
-        if (isSimulation) 1 else 0,
+        0,
         Intent(context, CrashAlertCancelReceiver::class.java)
+            .setAction("${CrashAlertCancelReceiver.ACTION_CANCEL}.${runId.value}")
+            .putExtra(CrashAlertCancelReceiver.EXTRA_RUN_ID, runId.value)
             .putExtra(CrashAlertCancelReceiver.EXTRA_SIMULATION, isSimulation)
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

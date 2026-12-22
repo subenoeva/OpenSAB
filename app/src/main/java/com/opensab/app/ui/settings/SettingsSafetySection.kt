@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.domain.safety.SosProblem
@@ -155,45 +157,23 @@ internal fun SafetySection(
         )
         Spacer(Modifier.height(12.dp))
         when (val alert = state.crashAlertState) {
-            is CrashAlertState.Countdown -> {
-                Button(
-                    onClick = {
-                        onIntent(
-                            if (alert.isSimulation) {
-                                SettingsUiIntent.CancelSimulatedCrashAlert
-                            } else {
-                                SettingsUiIntent.CancelCrashAlert
-                            }
-                        )
-                    },
-                    shape = OpenSabShapes.Control,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val labelRes = if (alert.isSimulation) {
+            is CrashAlertState.Countdown -> CancelAlertButton(
+                alert = state.crashAlert,
+                label = stringResource(
+                    if (alert.isSimulation) {
                         R.string.settings_safety_cancel_countdown
                     } else {
                         R.string.settings_safety_cancel_real_countdown
-                    }
-                    Text(stringResource(labelRes, alert.secondsRemaining))
-                }
-            }
-            CrashAlertState.SosRetryPending -> {
-                Button(
-                    onClick = { onIntent(SettingsUiIntent.CancelCrashAlert) },
-                    shape = OpenSabShapes.Control,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.settings_safety_cancel_retry))
-                }
-            }
+                    },
+                    alert.secondsRemaining,
+                ),
+                onIntent = onIntent,
+            )
+            CrashAlertState.SosRetryPending -> CancelAlertButton(
+                alert = state.crashAlert,
+                label = stringResource(R.string.settings_safety_cancel_retry),
+                onIntent = onIntent,
+            )
             CrashAlertState.SosSending -> Text(stringResource(R.string.settings_safety_sending_sos))
             else -> {
                 OutlinedButton(
@@ -207,6 +187,33 @@ internal fun SafetySection(
                     Text(stringResource(R.string.settings_safety_simulate_button))
                 }
             }
+        }
+    }
+}
+
+/** Tied to the run it shows: a press that began on one alert never lands on the next. */
+@Composable
+private fun CancelAlertButton(alert: AlertSnapshot, label: String, onIntent: (SettingsUiIntent) -> Unit) {
+    val runId = alert.runId ?: return
+    key(runId) {
+        Button(
+            onClick = {
+                onIntent(
+                    if (alert.state.isSimulationState()) {
+                        SettingsUiIntent.CancelSimulatedCrashAlert(runId)
+                    } else {
+                        SettingsUiIntent.CancelCrashAlert(runId)
+                    }
+                )
+            },
+            shape = OpenSabShapes.Control,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(label)
         }
     }
 }

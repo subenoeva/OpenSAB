@@ -1,5 +1,7 @@
 package com.opensab.app.source.safety
 
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
@@ -16,7 +18,7 @@ import kotlinx.coroutines.launch
  * tick shows it again. Every Android call goes through [poster], so these rules run in JVM tests.
  */
 class CrashAlertNotifier(
-    private val state: StateFlow<CrashAlertState>,
+    private val alert: StateFlow<AlertSnapshot>,
     private val poster: Poster,
     private val scope: CoroutineScope,
 ) {
@@ -28,7 +30,7 @@ class CrashAlertNotifier(
         fun canPost(): Boolean
 
         /** Shows or updates the live alert, with Cancel while it can be cancelled. */
-        fun showAlert(state: CrashAlertState)
+        fun showAlert(alert: AlertSnapshot)
         fun clearAlert()
 
         /** Leaves the outcome of a real alert, which outlives it. */
@@ -38,29 +40,39 @@ class CrashAlertNotifier(
         fun openAlertScreen()
     }
 
+    private var shownRun: AlertRunId? = null
     private var screenTried = false
 
     fun start() {
         scope.launch {
             contained { poster.createChannel() }
-            state.collect { contained { show(it) } }
+            alert.collect { contained { show(it) } }
         }
     }
 
-    private fun show(state: CrashAlertState) {
-        when (state) {
-            CrashAlertState.Idle -> {
-                screenTried = false
-                poster.clearAlert()
-            }
+    private fun show(alert: AlertSnapshot) {
+        if (alert.runId != shownRun) startOver(alert.runId)
+        when (val state = alert.state) {
+            CrashAlertState.Idle -> poster.clearAlert()
             is CrashAlertState.Countdown -> {
                 openScreenIfNotificationsAreBlocked()
-                poster.showAlert(state)
+                poster.showAlert(alert)
             }
-            CrashAlertState.SosSending, CrashAlertState.SosRetryPending -> poster.showAlert(state)
-            is CrashAlertState.SosSent -> if (state.isSimulation) poster.showAlert(state) else finish(state)
+            CrashAlertState.SosSending, CrashAlertState.SosRetryPending -> poster.showAlert(alert)
+            is CrashAlertState.SosSent -> if (state.isSimulation) poster.showAlert(alert) else finish(state)
             CrashAlertState.SosFailed, CrashAlertState.SosUnconfirmed -> finish(state)
         }
+    }
+
+    /**
+     * One alert can follow another without an Idle in between. Updating the notification of the
+     * first would make no sound and open no screen, so the next one starts from a clean slate.
+     */
+    private fun startOver(runId: AlertRunId?) {
+        val replacesAnother = shownRun != null && runId != null
+        shownRun = runId
+        screenTried = false
+        if (replacesAnother) poster.clearAlert()
     }
 
     private fun finish(state: CrashAlertState) {

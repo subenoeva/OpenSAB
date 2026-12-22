@@ -1,5 +1,7 @@
 package com.opensab.app.source.safety
 
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +16,17 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CrashAlertNotifierTest {
 
-    private val state = MutableStateFlow<CrashAlertState>(CrashAlertState.Idle)
+    private val alert = MutableStateFlow(AlertSnapshot.NONE)
+    private var run = AlertRunId("first")
+
+    /** Moves the alert of the current [run]. */
+    private val state = object {
+        var value: CrashAlertState
+            get() = alert.value.state
+            set(next) {
+                alert.value = if (next is CrashAlertState.Idle) AlertSnapshot.NONE else AlertSnapshot(run, next)
+            }
+    }
     private val poster = RecordingPoster()
 
     private class RecordingPoster : CrashAlertNotifier.Poster {
@@ -25,15 +37,18 @@ class CrashAlertNotifierTest {
         var screensOpened = 0
         override fun createChannel() = Unit
         override fun canPost() = allowed
-        override fun showAlert(state: CrashAlertState) {
+        val calls = mutableListOf<String>()
+        override fun showAlert(alert: AlertSnapshot) {
             if (failures > 0) {
                 failures--
                 error("The system refused the notification")
             }
-            alert = state
+            calls += "show ${alert.runId?.value}"
+            this.alert = alert.state
         }
 
         override fun clearAlert() {
+            calls += "clear"
             alert = null
         }
 
@@ -46,7 +61,7 @@ class CrashAlertNotifierTest {
         }
     }
 
-    private fun TestScope.start() = CrashAlertNotifier(state, poster, backgroundScope).start()
+    private fun TestScope.start() = CrashAlertNotifier(alert, poster, backgroundScope).start()
 
     @Test
     fun aNoticeLeftByAnEarlierProcessIsRemoved() = runTest(UnconfinedTestDispatcher()) {
@@ -126,6 +141,33 @@ class CrashAlertNotifierTest {
 
         state.value = CrashAlertState.Idle
         state.value = CrashAlertState.Countdown(30)
+        assertEquals(2, poster.screensOpened)
+    }
+
+    @Test
+    fun anAlertThatReplacesAnotherIsAnnouncedAsNew() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        state.value = CrashAlertState.Countdown(9, isSimulation = true)
+        state.value = CrashAlertState.Countdown(8, isSimulation = true)
+        poster.calls.clear()
+
+        run = AlertRunId("second")
+        state.value = CrashAlertState.Countdown(30)
+        state.value = CrashAlertState.Countdown(29)
+
+        // An update would be silent and would not open the full screen: it has to be a new one.
+        assertEquals(listOf("clear", "show second", "show second"), poster.calls)
+    }
+
+    @Test
+    fun withoutNotificationsAnAlertThatReplacesAnotherOpensTheScreenAgain() = runTest(UnconfinedTestDispatcher()) {
+        poster.allowed = false
+        start()
+        state.value = CrashAlertState.Countdown(9, isSimulation = true)
+        run = AlertRunId("second")
+        state.value = CrashAlertState.Countdown(30)
+        state.value = CrashAlertState.Countdown(29)
+
         assertEquals(2, poster.screensOpened)
     }
 }

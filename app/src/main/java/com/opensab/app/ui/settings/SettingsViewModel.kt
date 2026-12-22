@@ -139,8 +139,8 @@ class SettingsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            crashAlertController.state.whileSubscribed().collect { alert ->
-                updateState { copy(crashAlertState = alert) }
+            crashAlertController.alert.whileSubscribed().collect { alert ->
+                updateState { copy(crashAlert = alert) }
             }
         }
 
@@ -244,10 +244,10 @@ class SettingsViewModel @Inject constructor(
                 simulateCrashAlert()
             }
             is SettingsUiIntent.CancelSimulatedCrashAlert -> {
-                crashAlertController.cancel(simulationOnly = true)
+                crashAlertController.cancelIfCurrent(intent.runId, simulationOnly = true)
             }
             is SettingsUiIntent.CancelCrashAlert -> {
-                crashAlertController.cancel(simulationOnly = false)
+                crashAlertController.cancelIfCurrent(intent.runId)
             }
             is SettingsUiIntent.SaveGarageAction -> {
                 saveGarageAction(intent.action, intent.bearerToken)

@@ -909,7 +909,7 @@ class SettingsViewModelTest {
             viewModel.uiState.value.crashAlertState,
         )
 
-        viewModel.sendIntent(SettingsUiIntent.CancelCrashAlert)
+        viewModel.sendIntent(SettingsUiIntent.CancelCrashAlert(viewModel.uiState.value.crashAlert.runId!!))
         runCurrent()
         assertEquals(
             com.opensab.cluster.safety.CrashAlertState.Idle,
@@ -1256,6 +1256,37 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun aCancelPressedOnAnEarlierAlertDoesNotReachTheCurrentOne() = runTest {
+        val controller = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
+            smsSender = com.opensab.domain.message.MockSmsSender(),
+            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            clockMillis = { testScheduler.currentTime },
+            currentSettings = { com.opensab.domain.safety.CrashAlertSettings(countdownSeconds = 15) },
+        )
+        val viewModel = createViewModel(crashAlertController = controller)
+        for (simulation in listOf(true, false)) {
+            controller.startCountdown(isSimulation = simulation)
+            runCurrent()
+            val old = viewModel.uiState.value.crashAlert.runId!!
+            controller.cancel()
+            controller.startCountdown(isSimulation = simulation)
+            runCurrent()
+
+            viewModel.sendIntent(
+                if (simulation) SettingsUiIntent.CancelSimulatedCrashAlert(old) else SettingsUiIntent.CancelCrashAlert(old)
+            )
+            runCurrent()
+
+            assertEquals(
+                com.opensab.cluster.safety.CrashAlertState.Countdown(15, isSimulation = simulation),
+                viewModel.uiState.value.crashAlertState,
+            )
+            controller.cancel()
+        }
+    }
+
+    @Test
     fun cancelSimulatedCrashAlertDoesNotCancelRealCrashAlert() = runTest {
         val controller = com.opensab.cluster.safety.CrashAlertController(
             alertScope = backgroundScope,
@@ -1275,14 +1306,14 @@ class SettingsViewModelTest {
             viewModel.uiState.value.crashAlertState,
         )
 
-        viewModel.sendIntent(SettingsUiIntent.CancelSimulatedCrashAlert)
+        viewModel.sendIntent(SettingsUiIntent.CancelSimulatedCrashAlert(viewModel.uiState.value.crashAlert.runId!!))
         runCurrent()
         assertEquals(
             com.opensab.cluster.safety.CrashAlertState.Countdown(15, isSimulation = false),
             viewModel.uiState.value.crashAlertState,
         )
 
-        viewModel.sendIntent(SettingsUiIntent.CancelCrashAlert)
+        viewModel.sendIntent(SettingsUiIntent.CancelCrashAlert(viewModel.uiState.value.crashAlert.runId!!))
         runCurrent()
         assertEquals(
             com.opensab.cluster.safety.CrashAlertState.Idle,

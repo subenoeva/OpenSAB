@@ -131,4 +131,23 @@ class VehicleInfoReaderTest {
         assertEquals("0536", vehicle.vehicleInfo.seriesCode)
         assertEquals("Honda 0536", vehicle.displayName)
     }
+
+    @Test
+    fun theMeasuredClusterIsRecognisedFromTheBytesOnTheLink() = runBlocking {
+        val transport = MockGattTransport()
+        transport.connect()
+        transport.setCharacteristicValue(SabGattUuids.CHAR_VEHICLE_TYPE, byteArrayOf(0x01))
+        transport.setCharacteristicValue(SabGattUuids.CHAR_DISPLAY_CAPABILITY, byteArrayOf(0x07))
+        transport.setCharacteristicValue(SabGattUuids.CHAR_SWITCH_TYPE, byteArrayOf(0x02))
+        transport.setCharacteristicValue(SabGattUuids.CHAR_CATEGORY_ID, byteArrayOf(0x01))
+        transport.setCharacteristicValue(SabGattUuids.CHAR_SERIES_CODE, byteArrayOf(0x36, 0x05))
+        transport.setCharacteristicValue(SabGattUuids.CHAR_DESTINATION_ID, byteArrayOf(0x02))
+        transport.setCharacteristicValue(SabGattUuids.CHAR_DFU_FIRMWARE_VERSION, byteArrayOf(0x0A, 0x01))
+
+        val vehicle = DefaultVehicleInfoReader()
+            .readVehicleIdentity("02:00:00:12:34:56", transport, stored = null)
+            .getOrThrow()
+
+        assertEquals(MeasuredCluster.SERIES_0536_FW_10_01, VehicleCapabilities.from(vehicle).measured)
+    }
 }

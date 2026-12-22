@@ -1,5 +1,6 @@
 package com.opensab.cluster.mirror
 
+import com.opensab.cluster.safety.AlertRunId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
@@ -48,13 +49,41 @@ enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
  * map `PREVIOUS` and `VOLUME_UP` to the same volume source. They are declared so the contract
  * harness can prove no button is silently unreachable, without the mirror painting a duplicate
  * zone for each one.
+ *
+ * [commits] marks a press the rider makes on the strength of what they read and cannot take back:
+ * it sends, calls, opens a door, or settles who the next page is about without that page
+ * saying so. The engine drops such a press, from the handlebar and from the phone alike, unless the
+ * last frame of the page was accepted by the cluster before the press was made and the page still
+ * renders exactly that. A popup, a call or the native screen over the page starts that over: what
+ * was accepted before does not count once it is back. The rider presses again once they see the new
+ * content. A page needs to do nothing about any of this but declare its action.
+ *
+ * Tokens that always mean one of those things commit by themselves. **A page that gives another
+ * token such an effect has to set [commitsHere]**: `OPEN` on a garage door, `RETRY_DICTATION` on a
+ * face that resends.
+ * Leave it alone on cursors, volume, menus, answering a call and every way out: cancelling,
+ * rejecting, hanging up and going back must work whatever the cluster is showing.
+ *
+ * The comparison is made on the frame, so two choices that render alike count as the same one. If
+ * mixing them up matters, the page has to make them read differently.
  */
 data class MirrorAction(
     val token: MirrorActionToken,
     val functionId: FunctionId,
     val slot: MirrorSlot,
     val aliases: Set<FunctionId> = emptySet(),
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val commitsHere: Boolean = false
+) {
+    val commits: Boolean get() = commitsHere || token in COMMITTING_TOKENS
+}
+
+/** `REPLY_MESSAGE` is here because the reply page does not show who it answers. */
+private val COMMITTING_TOKENS = setOf(
+    MirrorActionToken.PLACE_CALL,
+    MirrorActionToken.RETRY_CALL,
+    MirrorActionToken.REPLY_MESSAGE,
+    MirrorActionToken.SEND_MESSAGE
 )
 
 /**
@@ -62,13 +91,17 @@ data class MirrorAction(
  *
  * [title] and [lines] are the very strings the cluster received, shown verbatim: they are the
  * rider's context, not app copy. Everything the app words itself travels as a token.
+ *
+ * [alertRun] is the crash alert the page draws, if it draws one. A tap on it can cancel that run and
+ * no other, so a surface must not let a touch that began on one run finish on the next.
  */
 data class MirrorPage(
     val pageName: String,
     val title: String?,
     val lines: List<String>,
     val accent: ColorId,
-    val actions: List<MirrorAction>
+    val actions: List<MirrorAction>,
+    val alertRun: AlertRunId? = null
 )
 
 /**

@@ -125,8 +125,8 @@ internal object BackupSettings {
         permissionsIntroSeen = false,
     )
 
-    /** Its Bluetooth address follows the rider's motorcycle anywhere, and its name may be the rider's own. */
-    fun withoutMotorcycle(ride: RideDocument): RideDocument = ride.copy(vehicleAddress = null, vehicleName = null)
+    /** Its Bluetooth address follows the rider's motorcycle anywhere, and its name may be the rider's own. Each segment has the address too. */
+    fun withoutMotorcycle(ride: RideDocument): RideDocument = ride.copy(vehicleAddress = null, vehicleName = null, mileage = emptyList())
 
     /**
      * [imported] over [current]. What the backup does not carry stays as this phone has it. Crash

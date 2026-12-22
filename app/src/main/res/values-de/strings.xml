@@ -704,6 +704,8 @@
     <string name="rides_delete_body">Wird sofort vom Handy gelöscht. Einen Papierkorb gibt es nicht.</string>
     <string name="rides_delete_single_title">Diese Fahrt löschen?</string>
     <string name="rides_export_failed">Export fehlgeschlagen</string>
+    <string name="rides_delete_failed">Einige Fahrten konnten nicht gelöscht werden. Prüfe den freien Speicherplatz.</string>
+    <string name="rides_change_failed">Die Fahrten konnten nicht geändert werden. Prüfe den freien Speicherplatz.</string>
     <string name="rides_live_recording">Aufzeichnung · %1$s · %2$s</string>
     <string name="rides_live_waiting">Aufzeichnung · warten auf GPS</string>
     <string name="rides_live_needs_app">Öffne die App einmal, um diese Fahrt aufzuzeichnen</string>

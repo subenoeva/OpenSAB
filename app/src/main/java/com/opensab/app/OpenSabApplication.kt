@@ -1,6 +1,7 @@
 package com.opensab.app
 
 import com.opensab.app.source.ai.MemoryPressureObserver
+import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
@@ -78,6 +79,10 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var appUpdateNotifier: Lazy<AppUpdateNotifier>
 
+    /** Lazy for the same reason: resolving it opens the ride store. */
+    @Inject
+    lateinit var maintenanceReminder: Lazy<MaintenanceReminder>
+
     /** Lazy for the same reason: resolving it starts the settings read. */
     @Inject
     lateinit var crashAlertNotifier: Lazy<CrashAlertNotifier>
@@ -126,6 +131,7 @@ class OpenSabApplication : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }
         rideSavedNotifier.get().start()
         appUpdateNotifier.get().start()
+        maintenanceReminder.get().start()
         autoRideSummaryCoordinator.get().start()
         registerComponentCallbacks(memoryPressureObserver.get())
     }

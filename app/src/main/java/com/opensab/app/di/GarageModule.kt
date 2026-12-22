@@ -1,7 +1,10 @@
 package com.opensab.app.di
 
 import android.content.Context
+import android.os.SystemClock
+import com.opensab.app.source.garage.AndroidLocalNetworkAccess
 import com.opensab.app.source.garage.KeystoreGarageSecretStore
+import com.opensab.app.source.garage.LocalNetworkAccess
 import com.opensab.app.source.garage.OkHttpGarageWebhookClient
 import com.opensab.cluster.garage.GarageGeofenceParticipant
 import com.opensab.cluster.garage.GarageInterruptSource
@@ -27,7 +30,13 @@ object GarageModule {
 
     @Provides
     @Singleton
-    fun provideGarageWebhookClient(): GarageWebhookClient = OkHttpGarageWebhookClient()
+    fun provideLocalNetworkAccess(@ApplicationContext context: Context): LocalNetworkAccess =
+        AndroidLocalNetworkAccess(context)
+
+    @Provides
+    @Singleton
+    fun provideGarageWebhookClient(localNetwork: LocalNetworkAccess): GarageWebhookClient =
+        OkHttpGarageWebhookClient(localNetwork = localNetwork)
 
     @Provides
     @Singleton
@@ -49,6 +58,7 @@ object GarageModule {
             val garage = settingsRepository.getSettings().garage
             garage.enabled && garage.actions.any { it == prompted }
         },
+        clockMillis = SystemClock::elapsedRealtime,
     )
 
     @Provides

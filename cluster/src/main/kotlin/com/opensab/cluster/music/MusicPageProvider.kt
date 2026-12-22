@@ -89,7 +89,8 @@ class MusicPageProvider(
      *
      * `PREVIOUS` and `VOLUME_UP` land on the same `volumeUp()`, as do `NEXT` and `VOLUME_DOWN` on
      * `volumeDown()`; the dedicated ids travel as aliases so no button is unreachable from the app
-     * without the card painting two identical zones. `MENU` takes the header because `VOLUME_MUTE`
+     * without the card painting two identical zones. Both are disabled while [volumeControl] is off,
+     * when their presses change nothing. `MENU` takes the header because `VOLUME_MUTE`
      * already owns `LEFT`.
      */
     override fun mirror(): MirrorPage {
@@ -108,13 +109,15 @@ class MusicPageProvider(
                     token = MirrorActionToken.VOLUME_UP,
                     functionId = FunctionId.PREVIOUS,
                     slot = MirrorSlot.UP,
-                    aliases = setOf(FunctionId.VOLUME_UP)
+                    aliases = setOf(FunctionId.VOLUME_UP),
+                    enabled = volumeControl.value
                 ),
                 MirrorAction(
                     token = MirrorActionToken.VOLUME_DOWN,
                     functionId = FunctionId.NEXT,
                     slot = MirrorSlot.DOWN,
-                    aliases = setOf(FunctionId.VOLUME_DOWN)
+                    aliases = setOf(FunctionId.VOLUME_DOWN),
+                    enabled = volumeControl.value
                 ),
                 MirrorAction(
                     MirrorActionToken.VOLUME_MUTE,
@@ -138,7 +141,7 @@ class MusicPageProvider(
         )
     }
 
-    override val invalidations: Flow<Unit> = redrawOn(musicState)
+    override val invalidations: Flow<Unit> = redrawOn(musicState, volumeControl)
 
     /**
      * The inactivity countdown, restarted by every press and by every change of the setting.

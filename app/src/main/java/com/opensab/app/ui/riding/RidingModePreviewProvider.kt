@@ -56,6 +56,12 @@ class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
             action(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT)
         ),
         live(
+            "Phone", ColorId.PURPLE,
+            MirrorContent.Call("Alice", "+00 000 000 000", CallStatus.ACTIVE),
+            action(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
+        ),
+        live("Messages", ColorId.BLUE, MirrorContent.Busy, back),
+        live(
             "Messages", ColorId.BLUE,
             MirrorContent.Message("Alice", "Chat", "We are at the viewpoint past the second tunnel, take your time."),
             action(MirrorActionToken.REPLY_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY),
@@ -66,7 +72,7 @@ class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
             MirrorContent.Volume(55, muted = false),
             back
         )
-    ).map(::RidingModeUiState)
+    ).map { RidingModeUiState(it) }
 
     private companion object {
 

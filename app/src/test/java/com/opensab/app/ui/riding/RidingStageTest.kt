@@ -253,6 +253,56 @@ class RidingStageTest {
         assertEquals(listOf(down, mute, up), pad.volume)
     }
 
+    @Test
+    fun `a ringing call offers answering and rejecting and nothing else`() {
+        val pad = ridingPadOf(live(reject, accept, up, mute, down, menu, content = call(CallStatus.RINGING)).page)
+
+        assertEquals(accept, pad.primary)
+        assertEquals(listOf(reject), pad.side)
+        assertEquals(emptyList<MirrorAction>(), pad.volume)
+    }
+
+    @Test
+    fun `a call in progress offers hanging up and the volume, with no dead answer button`() {
+        val deadAccept = accept.copy(enabled = false)
+        val pad = ridingPadOf(live(hangUp, deadAccept, up, mute, down, menu, content = call(CallStatus.ACTIVE)).page)
+
+        assertNull(pad.primary)
+        assertEquals(listOf(hangUp), pad.side)
+        assertEquals(listOf(down, mute, up), pad.volume)
+    }
+
+    @Test
+    fun `no call left means no telephone buttons`() {
+        for (content in listOf(call(CallStatus.IDLE), call(CallStatus.DISCONNECTED), MirrorContent.Lines)) {
+            val pad = ridingPadOf(live(hangUp, accept.copy(enabled = false), menu, content = content).page)
+
+            assertNull(pad.primary)
+            assertEquals(emptyList<MirrorAction>(), pad.side)
+        }
+    }
+
+    @Test
+    fun `volume keys the page ignores are not drawn, and mute stays`() {
+        val pad = ridingPadOf(live(up.copy(enabled = false), mute, down.copy(enabled = false)).page)
+
+        assertEquals(listOf(mute), pad.volume)
+    }
+
+    @Test
+    fun `a list is opened by its own entry and not by a second button`() {
+        val pad = ridingPadOf(live(open, back, content = items()).page)
+
+        assertNull(pad.primary)
+        assertEquals(listOf(back), pad.side)
+    }
+
+    private val accept = MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY)
+    private val reject = MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT)
+    private val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
+
+    private fun call(status: CallStatus) = MirrorContent.Call("Alice", "1", status)
+
     /** On the volume page mute is the main action, not one more of the row. */
     @Test
     fun `the primary action is never repeated in a row`() {

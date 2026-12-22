@@ -145,17 +145,29 @@ private val volumeOrder =
 
 private val cursorTokens = setOf(MirrorActionToken.CAROUSEL_PREVIOUS, MirrorActionToken.CAROUSEL_NEXT)
 
+private val callTokens =
+    setOf(MirrorActionToken.ACCEPT_CALL, MirrorActionToken.REJECT_CALL, MirrorActionToken.HANG_UP)
+
+/** What a list offers by touching its entries. */
+private val listTokens = cursorTokens + MirrorActionToken.OPEN
+
 /**
- * Previous and next are left out over a list, where touching an entry reaches it directly. So is
- * everything a plain touch must not do: a button here is a plain touch.
+ * What a list does by touching it gets no button of its own, and neither does anything a plain touch
+ * must not do. The telephone buttons are there while there is a call for them, and a volume key that
+ * does nothing is not drawn. While it rings there are two answers and nothing to miss them for.
  */
 internal fun ridingPadOf(page: MirrorPage): RidingPad {
-    val actions = page.actions.filter { it.purpose == MirrorPurpose.Ordinary }
-    val primary = actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
-    val rest = actions.filter { action ->
-        action !== primary && action.slot != MirrorSlot.HEADER &&
-            !(page.content is MirrorContent.Items && action.token in cursorTokens)
+    val ringing = (page.content as? MirrorContent.Call)?.status == CallStatus.RINGING
+    val actions = page.actions.filter { action ->
+        action.purpose == MirrorPurpose.Ordinary && when (action.token) {
+            in callTokens -> action.enabled && page.content.isLiveCall
+            in volumeOrder -> action.enabled && !ringing
+            in listTokens -> page.content !is MirrorContent.Items
+            else -> true
+        }
     }
+    val primary = actions.firstOrNull { it.slot == MirrorSlot.PRIMARY }
+    val rest = actions.filter { it !== primary && it.slot != MirrorSlot.HEADER }
     val (volume, side) = rest.partition { it.token in volumeOrder }
     return RidingPad(primary, side, volume.sortedBy { volumeOrder.indexOf(it.token) })
 }

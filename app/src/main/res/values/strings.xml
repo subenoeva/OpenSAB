@@ -484,6 +484,16 @@
     <string name="riding_cancel_sos">Cancel SOS</string>
     <string name="riding_cancel_test">Cancel test</string>
     <string name="riding_garage_handlebar">To open it, confirm on the handlebar</string>
+    <string name="riding_back_to_phone">Back to phone</string>
+    <string name="riding_hold_reject">Hold to reject</string>
+    <string name="riding_confirm_reject">Tap again to reject</string>
+    <string name="riding_hold_hang_up">Hold to hang up</string>
+    <string name="riding_confirm_hang_up">Tap again to hang up</string>
+    <string name="riding_more">More</string>
+    <string name="riding_back">Back</string>
+    <string name="riding_volume">Volume</string>
+    <string name="riding_list_previous">Show previous entries</string>
+    <string name="riding_list_next">Show next entries</string>
 
     <!-- Speech: one phrase per SpeechToken, resolved by the platform -->
     <string name="speech_pause">.</string>

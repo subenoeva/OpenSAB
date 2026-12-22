@@ -4,8 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,15 +19,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +37,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.opensab.app.R
+import com.opensab.app.theme.Graphite30
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
@@ -59,6 +74,7 @@ import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
+import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.ColorId
@@ -78,47 +94,84 @@ fun RidingModeScreen(
 
     OpenSABTheme(darkTheme = true) {
         LightSystemBarIcons()
-        Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val fingers = remember { mutableIntStateOf(0) }
+        Surface(modifier = modifier.fillMaxSize().countingFingers(fingers), color = MaterialTheme.colorScheme.background) {
+            BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val live = (state.stage as? RidingStage.Live)?.mirror
                 // An alert leaves one thing to do: nothing else may be within reach of a glove.
-                val alerting = live?.crashAction() != null
-                TopRow(
-                    menu = live?.takeUnless { alerting }?.menuAction(),
-                    onMenu = { action -> live?.let { onIntent(RidingModeUiIntent.Press(action.functionId, it.renderToken)) } },
-                    onClose = { onIntent(RidingModeUiIntent.Close) }.takeUnless { alerting }
-                )
-                Spacer(Modifier.height(8.dp))
-                when (val stage = state.stage) {
-                    RidingStage.Disconnected ->
-                        Notice(R.string.riding_disconnected_title, R.string.riding_disconnected_body)
+                if (live != null && live.crashAction() == null) {
+                    LivePage(live, maxWidth, maxHeight, severalFingers = { fingers.intValue > 1 }, onIntent)
+                } else {
+                    Column {
+                        Header(menu = null, exit = if (live == null) Exit.Close else null, onIntent = onIntent)
+                        Spacer(Modifier.height(HeaderGap))
+                        when (val stage = state.stage) {
+                            RidingStage.Disconnected ->
+                                Notice(R.string.riding_disconnected_title, R.string.riding_disconnected_body)
 
-                    RidingStage.Connecting ->
-                        Notice(R.string.riding_connecting_title, R.string.riding_connecting_body, busy = true)
+                            RidingStage.Connecting ->
+                                Notice(R.string.riding_connecting_title, R.string.riding_connecting_body)
 
-                    is RidingStage.DashKeepsScreen -> Notice(
-                        title = R.string.riding_dash_screen_title,
-                        body = if (stage.overdue) R.string.mirror_state_grant_overdue_body else R.string.riding_dash_screen_body,
-                        action = R.string.mirror_state_request_handover,
-                        onAction = { onIntent(RidingModeUiIntent.RequestHandover) }
-                    )
+                            is RidingStage.DashKeepsScreen -> Notice(
+                                title = R.string.riding_dash_screen_title,
+                                body = if (stage.overdue) R.string.mirror_state_grant_overdue_body else R.string.riding_dash_screen_body,
+                                action = R.string.mirror_state_request_handover,
+                                onAction = { onIntent(RidingModeUiIntent.RequestHandover) }
+                            )
 
-                    RidingStage.WaitingForDash ->
-                        Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body, busy = true)
+                            RidingStage.WaitingForDash ->
+                                Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body)
 
-                    is RidingStage.Live ->
-                        if (alerting) AlertPage(stage.mirror, state.alert, onIntent) else LivePage(stage.mirror, onIntent)
+                            is RidingStage.Live -> AlertPage(stage.mirror, state.alert, onIntent)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** How many fingers are on the glass, wherever they are: a held button gives up at the second. */
+private fun Modifier.countingFingers(fingers: MutableIntState): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            fingers.intValue = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
+        }
+    }
+}
+
+/** Out of riding mode. Neither of them touches the session or the call. */
+private enum class Exit { Close, BackToPhone }
+
+/**
+ * [menu] is what pressing the menu button does, when there is a menu to go to. [narrow] when the
+ * buttons leave the title no room to be read, and then it is not there at all.
+ */
 @Composable
-private fun TopRow(menu: MirrorAction?, onMenu: (MirrorAction) -> Unit, onClose: (() -> Unit)?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (menu != null) PadButton(menu, height = 64.dp, enabled = true, onPress = { onMenu(menu) })
-        Column(modifier = Modifier.weight(1f)) {
+private fun Header(
+    menu: (() -> Unit)?,
+    exit: Exit?,
+    narrow: Boolean = false,
+    onIntent: (RidingModeUiIntent) -> Unit
+) {
+    val largeFont = LocalDensity.current.fontScale > LargeFont
+    val titled = !(narrow || largeFont) || (menu == null && exit != Exit.BackToPhone)
+    Row(
+        modifier = Modifier.height(HeaderHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PadGap)
+    ) {
+        if (menu != null) {
+            val ui = MirrorActionToken.OPEN_ROOT_MENU.ui()
+            PadButton(
+                label = stringResource(ui.labelRes),
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                modifier = Modifier.widthIn(min = 132.dp).fillMaxHeight(),
+                colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
+                onPress = menu
+            )
+        }
+        if (!titled) Spacer(Modifier.weight(1f)) else Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.riding_title),
                 style = MaterialTheme.typography.titleLarge,
@@ -126,18 +179,34 @@ private fun TopRow(menu: MirrorAction?, onMenu: (MirrorAction) -> Unit, onClose:
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = stringResource(R.string.riding_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            // The bar does not grow with the font, so with a large one the title has it to itself.
+            if (!largeFont) {
+                Text(
+                    text = stringResource(R.string.riding_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        if (onClose != null) {
-            FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(64.dp)) {
+        when (exit) {
+            Exit.Close -> FilledTonalIconButton(
+                onClick = { onIntent(RidingModeUiIntent.Close) },
+                modifier = Modifier.size(HeaderHeight)
+            ) {
                 Icon(Icons.Filled.Close, stringResource(R.string.riding_close), Modifier.size(32.dp))
             }
+
+            Exit.BackToPhone -> PadButton(
+                label = stringResource(R.string.riding_back_to_phone),
+                icon = null,
+                modifier = Modifier.widthIn(min = 132.dp).fillMaxHeight(),
+                colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
+                onPress = { onIntent(RidingModeUiIntent.Close) }
+            )
+
+            null -> Unit
         }
     }
 }
@@ -175,52 +244,101 @@ private fun CrashAlertState.cancelLabelRes(): Int? = when (this) {
     CrashAlertState.Idle, CrashAlertState.SosSending -> null
 }
 
+/**
+ * Header, page and pad. On its side the page and the pad share the width, and when there is little
+ * height the header moves over the page so that the pad keeps all of it.
+ */
 @Composable
-private fun LivePage(mirror: MirrorState.Projecting, onIntent: (RidingModeUiIntent) -> Unit) {
-    val press = { functionId: FunctionId -> onIntent(RidingModeUiIntent.Press(functionId, mirror.renderToken)) }
-    val content = @Composable { contentModifier: Modifier ->
-        Column(contentModifier) {
-            DeliveryNotice(mirror.delivery)
-            val popUp = mirror.popUp
-            if (popUp != null) {
-                PopUpText(popUp, Modifier.weight(1f))
-            } else {
+private fun LivePage(
+    mirror: MirrorState.Projecting,
+    width: Dp,
+    height: Dp,
+    severalFingers: () -> Boolean,
+    onIntent: (RidingModeUiIntent) -> Unit
+) {
+    // Under a notice the page hears nothing, so the only button left is the one that clears it.
+    val pad = mirror.popUp?.let { RidingPad(it.actions.firstOrNull(), emptyList(), emptyList()) }
+        ?: ridingPadOf(mirror.page)
+    val wide = width > height
+    val short = wide && height < ShortHeight
+    val belowHeader = height - HeaderHeight - HeaderGap
+    val padWidth = if (wide) (width - PaneGap) * 0.52f else width
+    val padHeight = if (short) height else if (wide) belowHeader else belowHeader - PadGap - LeastContent
+    val layout = ridingPadLayoutOf(pad, padWidth, padHeight, LocalDensity.current.fontScale)
+
+    val header = @Composable {
+        val menu = mirror.menuAction()?.takeUnless { mirror.page.content.isLiveCall }
+        key(menu?.let(mirror::targetOf)) {
+            Header(
+                menu = menu?.let { { onIntent(RidingModeUiIntent.Press(it.functionId, mirror.renderToken)) } },
+                exit = if (mirror.page.content.isLiveCall) Exit.BackToPhone else Exit.Close,
+                narrow = short,
+                onIntent = onIntent
+            )
+        }
+        Spacer(Modifier.height(HeaderGap))
+    }
+    val content = @Composable { modifier: Modifier -> LiveContent(mirror, onIntent, modifier) }
+    val controls = @Composable {
+        Pad(layout, padWidth, mirror, severalFingers) { onIntent(RidingModeUiIntent.Press(it, mirror.renderToken)) }
+    }
+
+    when {
+        short -> Row(horizontalArrangement = Arrangement.spacedBy(PaneGap)) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                header()
+                content(Modifier.weight(1f))
+            }
+            if (!layout.isEmpty) Box(Modifier.width(padWidth).fillMaxHeight(), Alignment.Center) { controls() }
+        }
+
+        wide -> Column {
+            header()
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(PaneGap)) {
+                content(Modifier.weight(1f).fillMaxHeight())
+                if (!layout.isEmpty) Box(Modifier.width(padWidth).fillMaxHeight(), Alignment.Center) { controls() }
+            }
+        }
+
+        else -> Column {
+            header()
+            content(Modifier.weight(1f).fillMaxWidth())
+            if (!layout.isEmpty) {
+                Spacer(Modifier.height(PadGap))
+                controls()
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveContent(
+    mirror: MirrorState.Projecting,
+    onIntent: (RidingModeUiIntent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier) {
+        DeliveryNotice(mirror.delivery)
+        val popUp = mirror.popUp
+        if (popUp != null) {
+            PopUpText(popUp, Modifier.weight(1f))
+        } else {
+            key(mirror.trail) {
                 RidingPage(
                     page = mirror.page,
                     canTapEntry = { index -> mirror.tapOn(index) != null },
                     onTapEntry = { index ->
                         when (val tap = mirror.tapOn(index)) {
                             is RidingTap.Select -> onIntent(RidingModeUiIntent.Select(tap.index, mirror.renderToken))
-                            is RidingTap.Press -> press(tap.functionId)
+                            is RidingTap.Press -> onIntent(RidingModeUiIntent.Press(tap.functionId, mirror.renderToken))
                             null -> Unit
                         }
                     },
                     modifier = Modifier.weight(1f)
                 )
             }
-        }
-    }
-    val pad = @Composable { padModifier: Modifier ->
-        // Under a notice the page hears nothing, so the only button left is the one that clears it.
-        val shown = mirror.popUp?.let { RidingPad(it.actions.firstOrNull(), emptyList(), emptyList()) }
-            ?: ridingPadOf(mirror.page)
-        Pad(shown, mirror::targetOf, press, padModifier) {
-            if (mirror.popUp == null && mirror.page.actions.any { it.purpose is MirrorPurpose.TriggerGarage }) {
+            if (mirror.page.actions.any { it.purpose is MirrorPurpose.TriggerGarage }) {
                 Text(stringResource(R.string.riding_garage_handlebar), style = MaterialTheme.typography.titleLarge)
-            }
-        }
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth > maxHeight) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                content(Modifier.weight(1.3f).fillMaxHeight())
-                pad(Modifier.weight(1f).align(Alignment.CenterVertically).verticalScroll(rememberScrollState()))
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                content(Modifier.weight(1f).fillMaxWidth())
-                pad(Modifier.fillMaxWidth())
             }
         }
     }
@@ -254,131 +372,261 @@ private fun DeliveryNotice(delivery: MirrorDelivery) {
     }
 }
 
+/** Which page of the pad is showing. It is the pad's own business: the engine never hears of it. */
+private data class PadPage(val volume: Boolean = false, val index: Int = 0)
+
 @Composable
 private fun Pad(
-    pad: RidingPad,
-    targetOf: (MirrorAction) -> RidingTarget,
-    onPress: (FunctionId) -> Unit,
-    modifier: Modifier = Modifier,
-    hint: @Composable () -> Unit
+    layout: RidingPadLayout,
+    width: Dp,
+    mirror: MirrorState.Projecting,
+    severalFingers: () -> Boolean,
+    onPress: (FunctionId) -> Unit
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        hint()
-        pad.primary?.let {
-            // A finger that came down on one target must not act on the one that took its place.
-            key(targetOf(it)) {
-                PadButton(it, height = 96.dp, enabled = it.enabled, main = true, modifier = Modifier.fillMaxWidth()) { onPress(it.functionId) }
+    // Another page of the menu starts from its own first buttons.
+    var shown by remember(mirror.trail, mirror.popUp?.id, layout.main.size, layout.volumePages.size) {
+        mutableStateOf(PadPage())
+    }
+    val cells = (if (shown.volume) layout.volumePages else layout.main).getOrNull(shown.index).orEmpty()
+    val gap = if (mirror.page.content.isLiveCall) OpposedGap else PadGap
+
+    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(PadGap)) {
+        if (cells.isNotEmpty()) {
+            PadRow(cells, width, layout.mainHeight, gap, labelled = !shown.volume, mirror, severalFingers, onPress) { cell ->
+                shown = when (cell) {
+                    PadCell.More -> shown.copy(index = shown.index + 1)
+                    PadCell.Volume -> PadPage(volume = true)
+                    PadCell.Back, is PadCell.Do -> PadPage()
+                }
             }
         }
-        PadRow(pad.side, targetOf, height = 80.dp, labelled = true, onPress = onPress)
-        PadRow(pad.volume, targetOf, height = 72.dp, labelled = false, onPress = onPress)
+        if (layout.volumeRow.isNotEmpty()) {
+            PadRow(layout.volumeRow, width, layout.volumeHeight, PadGap, labelled = false, mirror, severalFingers, onPress) {}
+        }
     }
 }
 
 @Composable
 private fun PadRow(
-    actions: List<MirrorAction>,
-    targetOf: (MirrorAction) -> RidingTarget,
+    cells: List<PadCell>,
+    width: Dp,
     height: Dp,
+    gap: Dp,
     labelled: Boolean,
-    onPress: (FunctionId) -> Unit
+    mirror: MirrorState.Projecting,
+    severalFingers: () -> Boolean,
+    onPress: (FunctionId) -> Unit,
+    onTurn: (PadCell) -> Unit
 ) {
-    if (actions.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        actions.forEach { action ->
-            key(targetOf(action)) {
-                PadButton(action, height, enabled = action.enabled, labelled = labelled, modifier = Modifier.weight(1f)) {
-                    onPress(action.functionId)
+    val stacked = padCellWidth(width, cells.size) < StackedWidth * LocalDensity.current.fontScale
+    // The volume row already comes down, mute, up.
+    val ordered = if (labelled) cells.inHandlebarOrder() else cells
+    Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        ordered.forEach { cell ->
+            // A finger that came down on one target must not act on the one that took its place.
+            key(if (cell is PadCell.Do) mirror.targetOf(cell.action) else cell, cells) {
+                val modifier = Modifier.weight(cell.weight()).fillMaxHeight()
+                when (cell) {
+                    is PadCell.Do -> ActionButton(cell.action, modifier, labelled, stacked, severalFingers) {
+                        onPress(cell.action.functionId)
+                    }
+                    PadCell.More -> TurnButton(R.string.riding_more, Icons.Filled.MoreHoriz, modifier, labelled, stacked) { onTurn(cell) }
+                    PadCell.Volume -> TurnButton(R.string.riding_volume, Icons.AutoMirrored.Filled.VolumeUp, modifier, labelled, stacked) { onTurn(cell) }
+                    PadCell.Back -> TurnButton(R.string.riding_back, Icons.AutoMirrored.Filled.ArrowBack, modifier, labelled, stacked) { onTurn(cell) }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun PadButton(
-    action: MirrorAction,
-    height: Dp,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    main: Boolean = false,
-    labelled: Boolean = true,
-    onPress: () -> Unit
-) {
-    val ui = action.token.ui()
-    val label = stringResource(ui.labelRes)
-    val description = stringResource(
-        if (enabled) R.string.cd_mirror_action else R.string.cd_mirror_action_disabled,
-        label
-    )
-    val content = @Composable {
-        Icon(ui.icon, contentDescription = null, modifier = Modifier.size(if (main) 40.dp else 32.dp))
-        if (labelled) {
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = label,
-                style = if (main) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-    val sized = modifier.heightIn(min = height).semantics { contentDescription = description }
-    val callColors = action.token.callColors()
-    if (main || callColors != null) {
-        Button(onPress, sized, enabled, OpenSabShapes.Card, callColors ?: ButtonDefaults.buttonColors()) { content() }
-    } else {
-        FilledTonalButton(onPress, sized, enabled, OpenSabShapes.Card) { content() }
+/** Left, main and right as on the handlebar, and the way to other buttons always last. */
+private fun List<PadCell>.inHandlebarOrder(): List<PadCell> = sortedBy { cell ->
+    when ((cell as? PadCell.Do)?.action?.slot) {
+        MirrorSlot.PRIMARY -> 1
+        MirrorSlot.RIGHT -> 2
+        null -> 3
+        else -> 0
     }
 }
 
-/** Answering is green and hanging up red, the one colour code nobody has to read. */
+/** Play and pause are pressed more than anything else on their page. */
+private fun PadCell.weight(): Float = when ((this as? PadCell.Do)?.action?.token) {
+    MirrorActionToken.PLAY, MirrorActionToken.PAUSE -> 1.3f
+    else -> 1f
+}
+
 @Composable
-private fun MirrorActionToken.callColors(): ButtonColors? = when (this) {
-    MirrorActionToken.ACCEPT_CALL, MirrorActionToken.PLACE_CALL -> ColorId.POSITIVE
-    MirrorActionToken.REJECT_CALL, MirrorActionToken.HANG_UP -> ColorId.NEGATIVE
+private fun ActionButton(
+    action: MirrorAction,
+    modifier: Modifier,
+    labelled: Boolean,
+    stacked: Boolean,
+    severalFingers: () -> Boolean,
+    onPress: () -> Unit
+) {
+    val ui = action.token.ui()
+    val holdLabels = action.token.holdLabels()
+    if (holdLabels != null) {
+        SafeHoldButton(
+            label = stringResource(holdLabels.first),
+            confirmLabel = stringResource(holdLabels.second),
+            icon = ui.icon,
+            color = ColorId.NEGATIVE.toComposeColor(),
+            onHeld = onPress,
+            interrupted = severalFingers,
+            showIcon = !(stacked && LocalDensity.current.fontScale > LargeFont),
+            modifier = modifier
+        )
+        return
+    }
+    val label = stringResource(ui.labelRes)
+    val answers = action.token == MirrorActionToken.ACCEPT_CALL || action.token == MirrorActionToken.PLACE_CALL
+    PadButton(
+        label = label,
+        icon = ui.icon,
+        modifier = modifier,
+        description = stringResource(if (action.enabled) R.string.cd_mirror_action else R.string.cd_mirror_action_disabled, label),
+        enabled = action.enabled,
+        labelled = labelled,
+        stacked = stacked,
+        colors = when {
+            answers -> ButtonDefaults.buttonColors(containerColor = ColorId.POSITIVE.toComposeColor(), contentColor = Color.White)
+            action.slot == MirrorSlot.PRIMARY -> ButtonDefaults.buttonColors()
+            else -> ButtonDefaults.filledTonalButtonColors()
+        },
+        onPress = onPress
+    )
+}
+
+/** Turning a caller away and hanging up are held: neither can be taken back. */
+private fun MirrorActionToken.holdLabels(): Pair<Int, Int>? = when (this) {
+    MirrorActionToken.REJECT_CALL -> R.string.riding_hold_reject to R.string.riding_confirm_reject
+    MirrorActionToken.HANG_UP -> R.string.riding_hold_hang_up to R.string.riding_confirm_hang_up
     else -> null
-}?.let { ButtonDefaults.buttonColors(containerColor = it.toComposeColor(), contentColor = Color.White) }
+}
+
+@Composable
+private fun TurnButton(
+    @StringRes label: Int,
+    icon: ImageVector,
+    modifier: Modifier,
+    labelled: Boolean,
+    stacked: Boolean,
+    onPress: () -> Unit
+) {
+    PadButton(
+        label = stringResource(label),
+        icon = icon,
+        modifier = modifier,
+        labelled = labelled,
+        stacked = stacked,
+        colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
+        onPress = onPress
+    )
+}
+
+@Composable
+private fun PadButton(
+    label: String,
+    icon: ImageVector?,
+    modifier: Modifier,
+    colors: ButtonColors,
+    description: String = label,
+    enabled: Boolean = true,
+    labelled: Boolean = true,
+    stacked: Boolean = false,
+    onPress: () -> Unit
+) {
+    val words = @Composable {
+        Text(
+            text = label,
+            style = if (stacked) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = if (stacked || LocalDensity.current.fontScale > LargeFont) 1 else 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    Button(
+        onClick = onPress,
+        modifier = modifier.semantics { contentDescription = description },
+        enabled = enabled,
+        shape = OpenSabShapes.Card,
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        if (stacked && labelled) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(32.dp)) }
+                words()
+            }
+        } else {
+            icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(36.dp)) }
+            if (labelled) {
+                if (icon != null) Spacer(Modifier.width(12.dp))
+                words()
+            }
+        }
+    }
+}
 
 /** Every state without a page: what is happening, in one sentence, and the way on if there is one. */
 @Composable
 private fun Notice(
     @StringRes title: Int,
     @StringRes body: Int,
-    busy: Boolean = false,
     @StringRes action: Int? = null,
     onAction: () -> Unit = {}
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(64.dp))
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = stringResource(body),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+    Column {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = stringResource(body),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
         if (action != null) {
             Button(
                 onClick = onAction,
                 shape = OpenSabShapes.Card,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 92.dp)
             ) {
                 Text(stringResource(action), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
+
+private val HeaderHeight = 64.dp
+private val HeaderGap = 8.dp
+private val PaneGap = 16.dp
+
+/** Between two buttons that do opposite things. */
+private val OpposedGap = 16.dp
+
+/** On its side and lower than this, header and pad do not fit one over the other. */
+private val ShortHeight = 276.dp
+
+/** What the page keeps when the pad would take everything. */
+private val LeastContent = 96.dp
+
+/** From this font scale on, what has a fixed height drops what it can do without. */
+private const val LargeFont = 1.3f
+
+/** Under this width, at the normal font size, a button has its words below the icon. */
+private val StackedWidth = 150.dp
 
 /** The screen is dark under a light theme too, so the clock and the battery have to turn white. */
 @Composable
@@ -398,8 +646,10 @@ private fun LightSystemBarIcons() {
     }
 }
 
-@Preview(name = "Riding mode, portrait", widthDp = 400, heightDp = 860)
-@Preview(name = "Riding mode, landscape", widthDp = 860, heightDp = 400)
+@Preview(name = "Portrait", widthDp = 412, heightDp = 892)
+@Preview(name = "Landscape", widthDp = 892, heightDp = 412)
+@Preview(name = "Short", widthDp = 640, heightDp = 260)
+@Preview(name = "Large font", widthDp = 412, heightDp = 892, fontScale = 2f)
 @Composable
 private fun RidingModeScreenPreview(
     @PreviewParameter(RidingModePreviewProvider::class) state: RidingModeUiState

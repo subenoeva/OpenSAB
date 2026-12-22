@@ -2,22 +2,22 @@ package com.opensab.app.ui.riding
 
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -26,28 +26,35 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
@@ -118,10 +125,7 @@ internal fun RidingPage(
 
         MirrorContent.Listening -> Template(Icons.Filled.Mic, accent, modifier) { Lines(page) }
 
-        MirrorContent.Busy -> Template(icon = null, accent = accent, modifier = modifier) {
-            CircularProgressIndicator(modifier = Modifier.size(56.dp))
-            Lines(page)
-        }
+        MirrorContent.Busy -> Template(Icons.Filled.HourglassEmpty, accent, modifier) { Lines(page) }
 
         MirrorContent.Lines -> Template(icon = null, accent = accent, modifier = modifier) { Lines(page) }
     }
@@ -130,6 +134,9 @@ internal fun RidingPage(
 /**
  * The list of the page, with the entry under the cursor opened up. The cursor is the engine's: a
  * touch asks for it to move and the list follows whatever comes back, as it does for the handlebar.
+ *
+ * It shows whole rows and turns by pages instead of scrolling: a list that slides under a glove is a
+ * list that opens the wrong thing. Turning only looks; the next move of the cursor brings it back.
  */
 @Composable
 private fun EntryList(
@@ -138,34 +145,67 @@ private fun EntryList(
     onTap: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(items.selectedIndex, items.entries.size) {
-        val visible = listState.layoutInfo.visibleItemsInfo
-        val fully = visible.any {
-            it.index == items.selectedIndex && it.offset >= 0 &&
-                it.offset + it.size <= listState.layoutInfo.viewportEndOffset
-        }
-        // One entry above stays in sight, so the rider sees there is something to go back to.
-        if (!fully) listState.animateScrollToItem((items.selectedIndex - 1).coerceAtLeast(0))
-    }
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        itemsIndexed(items.entries) { index, entry ->
-            val active = index == items.selectedIndex
-            // A touch that began on this entry dies with it instead of acting on what replaced it.
-            key(entry.title, active) {
-                Entry(entry, active, enabled = canTap(index), onTap = { onTap(index) })
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val height = maxHeight
+        val size = items.entries.size
+        val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+        val roomy = RowMetrics(folded = 74.dp * scale.coerceAtMost(1.2f), focused = 116.dp * scale, gap = 10.dp)
+        val compact = height < roomy.focused + (roomy.folded + roomy.gap) * 2
+        val rows = if (compact) RowMetrics(folded = 64.dp, focused = 92.dp * scale, gap = 10.dp) else roomy
+
+        var turned by remember(items.selectedIndex, items.entries.map { it.title }, height) { mutableStateOf<IntRange?>(null) }
+        val window = turned ?: rows.windowOn(size, items.selectedIndex, height)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(PadGap)) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(rows.gap, Alignment.CenterVertically)
+            ) {
+                for (index in window) {
+                    val entry = items.entries[index]
+                    val active = index == items.selectedIndex
+                    // A touch that began on this entry dies with it instead of acting on what replaced it.
+                    key(index, entry.title, active) {
+                        Entry(
+                            entry = entry,
+                            active = active,
+                            enabled = canTap(index),
+                            height = if (active) rows.focused else rows.folded,
+                            maxLines = if (compact) 1 else 2,
+                            onTap = { onTap(index) }
+                        )
+                    }
+                }
+            }
+            if (window.count() < size) {
+                Column(Modifier.width(MinTouch).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(PadGap)) {
+                    TurnList(Icons.Filled.KeyboardArrowUp, R.string.riding_list_previous, window.first > 0, Modifier.weight(1f)) {
+                        turned = rows.windowUpTo(window.first - 1, size, items.selectedIndex, height)
+                    }
+                    TurnList(Icons.Filled.KeyboardArrowDown, R.string.riding_list_next, window.last < size - 1, Modifier.weight(1f)) {
+                        turned = rows.windowFrom(window.last + 1, size, items.selectedIndex, height)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Entry(entry: MirrorItem, active: Boolean, enabled: Boolean, onTap: () -> Unit) {
+private fun TurnList(icon: ImageVector, @StringRes label: Int, enabled: Boolean, modifier: Modifier, onTurn: () -> Unit) {
+    FilledTonalButton(
+        onClick = onTurn,
+        enabled = enabled,
+        shape = OpenSabShapes.Card,
+        contentPadding = PaddingValues(0.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Icon(icon, contentDescription = stringResource(label), modifier = Modifier.size(40.dp))
+    }
+}
+
+@Composable
+private fun Entry(entry: MirrorItem, active: Boolean, enabled: Boolean, height: Dp, maxLines: Int, onTap: () -> Unit) {
     val accent = entry.accent.toComposeColor()
     Surface(
         onClick = onTap,
@@ -174,34 +214,25 @@ private fun Entry(entry: MirrorItem, active: Boolean, enabled: Boolean, onTap: (
         color = if (active) accent.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (active) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else openSabBorder(),
-        modifier = Modifier.fillMaxWidth().semantics { selected = active }
+        modifier = Modifier.fillMaxWidth().height(height).semantics { selected = active }
     ) {
         Row(
-            modifier = Modifier
-                .heightIn(min = if (active) 128.dp else 72.dp)
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .animateContentSize()
-                .alpha(if (entry.enabled) 1f else 0.5f),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             entry.icon.ridingIcon()?.let { AccentIcon(it, accent, size = if (active) 64 else 44) }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column {
                 Text(
                     text = entry.title,
                     style = if (active) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = if (active) 3 else 1,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (active) {
-                    entry.lines.forEach { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    entry.lines.take(maxLines).forEach { line ->
+                        Text(line, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

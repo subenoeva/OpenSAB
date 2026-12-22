@@ -27,6 +27,12 @@ object SessionIntents {
 
 internal class SessionForeground {
     private var latestStart = 0
+    private var latestDelivered = 0
+
+    /** Every `onStartCommand`, whatever it asked for: `stopSelf` ignores any id but the last one. */
+    fun delivered(startId: Int) {
+        latestDelivered = maxOf(latestDelivered, startId)
+    }
 
     fun start(startId: Int, requested: String, connected: String?): Boolean {
         latestStart = maxOf(latestStart, startId)
@@ -34,4 +40,7 @@ internal class SessionForeground {
     }
 
     fun canStop(startId: Int): Boolean = startId >= latestStart
+
+    /** The id that really stops the service once the session command [idleStartId] left it idle, or null. */
+    fun stopId(idleStartId: Int): Int? = if (canStop(idleStartId)) maxOf(idleStartId, latestDelivered) else null
 }

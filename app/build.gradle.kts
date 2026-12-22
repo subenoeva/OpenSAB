@@ -115,6 +115,8 @@ dependencies {
   debugImplementation(libs.androidx.camera.video)
   debugImplementation(libs.androidx.camera.view)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  // The doubles behind UiScenarioHost
+  debugImplementation(testFixtures(project(":sab:session")))
   // Instrumented tests
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)

@@ -416,7 +416,8 @@ class CallDialPageProvider(
                     MirrorActionToken.GO_BACK
                 },
                 functionId = FunctionId.BACK,
-                slot = MirrorSlot.LEFT
+                slot = MirrorSlot.LEFT,
+                subject = face.targets
             ),
             MirrorAction(
                 token = MirrorActionToken.PLACE_CALL,

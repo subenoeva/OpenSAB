@@ -129,7 +129,7 @@ class BaseStateManagerSelectionTest {
     }
 
     @Test
-    fun `a selection made on a frame the handlebar already replaced is dropped`() = runTest {
+    fun `a selection made on a frame the handlebar already replaced selects what it was made on`() = runTest {
         startProjecting()
         val seen = projecting().renderToken
         input.press(FunctionId.NEXT)
@@ -137,7 +137,7 @@ class BaseStateManagerSelectionTest {
 
         select(4, token = seen)
 
-        assertEquals(1, root.selectionIndex)
+        assertEquals(RootMenuItem.MUSIC, root.selectedItem)
     }
 
     @Test

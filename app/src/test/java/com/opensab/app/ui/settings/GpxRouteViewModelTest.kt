@@ -24,6 +24,8 @@ import org.junit.Test
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class GpxRouteViewModelTest {
 
@@ -52,10 +54,16 @@ class GpxRouteViewModelTest {
         val viewModel = GpxRouteViewModel(navigator) { content() }
         viewModel.uiState.test {
             suspend fun load(text: String?): GpxRouteUiState {
-                content = { text?.byteInputStream() ?: throw FileNotFoundException() }
+                // The flow drops a state nobody read in time, so the file waits until the loading one is seen.
+                val seen = CountDownLatch(1)
+                content = {
+                    seen.await(10, TimeUnit.SECONDS)
+                    text?.byteInputStream() ?: throw FileNotFoundException()
+                }
                 viewModel.sendIntent(GpxRouteUiIntent.Load(uri))
                 var state = awaitItem()
                 while (!state.loading) state = awaitItem()
+                seen.countDown()
                 while (state.loading) state = awaitItem()
                 return state
             }

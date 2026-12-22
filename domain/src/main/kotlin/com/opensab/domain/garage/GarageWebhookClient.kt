@@ -8,6 +8,8 @@ import java.util.Locale
 /**
  * Why a [GarageAction] webhook failed. Closed on purpose: it reaches the session journal, which riders
  * attach to public issues, so it must never carry a host, an address or an exception message.
+ *
+ * Every reason but [ANSWER_LOST] and [HTTP_STATUS] promises that the request was never sent.
  */
 enum class GarageFailureReason {
     INVALID_URL,

@@ -43,15 +43,15 @@ class GaragePromptPageProvider(
     override fun render(requestId: Int): ProjectionFrame {
         val state = controller.activePrompt.value
         val actionName = state?.action?.name?.ifBlank { headerLabel } ?: headerLabel
-        val status = state?.status ?: GaragePromptStatus.WAITING_CONFIRM
+        val status = state?.status ?: GarageStatus.READY
 
-        val isSending = status == GaragePromptStatus.SENDING
+        val isSending = status == GarageStatus.SENDING
         val line2 = when (status) {
-            GaragePromptStatus.WAITING_CONFIRM -> openHintLabel
-            GaragePromptStatus.SENDING -> ""
-            GaragePromptStatus.SUCCEEDED -> openedLabel
-            GaragePromptStatus.FAILED -> errorLabel
-            GaragePromptStatus.UNCERTAIN -> uncertainLabel
+            GarageStatus.READY -> openHintLabel
+            GarageStatus.SENDING -> ""
+            GarageStatus.DONE -> openedLabel
+            GarageStatus.INVALID, GarageStatus.NOT_SENT, GarageStatus.REFUSED -> errorLabel
+            GarageStatus.UNCERTAIN -> uncertainLabel
         }
         val contentIcon = if (isSending) IconId.LOADING else IconId.IC_NONE
 
@@ -66,11 +66,11 @@ class GaragePromptPageProvider(
             leftActionContentIconId = IconId.LIVE_CANCEL_ONE_BUTTON,
             leftActionContentIconTintColorId = ColorId.PURE_WHITE,
             leftActionBgColorId = ColorId.BLUE_LIGHT,
-            rightActionIconId = if (status == GaragePromptStatus.WAITING_CONFIRM) IconId.LIVE_ARROW_RIGHT else IconId.IC_NONE,
-            rightActionIconTintColorId = if (status == GaragePromptStatus.WAITING_CONFIRM) ColorId.PURE_BLACK else null,
-            rightActionContentIconId = if (status == GaragePromptStatus.WAITING_CONFIRM) IconId.LIVE_PLAY else null,
-            rightActionContentIconTintColorId = if (status == GaragePromptStatus.WAITING_CONFIRM) ColorId.PURE_WHITE else null,
-            rightActionBgColorId = if (status == GaragePromptStatus.WAITING_CONFIRM) ColorId.BLUE_LIGHT else null,
+            rightActionIconId = if (status == GarageStatus.READY) IconId.LIVE_ARROW_RIGHT else IconId.IC_NONE,
+            rightActionIconTintColorId = if (status == GarageStatus.READY) ColorId.PURE_BLACK else null,
+            rightActionContentIconId = if (status == GarageStatus.READY) IconId.LIVE_PLAY else null,
+            rightActionContentIconTintColorId = if (status == GarageStatus.READY) ColorId.PURE_WHITE else null,
+            rightActionBgColorId = if (status == GarageStatus.READY) ColorId.BLUE_LIGHT else null,
             contentBgColorId = ColorId.BLUE_DARK,
             contentIconId = contentIcon,
             contentIconTintColorId = if (isSending) ColorId.PURE_WHITE else null,
@@ -83,8 +83,8 @@ class GaragePromptPageProvider(
 
     override fun mirror(): MirrorPage {
         val prompt = controller.activePrompt.value
-        val waiting = prompt?.status == GaragePromptStatus.WAITING_CONFIRM
-        val subject = prompt?.let { it.action.id to it.promptId }
+        val waiting = prompt?.status == GarageStatus.READY
+        val subject = prompt?.reference
         return mirrorPageOf(
             pageName = name,
             frame = render(MIRROR_REQUEST_ID),
@@ -103,7 +103,7 @@ class GaragePromptPageProvider(
                     enabled = waiting,
                     commitsHere = true,
                     subject = subject,
-                    purpose = MirrorPurpose.TriggerGarage(prompt?.action?.id.orEmpty()),
+                    purpose = MirrorPurpose.TriggerGarage(prompt?.reference),
                 ),
                 MirrorAction(
                     token = MirrorActionToken.OPEN_ROOT_MENU,
@@ -112,7 +112,7 @@ class GaragePromptPageProvider(
                     subject = subject,
                 ),
             ),
-            content = if (controller.activePrompt.value?.status == GaragePromptStatus.SENDING) {
+            content = if (controller.activePrompt.value?.status == GarageStatus.SENDING) {
                 MirrorContent.Busy
             } else {
                 MirrorContent.Lines

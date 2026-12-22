@@ -15,7 +15,7 @@ import com.opensab.cluster.KnownVehicleParticipant
 import com.opensab.cluster.PageProviderFactory
 import com.opensab.cluster.PageVoice
 import com.opensab.cluster.StartStopParticipant
-import com.opensab.cluster.garage.GarageActionRunner
+import com.opensab.cluster.garage.GarageExecutionGate
 import com.opensab.cluster.indicators.CallIndicator
 import com.opensab.cluster.indicators.IndicatorTranslator
 import com.opensab.cluster.indicators.MessageIndicator
@@ -235,7 +235,7 @@ object OrchestratorModule {
         @HandlebarVolumeControl handlebarVolumeControl: StateFlow<Boolean>,
         @MusicAutoReturnTimeout musicAutoReturnTimeout: StateFlow<Duration?>,
         @GarageActions garageActions: StateFlow<@JvmSuppressWildcards List<GarageAction>>,
-        garageRunner: GarageActionRunner,
+        garageGate: GarageExecutionGate,
         @HoldDown holdDownAction: StateFlow<@JvmSuppressWildcards HoldDownAction>,
         settingsRepository: SettingsRepository,
         messageAiCoordinator: MessageAiCoordinator,
@@ -263,7 +263,7 @@ object OrchestratorModule {
         handlebarVolumeControl = handlebarVolumeControl,
         musicAutoReturnTimeout = musicAutoReturnTimeout,
         garageActions = garageActions,
-        garageRunner = garageRunner,
+        garageGate = garageGate,
         holdDownAction = holdDownAction,
         inboundCallMode = settingsRepository.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settingsRepository.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
@@ -375,8 +375,10 @@ object OrchestratorModule {
         localBackup: LocalBackup,
         crashDetectionParticipant: com.opensab.cluster.safety.CrashDetectionParticipant,
         garageGeofenceParticipant: com.opensab.cluster.garage.GarageGeofenceParticipant,
-        garageActionRunner: GarageActionRunner,
+        garageExecutionGate: GarageExecutionGate,
     ): List<SessionParticipant> = listOf(
+        // Before anything that shows a garage action: without a session the gate takes none.
+        garageExecutionGate,
         EngineParticipant(baseStateManager, inputDispatcher),
         StartStopParticipant("music", musicManager::start, musicManager::stop),
         AutoResumeMusicParticipant(musicManager) {
@@ -401,7 +403,6 @@ object OrchestratorModule {
         KnownVehicleParticipant(vehicleRepository),
         crashDetectionParticipant,
         garageGeofenceParticipant,
-        garageActionRunner,
         RideParticipant(rideRecorder, RideModule.retentionOf(rideSink, settingsRepository, localBackup::recover))
     )
 

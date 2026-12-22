@@ -450,7 +450,7 @@ class DashboardViewModelTest {
         val mirror = ProjectionMirror()
         val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
 
-        val garage = mirror.mountPage(MirrorPurpose.TriggerGarage("a"))
+        val garage = mirror.mountPage(MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()))
         viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, garage, pressedAt = 0L))
         val disabled = mirror.mountPage(enabled = false)
         viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, disabled, pressedAt = 0L))

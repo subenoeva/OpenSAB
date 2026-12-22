@@ -114,12 +114,12 @@
     <string name="dashboard_disconnect_confirm">Disconnect</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_step_negotiating_mtu">Negotiating packet size</string>
-    <string name="dashboard_step_establishing_security">Establishing the secure session</string>
-    <string name="dashboard_step_reading_vehicle_identity">Reading the motorcycle identity</string>
-    <string name="dashboard_step_arming_channels">Opening the notification channels</string>
-    <string name="dashboard_step_running_assignment">Assigning the handlebar controls</string>
-    <string name="dashboard_step_starting_adapters">Starting the system adapters</string>
+    <string name="dashboard_step_negotiating_mtu">Connecting…</string>
+    <string name="dashboard_step_establishing_security">Checking security…</string>
+    <string name="dashboard_step_reading_vehicle_identity">Recognising the motorcycle…</string>
+    <string name="dashboard_step_arming_channels">Preparing the dash…</string>
+    <string name="dashboard_step_running_assignment">Preparing the handlebar buttons…</string>
+    <string name="dashboard_step_starting_adapters">Almost ready…</string>
     <string name="dashboard_step_waiting_to_retry">Connection failed, trying again</string>
 
     <!-- Settings Screen -->

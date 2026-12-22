@@ -120,6 +120,25 @@ class SabSessionControllerTest {
         assertTrue(controller.state.value is SabSessionState.Connected)
     }
 
+    /** The screens say it in plain words, so the log is the only place that names the stage. */
+    @Test
+    fun `every stage of an attempt is logged by its name`() = runTest {
+        val recorded = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val sink = LogSink { _, _, message, args -> recorded += String.format(message.orEmpty(), *args) }
+        Log.install(sink)
+        try {
+            controller().submit(SessionCommand.Start(MAC, SessionOrigin.RECEIVER, startId = 1))
+            runCurrent()
+        } finally {
+            Log.uninstall(sink)
+        }
+
+        assertEquals(
+            listOf("Connection stage: NEGOTIATING_MTU", "Connection stage: STARTING_ADAPTERS"),
+            recorded.filter { it.startsWith("Connection stage") }
+        )
+    }
+
     /**
      * Field-log greps anchor on this exact text; a session that connects silently is invisible
      * to them.

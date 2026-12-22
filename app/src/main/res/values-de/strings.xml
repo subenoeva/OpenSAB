@@ -113,12 +113,12 @@
     <string name="dashboard_disconnect_confirm">Trennen</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_step_negotiating_mtu">Paketgröße wird ausgehandelt</string>
-    <string name="dashboard_step_establishing_security">Sichere Sitzung wird aufgebaut</string>
-    <string name="dashboard_step_reading_vehicle_identity">Motorraddaten werden gelesen</string>
-    <string name="dashboard_step_arming_channels">Benachrichtigungskanäle werden geöffnet</string>
-    <string name="dashboard_step_running_assignment">Lenkertasten werden zugewiesen</string>
-    <string name="dashboard_step_starting_adapters">Systemadapter werden gestartet</string>
+    <string name="dashboard_step_negotiating_mtu">Verbindung wird hergestellt…</string>
+    <string name="dashboard_step_establishing_security">Sicherheit wird geprüft…</string>
+    <string name="dashboard_step_reading_vehicle_identity">Motorrad wird erkannt…</string>
+    <string name="dashboard_step_arming_channels">Cockpit wird vorbereitet…</string>
+    <string name="dashboard_step_running_assignment">Lenkertasten werden vorbereitet…</string>
+    <string name="dashboard_step_starting_adapters">Fast fertig…</string>
     <string name="dashboard_step_waiting_to_retry">Verbindung fehlgeschlagen, neuer Versuch</string>
 
     <!-- Settings Screen -->

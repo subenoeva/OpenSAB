@@ -91,7 +91,7 @@ internal fun BikeHeroCard(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() }
                     )
-                    card?.seriesCode?.let { Secondary(stringResource(R.string.dashboard_series, it)) }
+                    card?.seriesBesidesTitle?.let { Secondary(stringResource(R.string.dashboard_series, it)) }
                 }
                 if (canDisconnect) {
                     val folding = stringResource(

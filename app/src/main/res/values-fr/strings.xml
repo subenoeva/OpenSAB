@@ -113,12 +113,12 @@
     <string name="dashboard_disconnect_confirm">Déconnecter</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_step_negotiating_mtu">Négociation de la taille des paquets</string>
-    <string name="dashboard_step_establishing_security">Ouverture de la session sécurisée</string>
-    <string name="dashboard_step_reading_vehicle_identity">Lecture de l\'identité de la moto</string>
-    <string name="dashboard_step_arming_channels">Ouverture des canaux de notification</string>
-    <string name="dashboard_step_running_assignment">Affectation des commandes au guidon</string>
-    <string name="dashboard_step_starting_adapters">Démarrage des adaptateurs système</string>
+    <string name="dashboard_step_negotiating_mtu">Connexion…</string>
+    <string name="dashboard_step_establishing_security">Vérification de la sécurité…</string>
+    <string name="dashboard_step_reading_vehicle_identity">Identification de la moto…</string>
+    <string name="dashboard_step_arming_channels">Préparation du tableau de bord…</string>
+    <string name="dashboard_step_running_assignment">Préparation des commandes au guidon…</string>
+    <string name="dashboard_step_starting_adapters">Presque prêt…</string>
     <string name="dashboard_step_waiting_to_retry">Échec de la connexion, nouvel essai</string>
 
     <!-- Settings Screen -->

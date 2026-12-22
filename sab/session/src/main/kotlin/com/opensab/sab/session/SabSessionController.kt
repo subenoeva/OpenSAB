@@ -343,6 +343,7 @@ class SabSessionController(
             }
             val connected = pipeline.open(session, transport) { step ->
                 if (liveSession === session) {
+                    Log.i("Connection stage: %s", step.name)
                     publish(session) { SabSessionState.Connecting(step, it) }
                 }
             }

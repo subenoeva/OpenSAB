@@ -115,12 +115,12 @@
     <string name="dashboard_disconnect_confirm">Desconectar</string>
 
     <!-- Progreso de Conexión del Panel -->
-    <string name="dashboard_step_negotiating_mtu">Negociando el tamaño de paquete</string>
-    <string name="dashboard_step_establishing_security">Estableciendo la sesión segura</string>
-    <string name="dashboard_step_reading_vehicle_identity">Leyendo la identidad de la motocicleta</string>
-    <string name="dashboard_step_arming_channels">Abriendo los canales de notificación</string>
-    <string name="dashboard_step_running_assignment">Asignando los mandos de la piña</string>
-    <string name="dashboard_step_starting_adapters">Iniciando los adaptadores del sistema</string>
+    <string name="dashboard_step_negotiating_mtu">Conectando…</string>
+    <string name="dashboard_step_establishing_security">Comprobando la seguridad…</string>
+    <string name="dashboard_step_reading_vehicle_identity">Reconociendo la motocicleta…</string>
+    <string name="dashboard_step_arming_channels">Preparando el cuadro…</string>
+    <string name="dashboard_step_running_assignment">Preparando los botones del manillar…</string>
+    <string name="dashboard_step_starting_adapters">Casi lista…</string>
     <string name="dashboard_step_waiting_to_retry">La conexión ha fallado, reintentando</string>
 
     <!-- Pantalla de Ajustes -->

@@ -113,12 +113,12 @@
     <string name="dashboard_disconnect_confirm">Terminar ligação</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_step_negotiating_mtu">A negociar o tamanho dos pacotes</string>
-    <string name="dashboard_step_establishing_security">A abrir a sessão segura</string>
-    <string name="dashboard_step_reading_vehicle_identity">A ler a identidade da mota</string>
-    <string name="dashboard_step_arming_channels">A abrir os canais de notificação</string>
-    <string name="dashboard_step_running_assignment">A atribuir os comandos do guiador</string>
-    <string name="dashboard_step_starting_adapters">A iniciar os adaptadores do sistema</string>
+    <string name="dashboard_step_negotiating_mtu">A ligar…</string>
+    <string name="dashboard_step_establishing_security">A verificar a segurança…</string>
+    <string name="dashboard_step_reading_vehicle_identity">A reconhecer a mota…</string>
+    <string name="dashboard_step_arming_channels">A preparar o painel…</string>
+    <string name="dashboard_step_running_assignment">A preparar os botões do guiador…</string>
+    <string name="dashboard_step_starting_adapters">Quase pronto…</string>
     <string name="dashboard_step_waiting_to_retry">A ligação falhou, nova tentativa</string>
 
     <!-- Settings Screen -->

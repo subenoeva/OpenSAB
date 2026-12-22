@@ -60,6 +60,7 @@ import com.opensab.app.ui.rides.PreciseLocationPrompt
 import com.opensab.app.ui.maintenance.MaintenanceScreen
 import com.opensab.app.ui.maintenance.MaintenanceUiEvent
 import com.opensab.app.ui.maintenance.MaintenanceViewModel
+import com.opensab.app.ui.rides.messageRes
 import com.opensab.app.ui.rides.rememberPreciseLocationPrompt
 import com.opensab.app.ui.rides.rememberTickingMillis
 import com.opensab.app.ui.rides.RideDetailUiEvent
@@ -195,6 +196,12 @@ private fun OpenSabNavigation(
                 Toast.makeText(context, R.string.update_installer_launch_failed, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+    val refusedEdits by tabsViewModel.refusedRideEdits.collectAsStateWithLifecycle()
+    LaunchedEffect(refusedEdits) {
+        if (refusedEdits.isEmpty()) return@LaunchedEffect
+        refusedEdits.forEach { Toast.makeText(context, it.messageRes(), Toast.LENGTH_LONG).show() }
+        tabsViewModel.onRefusedRideEditsShown(refusedEdits)
     }
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }

@@ -29,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -68,7 +69,11 @@ class MaintenanceReminderTest {
         val posted = mutableListOf<Pair<String, Map<MaintenanceKind, MaintenanceLevel>>>()
         val cancelled = mutableListOf<String>()
         override fun createChannel() = Unit
-        override fun canPost() = allowed
+        var whileAsked: () -> Unit = {}
+        override fun canPost(): Boolean {
+            whileAsked()
+            return allowed
+        }
         override fun post(address: String, bikeName: String, tasks: Map<MaintenanceKind, MaintenanceLevel>): Boolean = posted.add(bikeName to tasks)
         override fun cancel(address: String) {
             cancelled += address
@@ -172,6 +177,125 @@ class MaintenanceReminderTest {
         pass(ParkedRule.QUIET_MILLIS)
         reminder.check()
         assertEquals(listOf("CB650R" to mapOf(MaintenanceKind.CHAIN to MaintenanceLevel.DUE)), poster.posted)
+    }
+
+    /** Holds the check at its next write until the test lets it go on. */
+    private suspend fun TestScope.checkHeldWhile(store: FakeMaintenanceStore, reminder: MaintenanceReminder, meanwhile: suspend () -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        val held = CompletableDeferred<Unit>()
+        // The first write only brings the counter up to date; the second is the last one before the notice.
+        store.beforeUpdate = { store.beforeUpdate = { held.complete(Unit); gate.await() } }
+        val check = backgroundScope.launch { reminder.check() }
+        runCurrent()
+        assertTrue(held.isCompleted)
+        meanwhile()
+        runCurrent()
+        gate.complete(Unit)
+        check.join()
+        runCurrent()
+    }
+
+    private fun TestScope.rideAndStop() {
+        session.value = riding
+        runCurrent()
+        session.value = SabSessionState.Disconnected
+        runCurrent()
+    }
+
+    @Test
+    fun aRideThatCameAndWentDuringTheCheckStartsTheWaitOver() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        checkHeldWhile(store, reminder) {
+            rideAndStop()
+            assertEquals(RidingMark(false, BootTime(boot, 100 * hour)), store.mark)
+            assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+        }
+        assertTrue(poster.posted.isEmpty())
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+        pass(ParkedRule.QUIET_MILLIS)
+        reminder.check()
+        assertEquals(1, poster.posted.size)
+    }
+
+    @Test
+    fun aRideThatCameAndWentWhileTheMarkWasBeingReadCountsToo() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        store.afterMarkRead = { gate.await() }
+        val check = backgroundScope.launch { reminder.check() }
+        runCurrent()
+        rideAndStop()
+        gate.complete(Unit)
+        check.join()
+        runCurrent()
+        assertTrue(poster.posted.isEmpty())
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+    }
+
+    @Test
+    fun aCheckWithNothingToSayDoesNotReplaceTheWaitOfARideThatCameAndWent() = runTest {
+        val store = on()
+        val reminder = started(store)
+        checkHeldWhile(store, reminder) { rideAndStop() }
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+        assertNull(alarm.date)
+    }
+
+    @Test
+    fun aChangeMadeDuringTheCheckIsLookedAtSoon() = runTest {
+        val store = on()
+        val reminder = started(store)
+        checkHeldWhile(store, reminder) {
+            store.state.value = store.state.value.mapValues { (_, bike) -> bike.edit(MaintenanceKind.INSPECTION) { it.copy(dueEpochDay = today.toEpochDay() + 1) } }
+        }
+        // Whether or not this check got to say it, another one follows.
+        assertEquals(MaintenanceReminder.SETTLE_MILLIS, alarm.after)
+    }
+
+    @Test
+    fun aRideWhoseMarkCouldNotBeWrittenStillStartsTheWaitOver() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        store.markFailing = true
+        rideAndStop()
+        store.markFailing = false
+        reminder.check()
+        assertTrue(poster.posted.isEmpty())
+        assertEquals(ParkedRule.QUIET_MILLIS, alarm.after)
+        assertEquals("written as soon as it can be", RidingMark(false, BootTime(boot, 100 * hour)), store.mark)
+    }
+
+    @Test
+    fun aTaskDoneRightBeforeTheNoticeIsNotAnnounced() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        poster.whileAsked = { store.state.value = store.state.value.mapValues { (_, bike) -> bike.markDone(MaintenanceKind.CHAIN, today) } }
+        reminder.check()
+        assertTrue(poster.posted.isEmpty())
+    }
+
+    @Test
+    fun aCheckThatFailsIsTriedAgain() = runTest {
+        val store = on()
+        val reminder = started(store)
+        library.rides.value = listOf(ride("a", 900.0))
+        runCurrent()
+        alarm.cancel()
+        store.failing = true
+        assertTrue(runCatching { reminder.check() }.isFailure)
+        assertEquals(MaintenanceReminder.RETRY_MILLIS, alarm.after)
+        store.failing = false
+        reminder.check()
+        assertEquals(1, poster.posted.size)
     }
 
     @Test
@@ -312,7 +436,7 @@ class MaintenanceReminderTest {
         onScreen = true
         reminder.check()
         assertTrue(poster.posted.isEmpty())
-        assertEquals(MaintenanceReminder.ON_SCREEN_RETRY_MILLIS, alarm.after)
+        assertEquals(MaintenanceReminder.RETRY_MILLIS, alarm.after)
         onScreen = false
         reminder.check()
         assertEquals(1, poster.posted.size)

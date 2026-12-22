@@ -9,11 +9,13 @@ import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideJson
+import com.opensab.domain.ride.store.RideRefusal
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.ride.store.SegmentMileage
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -290,6 +292,170 @@ class OdometerLedgerTest {
         again.flush()
         assertEquals(setOf("a1", "a2"), again.rides.value.flatMap { it.segmentIds }.toSet())
         Counters(again).expect(1_700.0, 0.0)
+    }
+
+    /** A folder in its place, with something in it, makes every write of the distances fail. */
+    private fun blockTheDistances() = root.resolve("mileage.ndjson/x").apply { mkdirs() }.parentFile
+
+    /** Every segment with a track, by ride folder. */
+    private fun tracks() = root.walk().filter { it.name == "track.bin" }.map { it.parentFile.parentFile.name to it.parentFile.name }.toSet()
+
+    @Test
+    fun aRideWhoseDistanceCannotBeWrittenIsNotTouchedAndTheRiderIsTold() = runTest {
+        val tenYears = RideCommand.ApplyRetention(RideRetention.ONE_YEAR, T0 + 3_650 * 24 * hour)
+        val edits = mapOf(
+            "delete" to (listOf(RideCommand.Delete("id1")) to RideRefusal.DELETE),
+            "delete several" to (listOf(RideCommand.Delete("id0"), RideCommand.Delete("id1")) to RideRefusal.DELETE),
+            "delete all" to (listOf(RideCommand.DeleteAll) to RideRefusal.DELETE),
+            "expire" to (listOf(tenYears) to RideRefusal.DELETE),
+            "join" to (listOf(RideCommand.JoinWithPrevious("id1")) to RideRefusal.REARRANGE),
+            "split" to (listOf(RideCommand.SplitSegment("id1", "a2")) to RideRefusal.REARRANGE),
+        )
+        for ((name, edit) in edits) {
+            val (commands, refusal) = edit
+            root.deleteRecursively()
+            nextId = 0
+            val store = store()
+            val blocked = blockTheDistances()
+            store.record("b1", b, T0, 20)
+            store.record("a1", a, T0 + hour, 10)
+            store.record("a2", a, T0 + hour + 120_000, 7, merge = 15 * 60_000)
+            store.flush()
+            val before = tracks()
+            assertEquals(name, setOf("id0" to "b1", "id1" to "a1", "id1" to "a2"), before)
+
+            commands.forEach(store::submit)
+            store.flush()
+            assertEquals(name, before, tracks())
+            assertEquals("$name leaves both in the log", setOf("id0", "id1"), store.rides.value.map { it.id }.toSet())
+            assertEquals(name, setOf(refusal), store.refused.value)
+            store.refusalsShown(setOf(refusal))
+            assertTrue(name, store.refused.value.isEmpty())
+
+            // With room again the same edit goes through and nothing ridden is missing.
+            blocked.deleteRecursively()
+            commands.forEach(store::submit)
+            store.submit(RideCommand.DeleteAll)
+            store.flush()
+            assertTrue(name, tracks().isEmpty())
+            assertTrue(name, store.refused.value.isEmpty())
+            Counters(store()).apply { look() }.let {
+                assertEquals(name, 1_700.0, it.ofA.totalMeters, 1.0)
+                assertEquals(name, 2_000.0, it.ofB.totalMeters, 1.0)
+            }
+        }
+    }
+
+    @Test
+    fun oneRideThatCannotGoDoesNotKeepTheOthers() = runTest {
+        val store = store()
+        store.record("b1", b, T0, 20)
+        store.flush()
+        val written = root.resolve("mileage.ndjson").readBytes()
+        root.resolve("mileage.ndjson").delete()
+        val blocked = blockTheDistances()
+        store.record("a1", a, T0 + hour, 10)
+        store.record("b2", b, T0 + 2 * hour, 5)
+        store.submit(RideCommand.DeleteAll)
+        store.flush()
+        assertEquals(setOf("a1", "b2"), tracks().map { it.second }.toSet())
+        blocked.deleteRecursively()
+        root.resolve("mileage.ndjson").writeBytes(written)
+        store.submit(RideCommand.DeleteAll)
+        Counters(store).expect(1_000.0, 2_500.0)
+    }
+
+    @Test
+    fun aRefusedDeletionLeavesTheRecordingWhereItWas() = runTest {
+        val store = store()
+        val blocked = blockTheDistances()
+        store.record("a1", a, T0, 10)
+        store.open("a2", a, T0 + 120_000, 7, merge = 15 * 60_000)
+        store.submit(RideCommand.Delete("id0"))
+        store.flush()
+        assertEquals(setOf("id0" to "a1", "id0" to "a2"), tracks())
+        blocked.deleteRecursively()
+        store.close("a2", T0 + hour)
+        Counters(store).expect(1_700.0, 0.0)
+    }
+
+    @Test
+    fun aSegmentWhoseCloseWasNeverWrittenIsMeasuredFromItsTrackBeforeItGoes() = runTest {
+        val store = store()
+        store.open("a1", a, T0, 10)
+        store.flush()
+        val blocked = root.resolve("id0/a1/segment.json.tmp/x").apply { mkdirs() }.parentFile
+        store.close("a1", T0 + hour)
+        store.flush()
+        blocked.deleteRecursively()
+        assertFalse(root.resolve("id0/a1/segment.json").exists())
+        store.submit(RideCommand.Delete("id0"))
+        store.flush()
+        assertTrue(tracks().isEmpty())
+        Counters(store).expect(1_000.0, 0.0)
+    }
+
+    @Test
+    fun distancesThatCouldNotBeReadAreNotThrownAwayWithTheCountedOnes() = runTest {
+        val first = store()
+        first.record("a1", a, T0, 10)
+        first.submit(RideCommand.DeleteAll)
+        first.flush()
+        val file = root.resolve("mileage.ndjson")
+        val written = file.readBytes()
+        file.delete()
+        val blocked = blockTheDistances()
+        val again = store()
+        again.flush()
+        blocked.deleteRecursively()
+        file.writeBytes(written)
+
+        again.record("a2", a, T0 + hour, 7)
+        again.flush()
+        val counters = Counters(again)
+        val pending = again.pendingMileage.value
+        counters.ofA = counters.ofA.reconcile(a, again.rides.value, pending)
+        again.submit(RideCommand.MileageTaken(pending))
+        again.flush()
+        counters.expect(1_700.0, 0.0)
+    }
+
+    @Test
+    fun aJoinThatStopsHalfWayIsToldAndCanBeRepeated() = runTest {
+        val store = store()
+        store.record("b1", b, T0, 20)
+        store.record("a1", a, T0 + hour, 10)
+        store.record("a2", a, T0 + hour + 120_000, 7, merge = 15 * 60_000)
+        store.flush()
+        val inTheWay = root.resolve("id0/a2/x").apply { mkdirs() }.parentFile
+        store.submit(RideCommand.JoinWithPrevious("id1"))
+        store.flush()
+        assertEquals(setOf(RideRefusal.REARRANGE), store.refused.value)
+        assertEquals(setOf("b1", "a1", "a2"), tracks().map { it.second }.toSet())
+        inTheWay.deleteRecursively()
+
+        store.submit(RideCommand.JoinWithPrevious("id1"))
+        store.flush()
+        assertEquals(setOf("id0" to "b1", "id0" to "a1", "id0" to "a2"), tracks())
+        assertEquals(listOf("b1", "a1", "a2"), store.rides.value.single().segmentIds)
+        Counters(store).expect(1_700.0, 2_000.0)
+    }
+
+    @Test
+    fun aSplitOrADeletionThatCannotMoveTheSegmentLeavesNoEmptyRide() = runTest {
+        val store = store()
+        store.record("a1", a, T0, 10)
+        store.open("a2", a, T0 + 120_000, 7, merge = 15 * 60_000)
+        store.flush()
+        for (command in listOf(RideCommand.SplitSegment("id0", "a2"), RideCommand.Delete("id0"))) {
+            root.resolve("id$nextId/a2/x").mkdirs()
+            store.submit(command)
+            store.flush()
+            assertEquals(listOf("id0"), store.rides.value.map { it.id })
+            assertEquals(setOf("id0" to "a1", "id0" to "a2"), tracks())
+        }
+        store.close("a2", T0 + hour)
+        Counters(store).expect(1_700.0, 0.0)
     }
 
     @Test

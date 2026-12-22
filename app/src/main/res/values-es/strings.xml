@@ -721,6 +721,8 @@
     <string name="rides_delete_body">Se borra del móvil en el acto. No hay papelera.</string>
     <string name="rides_delete_single_title">¿Borrar esta ruta?</string>
     <string name="rides_export_failed">No se pudo exportar</string>
+    <string name="rides_delete_failed">No se ha podido borrar alguna ruta. Revisa el espacio libre del móvil.</string>
+    <string name="rides_change_failed">No se han podido cambiar las rutas. Revisa el espacio libre del móvil.</string>
     <string name="rides_live_recording">Grabando · %1$s · %2$s</string>
     <string name="rides_live_waiting">Grabando · esperando al GPS</string>
     <string name="rides_live_needs_app">Abre la app una vez para grabar esta ruta</string>

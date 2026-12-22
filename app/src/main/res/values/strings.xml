@@ -720,6 +720,8 @@
     <string name="rides_delete_body">It is removed from the phone at once. There is no bin.</string>
     <string name="rides_delete_single_title">Delete this ride?</string>
     <string name="rides_export_failed">Could not export</string>
+    <string name="rides_delete_failed">Some rides could not be deleted. Check the free space on your phone.</string>
+    <string name="rides_change_failed">The rides could not be changed. Check the free space on your phone.</string>
     <string name="rides_live_recording">Recording · %1$s · %2$s</string>
     <string name="rides_live_waiting">Recording · waiting for GPS</string>
     <string name="rides_live_needs_app">Open the app once to record this ride</string>

@@ -5,6 +5,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
+/** What the store would not do rather than lose something: every ride is still there. */
+enum class RideRefusal {
+    /** A ride was not deleted, whether the rider asked for it or it had expired. */
+    DELETE,
+
+    /** Rides were not joined, or a segment was not split off. */
+    REARRANGE,
+}
+
 /** What the screens see of the ride store: the closed rides, a ride's tracks, and the edit queue. */
 interface RideLibrary : RideCommandSink {
     /** Closed rides, newest first. */
@@ -16,6 +25,12 @@ interface RideLibrary : RideCommandSink {
      */
     val pendingMileage: StateFlow<List<SegmentMileage>> get() = NO_MILEAGE
 
+    /** What was refused and the rider has not been told yet. */
+    val refused: StateFlow<Set<RideRefusal>> get() = NOTHING_REFUSED
+
+    /** The rider has been told of [told]. */
+    fun refusalsShown(told: Set<RideRefusal>) = Unit
+
     /** Each time a segment closes with fixes, its ride as it now stands. */
     val saved: SharedFlow<RideDocument>
 
@@ -26,5 +41,6 @@ interface RideLibrary : RideCommandSink {
 
     private companion object {
         val NO_MILEAGE = MutableStateFlow(emptyList<SegmentMileage>())
+        val NOTHING_REFUSED = MutableStateFlow(emptySet<RideRefusal>())
     }
 }

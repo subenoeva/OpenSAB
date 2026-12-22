@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -81,7 +82,15 @@ class MaintenanceReminder(
     }
 
     private val checking = Mutex()
-    private val marking = Mutex()
+
+    /** Held to write the mark, to post, to withdraw and to set the alarm, so none acts on what another is changing. */
+    private val deciding = Mutex()
+
+    /**
+     * The last sign of riding this process has seen, null if none. Updated without waiting for
+     * anything, and ahead of [store]: a slow or failing disk never hides a ride.
+     */
+    private val seen = MutableStateFlow<RidingMark?>(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val riding: Flow<Boolean> = combine(
@@ -100,26 +109,26 @@ class MaintenanceReminder(
             combine(library.rides, library.pendingMileage) { _, _ -> }.collect { guarded("odometer") { reconcile() } }
         }
         scope.launch {
-            var known: Boolean? = null
-            combine(riding, store.bikes.map(::relevant)) { riding, bikes -> riding to bikes }
-                .distinctUntilChanged()
-                .collect { (riding, bikes) ->
-                    guarded("alarm") {
-                        // A new process that finds nobody riding leaves the mark of the last one alone.
-                        if (riding || known == true) marking.withLock { store.setRidingMark(RidingMark(riding, bootTime())) }
-                        known = riding
-                        when {
-                            bikes.isEmpty() -> alarm.cancel()
-                            !riding -> leftToWait()?.let { alarm.after(maxOf(it, SETTLE_MILLIS)) }
-                        }
+            riding.collect { riding ->
+                // A new process that finds nobody riding leaves the mark of the last one alone.
+                if (riding || seen.value != null) seen.value = RidingMark(riding, bootTime())
+            }
+        }
+        scope.launch {
+            combine(seen, store.bikes.map(::relevant).distinctUntilChanged()) { _, bikes -> bikes }.collect { bikes ->
+                guarded("alarm") {
+                    deciding.withLock {
+                        val left = leftToWait()
+                        if (bikes.isEmpty()) alarm.cancel() else left?.let { alarm.after(maxOf(it, SETTLE_MILLIS)) }
                     }
                 }
+            }
         }
         scope.launch {
             // What the rider has just dealt with leaves the shade at once.
             store.bikes.collect { bikes ->
                 guarded("cancel") {
-                    bikes.filterValues { it.outstanding(today()).isEmpty() }.keys.forEach(poster::cancel)
+                    deciding.withLock { bikes.filterValues { it.outstanding(today()).isEmpty() }.keys.forEach(poster::cancel) }
                 }
             }
         }
@@ -127,51 +136,89 @@ class MaintenanceReminder(
 
     /** Posts what the rider has not been told yet, if parked, and arms the alarm for the next date. */
     suspend fun check() = checking.withLock {
-        if (store.bikes.first().values.none { it.enabled }) return@withLock
-        library.flush()
-        reconcile()
-        // Null while riding: the end of it arms the alarm again.
-        val left = leftToWait() ?: return@withLock
-        if (left > 0) {
-            alarm.after(left)
-            return@withLock
-        }
-        if (appOnScreen()) {
-            alarm.after(ON_SCREEN_RETRY_MILLIS)
-            return@withLock
-        }
-        val today = today()
-        val paired = vehicles.getAllVehicles()
-        for (vehicle in paired) {
-            store.update(vehicle.macAddress) { it?.settled(today) }
-            val bike = store.bikes.first()[vehicle.macAddress] ?: continue
-            if (bike.unannounced(today).isEmpty()) continue
-            if (!poster.canPost()) {
-                Log.i("Maintenance is due, no notice: notifications not allowed")
-                continue
-            }
-            val tasks = bike.outstanding(today)
-            // Asked again right before posting: a ride may have started while the log was read.
-            if (riding.first() || appOnScreen()) return@withLock
-            if (poster.post(vehicle.macAddress, vehicle.displayName, tasks)) {
-                store.update(vehicle.macAddress) { it?.announced(tasks, today) }
-            }
-        }
-        val bikes = store.bikes.first()
-        paired.mapNotNull { bikes[it.macAddress]?.nextCheck(today) }.minOrNull()?.let { day ->
-            alarm.at(day.atTime(NOTICE_TIME).atZone(clock.zone).toInstant().toEpochMilli())
+        var finished = false
+        try {
+            lookAndPost()
+            finished = true
+        } finally {
+            // Failed or ran out of time: what is owed is not forgotten.
+            if (!finished) alarm.after(RETRY_MILLIS)
         }
     }
 
-    /** Until the bike is taken for parked, or null while riding. A mark that says nothing starts the wait over. */
-    private suspend fun leftToWait(): Long? = marking.withLock {
-        if (riding.first()) return@withLock null
+    private suspend fun lookAndPost() {
+        val looked = relevant(store.bikes.first())
+        if (looked.isEmpty()) return
+        library.flush()
+        reconcile()
+        val today = today()
+        for (vehicle in vehicles.getAllVehicles()) {
+            val address = vehicle.macAddress
+            store.update(address) { it?.settled(today) }
+            val told = deciding.withLock { postOwed(address, today) } ?: continue
+            store.update(address) { it?.announced(told, today) }
+        }
+        deciding.withLock {
+            if (!mayPostNow()) return
+            val bikes = store.bikes.first()
+            // Changed while this was looking at them: look again.
+            if (relevant(bikes) != looked) return alarm.after(SETTLE_MILLIS)
+            vehicles.getAllVehicles().mapNotNull { bikes[it.macAddress]?.nextCheck(today) }.minOrNull()?.let { day ->
+                alarm.at(day.atTime(NOTICE_TIME).atZone(clock.zone).toInstant().toEpochMilli())
+            }
+        }
+    }
+
+    /**
+     * The whole rule, every time: no sign of riding, the wait over and the app not in front. If not,
+     * leaves the alarm set for when to ask again. Call with [deciding] held and act before anything
+     * else that suspends: whatever was found out before waiting for something no longer counts.
+     */
+    private suspend fun mayPostNow(): Boolean {
+        // Null while riding: the end of it arms the alarm again.
+        val left = leftToWait() ?: return false
+        when {
+            left > 0 -> alarm.after(left)
+            appOnScreen() -> alarm.after(RETRY_MILLIS)
+            else -> return true
+        }
+        return false
+    }
+
+    /** Null if nothing was posted. */
+    private suspend fun postOwed(address: String, today: LocalDate): Map<MaintenanceKind, MaintenanceLevel>? {
+        val allowed = poster.canPost()
+        val bike = store.bikes.first()[address] ?: return null
+        val vehicle = vehicles.getAllVehicles().firstOrNull { it.macAddress == address } ?: return null
+        if (bike.unannounced(today).isEmpty()) return null
+        if (!allowed) {
+            Log.i("Maintenance is due, no notice: notifications not allowed")
+            return null
+        }
+        val tasks = bike.outstanding(today)
+        // Those reads can wait for the disk too, so the rule goes last, with nothing after it but the notice.
+        return tasks.takeIf { mayPostNow() && poster.post(address, vehicle.displayName, tasks) }
+    }
+
+    /** Until the bike is taken for parked, or null while riding. Call with [deciding] held. */
+    private suspend fun leftToWait(): Long? {
+        seen.value?.let { keep(it) }
+        val stored = store.ridingMark()
+        if (riding.first()) return null
+        // From here to the answer nothing suspends. A ride that came and went meanwhile is in [seen].
+        val last = seen.value
+        if (last?.active == true) return null
         val now = bootTime()
         val sinceLastFix = library.rides.value.mapNotNull { it.summary?.endMillis }.map { clock.millis() - it }.filter { it >= 0 }.minOrNull()
-        ParkedRule.remaining(store.ridingMark(), sinceLastFix, now) ?: run {
-            store.setRidingMark(RidingMark(active = false, at = now))
-            ParkedRule.QUIET_MILLIS
-        }
+        ParkedRule.remaining(last ?: stored, sinceLastFix, now)?.let { return it }
+        // The mark says nothing about how long it has been: the wait starts over.
+        keep(RidingMark(active = false, at = now))
+        return ParkedRule.QUIET_MILLIS
+    }
+
+    /** A mark that cannot be written only matters to the next process, and is tried again every time. */
+    private suspend fun keep(mark: RidingMark) = guarded("riding mark") {
+        if (store.ridingMark() != mark) store.setRidingMark(mark)
     }
 
     private suspend fun reconcile() {
@@ -208,7 +255,7 @@ class MaintenanceReminder(
         const val CHANNEL_ID = "maintenance"
         const val EXTRA_OPEN_MAINTENANCE = "com.opensab.extra.OPEN_MAINTENANCE"
         const val SETTLE_MILLIS = 3 * 60_000L
-        const val ON_SCREEN_RETRY_MILLIS = 15 * 60_000L
+        const val RETRY_MILLIS = 15 * 60_000L
 
         /** Dates are announced in the morning, not at midnight. */
         val NOTICE_TIME: LocalTime = LocalTime.of(10, 0)

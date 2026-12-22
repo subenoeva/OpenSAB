@@ -99,7 +99,7 @@ class DashboardViewModel @Inject constructor(
                 // simply arrived too late would be the worse failure.
                 val current = projectionMirror.state.value as? MirrorState.Projecting ?: return
                 if (current.renderToken != intent.renderToken) return
-                inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken).onFailure { error ->
+                inputDispatcher.injectMirrorPress(intent.functionId, intent.renderToken, intent.pressedAt).onFailure { error ->
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
             }

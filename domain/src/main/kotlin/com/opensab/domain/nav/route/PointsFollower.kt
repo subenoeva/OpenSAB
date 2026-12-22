@@ -6,99 +6,74 @@ import com.opensab.domain.ride.Fix
 
 /**
  * Visits points in order, as the crow flies. A point counts as passed on reaching it, or on coming
- * close and riding away; reaching the one after it skips a point the rider left out.
+ * close and riding away. Reaching a later one skips those left out, if the way there was about as
+ * direct as theirs: being back where a round trip started is not having ridden it.
  *
- * The last one is stricter, because it ends the route: only reaching it counts, and it is not
- * skipped to unless most of the others were visited. Going home early is not arriving.
- *
- * Every distance is a share of the gap to the points around, with no minimum, so no place is within
- * reach of two in a row; and each visit takes riding, by [RidingDetector] and by [hasMoved]. Points
- * that add nothing are left out first: see [worthShowing].
+ * Reaching the last one only makes it the point shown. Whether the route ends is for [RouteArrival].
  */
 internal class PointsFollower(route: List<RoutePoint>) : RouteFollower {
 
-    private class Visit(val point: LatLon, val at: LatLon)
-
     private val points = worthShowing(route)
+    private val path = RoutePath(points.map { it.position })
+    private val arrival = RouteArrival(path.end)
 
-    private val riding = RidingDetector()
     private var index = 0
+    private var visited = -1
     private var closest = Double.MAX_VALUE
 
-    /** The point after the current one was seen from afar, so being next to it is an arrival. */
-    private var nextArmed = false
-    private var visited = 0
-    private var lastVisit: Visit? = null
-    private var finished = false
+    /** Straight between the points visited, so what was skipped is not in it. */
+    private var ridden = 0.0
 
     override fun onFix(fix: Fix): RouteGuidance {
         val position = fix.position
-        val moving = riding.isRiding(fix)
-        if (!finished) {
-            val distance = GeoMath.haversineMeters(position, points[index].position)
-            closest = minOf(closest, distance)
-            val spacing = spacing(index)
-            val next = points.getOrNull(index + 1)?.let { GeoMath.haversineMeters(position, it.position) }
-            if (next != null && next > reach(index + 1) * ARM_FACTOR) nextArmed = true
-            when {
-                // What was near is remembered, but standing visits nothing.
-                !moving -> Unit
-                nextArmed && next != null && next <= reach(index + 1) && maySkip() && hasMoved(position, index + 1) ->
-                    advance(position, by = 2)
-                !hasMoved(position, index) -> Unit
-                distance <= reach(index) -> advance(position, by = 1)
-                index < points.lastIndex && closest <= minOf(NEAR_METERS, spacing * NEAR_SHARE) &&
-                    distance >= closest + minOf(RECEDE_METERS, spacing * REACH_SHARE) -> advance(position, by = 1)
-            }
+        if (!arrival.finished) {
+            candidates().firstOrNull { isPassed(position, it) }?.let(::visit)
+            arrival.onFix(fix, due = visited == points.lastIndex && ridden >= path.totalMeters * RouteArrival.MOST)
         }
-        val target = points[index]
         val status = when {
-            finished -> RouteStatus.FINISHED
+            arrival.finished -> RouteStatus.FINISHED
             index == 0 && points.size > 1 -> RouteStatus.APPROACHING
             else -> RouteStatus.ON_ROUTE
         }
+        val target = points[index]
         return guidanceTo(status, position, target.position, target.name, toEnd = index == points.lastIndex)
     }
 
-    /** Half the way between the last point visited and this one was covered: GPS noise alone never does. */
-    private fun hasMoved(position: LatLon, to: Int): Boolean {
-        val from = lastVisit ?: return true
-        return GeoMath.haversineMeters(from.at, position) >= GeoMath.haversineMeters(from.point, points[to].position) * MOVED_SHARE
-    }
-
-    /** To the nearest of its neighbours. */
-    private fun spacing(of: Int): Double = listOfNotNull(points.getOrNull(of - 1), points.getOrNull(of + 1))
-        .minOfOrNull { GeoMath.haversineMeters(it.position, points[of].position) } ?: Double.MAX_VALUE
-
-    private fun reach(of: Int): Double = minOf(ARRIVAL_METERS, spacing(of) * REACH_SHARE)
-
-    private fun maySkip(): Boolean =
-        index + 1 < points.lastIndex || visited * 2 > points.lastIndex || closest <= minOf(RESOLUTION_METERS, spacing(index))
-
-    /** To the point [by] places on, having reached the one before it. */
-    private fun advance(position: LatLon, by: Int) {
-        visited++
-        lastVisit = Visit(points[index + by - 1].position, position)
-        if (index + by > points.lastIndex) {
-            index = points.lastIndex
-            finished = true
-            return
+    /** The point shown, and those that can be reached without it. */
+    private fun candidates(): Sequence<Int> = (index..minOf(index + LOOKAHEAD, points.lastIndex)).asSequence().filter {
+        when {
+            it == index -> true
+            visited < 0 -> it == 1 && it < points.lastIndex
+            else -> path.alongOf(it) - path.alongOf(visited) <= straight(visited, it) * SHORTCUT
         }
-        index += by
-        closest = Double.MAX_VALUE
-        nextArmed = false
     }
+
+    private fun isPassed(position: LatLon, point: Int): Boolean {
+        val distance = GeoMath.haversineMeters(position, points[point].position)
+        val spacing = listOf(point - 1, point + 1).filter { it in points.indices }.minOfOrNull { straight(it, point) } ?: Double.MAX_VALUE
+        if (distance <= minOf(REACH_METERS, spacing * REACH_SHARE).coerceAtLeast(PASSED_METERS)) return true
+        if (point != index || point == points.lastIndex) return false
+        closest = minOf(closest, distance)
+        return closest <= minOf(NEAR_METERS, spacing * NEAR_SHARE) && distance >= closest + minOf(RECEDE_METERS, spacing * REACH_SHARE)
+    }
+
+    private fun visit(point: Int) {
+        if (visited >= 0) ridden += straight(visited, point)
+        visited = point
+        index = minOf(point + 1, points.lastIndex)
+        closest = Double.MAX_VALUE
+    }
+
+    private fun straight(a: Int, b: Int): Double = GeoMath.haversineMeters(points[a].position, points[b].position)
 
     private companion object {
-        const val ARRIVAL_METERS = 60.0
+        const val REACH_METERS = 60.0
         const val REACH_SHARE = 0.4
-        const val MOVED_SHARE = 0.5
-        const val NEAR_SHARE = 0.5
-        const val ARM_FACTOR = 2.5
         const val NEAR_METERS = 200.0
+        const val NEAR_SHARE = 0.5
         const val RECEDE_METERS = 100.0
-
-        const val BEND_METERS = RESOLUTION_METERS / 2
+        const val SHORTCUT = 1.5
+        const val LOOKAHEAD = 50
 
         /**
          * Without the points that are neither a bend nor [RESOLUTION_METERS] away from the others: a

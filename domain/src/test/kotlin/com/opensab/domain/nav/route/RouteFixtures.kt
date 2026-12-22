@@ -41,6 +41,13 @@ internal class Rider(private val follower: RouteFollower, private val withCourse
         return seen.last()
     }
 
+    /** Stands where it is for as long as it takes to believe it has arrived. */
+    fun stop(): RouteGuidance {
+        val here = at!!
+        repeat(3) { fix(here) }
+        return seen.last()
+    }
+
     fun gap(seconds: Int) = apply { time += seconds * 1_000L }
 
     /** @param heading the course the receiver measures, by Doppler and not from places that carry noise. */

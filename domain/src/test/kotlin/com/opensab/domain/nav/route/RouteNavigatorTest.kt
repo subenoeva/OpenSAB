@@ -123,7 +123,7 @@ class RouteNavigatorTest {
         val navigator = navigator()
         navigator.start(backgroundScope)
         runCurrent()
-        listOf(0, 1000, 2000).forEach { fixAt(it) }
+        listOf(0, 1000, 2000, 2000, 2000).forEach { fixAt(it) }
         assertEquals(ManeuverType.DESTINATION, navigator.instruction.value?.maneuver)
         assertEquals("FINISHED", navigator.instruction.value?.title)
         advanceTimeBy(RouteNavigator.FINISHED_MILLIS + 1)

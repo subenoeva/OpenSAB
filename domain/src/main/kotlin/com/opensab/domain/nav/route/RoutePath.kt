@@ -25,6 +25,8 @@ internal class RoutePath(private val points: List<LatLon>) {
     val start: LatLon get() = points.first()
     val end: LatLon get() = points.last()
 
+    fun alongOf(index: Int): Double = cumulative[index]
+
     fun pointAt(alongMeters: Double): LatLon {
         val leg = legAt(alongMeters)
         val length = cumulative[leg + 1] - cumulative[leg]

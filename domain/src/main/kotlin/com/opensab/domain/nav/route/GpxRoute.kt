@@ -29,6 +29,12 @@ data class GpxRoute(
 /** What a phone's GPS tells apart while riding: points closer than this need a bend between them to be worth showing. */
 internal const val RESOLUTION_METERS = 40.0
 
+/** A bend that strays less than this from straight, or is closer than this to another, is lost in the error of the GPS. */
+internal const val BEND_METERS = 10.0
+
+/** How near a point the guidance turns to the next one, at the least. */
+internal const val PASSED_METERS = 15.0
+
 /** How far from its start a route has to go. In less, the error of the GPS is too much of it to tell where the rider is. */
 internal const val MIN_EXTENT_METERS = 100.0
 

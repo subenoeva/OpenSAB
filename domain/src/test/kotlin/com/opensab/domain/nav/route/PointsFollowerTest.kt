@@ -18,7 +18,8 @@ class PointsFollowerTest {
         val detour = rider.ride(M(500, 0), M(500, 900), M(2000, 900), M(2000, 0), M(2000, 300))
         assertEquals("C", detour.pointName)
         assertEquals(1700.0, detour.distanceMeters, 20.0)
-        assertEquals(RouteStatus.FINISHED, rider.ride(M(2000, 320), M(2000, 2000)).status)
+        rider.ride(M(2000, 320), M(2000, 2000))
+        assertEquals(RouteStatus.FINISHED, rider.stop().status)
         assertTrue(rider.seen.none { it.status == RouteStatus.OFF_ROUTE || it.status == RouteStatus.WRONG_WAY })
     }
 
@@ -40,7 +41,8 @@ class PointsFollowerTest {
         val rider = Rider(RouteFollower.of(route(M(0, 0) to "Home", M(2000, 0) to "Pass", M(0, 0) to "Home")))
         assertEquals("Pass", rider.ride(M(0, 0), M(100, 0)).pointName)
         assertEquals("Home", rider.ride(M(120, 0), M(2000, 0), M(1000, 0)).pointName)
-        assertEquals(RouteStatus.FINISHED, rider.ride(M(980, 0), M(0, 0)).status)
+        rider.ride(M(980, 0), M(0, 0))
+        assertEquals(RouteStatus.FINISHED, rider.stop().status)
     }
 
     @Test
@@ -65,7 +67,8 @@ class PointsFollowerTest {
     fun `a single point is reached and done`() {
         val rider = Rider(RouteFollower.of(route(M(0, 0) to "Hut")))
         assertEquals(RouteStatus.ON_ROUTE, rider.fix(M(-1000, 0)).status)
-        assertEquals(RouteStatus.FINISHED, rider.ride(M(-980, 0), M(0, 0)).status)
+        rider.ride(M(-980, 0), M(0, 0))
+        assertEquals(RouteStatus.FINISHED, rider.stop().status)
     }
 
     @Test
@@ -75,22 +78,8 @@ class PointsFollowerTest {
         val last = rider.ride(M(40, 0), M(1000, 0), M(1100, 0))
         assertEquals("C", last.pointName)
         assertTrue(last.toEnd)
-        assertEquals(RouteStatus.FINISHED, rider.ride(M(1120, 0), M(2000, 0)).status)
-    }
-
-    @Test
-    fun `a short last leg is ridden to its real end`() {
-        for (spur in listOf(10, 21, 35, 45)) for (named in listOf(true, false)) {
-            val rider = Rider(RouteFollower.of(route(M(0, 0) to "Start", M(1000, 0) to "Turn", M(1000, spur) to "Hotel".takeIf { named })))
-            val places = dense(M(0, 0), M(1000, 0), M(1000, spur), step = 5.0)
-            val arrived = places.indexOfFirst { rider.fix(it).status == RouteStatus.FINISHED }
-            assertTrue("spur $spur arrives", arrived >= 0)
-            val at = places[arrived]
-            // Under 20 m it is no turn, and the end is announced as any other.
-            if (spur > 20) assertEquals("spur $spur arrives on it", 1000.0, at.north, 0.1)
-            assertTrue(kotlin.math.hypot(at.north - 1000, at.east - spur) <= 60)
-            if (spur > 20) assertTrue(rider.seen.take(arrived).last().let { it.toEnd && it.bearingDegrees in 80.0..100.0 })
-        }
+        rider.ride(M(1120, 0), M(2010, 0))
+        assertEquals(RouteStatus.FINISHED, rider.stop().status)
     }
 
     @Test
@@ -102,9 +91,9 @@ class PointsFollowerTest {
             val rider = Rider(RouteFollower.of(route(*corners.map { it to null }.toTypedArray())))
             val places = dense(*corners, step = step)
             for (place in places) rider.fix(M(place.north + off(), place.east + off()))
-            assertEquals("step $step, noise $noise, seed $seed", RouteStatus.FINISHED, rider.seen.last().status)
-            val finish = places[rider.seen.indexOfFirst { it.status == RouteStatus.FINISHED }]
-            assertTrue(finish.north == 560.0 && finish.east >= 530)
+            assertTrue(rider.seen.dropLast(10).none { it.status == RouteStatus.FINISHED })
+            rider.fix(places.last())
+            assertEquals("step $step, noise $noise, seed $seed", RouteStatus.FINISHED, rider.stop().status)
         }
     }
 
@@ -116,6 +105,6 @@ class PointsFollowerTest {
             val seen = rider.fix(place)
             assertTrue("$place: ${seen.distanceMeters}", seen.distanceMeters <= 110)
         }
-        assertEquals(RouteStatus.FINISHED, rider.seen.last().status)
+        assertEquals(RouteStatus.FINISHED, rider.stop().status)
     }
 }

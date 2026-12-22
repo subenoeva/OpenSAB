@@ -14,7 +14,7 @@ import kotlin.math.abs
  * riding along the line, so merely crossing it does not skip what is in between. The same riding
  * moves a rider who seems to go backwards to the pass that goes their way, if there is one.
  *
- * Arriving takes being at the end and having ridden there: see [arrived].
+ * Reaching the end of the line only shows it. Whether the route ends is for [RouteArrival].
  *
  * On a short track everything is near everything, so the distances that tell places apart shrink
  * with it: see [scaled]. The points shown depend on the bends around them and never on the length of
@@ -57,15 +57,10 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     private val targets = targetsOf(route)
 
-    /** Never the whole last leg: the turn into it is part of the route. */
-    private val finishMeters = minOf(
-        scaled(FINISH_METERS, 0.1),
-        (path.totalMeters - (targets.getOrNull(targets.lastIndex - 1)?.along ?: 0.0)) * FINISH_LEG_SHARE,
-    )
+    private val arrival = RouteArrival(path.end)
 
     private var locked = false
     private var everLocked = false
-    private var finished = false
 
     private var along = 0.0
 
@@ -74,8 +69,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
     private var turnedAt = 0.0
     private var backwards = false
 
-    /** Where the rider joined, and how much of the line was ridden since: what was skipped is not in it. */
-    private var joinedAt = 0.0
+    /** How much of the line was ridden: what was skipped is not in it. */
     private var ridden = 0.0
 
     /** What could have been ridden unseen while the GPS was lost, until riding on settles the pass. */
@@ -93,36 +87,16 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
     private var courseAnchor: Fix? = null
     private var course: Double? = null
 
-    private val riding = RidingDetector()
-    private var guidance: RouteGuidance? = null
-    private var heardMillis = 0L
-
-    /** Time spent standing with the GPS working, taken off the clock so that it is not a GPS loss. */
-    private var stoodMillis = 0L
-
-    /** While the rider stands, the guidance is the one from where they stopped: only the GPS is moving. */
     override fun onFix(fix: Fix): RouteGuidance {
-        val moving = riding.isRiding(fix)
-        val silence = fix.timeMillis - heardMillis
-        heardMillis = fix.timeMillis
-        val held = guidance
-        if (!moving && held != null) {
-            if (silence < GAP_SECONDS * 1_000) stoodMillis += silence
-            return held
+        if (!arrival.finished) {
+            updateCourse(fix)
+            val guidance = if (locked) follow(fix) else search(fix)
+            last = fix
+            val onLastLeg = locked && guidance.toEnd && path.totalMeters - along <= RESOLUTION_METERS
+            arrival.onFix(fix, due = onLastLeg && ridden >= path.totalMeters * RouteArrival.MOST)
+            if (!arrival.finished) return guidance
         }
-        return progress(fix.copy(timeMillis = fix.timeMillis - stoodMillis)).also { guidance = it }
-    }
-
-    private fun progress(fix: Fix): RouteGuidance {
-        val position = fix.position
-        updateCourse(fix)
-        val guidance = when {
-            finished -> finish(position)
-            locked -> follow(fix)
-            else -> search(fix)
-        }
-        last = fix
-        return guidance
+        return guidanceTo(RouteStatus.FINISHED, fix.position, path.end, toEnd = true)
     }
 
     private fun follow(fix: Fix): RouteGuidance {
@@ -131,11 +105,9 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         if (match != null) {
             matched = fix
             misses = 0
-            val moved = GeoMath.haversineMeters(from.position, fix.position)
             advanceTo(match.alongMeters)
             passGoingTheirWay(fix)?.let { return lock(fix, it, restart = true) }
-            finished = arrived(fix.position, moved)
-            return if (finished) finish(fix.position) else onRoute(fix.position, along)
+            return onRoute(fix.position, along)
         }
         if (++misses < MISSES_TO_LEAVE) return onRoute(fix.position, along = null)
         locked = false
@@ -190,7 +162,6 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
 
     /** @param restart forgets the progress of the pass left behind, which may be ahead of this one. */
     private fun lock(fix: Fix, at: Double, restart: Boolean = false): RouteGuidance {
-        if (!everLocked) joinedAt = at
         if (at - reached in 0.0..unseen) ridden += at - reached
         locked = true
         everLocked = true
@@ -223,22 +194,6 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         }?.let { Probe(it.alongMeters) }
         otherPass = pass
         return pass?.takeIf { it.advance >= probeMeters && !closesLoopEarly(it.along) }?.along
-    }
-
-    /**
-     * At the end, by distance to it and not to the line, after riding half of what was left on joining
-     * and never just the last stretch: living beside the end of a track is not arriving. A short track
-     * has no room for a detour, so most of it has to be ridden.
-     *
-     * @param moved the ground since the last fix: the end counts from the fix that is nearest to it.
-     */
-    private fun arrived(position: LatLon, moved: Double): Boolean {
-        val total = path.totalMeters
-        val share = if (total < SHORT_METERS) 0.8 else 0.5
-        val enough = maxOf((total - joinedAt) * share, minOf(total / 2, MIN_RIDDEN_METERS))
-        val tolerance = maxOf(finishMeters, (moved / 2).coerceAtMost(FINISH_METERS))
-        return along >= total - tolerance && ridden >= enough - tolerance &&
-            GeoMath.haversineMeters(position, path.end) <= FINISH_METERS
     }
 
     private fun scaled(meters: Double, share: Double): Double = minOf(meters, path.totalMeters * share)
@@ -281,15 +236,17 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         if (reached - unseenFrom >= probeMeters) unseen = 0.0
     }
 
-    /** @param along null while a stray fix is not on the line: the distance is then the straight one. */
+    /**
+     * The distance is along the line, but never less than the straight one: beside a point is not on it.
+     *
+     * @param along null while a stray fix is not on the line.
+     */
     private fun onRoute(position: LatLon, along: Double?): RouteGuidance {
         val target = targets.firstOrNull { it.passedAt > reached } ?: targets.last()
         val status = if (backwards) RouteStatus.WRONG_WAY else RouteStatus.ON_ROUTE
         val straight = guidanceTo(status, position, target.point, target.name, toEnd = target === targets.last())
-        return if (along == null) straight else straight.copy(distanceMeters = (target.along - along).coerceAtLeast(0.0))
+        return if (along == null) straight else straight.copy(distanceMeters = maxOf(target.along - along, straight.distanceMeters))
     }
-
-    private fun finish(position: LatLon) = guidanceTo(RouteStatus.FINISHED, position, path.end, toEnd = true)
 
     /** Wider on long legs: a line drawn with few points cuts the corners of the road. */
     private fun corridor(match: PathMatch): Double =
@@ -359,15 +316,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         const val WAYPOINT_METERS = 100.0
         const val MAX_WAYPOINTS = 500
 
-        /** Half of what the GPS tells apart: a bend that strays less, or closer to another, is not seen. */
-        const val BEND_METERS = RESOLUTION_METERS / 2
-        const val PASSED_METERS = 15.0
         const val PASSED_SHARE = 0.2
-        const val FINISH_METERS = 60.0
-        const val FINISH_LEG_SHARE = 0.4
-        const val SHORT_METERS = 2_000.0
-        const val MIN_RIDDEN_METERS = 1_000.0
-
         const val WINDOW_METERS = 100.0
         const val NOISE_METERS = 25.0
         const val TURN_METERS = 60.0

@@ -10,6 +10,8 @@ import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.opensab.domain.message.SmsPartsVerdict
+import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.logging.Log
 import kotlinx.coroutines.CancellableContinuation
@@ -18,30 +20,47 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Suspends until every part of the split message reports its sent broadcast, or 10 s pass.
+ * Suspends until every part of the split message reports its sent broadcast, or the time runs out:
+ * 10 s for a message the rider is watching, [SmsSender.GUARDED_RESULT_TIMEOUT_MILLIS] for a guarded
+ * one, whose caller needs to know a failure from a doubt.
  */
 class AndroidSmsSender(
     private val context: Context
 ) : SmsSender {
 
     override suspend fun send(recipientNumber: String, text: String): Boolean =
-        send(recipientNumber, text, tryCommit = { true }, onDispatchRejected = {})
+        dispatch(recipientNumber, text, SEND_TIMEOUT, tryCommit = { true }, onDispatchRejected = {}) == SmsSendResult.SENT
 
     override suspend fun send(
         recipientNumber: String,
         text: String,
         tryCommit: () -> Boolean,
         onDispatchRejected: () -> Unit,
-    ): Boolean {
+    ): SmsSendResult = dispatch(
+        recipientNumber,
+        text,
+        SmsSender.GUARDED_RESULT_TIMEOUT_MILLIS.milliseconds,
+        tryCommit,
+        onDispatchRejected,
+    )
+
+    private suspend fun dispatch(
+        recipientNumber: String,
+        text: String,
+        timeout: Duration,
+        tryCommit: () -> Boolean,
+        onDispatchRejected: () -> Unit,
+    ): SmsSendResult {
         if (recipientNumber.isBlank()) {
             Log.w("Cannot send SMS: blank recipient number")
-            return false
+            return SmsSendResult.FAILED
         }
 
         val telephonyManager = context.getSystemService(TelephonyManager::class.java)
@@ -49,7 +68,7 @@ class AndroidSmsSender(
         val isSmsCapable = telephonyManager?.isSmsCapable == true
         if (!isSmsCapable) {
             Log.w("Device is not SMS capable")
-            return false
+            return SmsSendResult.FAILED
         }
 
         val smsManager: SmsManager? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -61,7 +80,7 @@ class AndroidSmsSender(
 
         if (smsManager == null) {
             Log.w("No SmsManager available on this device")
-            return false
+            return SmsSendResult.FAILED
         }
 
         val action = "com.opensab.source.message.SMS_SENT_${UUID.randomUUID()}"
@@ -69,24 +88,21 @@ class AndroidSmsSender(
         val expectedParts = if (parts.isEmpty()) 1 else parts.size
 
         val completed = AtomicBoolean(false)
-        val successfulParts = AtomicInteger(0)
+        val verdict = SmsPartsVerdict(expectedParts)
+        // Set before the platform call: from then on, not knowing is not the same as failing.
+        var committed = false
 
         var isReceiverRegistered = false
-        val continuationRef = AtomicReference<CancellableContinuation<Boolean>?>(null)
+        val continuationRef = AtomicReference<CancellableContinuation<SmsSendResult>?>(null)
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (resultCode == Activity.RESULT_OK) {
-                    if (successfulParts.incrementAndGet() == expectedParts) {
-                        complete(true)
-                    }
-                } else {
-                    Log.w("SMS part send failed with resultCode=%d", resultCode)
-                    complete(false)
-                }
+                val sent = resultCode == Activity.RESULT_OK
+                if (!sent) Log.w("SMS part send failed with resultCode=%d", resultCode)
+                verdict.onPart(intent?.getIntExtra(EXTRA_PART, 0) ?: 0, sent)?.let(::complete)
             }
 
-            private fun complete(result: Boolean) {
+            private fun complete(result: SmsSendResult) {
                 if (completed.compareAndSet(false, true)) {
                     val cont = continuationRef.get()
                     if (cont != null && cont.isActive) {
@@ -107,7 +123,7 @@ class AndroidSmsSender(
             )
             isReceiverRegistered = true
 
-            val sendResult = withTimeoutOrNull(SEND_TIMEOUT) {
+            val sendResult = withTimeoutOrNull(timeout) {
                 suspendCancellableCoroutine { continuation ->
                     continuationRef.set(continuation)
 
@@ -115,11 +131,10 @@ class AndroidSmsSender(
                         completed.set(true)
                     }
 
-                    var committed = false
                     fun canDispatch(): Boolean {
                         committed = continuation.isActive && tryCommit()
                         if (committed) return true
-                        if (completed.compareAndSet(false, true)) continuation.resume(false)
+                        if (completed.compareAndSet(false, true)) continuation.resume(SmsSendResult.FAILED)
                         return false
                     }
 
@@ -131,7 +146,7 @@ class AndroidSmsSender(
                                     PendingIntent.getBroadcast(
                                         context,
                                         i,
-                                        Intent(action).setPackage(context.packageName),
+                                        Intent(action).setPackage(context.packageName).putExtra(EXTRA_PART, i),
                                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                     )
                                 )
@@ -168,15 +183,18 @@ class AndroidSmsSender(
                         Log.w(e, "SEND_SMS permission not granted")
                         if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
-                                continuation.resume(false)
+                                continuation.resume(SmsSendResult.FAILED)
                             }
                         }
                     } catch (e: Exception) {
-                        if (committed && e is IllegalArgumentException) onDispatchRejected()
+                        val rejected = e is IllegalArgumentException
+                        if (committed && rejected) onDispatchRejected()
                         Log.e(e, "Exception while initiating SMS send")
                         if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
-                                continuation.resume(false)
+                                continuation.resume(
+                                    if (committed && !rejected) SmsSendResult.UNCERTAIN else SmsSendResult.FAILED
+                                )
                             }
                         }
                     }
@@ -184,17 +202,17 @@ class AndroidSmsSender(
             }
 
             sendResult ?: run {
-                Log.w("SMS send timed out after %d ms", SEND_TIMEOUT.inWholeMilliseconds)
-                false
+                Log.w("SMS send timed out after %d ms", timeout.inWholeMilliseconds)
+                SmsSendResult.UNCERTAIN
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
             Log.w(e, "SEND_SMS permission check failed")
-            false
+            if (committed) SmsSendResult.UNCERTAIN else SmsSendResult.FAILED
         } catch (e: Exception) {
             Log.e(e, "Unexpected error during SMS send")
-            false
+            if (committed) SmsSendResult.UNCERTAIN else SmsSendResult.FAILED
         } finally {
             if (isReceiverRegistered) {
                 try {
@@ -208,5 +226,6 @@ class AndroidSmsSender(
 
     companion object {
         private val SEND_TIMEOUT = 10.seconds
+        private const val EXTRA_PART = "part"
     }
 }

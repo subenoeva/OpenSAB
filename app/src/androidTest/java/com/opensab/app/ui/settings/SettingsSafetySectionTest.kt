@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
+import com.opensab.cluster.safety.AlertRunId
+import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,6 +27,8 @@ class SettingsSafetySectionTest {
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
+
+    private val runId = AlertRunId("shown")
 
     @Test
     fun navigatingToSafetyAndTappingSimulateEmitsSimulateIntent() {
@@ -53,7 +57,7 @@ class SettingsSafetySectionTest {
         composeTestRule.setContent {
             SettingsScreen(
                 state = SettingsUiState(
-                    crashAlertState = CrashAlertState.Countdown(secondsRemaining = 12, isSimulation = false)
+                    crashAlert = AlertSnapshot(runId, CrashAlertState.Countdown(secondsRemaining = 12, isSimulation = false))
                 ),
                 onIntent = { intents += it },
             )
@@ -67,7 +71,7 @@ class SettingsSafetySectionTest {
         composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText(realCancelLabel))
         composeTestRule.onNodeWithText(realCancelLabel).assertIsDisplayed().performClick()
 
-        assertTrue(intents.any { it is SettingsUiIntent.CancelCrashAlert })
+        assertTrue(SettingsUiIntent.CancelCrashAlert(runId) in intents)
     }
 
     @Test
@@ -76,7 +80,7 @@ class SettingsSafetySectionTest {
         composeTestRule.setContent {
             SettingsScreen(
                 state = SettingsUiState(
-                    crashAlertState = CrashAlertState.Countdown(secondsRemaining = 9, isSimulation = true)
+                    crashAlert = AlertSnapshot(runId, CrashAlertState.Countdown(secondsRemaining = 9, isSimulation = true))
                 ),
                 onIntent = { intents += it },
             )
@@ -90,6 +94,6 @@ class SettingsSafetySectionTest {
         composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText(simCancelLabel))
         composeTestRule.onNodeWithText(simCancelLabel).assertIsDisplayed().performClick()
 
-        assertTrue(intents.any { it is SettingsUiIntent.CancelSimulatedCrashAlert })
+        assertTrue(SettingsUiIntent.CancelSimulatedCrashAlert(runId) in intents)
     }
 }

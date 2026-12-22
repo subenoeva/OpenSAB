@@ -62,7 +62,7 @@
     <string name="permission_answer_calls_desc">Une solution de secours, pour les applis de téléphone qui signalent un appel sans fournir les actions pour y répondre. Aujourd\'hui, rien n\'en dépend sur le tableau de bord.</string>
     <string name="permission_answer_calls_unsupported_desc">Les appels entrants arrivent sous forme de notification CallStyle, ajoutée par Android dans la version 12. Ce téléphone est plus ancien : le tableau de bord ne peut donc pas être averti d\'un appel.</string>
     <string name="permission_send_sms_title">Envoyer des SMS</string>
-    <string name="permission_send_sms_desc">Pour écrire et envoyer des SMS depuis le guidon. Sans cela, le menu de rédaction reste fermé.</string>
+    <string name="permission_send_sms_desc">Pour envoyer le SOS en cas d\'accident et pour écrire des SMS depuis le guidon. Sans cela, personne n\'est prévenu après un accident et le menu de rédaction reste fermé.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Autorisations</string>
@@ -980,7 +980,16 @@
 
     <string name="settings_hub_safety_title">Détection d\'accident (eCall)</string>
     <string name="settings_hub_safety_off">Désactivée</string>
-    <string name="settings_hub_safety_no_contact">Activée · Aucun contact d\'urgence</string>
+    <string name="settings_hub_safety_no_contact">Non protégé · Aucun contact d\'urgence</string>
+    <string name="settings_hub_safety_no_sms">Non protégé · SMS non autorisés</string>
+    <string name="settings_safety_problem_contact">Il manque le téléphone du contact d\'urgence. Personne ne serait prévenu.</string>
+    <string name="settings_safety_problem_sms">OpenSAB n\'est pas autorisé à envoyer des SMS. Personne ne serait prévenu.</string>
+    <string name="settings_safety_allow_sms">Autoriser les SMS</string>
+    <string name="settings_safety_test_no_contact">Test non lancé : ajoute d\'abord le téléphone du contact d\'urgence.</string>
+    <string name="settings_safety_test_no_sms">Test non lancé : autorise d\'abord OpenSAB à envoyer des SMS.</string>
+    <string name="settings_safety_cancel_retry">Échec du SMS. Ne plus réessayer</string>
+    <string name="crash_alert_retrying">Le SMS d\'urgence n\'a pas pu être envoyé. OpenSAB va réessayer. Annule si tu vas bien.</string>
+    <string name="crash_alert_unconfirmed">Le téléphone n\'a pas pu confirmer l\'envoi du SMS d\'urgence. Il n\'est peut-être pas arrivé. Appelle à l\'aide.</string>
     <string name="settings_hub_safety_on">Activée · %s</string>
     <string name="settings_safety_enable_title">Détecter les accidents de moto</string>
     <string name="settings_safety_enable_desc">Surveille l\'accéléromètre quand tu roules et lance un compte à rebours SOS annulable après un choc violent</string>
@@ -998,6 +1007,18 @@
     <string name="settings_safety_cancel_countdown">Annuler l\'alerte simulée (%d s)</string>
     <string name="settings_safety_sending_sos">Envoi du SOS d\'urgence</string>
     <string name="settings_safety_cancel_real_countdown">Annuler le SOS d\'urgence (%d s)</string>
+    <string name="crash_alert_channel_name">Alertes d\'accident</string>
+    <string name="crash_alert_channel_desc">Le compte à rebours avant le SMS d\'urgence, avec un bouton pour l\'annuler</string>
+    <string name="crash_alert_title">Accident détecté</string>
+    <string name="crash_alert_title_test">Test de l\'alerte d\'accident</string>
+    <string name="crash_alert_countdown">SMS d\'urgence dans %d s. Annule si tu vas bien.</string>
+    <string name="crash_alert_countdown_test">Test : se termine dans %d s et n\'envoie aucun SMS.</string>
+    <string name="crash_alert_cancel">Annuler</string>
+    <string name="crash_alert_sending">Envoi du SMS d\'urgence…</string>
+    <string name="crash_alert_sent">SMS d\'urgence envoyé.</string>
+    <string name="crash_alert_sent_test">Test terminé. Aucun SMS n\'a été envoyé.</string>
+    <string name="crash_alert_failed">Le SMS d\'urgence n\'a pas pu être envoyé. Appelle à l\'aide.</string>
+    <string name="notification_crash_alert_text">Alerte d\'accident en cours</string>
 
     <string name="settings_hub_garage_title">Garage et webhooks</string>
     <string name="settings_hub_garage_off">Désactivé</string>

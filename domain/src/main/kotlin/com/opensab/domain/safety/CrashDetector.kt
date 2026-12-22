@@ -29,6 +29,9 @@ class CrashDetector(
     private var impactAtMillis: Long = 0L
     private var peakG: Double = 0.0
 
+    /** An impact was felt and the stillness that would confirm it is still being checked. */
+    val isConfirmingImpact: Boolean get() = phase == Phase.IMPACT_SUSPECTED
+
     fun reset() {
         phase = Phase.MONITORING
         impactAtMillis = 0L

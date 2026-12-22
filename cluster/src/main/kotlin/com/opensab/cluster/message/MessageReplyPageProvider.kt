@@ -414,10 +414,15 @@ class MessageReplyPageProvider(
         )
 
         ReplyState.NothingUnderstood,
-        is ReplyState.Failed,
-        is ReplyState.NotSent ->
+        is ReplyState.Failed ->
             listOf(
                 MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
+            ) + quickListAction()
+
+        // The same key on this face does not dictate again: it sends the same text once more.
+        is ReplyState.NotSent ->
+            listOf(
+                MirrorAction(MirrorActionToken.RETRY_DICTATION, FunctionId.BACK, MirrorSlot.LEFT, commitsHere = true)
             ) + quickListAction()
 
         // A send in flight and a send that landed answer no key of their own, so they declare none:

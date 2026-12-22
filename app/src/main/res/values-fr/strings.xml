@@ -1018,6 +1018,26 @@
     <string name="settings_garage_test_success">Webhook déclenché</string>
     <string name="settings_garage_test_failed">Échec de la requête webhook</string>
 
+    <!-- Garage on demand: carousel entry, its page and the hold ▼ shortcut -->
+    <string name="settings_garage_root_menu_title">Afficher dans le menu du tableau de bord</string>
+    <string name="settings_garage_root_menu_desc">Ajoute une entrée Garage pour choisir et déclencher tes webhooks depuis le guidon. Elle apparaît dès que tu as une action</string>
+    <string name="settings_hold_down_title">Maintenir ▼</string>
+    <string name="settings_hold_down_desc">Ce que fait un appui long vers le bas au guidon</string>
+    <string name="settings_hold_down_garage_empty">Il faut une action webhook. En attendant, le son est coupé comme avant</string>
+    <string name="settings_hold_down_mute_label">Muet</string>
+    <string name="settings_hold_down_garage_label">Garage</string>
+    <string name="settings_hold_down_switch_label">Musique / Nav</string>
+    <string name="cluster_header_garage">Garage</string>
+    <string name="cluster_garage_sending">Envoi...</string>
+    <string name="cluster_garage_done">Terminé</string>
+    <string name="cluster_garage_failed">Échec</string>
+    <string name="speech_root_garage">Garage</string>
+    <string name="speech_root_garage_help">Appuie sur Sélection pour choisir une action.</string>
+    <string name="speech_garage_action">%1$s</string>
+    <string name="speech_garage_action_help">Appuie sur Sélection pour la déclencher.</string>
+    <string name="mirror_action_open_garage">Garage</string>
+    <string name="mirror_action_switch_music_navigation">Musique / Nav</string>
+
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">Mises à jour de l\'appli</string>
     <string name="settings_updates_current">Version actuelle · %s</string>

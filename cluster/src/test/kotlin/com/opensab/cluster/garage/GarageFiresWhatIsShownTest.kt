@@ -8,6 +8,7 @@ import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
+import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
@@ -107,6 +108,22 @@ class GarageFiresWhatIsShownTest {
         runCurrent()
 
         assertEquals(emptyList<GarageAction>(), fired)
+    }
+
+    /** Were both drawn alike, the engine would take the second door for the one already read. */
+    @Test
+    fun `a press on one door never opens another with the same name`() = test {
+        actions.value = listOf(door.copy(name = "Garage"), gate.copy(name = "Garage"))
+        openGarage()
+        val onTheFirst = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
+
+        press(FunctionId.NEXT)
+        input.deliver(onTheFirst)
+        runCurrent()
+        assertEquals(emptyList<GarageAction>(), fired)
+
+        press(FunctionId.SELECT)
+        assertEquals(listOf("gate"), fired.map { it.id })
     }
 
     @Test

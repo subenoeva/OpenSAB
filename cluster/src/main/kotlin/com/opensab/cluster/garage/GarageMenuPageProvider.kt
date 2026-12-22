@@ -69,7 +69,7 @@ class GarageMenuPageProvider(
         get() = run.value == null && focused != null
 
     override val speech: Flow<List<SpeechRequest>> =
-        combine(focus, actions) { focus, list -> list.getOrNull(focus.indexIn(list))?.let(::labelOf) }
+        combine(focus, actions) { focus, list -> list.getOrNull(focus.indexIn(list))?.let { spokenLabelOf(it, list) } }
             .filterNotNull()
             .distinctUntilChanged()
             .map { listOf(SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text(it))) }
@@ -78,6 +78,13 @@ class GarageMenuPageProvider(
 
     private fun labelOf(action: GarageAction): String =
         action.name.ifBlank { copy.resolve(ClusterToken.HEADER_GARAGE) }
+
+    /** Two actions with one name would sound the same, and moving between them would say nothing. */
+    private fun spokenLabelOf(action: GarageAction, list: List<GarageAction>): String {
+        val label = labelOf(action).trim()
+        val shared = list.count { labelOf(it).trim().equals(label, ignoreCase = true) } > 1
+        return if (shared) "$label ${list.indexOf(action) + 1}" else label
+    }
 
     override fun render(requestId: Int): ProjectionFrame {
         val list = actions.value
@@ -90,11 +97,13 @@ class GarageMenuPageProvider(
             if (running == null && index < list.lastIndex) IconId.MENU_ARROW_DOWN else IconId.IC_NONE
         val rightIcon = if (canFire) IconId.MENU_ARROW_RIGHT else IconId.IC_NONE
 
+        // Idle, the line holds the place in the list: the cluster cuts long names and nothing stops two
+        // from being equal, and the rider has to know which door this is before opening it.
         val state = when (running?.status) {
             GarageRunStatus.SENDING -> copy.resolve(ClusterToken.GARAGE_SENDING)
             GarageRunStatus.DONE -> copy.resolve(ClusterToken.GARAGE_DONE)
             GarageRunStatus.FAILED -> copy.resolve(ClusterToken.GARAGE_FAILED)
-            null -> ""
+            null -> if (list.size > 1) "${index + 1}/${list.size}" else ""
         }
 
         return ProjectionFrame.MenuScreen(
@@ -137,11 +146,13 @@ class GarageMenuPageProvider(
                 slot = MirrorSlot.DOWN,
                 aliases = setOf(FunctionId.VOLUME_DOWN)
             ),
+            // Opens a door, which `OPEN` alone does not tell the engine.
             MirrorAction(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = canFire
+                enabled = canFire,
+                commitsHere = true
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)

@@ -90,6 +90,50 @@ class GarageMenuPageProviderTest {
         assertEquals("Door", frame().contentTextLine1)
     }
 
+    /** Same name, or the same once the cluster cuts it: the place in the list is what tells them apart. */
+    @Test
+    fun `two actions that read alike can be told apart before firing`() {
+        val long = "Garage at the house in the mountains"
+        for ((first, second) in listOf("Garage" to "Garage", "$long, left" to "$long, right")) {
+            actions.value = listOf(door.copy(name = first), gate.copy(name = second))
+            page.onInput(FunctionId.PREVIOUS)
+            assertEquals("1/2", frame().contentTextLine2)
+
+            page.onInput(FunctionId.NEXT)
+            assertEquals("2/2", frame().contentTextLine2)
+        }
+    }
+
+    @Test
+    fun `a single action needs no number`() {
+        actions.value = listOf(door)
+
+        assertEquals("", frame().contentTextLine2)
+    }
+
+    @Test
+    fun `two actions with the same name are told apart by voice too`() = runTest(UnconfinedTestDispatcher()) {
+        actions.value = listOf(door.copy(name = "Garage"), gate.copy(name = "garage "))
+        val spoken = mutableListOf<List<SpeechRequest>>()
+        backgroundScope.launch { page.speech.collect { spoken += it } }
+
+        page.onInput(FunctionId.NEXT)
+
+        assertEquals(
+            listOf("Garage 1", "garage 2").map { listOf(SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text(it))) },
+            spoken
+        )
+    }
+
+    /** `OPEN` does not commit by itself, and here it opens a door. */
+    @Test
+    fun `firing is declared as a commitment and moving is not`() {
+        assertEquals(
+            listOf(FunctionId.SELECT),
+            page.mirror().actions.filter { it.commits }.map { it.functionId }
+        )
+    }
+
     @Test
     fun `leaving is always possible`() {
         run.value = GarageRun(door, GarageRunStatus.SENDING)

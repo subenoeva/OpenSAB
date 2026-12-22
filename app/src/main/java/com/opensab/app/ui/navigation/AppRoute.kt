@@ -56,6 +56,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object RideSettings : AppRoute
 
+    /** Settings › Maintenance. */
+    @Serializable
+    data object Maintenance : AppRoute
+
     /** Settings › Local AI. */
     @Serializable
     data object AiSettings : AppRoute

@@ -1,5 +1,6 @@
 package com.opensab.app.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,12 +31,14 @@ import com.opensab.app.R
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.Tunable
+import com.opensab.domain.settings.resolveQuickMessages
 
 @Composable
 internal fun MessagesSection(
     settings: AppSettings,
     onIntent: (SettingsUiIntent) -> Unit,
     onEditQuickReplies: () -> Unit,
+    onEditQuickMessages: () -> Unit,
     onEditTunable: (Tunable) -> Unit
 ) {
     val defaults = stringArrayResource(R.array.default_quick_replies).toList()
@@ -80,6 +83,27 @@ internal fun MessagesSection(
             subtitle = stringResource(R.string.settings_quick_replies_desc),
             onClick = onEditQuickReplies
         )
+        SettingsSwitchItem(
+            title = stringResource(R.string.settings_quick_messages_title),
+            subtitle = stringResource(R.string.settings_quick_messages_desc),
+            checked = settings.quickMessagesEnabled,
+            onCheckedChange = { checked ->
+                onIntent(SettingsUiIntent.UpdateSettings { it.copy(quickMessagesEnabled = checked) })
+            }
+        )
+        if (settings.quickMessagesEnabled) {
+            val defaultMessages = stringArrayResource(R.array.default_quick_messages).toList()
+            SettingsValueSelectorItem(
+                title = stringResource(R.string.settings_quick_messages_edit_title),
+                value = if (settings.quickMessages.isEmpty()) {
+                    stringResource(R.string.settings_quick_replies_empty)
+                } else {
+                    resolveQuickMessages(settings, defaultMessages).size.toString()
+                },
+                subtitle = stringResource(R.string.settings_quick_messages_edit_desc),
+                onClick = onEditQuickMessages
+            )
+        }
         SettingsTunableItem(Tunable.REPLY_SENT_LINGER, settings, onEditTunable)
     }
 }
@@ -90,9 +114,13 @@ internal fun MessagesSection(
  */
 @Composable
 internal fun QuickRepliesDialog(
+    title: String,
+    description: String,
+    @StringRes hint: Int,
     initial: List<String>,
     onSave: (List<String>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    fit: (String) -> String = { it }
 ) {
     val slots = remember(initial) {
         List(QUICK_REPLY_SLOTS) { index -> initial.getOrElse(index) { "" } }
@@ -101,11 +129,11 @@ internal fun QuickRepliesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_quick_replies_title)) },
+        title = { Text(title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text = stringResource(R.string.settings_quick_replies_desc),
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -113,9 +141,9 @@ internal fun QuickRepliesDialog(
                 slots.forEachIndexed { index, slot ->
                     OutlinedTextField(
                         value = slot.value,
-                        onValueChange = { slot.value = it },
+                        onValueChange = { slot.value = fit(it) },
                         label = {
-                            Text(stringResource(R.string.settings_quick_replies_hint, index + 1))
+                            Text(stringResource(hint, index + 1))
                         },
                         singleLine = true,
                         modifier = Modifier

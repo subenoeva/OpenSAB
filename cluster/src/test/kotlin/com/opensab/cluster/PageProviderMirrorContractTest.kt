@@ -10,6 +10,7 @@ import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
@@ -56,10 +57,10 @@ import com.opensab.domain.weather.WmoCaption
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.fail
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * A provider instance together with the exact doubles it was wired with.
@@ -382,7 +383,7 @@ class PageProviderMirrorContractTest {
         MirrorScenario("MessageMenuPageProvider / shut") {
             val access = MockMessageMenuAccess()
             MirrorProbe(
-                provider = MessageMenuPageProvider(access, { stubPage() }, englishClusterText),
+                provider = MessageMenuPageProvider(access, { stubPage() }, englishClusterText, MutableStateFlow(emptyList()), { stubPage() }),
                 doubles = RecordingDoubles(messageAccess = access)
             )
         },
@@ -593,6 +594,36 @@ class PageProviderMirrorContractTest {
         }
 
         assertNoFailures("collision(s)", failures)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Invariant 6 — an object is told by what it is
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * A touch is dropped unless its action and its entry are still equal to the ones drawn. One built
+     * around something without `equals` would never be, and its button would be dead on the phone.
+     */
+    @Test
+    fun `reading a page twice gives the same actions and entries`() {
+        val failures = scenarios.mapNotNull { scenario ->
+            val provider = scenario.probe().provider
+            val (first, second) = provider.mirror() to provider.mirror()
+            scenario.label.takeIf { first.actions != second.actions || first.content != second.content }
+        }
+
+        assertNoFailures("page(s) that differ from themselves", failures)
+    }
+
+    @Test
+    fun `an action that opens something names it`() {
+        val failures = scenarios.flatMap { scenario ->
+            scenario.probe().provider.mirror().actions
+                .filter { it.token == MirrorActionToken.OPEN && it.enabled && it.subject == null }
+                .map { "${scenario.label}: ${describe(it)} has no subject" }
+        }
+
+        assertNoFailures("nameless target(s)", failures)
     }
 
     // ---------------------------------------------------------------------------------------

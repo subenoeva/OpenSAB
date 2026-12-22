@@ -55,26 +55,9 @@ class CallPageProvider(
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
-    private class Painted(val call: CallInfo?)
-
-    /** What the last frame for the cluster showed. Null until there has been one. */
-    private var painted: Painted? = null
-
-    /**
-     * Whether a press is about the call the rider was looking at. A call answered elsewhere, or
-     * replaced by another, turns the same button into something nobody asked for.
-     */
-    private fun isAsPainted(call: CallInfo): Boolean {
-        val shown = (painted ?: return true).call ?: return false
-        if (shown.status != call.status || shown.callerNumber != call.callerNumber) return false
-        return call.callerNumber.isNotEmpty() || shown.callerName == call.callerName
-    }
-
     override fun render(requestId: Int): ProjectionFrame {
-        val current = activeCall.value
-        if (requestId != MIRROR_REQUEST_ID) painted = Painted(current)
         val header = copy.resolve(ClusterToken.HEADER_PHONE)
-        val call = current ?: return LiveScreenPresets.callStandby(
+        val call = activeCall.value ?: return LiveScreenPresets.callStandby(
             requestId = requestId,
             header = header,
             empty = copy.resolve(ClusterToken.EMPTY_CALL)
@@ -116,7 +99,8 @@ class CallPageProvider(
      * BACK requests rejection or hangup. The live notification owns withdrawal of the controls.
      */
     override fun mirror(): MirrorPage {
-        val status = activeCall.value?.status
+        val call = activeCall.value
+        val status = call?.status
         val backToken = if (status == CallStatus.RINGING) {
             MirrorActionToken.REJECT_CALL
         } else {
@@ -129,13 +113,15 @@ class CallPageProvider(
                 MirrorAction(
                     token = backToken,
                     functionId = FunctionId.BACK,
-                    slot = MirrorSlot.LEFT
+                    slot = MirrorSlot.LEFT,
+                    subject = call?.timestamp
                 ),
                 MirrorAction(
                     token = MirrorActionToken.ACCEPT_CALL,
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
-                    enabled = status == CallStatus.RINGING
+                    enabled = status == CallStatus.RINGING,
+                    subject = call?.timestamp
                 ),
                 MirrorAction(
                     token = MirrorActionToken.VOLUME_UP,
@@ -216,31 +202,22 @@ class CallPageProvider(
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
         FunctionId.BACK -> {
             val call = activeCall.value
-            val live = call != null && (call.status == CallStatus.ACTIVE || call.status == CallStatus.RINGING)
-            if (live && !isAsPainted(call)) {
-                NavigationAction.Invalidate
-            } else {
-                if (call != null && call.status == CallStatus.ACTIVE) {
-                    telecomAdapter?.endCall()
-                } else if (call != null && call.status == CallStatus.RINGING) {
-                    telecomAdapter?.rejectCall()
-                }
-                if (isLive) NavigationAction.None else NavigationAction.Pop
+            if (call != null && call.status == CallStatus.ACTIVE) {
+                telecomAdapter?.endCall()
+            } else if (call != null && call.status == CallStatus.RINGING) {
+                telecomAdapter?.rejectCall()
             }
+            if (isLive) NavigationAction.None else NavigationAction.Pop
         }
 
         FunctionId.MENU -> NavigationAction.Reset
 
         FunctionId.SELECT -> {
             val call = activeCall.value
-            when {
-                call == null || call.status != CallStatus.RINGING -> NavigationAction.None
-                !isAsPainted(call) -> NavigationAction.Invalidate
-                else -> {
-                    telecomAdapter?.acceptCall()
-                    NavigationAction.None
-                }
+            if (call != null && call.status == CallStatus.RINGING) {
+                telecomAdapter?.acceptCall()
             }
+            NavigationAction.None
         }
 
         FunctionId.PREVIOUS, FunctionId.VOLUME_UP -> {

@@ -277,7 +277,8 @@ internal class MessageContactSelectPageProvider(
                     title = target.displayName,
                     lines = listOf(copy.resolve(labelFor(target.kind)), target.number),
                     icon = IconId.FAVORITE_CONTACT,
-                    accent = ColorId.BLUE
+                    accent = ColorId.BLUE,
+                    subject = target
                 )
             },
             selectedIndex = face.index
@@ -320,7 +321,7 @@ internal class MessageContactSelectPageProvider(
             )
         }
 
-    private fun movingActions(): List<MirrorAction> = when (_state.value) {
+    private fun movingActions(): List<MirrorAction> = when (val face = _state.value) {
         MessageContactSelectState.Listening -> listOf(
             MirrorAction(MirrorActionToken.CANCEL_DICTATION, FunctionId.BACK, MirrorSlot.LEFT)
         )
@@ -336,7 +337,13 @@ internal class MessageContactSelectPageProvider(
                 slot = MirrorSlot.LEFT
             ),
             // The compose page does not show who it writes to, so this is where that is settled.
-            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true)
+            MirrorAction(
+                token = MirrorActionToken.OPEN,
+                functionId = FunctionId.SELECT,
+                slot = MirrorSlot.PRIMARY,
+                commitsHere = true,
+                subject = face.targets[face.index]
+            )
         )
 
         MessageContactSelectState.NothingUnderstood,

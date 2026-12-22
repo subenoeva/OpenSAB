@@ -55,6 +55,9 @@ class PopupManager(
     private var generation = 0L
     private var inFlight = 0
 
+    /** How many times a modal has gone up, which tells two of them apart although they share an id. */
+    private var presented = 0L
+
     /** While true every input belongs to the modal and the page underneath hears nothing. */
     val ownsInput: Boolean
         get() = !suspended && activePopUp != null
@@ -82,8 +85,7 @@ class PopupManager(
 
     /**
      * Nothing in the app posts a popup today. Before anything does: once a dismissal is lost the page
-     * takes presses although the modal may still be up, and a tap on the mirrored Dismiss that arrives
-     * after the modal expired lands on the page.
+     * takes presses although the modal may still be up.
      */
     suspend fun post(popUp: QueuedPopUp) {
         if (suspended) return
@@ -141,8 +143,8 @@ class PopupManager(
         message = message,
         priority = priority,
         actions = listOf(
-            MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT),
-            MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.RIGHT)
+            MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT, subject = presented),
+            MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.RIGHT, subject = presented)
         )
     )
 
@@ -219,6 +221,7 @@ class PopupManager(
     private suspend fun present(popUp: QueuedPopUp) {
         val started = generation
         activePopUp = popUp
+        presented++
         onCover()
         projectionMirror.publishPopUp(popUp.toMirror())
         screenProjector.postPopUp(popUp)

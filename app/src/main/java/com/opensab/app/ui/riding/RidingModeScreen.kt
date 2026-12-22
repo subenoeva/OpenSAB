@@ -75,6 +75,7 @@ import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.app.ui.dashboard.mirror.ui
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
@@ -95,7 +96,15 @@ fun RidingModeScreen(
     onIntent: (RidingModeUiIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler { onIntent(RidingModeUiIntent.Back(System.nanoTime())) }
+    // Settled here, on what is drawn as the gesture is made: whatever comes up later is not what the
+    // rider wanted to leave.
+    BackHandler {
+        when (val back = state.stage.back(alertUp = state.alert.state !is CrashAlertState.Idle)) {
+            is RidingBack.Press -> onIntent(RidingModeUiIntent.Press(back.functionId, back.renderToken, System.nanoTime()))
+            RidingBack.Close -> onIntent(RidingModeUiIntent.Close)
+            RidingBack.Stay -> Unit
+        }
+    }
 
     OpenSABTheme(darkTheme = true) {
         LightSystemBarIcons()
@@ -293,9 +302,15 @@ private fun LivePage(
     severalFingers: () -> Boolean,
     onIntent: (RidingModeUiIntent) -> Unit
 ) {
+    // Where the rider has turned the list to, until the cursor or the list itself changes.
+    val items = mirror.page.content as? MirrorContent.Items
+    var turned by remember(mirror.mount, items?.selectedIndex, items?.entries?.map { it.subject }) {
+        mutableStateOf<IntRange?>(null)
+    }
+    val focusInSight = turned?.let { rows -> items != null && items.selectedIndex in rows } ?: true
     // Under a notice the page hears nothing, so the only button left is the one that clears it.
     val pad = mirror.popUp?.let { RidingPad(it.actions.firstOrNull(), emptyList(), emptyList()) }
-        ?: ridingPadOf(mirror.page)
+        ?: ridingPadOf(mirror.page, focusInSight)
     val wide = width > height
     val short = wide && height < ShortHeight
     val belowHeader = height - HeaderHeight - HeaderGap
@@ -315,7 +330,7 @@ private fun LivePage(
         }
         Spacer(Modifier.height(HeaderGap))
     }
-    val content = @Composable { modifier: Modifier -> LiveContent(mirror, onIntent, modifier) }
+    val content = @Composable { modifier: Modifier -> LiveContent(mirror, turned, onTurn = { turned = it }, onIntent, modifier) }
     val controls = @Composable {
         Pad(layout, padWidth, mirror, severalFingers) { functionId, pressedAt ->
             onIntent(RidingModeUiIntent.Press(functionId, mirror.renderToken, pressedAt))
@@ -353,6 +368,8 @@ private fun LivePage(
 @Composable
 private fun LiveContent(
     mirror: MirrorState.Projecting,
+    turned: IntRange?,
+    onTurn: (IntRange?) -> Unit,
     onIntent: (RidingModeUiIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -362,9 +379,11 @@ private fun LiveContent(
         if (popUp != null) {
             PopUpText(popUp, Modifier.weight(1f))
         } else {
-            key(mirror.trail) {
+            key(mirror.mount) {
                 RidingPage(
                     page = mirror.page,
+                    turned = turned,
+                    onTurn = onTurn,
                     canTapEntry = { index -> mirror.tapOn(index) != null },
                     onTapEntry = { index, at ->
                         when (val tap = mirror.tapOn(index)) {
@@ -423,7 +442,7 @@ private fun Pad(
     onPress: (functionId: FunctionId, pressedAt: Long) -> Unit
 ) {
     // Another page of the menu starts from its own first buttons.
-    var shown by remember(mirror.trail, mirror.popUp?.id, layout.main.size, layout.volumePages.size) {
+    var shown by remember(mirror.mount, mirror.popUp?.id, layout.main.size, layout.volumePages.size) {
         mutableStateOf(PadPage())
     }
     val cells = (if (shown.volume) layout.volumePages else layout.main).getOrNull(shown.index).orEmpty()

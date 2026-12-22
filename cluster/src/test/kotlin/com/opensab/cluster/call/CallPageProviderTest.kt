@@ -138,83 +138,6 @@ class CallPageProviderTest {
         assertEquals(CallStatus.ACTIVE, telecom.currentCall.value?.status)
     }
 
-    /** The rider meant to turn a caller away, and the call was picked up in between. */
-    @Test
-    fun `a rejection aimed at a ringing call does not hang up the call it became`() {
-        val telecom = RecordingTelecomAdapter()
-        val provider = CallPageProvider(telecom.currentCall, englishClusterText, telecom, volumeSource = null)
-        telecom.setIncomingCall(bob)
-        provider.render(requestId = 1)
-        telecom.answeredElsewhere()
-
-        assertEquals(NavigationAction.Invalidate, provider.onInput(FunctionId.BACK))
-        assertEquals(0, telecom.totalCalls)
-
-        provider.render(requestId = 2)
-        provider.onInput(FunctionId.BACK)
-        assertEquals(1, telecom.endCalls)
-    }
-
-    @Test
-    fun `an answer or a rejection aimed at one caller does not reach the next one`() {
-        val telecom = RecordingTelecomAdapter()
-        val provider = CallPageProvider(telecom.currentCall, englishClusterText, telecom, volumeSource = null)
-        telecom.setIncomingCall(bob)
-        provider.render(requestId = 1)
-        telecom.setIncomingCall(bob.copy(callerName = "Alice", callerNumber = "+111"))
-
-        assertEquals(NavigationAction.Invalidate, provider.onInput(FunctionId.SELECT))
-        assertEquals(NavigationAction.Invalidate, provider.onInput(FunctionId.BACK))
-        assertEquals(0, telecom.totalCalls)
-    }
-
-    /** The engine asks for the mirror before it dispatches a touch, which paints nothing. */
-    @Test
-    fun `describing the page is not showing it`() {
-        val telecom = RecordingTelecomAdapter()
-        val provider = CallPageProvider(telecom.currentCall, englishClusterText, telecom, volumeSource = null)
-        telecom.setIncomingCall(bob)
-        provider.render(requestId = 1)
-        telecom.answeredElsewhere()
-        provider.mirror()
-
-        assertEquals(NavigationAction.Invalidate, provider.onInput(FunctionId.BACK))
-        assertEquals(0, telecom.totalCalls)
-    }
-
-    @Test
-    fun `a name that arrives late is still the same call`() {
-        val telecom = RecordingTelecomAdapter()
-        val provider = CallPageProvider(telecom.currentCall, englishClusterText, telecom, volumeSource = null)
-        telecom.setIncomingCall(bob.copy(callerName = ""))
-        provider.render(requestId = 1)
-        telecom.setIncomingCall(bob)
-
-        provider.onInput(FunctionId.SELECT)
-
-        assertEquals(1, telecom.totalCalls)
-    }
-
-    @Test
-    fun `back still leaves when the call it aimed at is over`() {
-        val telecom = RecordingTelecomAdapter()
-        val provider = CallPageProvider(telecom.currentCall, englishClusterText, telecom, volumeSource = null)
-        telecom.setIncomingCall(bob)
-        provider.render(requestId = 1)
-        telecom.endCall()
-        telecom.resetCounts()
-
-        assertEquals(NavigationAction.Pop, provider.onInput(FunctionId.BACK))
-        assertEquals(0, telecom.totalCalls)
-    }
-
-    private fun RecordingTelecomAdapter.answeredElsewhere() {
-        acceptCall()
-        resetCounts()
-    }
-
-    private val bob = CallInfo(callerName = "Bob", callerNumber = "+987654321", status = CallStatus.RINGING)
-
     @Test
     fun `next button lowers volume while ringing and never answers the call`() {
         val telecom = MockTelecomAdapter()
@@ -431,7 +354,7 @@ class CallPageProviderTest {
                     slot = MirrorSlot.PRIMARY
                 )
             ) + sharedActions,
-            page.actions
+            page.actions.map { it.copy(subject = null) }
         )
     }
 
@@ -458,7 +381,7 @@ class CallPageProviderTest {
                     enabled = false
                 )
             ) + sharedActions,
-            page.actions
+            page.actions.map { it.copy(subject = null) }
         )
     }
 

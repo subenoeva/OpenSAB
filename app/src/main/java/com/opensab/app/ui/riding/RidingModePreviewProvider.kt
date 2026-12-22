@@ -120,12 +120,12 @@ class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
                     actions = listOf(action(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY), menu),
                     content = MirrorContent.Items(
                         entries = listOf(
-                            MirrorItem("Weather", listOf("14°C"), IconId.WEATHER_SUN_AND_CLOUD, ColorId.GREY),
-                            MirrorItem("Navigation", listOf("300 m"), IconId.NAVIGATION, ColorId.GREEN),
-                            MirrorItem("Phone", emptyList(), IconId.CALL, ColorId.PURPLE),
-                            MirrorItem("Messages", emptyList(), IconId.MESSAGE, ColorId.BLUE, enabled = false),
-                            MirrorItem("Music", listOf("Highway to Hell", "AC/DC"), IconId.MUSIC, ColorId.ORANGE),
-                            MirrorItem("Volume", emptyList(), IconId.VOLUME, ColorId.GREY)
+                            MirrorItem("Weather", listOf("14°C"), IconId.WEATHER_SUN_AND_CLOUD, ColorId.GREY, subject = "Weather"),
+                            MirrorItem("Navigation", listOf("300 m"), IconId.NAVIGATION, ColorId.GREEN, subject = "Navigation"),
+                            MirrorItem("Phone", emptyList(), IconId.CALL, ColorId.PURPLE, subject = "Phone"),
+                            MirrorItem("Messages", emptyList(), IconId.MESSAGE, ColorId.BLUE, enabled = false, subject = "Messages"),
+                            MirrorItem("Music", listOf("Highway to Hell", "AC/DC"), IconId.MUSIC, ColorId.ORANGE, subject = "Music"),
+                            MirrorItem("Volume", emptyList(), IconId.VOLUME, ColorId.GREY, subject = "Volume")
                         ),
                         selectedIndex = 4
                     )

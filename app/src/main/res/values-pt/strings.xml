@@ -251,6 +251,11 @@
     <string name="settings_quick_replies_desc">As respostas fixas que o painel oferece quando não podes falar</string>
     <string name="settings_quick_replies_hint">Resposta %1$d</string>
     <string name="settings_quick_replies_empty">A usar as predefinidas</string>
+    <string name="settings_quick_messages_title">Mensagens rápidas a favoritos</string>
+    <string name="settings_quick_messages_desc">Adiciona uma entrada em Mensagens no painel para enviar por SMS uma frase predefinida a um contacto favorito, sem ditar. Pede sempre confirmação. A tua operadora pode cobrar o SMS.</string>
+    <string name="settings_quick_messages_edit_title">Frases das mensagens rápidas</string>
+    <string name="settings_quick_messages_edit_desc">Até 30 caracteres cada uma, menos com acentos ou emojis, para o painel mostrar o texto todo antes de enviar</string>
+    <string name="settings_quick_messages_hint">Mensagem %1$d</string>
     <string name="settings_reply_linger_title">Duração de «Enviado» no ecrã</string>
     <string name="settings_reply_linger_desc">Quanto tempo o painel mostra «Enviado» antes de devolver o ecrã</string>
     <string name="settings_tunable_value_seconds">%1$d s</string>
@@ -570,6 +575,7 @@
     <string name="speech_message_menu_favorites">Favoritos</string>
     <string name="speech_message_menu_favorites_help">Carrega em Selecionar para escolher um contacto.</string>
     <string name="speech_message_menu_favorites_empty">Favoritos, vazio</string>
+    <string name="speech_message_menu_quick">Mensagem rápida</string>
     <string name="speech_nav_menu_voice">Pesquisa por voz</string>
     <string name="speech_nav_menu_voice_help">Carrega em Selecionar e diz o destino.</string>
 
@@ -603,6 +609,14 @@
     <string name="speech_message_not_sent">Não foi possível enviar a mensagem</string>
     <string name="speech_message_not_sent_help">Carrega em Selecionar para tentar de novo.</string>
     <string name="speech_reply_not_sent_help">Carrega em Voltar para tentar de novo.</string>
+    <string name="speech_quick_message_contact">%1$s</string>
+    <string name="speech_quick_message_contact_help">Carrega em Selecionar para escolher este contacto.</string>
+    <string name="speech_quick_message_phrase">%1$s</string>
+    <string name="speech_quick_message_phrase_help">Carrega em Selecionar para a rever antes de enviar.</string>
+    <string name="speech_quick_message_confirm">Para %1$s: %2$s</string>
+    <string name="speech_quick_message_confirm_help">Carrega em Selecionar para enviar. Carrega em Voltar para a mudar.</string>
+    <string name="speech_quick_message_not_sent_help">Carrega em Selecionar para a rever outra vez.</string>
+    <string name="speech_quick_message_unconfirmed">O telemóvel não confirmou a mensagem. Pode ter sido enviada.</string>
     <string name="speech_nav_no_app_available">Nenhuma app de mapas disponível</string>
     <string name="speech_nav_no_app_available_help">Carrega em Voltar para sair.</string>
     <string name="speech_nav_ambiguous_query">Não consigo encontrar esse destino</string>
@@ -654,6 +668,12 @@
         <item>OK</item>
         <item>Ligo-te mais tarde</item>
     </string-array>
+    <string-array name="default_quick_messages">
+        <item>Vou sair agora</item>
+        <item>Estou atrasado</item>
+        <item>Já cheguei</item>
+        <item>Vou fazer uma pausa</item>
+    </string-array>
 
     <string name="cluster_header_weather">Meteorologia</string>
     <string name="cluster_header_navigation">Navegação</string>
@@ -682,6 +702,8 @@
     <string name="cluster_call_menu_favorites">Favoritos</string>
     <string name="cluster_message_menu_by_voice">Por voz</string>
     <string name="cluster_message_menu_favorites">Favoritos</string>
+    <string name="cluster_message_menu_quick">Mensagem rápida</string>
+    <string name="cluster_quick_message_unconfirmed">Não confirmada</string>
     <string name="cluster_reply_say_your_message">Diz a tua mensagem</string>
     <string name="cluster_reply_sending">A enviar...</string>
     <string name="cluster_reply_sent">Enviado</string>
@@ -755,6 +777,8 @@
     <string name="rides_delete_body">É eliminada do telemóvel de imediato. Não há reciclagem.</string>
     <string name="rides_delete_single_title">Eliminar esta viagem?</string>
     <string name="rides_export_failed">Não foi possível exportar</string>
+    <string name="rides_delete_failed">Não foi possível eliminar algumas viagens. Verifique o espaço livre no telemóvel.</string>
+    <string name="rides_change_failed">Não foi possível alterar as viagens. Verifique o espaço livre no telemóvel.</string>
     <string name="rides_live_recording">A gravar · %1$s · %2$s</string>
     <string name="rides_live_waiting">A gravar · à espera do GPS</string>
     <string name="rides_live_needs_app">Abre a app uma vez para gravar esta viagem</string>

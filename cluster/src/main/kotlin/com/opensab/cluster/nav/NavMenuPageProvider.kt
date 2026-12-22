@@ -120,13 +120,16 @@ class NavMenuPageProvider(
                 token = MirrorActionToken.OPEN,
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
-                enabled = true
+                enabled = true,
+                subject = items[selectionIndex]
             ),
             MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
         ),
         content = MirrorContent.Items(
-            entries = items.map { MirrorItem(title = copy.resolve(it.title), icon = it.iconId, accent = ColorId.GREEN) },
+            entries = items.map {
+                MirrorItem(title = copy.resolve(it.title), icon = it.iconId, accent = ColorId.GREEN, subject = it)
+            },
             selectedIndex = selectionIndex
         )
     )

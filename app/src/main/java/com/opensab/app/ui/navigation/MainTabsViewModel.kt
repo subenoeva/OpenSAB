@@ -7,6 +7,8 @@ import com.opensab.app.ui.update.hasActionableUpdate
 import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.ride.RideRecorder
+import com.opensab.domain.ride.store.RideLibrary
+import com.opensab.domain.ride.store.RideRefusal
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,7 +52,13 @@ class MainTabsViewModel @Inject constructor(
     rideRecorder: RideRecorder,
     private val settingsRepository: SettingsRepository,
     appUpdateController: AppUpdateController,
+    private val rideLibrary: RideLibrary,
 ) : ViewModel() {
+
+    /** Rides that could not be deleted, joined or split: told from any screen, the one that asked may be gone. */
+    val refusedRideEdits: StateFlow<Set<RideRefusal>> = rideLibrary.refused
+
+    fun onRefusedRideEditsShown(told: Set<RideRefusal>) = rideLibrary.refusalsShown(told)
 
     val rideChip: StateFlow<RideChipInput> = combine(rideRecorder.live, settingsRepository.settingsFlow) { live, settings ->
         RideChipInput(live, settings.rides.enabled, settings.rides.distanceUnit, settings.permissionsIntroSeen)

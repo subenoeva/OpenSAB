@@ -1,6 +1,9 @@
 package com.opensab.app.ui.dashboard
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -108,5 +111,21 @@ class DashboardLiveScreenTest {
 
         composeTestRule.onNodeWithText(vehicle.displayName).assertExists()
         composeTestRule.onNodeWithText("01.07").assertDoesNotExist()
+    }
+
+    @Test
+    fun ridingModeIsOfferedOnlyWhereItIsToBeTried() {
+        var offered by mutableStateOf(false)
+        val intents = mutableListOf<DashboardUiIntent>()
+        composeTestRule.setContent {
+            DashboardLiveScreen(state = DashboardUiState(), onIntent = { intents += it }, offersRidingMode = offered)
+        }
+        val button = composeTestRule.onNodeWithText(context.getString(R.string.riding_open))
+        button.assertDoesNotExist()
+
+        offered = true
+        button.performClick()
+
+        assertEquals(DashboardUiIntent.OpenRidingMode, intents.last())
     }
 }

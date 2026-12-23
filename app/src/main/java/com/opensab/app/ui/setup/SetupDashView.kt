@@ -87,7 +87,6 @@ internal fun DashView(scene: DashScene, countdownSeconds: Int, modifier: Modifie
     val texts = remember(context) { ResourceClusterTextResolver(context) }
     val samples = DashSamples(
         message = stringResource(R.string.setup_sample_message),
-        turn = stringResource(R.string.setup_sample_turn),
         street = stringResource(R.string.setup_sample_street),
     )
     // Not keyed by the words: a new language brings a new activity.

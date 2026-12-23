@@ -117,7 +117,7 @@ private fun SetupState.interrupted(by: Interruption): DashScene {
 }
 
 /** What the sample pages say, in the language of the rider. */
-internal class DashSamples(val message: String, val turn: String, val street: String)
+internal class DashSamples(val message: String, val street: String)
 
 private const val PERSON = "Marta"
 private const val APP = "WhatsApp"
@@ -152,7 +152,7 @@ internal fun frameOf(
         DashPage.MUSIC_PAUSED -> music(PlaybackStatus.PAUSED)
         DashPage.MUSIC_UNKNOWN -> music(PlaybackStatus.NONE, TrackMetadata())
         DashPage.ROUTE -> NavigationPageProvider(
-            MutableStateFlow(NavInstruction(samples.turn, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null,
+            MutableStateFlow(NavInstruction(samples.street, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null,
         )
         DashPage.MESSAGE_ASKED -> MessagePromptPageProvider(message, copy, null, null) { error("the preview opens nothing") }
         DashPage.MESSAGE_READ -> MessagePageProvider(message, copy, null, MutableStateFlow(true), null)

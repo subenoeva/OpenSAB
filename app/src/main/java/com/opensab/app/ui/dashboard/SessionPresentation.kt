@@ -27,12 +27,16 @@ internal fun ConnectionStep.labelRes(): Int = when (this) {
 }
 
 /**
- * Why there is nothing to mirror. Once a wait for the screen has run out it suggests the one thing
+ * Why there is nothing to mirror. A request that failed says so. Once a wait for the screen has run out it suggests the one thing
  * that has released the screen before; it cannot say why the cluster kept it.
  */
 @StringRes
-internal fun MirrorState.ClusterOwnsScreen.bodyRes(): Int =
-    if (grantOverdue && !handoverPending) R.string.mirror_state_grant_overdue_body else R.string.riding_dash_screen_body
+internal fun MirrorState.ClusterOwnsScreen.bodyRes(): Int = when {
+    handoverPending -> R.string.riding_dash_screen_body
+    refused -> R.string.mirror_state_refused_body
+    grantOverdue -> R.string.mirror_state_grant_overdue_body
+    else -> R.string.riding_dash_screen_body
+}
 
 /** The button that asks for the screen, which says it is waiting while a request is out. */
 @StringRes

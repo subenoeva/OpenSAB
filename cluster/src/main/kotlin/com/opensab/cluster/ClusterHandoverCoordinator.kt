@@ -53,11 +53,13 @@ class DefaultClusterHandoverCoordinator(
                 if (liveLinkHolder.current === link) projectionMirror.clearPendingHandover()
             }
             var watching = false
+            var refused = false
             try {
                 val requested = runCatchingCancellable {
                     inputDispatcher.requestSabMode(transport, requestIdGenerator.nextId()).getOrThrow()
                 }.onFailure { Log.w(it, "REQUEST_SAB_MODE write did not succeed") }
                 ensureActive()
+                refused = requested.isFailure
                 if (requested.isSuccess && current()) {
                     val job = sabModeWatchdog.start(inputDispatcher.currentMode, session.scope) {
                         if (current()) projectionMirror.publishGrantOverdue()
@@ -67,7 +69,9 @@ class DefaultClusterHandoverCoordinator(
                 }
                 requested
             } finally {
-                if (!watching && current()) projectionMirror.clearPendingHandover()
+                if (!watching && current()) {
+                    if (refused) projectionMirror.publishHandoverDenied() else projectionMirror.clearPendingHandover()
+                }
             }
         }
         return try {

@@ -1,5 +1,6 @@
 package com.opensab.app.ui.update
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.source.update.ApkInstaller
@@ -33,6 +34,7 @@ class AppUpdateViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val sabSessions: SabSessions,
     private val updateNotifier: AppUpdateNotifier,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -49,6 +51,10 @@ class AppUpdateViewModel @Inject constructor(
     val uiEvents: Flow<AppUpdateUiEvent> = _uiEvents.receiveAsFlow()
 
     init {
+        if (savedState.get<Boolean>(SHEET_OPEN) == true) {
+            setSheet(open = true)
+            checkIfNothingToShow()
+        }
         viewModelScope.launch {
             controller.state.collect { state ->
                 _uiState.update { it.copy(updateState = state) }
@@ -77,7 +83,7 @@ class AppUpdateViewModel @Inject constructor(
     fun openSheet() {
         updateNotifier.cancelNotification()
         refreshInstallPermission()
-        _uiState.update { it.copy(isSheetOpen = true) }
+        setSheet(open = true)
     }
 
     /**
@@ -86,14 +92,24 @@ class AppUpdateViewModel @Inject constructor(
      */
     fun openSheetFromNotification() {
         openSheet()
+        checkIfNothingToShow()
+    }
+
+    private fun checkIfNothingToShow() {
         when (controller.state.value) {
             AppUpdateState.Idle, AppUpdateState.UpToDate, is AppUpdateState.Error -> controller.checkNow()
             else -> Unit
         }
     }
 
+    /** Saved too, so that the sheet is still there when Android had closed the app under it. */
+    private fun setSheet(open: Boolean) {
+        savedState[SHEET_OPEN] = open
+        _uiState.update { it.copy(isSheetOpen = open) }
+    }
+
     fun closeSheet() {
-        _uiState.update { it.copy(isSheetOpen = false) }
+        setSheet(open = false)
     }
 
     fun checkNow() {
@@ -128,13 +144,13 @@ class AppUpdateViewModel @Inject constructor(
         if (!apkFile.isFile) {
             Timber.w("Cached update APK missing before install; resetting to Available")
             controller.invalidateReadyApk(ready.apkPath)
-            _uiState.update { it.copy(isSheetOpen = true) }
+            setSheet(open = true)
             return
         }
         val allowed = apkInstaller.canInstallPackages()
         _uiState.update { it.copy(canInstallPackages = allowed) }
         if (!allowed) {
-            _uiState.update { it.copy(isSheetOpen = true) }
+            setSheet(open = true)
             return
         }
         try {
@@ -148,4 +164,8 @@ class AppUpdateViewModel @Inject constructor(
 
     private fun SabSessionState.isRidingSession(): Boolean =
         this is SabSessionState.Connecting || this is SabSessionState.Connected
+
+    private companion object {
+        const val SHEET_OPEN = "update_sheet_open"
+    }
 }

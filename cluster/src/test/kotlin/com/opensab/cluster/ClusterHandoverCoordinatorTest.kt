@@ -278,7 +278,7 @@ class ClusterHandoverCoordinatorTest {
         assertTrue("Write failure must return failure result", result.isFailure)
         assertEquals(
             "Mirror must immediately publish handover denied on failure",
-            MirrorState.ClusterOwnsScreen(handoverPending = false),
+            MirrorState.ClusterOwnsScreen(refused = true),
             rig.mirror.state.value
         )
     }

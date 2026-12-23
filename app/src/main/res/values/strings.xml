@@ -516,6 +516,7 @@
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. Press the d-pad on the handlebar: that has released it before, and it dismisses a warning if the cluster is showing one. Then ask again.</string>
+    <string name="mirror_state_refused_body">The dash did not accept the request and keeps its own screen. If it is showing a warning, press the d-pad on the handlebar to dismiss it, then ask again.</string>
     <string name="mirror_state_request_handover">Take the screen</string>
     <string name="mirror_state_handover_pending">Waiting for the cluster…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>
@@ -960,7 +961,7 @@
     <string name="backup_hub_desc">Settings and rides in one file · GPX</string>
     <string name="backup_cd_back">Back</string>
     <string name="backup_export_title">Save a backup</string>
-    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, with their titles and notes and without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs, paired motorcycles and maintenance data are not included. Unless you tick the box below, neither are the quick replies and messages you have written, nor which motorcycle made each ride: restored rides then have none assigned.</string>
+    <string name="backup_export_desc">One .zip with your settings and every ride, saved where you choose. Rides go in whole, with their titles and notes and without the privacy trim, and private zones are included: keep the file somewhere safe. Session logs, paired motorcycles, maintenance data and the GPX route you are following are not included. Unless you tick the box below, neither are the quick replies and messages you have written, nor which motorcycle made each ride: restored rides then have none assigned.</string>
     <string name="backup_sensitive">Include sensitive data</string>
     <string name="backup_sensitive_desc">Emergency contact, garage webhooks and their tokens, the quick replies and messages you have written, what your player starts with, and the name and Bluetooth address of the motorcycle of each ride. It applies to one backup only.</string>
     <string name="backup_sensitive_warning">The file is not encrypted. Anyone who gets it can read the phone number and your phrases, identify your motorcycle and use the webhooks, which may open your garage.</string>

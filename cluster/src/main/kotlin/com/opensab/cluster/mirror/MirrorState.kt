@@ -28,10 +28,14 @@ sealed interface MirrorState {
      * [grantOverdue] is true once a wait for the 0x09 has run out. It says only that: the protocol
      * has no way to read why the cluster kept its screen, so what the UI hangs on it is a
      * suggestion and never a diagnosis.
+     *
+     * [refused] is true once a request failed: the cluster turned it down or it never got there. It
+     * goes with the next request.
      */
     data class ClusterOwnsScreen(
         val handoverPending: Boolean = false,
-        val grantOverdue: Boolean = false
+        val grantOverdue: Boolean = false,
+        val refused: Boolean = false
     ) : MirrorState
 
     /**

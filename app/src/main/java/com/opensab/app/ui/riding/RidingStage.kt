@@ -20,8 +20,8 @@ sealed interface RidingStage {
     /** The link is coming up, or it is up and the engine has not said anything yet. */
     data object Connecting : RidingStage
 
-    /** The dash shows its own screen. [overdue] once it was asked for the screen and kept it. */
-    data class DashKeepsScreen(val overdue: Boolean) : RidingStage
+    /** The dash shows its own screen. [overdue] once it was asked for the screen and kept it, [refused] if the request failed. */
+    data class DashKeepsScreen(val overdue: Boolean, val refused: Boolean = false) : RidingStage
 
     data object WaitingForDash : RidingStage
 
@@ -39,7 +39,7 @@ internal fun ridingStageOf(session: SabSessionState, mirror: MirrorState): Ridin
         MirrorState.Idle -> RidingStage.Connecting
         is MirrorState.ClusterOwnsScreen ->
             if (mirror.handoverPending) RidingStage.WaitingForDash
-            else RidingStage.DashKeepsScreen(overdue = mirror.grantOverdue)
+            else RidingStage.DashKeepsScreen(overdue = mirror.grantOverdue, refused = mirror.refused)
         is MirrorState.Projecting -> RidingStage.Live(mirror)
     }
 }

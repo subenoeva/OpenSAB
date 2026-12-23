@@ -63,6 +63,7 @@ class SessionPresentationTest {
     /** Asking again after a wait that ran out: the advice was for the previous request. */
     @Test
     fun aNewRequestTakesTheAdviceBack() {
+        assertEquals(R.string.mirror_state_refused_body, MirrorState.ClusterOwnsScreen(refused = true).bodyRes())
         val askedAgain = MirrorState.ClusterOwnsScreen(handoverPending = true, grantOverdue = true)
 
         assertEquals(R.string.riding_dash_screen_body, askedAgain.bodyRes())

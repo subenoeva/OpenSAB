@@ -20,6 +20,7 @@ class DashboardLiveScreenPreviewProvider : PreviewParameterProvider<DashboardUiS
         connected(MirrorState.ClusterOwnsScreen()).copy(mediaAccessGranted = false),
         connected(MirrorState.ClusterOwnsScreen(handoverPending = true)),
         connected(MirrorState.ClusterOwnsScreen(grantOverdue = true)),
+        connected(MirrorState.ClusterOwnsScreen(refused = true)),
         connected(music(MirrorDelivery.Confirmed)),
         connected(music(MirrorDelivery.Rejected(status = 2, errorPosition = 7))),
         connected(

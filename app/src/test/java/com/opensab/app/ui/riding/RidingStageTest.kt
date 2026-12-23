@@ -86,6 +86,10 @@ class RidingStageTest {
             ridingStageOf(connected, MirrorState.ClusterOwnsScreen(grantOverdue = true))
         )
         assertEquals(
+            RidingStage.DashKeepsScreen(overdue = false, refused = true),
+            ridingStageOf(connected, MirrorState.ClusterOwnsScreen(refused = true))
+        )
+        assertEquals(
             RidingStage.WaitingForDash,
             ridingStageOf(connected, MirrorState.ClusterOwnsScreen(handoverPending = true))
         )

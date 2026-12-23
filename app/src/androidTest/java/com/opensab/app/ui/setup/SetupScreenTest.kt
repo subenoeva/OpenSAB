@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.permissions.PermissionId
+import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RidingProfile
 import org.junit.Assert.assertEquals
@@ -122,6 +123,16 @@ class SetupScreenTest {
 
         button(R.string.setup_next).performClick()
         composeTestRule.onNodeWithText(text(R.string.setup_cost_sos)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun theSummaryOfAPhoneWithEverythingSaysWhoIsTold() {
+        val safety = CrashAlertSettings(enabled = true, emergencyContactName = "Ana", emergencyContactPhone = "112")
+        state = SetupState.start(AppSettings(safety = safety), missing = emptySet())
+        show()
+        while (!state.isSummary) button(if (state.page == 0) R.string.setup_start else R.string.setup_next).performClick()
+        composeTestRule.onNodeWithText(text(R.string.setup_ready)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.setup_sum_crash_on, "Ana")).performScrollTo().assertIsDisplayed()
     }
 
     @Test

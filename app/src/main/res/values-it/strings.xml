@@ -1556,7 +1556,6 @@
     <string name="setup_scene_weather_empty">Senza posizione non ci sono previsioni</string>
     <string name="setup_scene_countdown">Qualsiasi pulsante del manubrio lo ferma</string>
     <string name="setup_sample_message">Ci fermiamo a fare benzina?</string>
-    <string name="setup_sample_turn">Svolta a destra</string>
     <string name="setup_sample_street">Via Roma</string>
 
     <string name="setup_ready">Tutto pronto per partire</string>

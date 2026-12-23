@@ -1556,7 +1556,6 @@
     <string name="setup_scene_weather_empty">Sans position, pas de prévisions</string>
     <string name="setup_scene_countdown">N\'importe quel bouton du guidon l\'arrête</string>
     <string name="setup_sample_message">On s\'arrête à la pompe ?</string>
-    <string name="setup_sample_turn">Tourne à droite</string>
     <string name="setup_sample_street">Grande Rue</string>
 
     <string name="setup_ready">Tout est prêt pour rouler</string>

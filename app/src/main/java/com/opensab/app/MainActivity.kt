@@ -134,9 +134,9 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
-        // The permissions footer reaches the bottom edge itself. enableEdgeToEdge turns the scrim
-        // on, and left on, the system paints a translucent band over three-button navigation and
-        // the footer appears to stop short of the edge.
+        // The tab bar reaches the bottom edge itself. enableEdgeToEdge turns the scrim on, and left on,
+        // the system paints a translucent band over three-button navigation and the bar appears to
+        // stop short of the edge.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }

@@ -1556,7 +1556,6 @@
     <string name="setup_scene_weather_empty">Sem localização não há previsão</string>
     <string name="setup_scene_countdown">Qualquer botão do guiador a para</string>
     <string name="setup_sample_message">Paramos para abastecer?</string>
-    <string name="setup_sample_turn">Vira à direita</string>
     <string name="setup_sample_street">Rua Direita</string>
 
     <string name="setup_ready">Tudo pronto para sair</string>

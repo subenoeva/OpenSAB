@@ -1556,7 +1556,6 @@
     <string name="setup_scene_weather_empty">Ohne Standort keine Vorhersage</string>
     <string name="setup_scene_countdown">Jede Taste am Lenker stoppt ihn</string>
     <string name="setup_sample_message">Halten wir zum Tanken?</string>
-    <string name="setup_sample_turn">Rechts abbiegen</string>
     <string name="setup_sample_street">Hauptstraße</string>
 
     <string name="setup_ready">Alles bereit zur Fahrt</string>

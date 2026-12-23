@@ -1583,7 +1583,6 @@
     <string name="setup_scene_weather_empty">Sin ubicación no hay previsión</string>
     <string name="setup_scene_countdown">Cualquier botón del manillar la para</string>
     <string name="setup_sample_message">¿Paramos a repostar?</string>
-    <string name="setup_sample_turn">Gira a la derecha</string>
     <string name="setup_sample_street">Calle Mayor</string>
 
     <string name="setup_ready">Todo listo para salir</string>

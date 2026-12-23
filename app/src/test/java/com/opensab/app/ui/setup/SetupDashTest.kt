@@ -99,7 +99,7 @@ class SetupDashTest {
         }
     }
 
-    private val samples = DashSamples("Shall we stop for fuel?", "Turn right", "High Street")
+    private val samples = DashSamples("Shall we stop for fuel?", "High Street")
 
     private fun frame(page: DashPage) = frameOf(page, 15, samples, { it.name.take(12) }, { it.name })
 }

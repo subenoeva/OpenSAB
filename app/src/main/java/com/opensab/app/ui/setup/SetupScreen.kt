@@ -540,9 +540,14 @@ private fun SetupStep.summary(state: SetupState, players: List<MediaAppInfo>): S
         SetupStep.CRASH -> when {
             !settings.safety.enabled -> listOf(R.string.setup_sum_crash_off)
             state.sosProblems.isNotEmpty() -> listOf(R.string.setup_sum_crash_unable)
-            else -> return stringResource(R.string.setup_sum_crash_on, settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone })
+            else -> emptyList()
         }
     }.map { stringResource(it) }
-    val player = if (this == SetupStep.MUSIC) players.appNameFor(settings.favoriteMediaPackage) ?: stringResource(R.string.setup_any_player) else null
-    return (listOfNotNull(player) + parts).joinToString(" · ")
+    val named = when {
+        this == SetupStep.MUSIC -> players.appNameFor(settings.favoriteMediaPackage) ?: stringResource(R.string.setup_any_player)
+        this == SetupStep.CRASH && parts.isEmpty() ->
+            stringResource(R.string.setup_sum_crash_on, settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone })
+        else -> null
+    }
+    return (listOfNotNull(named) + parts).joinToString(" · ")
 }

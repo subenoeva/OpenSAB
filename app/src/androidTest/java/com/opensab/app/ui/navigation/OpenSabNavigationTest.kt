@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.BackEventCompat
 import androidx.annotation.StringRes
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -84,6 +85,23 @@ class OpenSabNavigationTest {
     private val closeRiding get() = composeTestRule.onNode(hasContentDescription(text(R.string.riding_close)))
 
     private fun isBarShown() = isShown(text(R.string.tab_settings))
+
+    /** From the scan and from the dashboard, with two quick taps. */
+    @Test
+    fun theLastRideOpensOnceAndBackLeadsToTheLog() = run {
+        for (step in listOf(null, Step.LINK)) {
+            step?.let(::perform)
+            waitFor("Over the pass")
+            composeTestRule.onNode(hasText("Over the pass") and hasClickAction()).performScrollTo().performTouchInput {
+                click()
+                click()
+            }
+            waitFor("Ride last")
+            tap("Leave last")
+            waitFor("Every ride")
+            tap(text(R.string.tab_bike))
+        }
+    }
 
     @Test
     fun losingTheMotorcycleKeepsRidingModeAndLeavingItLandsOnTheScan() = run {

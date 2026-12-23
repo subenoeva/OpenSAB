@@ -3,6 +3,7 @@ package com.opensab.app.ui.settings
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollAction
@@ -113,6 +114,23 @@ class SettingsSafetySectionTest {
                 assertFalse(translated.getString(text), promise in translated.getString(text))
             }
         }
+    }
+
+    /** What keeps the SOS from being sent stays on top, in its own colours. */
+    @Test
+    fun theBatteryNoticeGoesBelowWhatStopsTheSos() {
+        val shown = mutableStateOf(SettingsUiState(settings = AppSettings(safety = CrashAlertSettings(enabled = true)), batteryRestricted = true))
+        composeTestRule.setContent { Column { SafetySection(state = shown.value, onIntent = {}) } }
+
+        val notice = composeTestRule.onNodeWithText(context.getString(R.string.settings_safety_battery_title))
+        val problem = composeTestRule.onNodeWithText(context.getString(R.string.settings_safety_problem_sms))
+        composeTestRule.onNodeWithText(context.getString(R.string.settings_safety_battery_action)).assertIsEnabled()
+        assertTrue(problem.fetchSemanticsNode().positionInRoot.y < notice.fetchSemanticsNode().positionInRoot.y)
+
+        shown.value = shown.value.copy(batteryRestricted = false)
+        notice.assertDoesNotExist()
+        shown.value = SettingsUiState(batteryRestricted = true)
+        notice.assertDoesNotExist()
     }
 
     @Test

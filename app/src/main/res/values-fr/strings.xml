@@ -1204,6 +1204,9 @@
     <string name="settings_safety_location_off">La localisation du téléphone est désactivée. Le SMS n\'indiquerait pas le lieu de la chute.</string>
     <string name="settings_safety_location_approximate">Avec la position approximative, le point peut se trouver à plus d\'un kilomètre de la chute.</string>
     <string name="settings_safety_turn_on_location">Activer la localisation</string>
+    <string name="settings_safety_battery_title">Android pourrait arrêter la détection d\'accident</string>
+    <string name="settings_safety_battery_desc">L\'utilisation de la batterie par OpenSAB est restreinte. Android peut fermer l\'application pendant le trajet, et une chute n\'alerterait alors personne.</string>
+    <string name="settings_safety_battery_action">Lever la restriction</string>
     <string name="settings_safety_test_no_contact">Test non lancé : ajoute d\'abord le téléphone du contact d\'urgence.</string>
     <string name="settings_safety_test_no_sms">Test non lancé : autorise d\'abord OpenSAB à envoyer des SMS.</string>
     <string name="settings_safety_cancel_retry">Échec du SMS. Ne plus réessayer</string>

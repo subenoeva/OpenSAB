@@ -1204,6 +1204,9 @@
     <string name="settings_safety_location_off">La posizione del telefono è disattivata. L\'SMS non includerebbe il luogo della caduta.</string>
     <string name="settings_safety_location_approximate">Con la posizione approssimativa, il punto può essere a più di un chilometro dalla caduta.</string>
     <string name="settings_safety_turn_on_location">Attiva la posizione</string>
+    <string name="settings_safety_battery_title">Android potrebbe fermare il rilevamento incidenti</string>
+    <string name="settings_safety_battery_desc">L\'uso della batteria di OpenSAB è limitato. Android può chiudere l\'app durante il viaggio, e una caduta non avviserebbe nessuno.</string>
+    <string name="settings_safety_battery_action">Rimuovi la limitazione</string>
     <string name="settings_safety_test_no_contact">Prova non avviata: aggiungi prima il telefono del contatto di emergenza.</string>
     <string name="settings_safety_test_no_sms">Prova non avviata: consenti prima a OpenSAB di inviare SMS.</string>
     <string name="settings_safety_cancel_retry">SMS non riuscito. Non riprovare più</string>

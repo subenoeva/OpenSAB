@@ -1231,6 +1231,9 @@
     <string name="settings_safety_location_off">La ubicación del móvil está apagada. El SMS no incluiría el lugar de la caída.</string>
     <string name="settings_safety_location_approximate">Con la ubicación aproximada, el punto puede quedar a más de un kilómetro de la caída.</string>
     <string name="settings_safety_turn_on_location">Encender la ubicación</string>
+    <string name="settings_safety_battery_title">Android podría parar la detección de caídas</string>
+    <string name="settings_safety_battery_desc">OpenSAB tiene la batería restringida. Android puede cerrar la app durante la ruta, y entonces una caída no avisaría a nadie.</string>
+    <string name="settings_safety_battery_action">Quitar la restricción</string>
     <string name="settings_safety_test_no_contact">Prueba no iniciada: añade antes un teléfono de emergencia.</string>
     <string name="settings_safety_test_no_sms">Prueba no iniciada: permite antes que OpenSAB envíe SMS.</string>
     <string name="settings_safety_cancel_retry">El SMS ha fallado. Dejar de intentarlo</string>

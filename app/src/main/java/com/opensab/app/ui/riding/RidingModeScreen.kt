@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +68,8 @@ import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
 import com.opensab.app.ui.common.touchInstant
+import com.opensab.app.ui.dashboard.mirror.answersCall
+import com.opensab.app.ui.dashboard.mirror.drawingFor
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.app.ui.dashboard.mirror.ui
 import com.opensab.cluster.mirror.MirrorAction
@@ -177,7 +180,7 @@ private fun Header(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 modifier = Modifier.widthIn(min = 132.dp).fillMaxHeight(),
                 colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
-                onPress = menu
+                onPress = { _, pressedAt -> menu(pressedAt) }
             )
         }
         if (!titled) Spacer(Modifier.weight(1f)) else Column(modifier = Modifier.weight(1f)) {
@@ -212,7 +215,7 @@ private fun Header(
                 icon = null,
                 modifier = Modifier.widthIn(min = 132.dp).fillMaxHeight(),
                 colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
-                onPress = { onIntent(RidingModeUiIntent.Close) }
+                onPress = { _, _ -> onIntent(RidingModeUiIntent.Close) }
             )
 
             null -> Unit
@@ -263,8 +266,8 @@ private fun LivePage(
     }
     val content = @Composable { modifier: Modifier -> LiveContent(mirror, turned, onTurn = { turned = it }, onIntent, modifier) }
     val controls = @Composable {
-        Pad(layout, padWidth, mirror, severalFingers) { functionId, pressedAt ->
-            onIntent(RidingModeUiIntent.Press(functionId, mirror.renderToken, pressedAt))
+        Pad(layout, padWidth, mirror, severalFingers) { functionId, renderToken, pressedAt ->
+            onIntent(RidingModeUiIntent.Press(functionId, renderToken, pressedAt))
         }
     }
 
@@ -370,7 +373,7 @@ private fun Pad(
     width: Dp,
     mirror: MirrorState.Projecting,
     severalFingers: () -> Boolean,
-    onPress: (functionId: FunctionId, pressedAt: Long) -> Unit
+    onPress: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit
 ) {
     // Another page of the menu starts from its own first buttons.
     var shown by remember(mirror.mount, mirror.popUp?.id, layout.main.size, layout.volumePages.size) {
@@ -404,7 +407,7 @@ private fun PadRow(
     labelled: Boolean,
     mirror: MirrorState.Projecting,
     severalFingers: () -> Boolean,
-    onPress: (functionId: FunctionId, pressedAt: Long) -> Unit,
+    onPress: (functionId: FunctionId, renderToken: Long, pressedAt: Long) -> Unit,
     onTurn: (PadCell) -> Unit
 ) {
     val stacked = padCellWidth(width, cells.size) < StackedWidth * LocalDensity.current.fontScale
@@ -412,12 +415,13 @@ private fun PadRow(
     val ordered = if (labelled) cells.inHandlebarOrder() else cells
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(gap)) {
         ordered.forEach { cell ->
-            // A finger that came down on one target must not act on the one that took its place.
-            key(if (cell is PadCell.Do) mirror.targetOf(cell.action) else cell, cells) {
+            // A finger that came down on one target must not act on the one that took its place. What
+            // answers a call is the same button whatever the pad has beside it by then.
+            key(if (cell is PadCell.Do) mirror.targetOf(cell.action) else cell, cells.takeUnless { cell is PadCell.Do && cell.action.answersCall }) {
                 val modifier = Modifier.weight(cell.weight()).fillMaxHeight()
                 when (cell) {
-                    is PadCell.Do -> ActionButton(cell.action, modifier, labelled, stacked, severalFingers) {
-                        onPress(cell.action.functionId, it)
+                    is PadCell.Do -> ActionButton(cell.action, mirror.renderToken, modifier, labelled, stacked, severalFingers) { drawing, at ->
+                        onPress(cell.action.functionId, drawing, at)
                     }
                     PadCell.More -> TurnButton(R.string.riding_more, Icons.Filled.MoreHoriz, modifier, labelled, stacked) { onTurn(cell) }
                     PadCell.Volume -> TurnButton(R.string.riding_volume, Icons.AutoMirrored.Filled.VolumeUp, modifier, labelled, stacked) { onTurn(cell) }
@@ -447,12 +451,16 @@ private fun PadCell.weight(): Float = when ((this as? PadCell.Do)?.action?.token
 @Composable
 private fun ActionButton(
     action: MirrorAction,
+    renderToken: Long,
     modifier: Modifier,
     labelled: Boolean,
     stacked: Boolean,
     severalFingers: () -> Boolean,
-    onPress: (pressedAt: Long) -> Unit
+    onPress: (renderToken: Long, pressedAt: Long) -> Unit
 ) {
+    val onTouch = { drawing: Long, pressedAt: Long ->
+        onPress(action.drawingFor(touched = drawing, latest = renderToken), pressedAt)
+    }
     val ui = action.token.ui()
     val holdLabels = action.token.holdLabels()
     if (holdLabels != null) {
@@ -461,7 +469,9 @@ private fun ActionButton(
             confirmLabel = stringResource(holdLabels.second),
             icon = ui.icon,
             color = ColorId.NEGATIVE.toComposeColor(),
-            onHeld = onPress,
+            onHeld = onTouch,
+            drawing = renderToken,
+            about = action.subject,
             interrupted = severalFingers,
             showIcon = !(stacked && LocalDensity.current.fontScale > LargeFont),
             modifier = modifier
@@ -483,7 +493,8 @@ private fun ActionButton(
             action.slot == MirrorSlot.PRIMARY -> ButtonDefaults.buttonColors()
             else -> ButtonDefaults.filledTonalButtonColors()
         },
-        onPress = onPress
+        drawing = renderToken,
+        onPress = onTouch
     )
 }
 
@@ -510,7 +521,7 @@ private fun TurnButton(
         labelled = labelled,
         stacked = stacked,
         colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
-        onPress = { onPress() }
+        onPress = { _, _ -> onPress() }
     )
 }
 
@@ -524,9 +535,11 @@ private fun PadButton(
     enabled: Boolean = true,
     labelled: Boolean = true,
     stacked: Boolean = false,
-    onPress: (pressedAt: Long) -> Unit
+    drawing: Long = 0L,
+    onPress: (drawing: Long, pressedAt: Long) -> Unit
 ) {
     val touch = remember { TouchInstant() }
+    SideEffect { touch.drawing = drawing }
     val words = @Composable {
         Text(
             text = label,
@@ -538,7 +551,7 @@ private fun PadButton(
         )
     }
     Button(
-        onClick = { onPress(touch.ofThisClick()) },
+        onClick = { onPress(touch.drawingOfThisClick(), touch.ofThisClick()) },
         modifier = modifier.touchInstant(touch).semantics { contentDescription = description },
         enabled = enabled,
         shape = OpenSabShapes.Card,

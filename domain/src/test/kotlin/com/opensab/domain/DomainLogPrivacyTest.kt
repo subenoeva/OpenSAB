@@ -140,6 +140,7 @@ class DomainLogPrivacyTest {
             PhoneNumber(PHONE, PhoneKind.HOME),
             Contact(1L, NAME, true, listOf(PhoneNumber(PHONE, PhoneKind.HOME))),
             CallInfo(NAME, PHONE),
+            CallInfo(NAME, PHONE).identity,
             call,
             CallNotificationEvent.Removed(PHONE),
             MessageNotificationEvent.Removed(PHONE),

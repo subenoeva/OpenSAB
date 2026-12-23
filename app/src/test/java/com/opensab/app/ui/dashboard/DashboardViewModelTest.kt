@@ -10,6 +10,7 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorState
@@ -21,6 +22,9 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
+import com.opensab.cluster.text.englishClusterText
+import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.music.MusicManager
@@ -365,6 +369,7 @@ class DashboardViewModelTest {
 
         val injected = mutableListOf<FunctionId>()
         val pressedAt = mutableListOf<Long>()
+        val renderTokens = mutableListOf<Long?>()
         var refuse = false
 
         override suspend fun startListening(transport: GattTransport, scope: CoroutineScope) = Unit
@@ -375,6 +380,7 @@ class DashboardViewModelTest {
         override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?, pressedAt: Long): Result<Unit> {
             injected += functionId
             this.pressedAt += pressedAt
+            renderTokens += renderToken
             return if (refuse) {
                 Result.failure(IllegalStateException("The cluster has not granted SAB_MODE"))
             } else {
@@ -491,6 +497,37 @@ class DashboardViewModelTest {
     }
 
 
+    /** Only the engine knows whose call that drawing was, and hanging it up must not depend on the next one. */
+    @Test
+    fun aTapOnACallDrawnAgainIsLeftToTheEngine() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+        val ana = mirror.mountCall()
+        mirror.mountCall()
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.BACK, ana, pressedAt = 7L))
+        runCurrent()
+
+        assertEquals(listOf(FunctionId.BACK), dispatcher.injected)
+        assertEquals(listOf<Long?>(ana), dispatcher.renderTokens)
+    }
+
+    @Test
+    fun aTapOnACallDoesNotReachThePageThatReplacedIt() = runTest {
+        val dispatcher = RecordingMirrorInputDispatcher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
+        val ana = mirror.mountCall()
+        mirror.mountPage()
+
+        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.BACK, ana, pressedAt = 7L))
+        runCurrent()
+
+        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
+    }
+
+
     private fun TestScope.crashController(sms: MockSmsSender) = CrashAlertController(
         alertScope = backgroundScope,
         smsSender = sms,
@@ -583,6 +620,12 @@ class DashboardViewModelTest {
 
         assertEquals(1, sms.sendCount)
     }
+
+    private fun ProjectionMirror.mountCall() = publishPage(
+        CallPageProvider(MutableStateFlow(CallInfo("Ana", "", CallStatus.ACTIVE)), englishClusterText, null, null).mirror(),
+        emptyList(),
+        mount = "call"
+    )
 
     private fun ProjectionMirror.mountPage(
         purpose: MirrorPurpose = MirrorPurpose.Ordinary,

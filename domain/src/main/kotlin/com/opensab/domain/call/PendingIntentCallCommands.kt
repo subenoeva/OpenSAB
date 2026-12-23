@@ -39,6 +39,11 @@ class PendingIntentCallCommands<T : Any>(
 
     override fun disconnect() = fire(hangUpIntent, "disconnect") { fallback?.disconnect() }
 
+    override fun hasSameHandlesAs(other: CallCommands): Boolean =
+        other is PendingIntentCallCommands<*> && handles.any { it != null } && handles == other.handles
+
+    private val handles: List<Any?> get() = listOf(answerIntent, declineIntent, hangUpIntent)
+
     private inline fun fire(intent: T?, name: String, onMissing: () -> Boolean?): Boolean {
         if (intent == null) {
             Log.w("No %s intent on the call notification, falling back", name)

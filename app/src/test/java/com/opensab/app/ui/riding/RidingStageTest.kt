@@ -1,6 +1,7 @@
 package com.opensab.app.ui.riding
 
 import com.opensab.app.ui.dashboard.mirror.actionOn
+import com.opensab.app.ui.dashboard.mirror.drawingFor
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -213,6 +214,20 @@ class RidingStageTest {
         val far = MirrorContent.Navigation(ManeuverType.TURN_LEFT, "300 m", "Turn left", "Main Street", null)
 
         assertEquals(live(open, content = far).targetOf(open), live(open, content = far.copy(distance = "290 m")).targetOf(open))
+    }
+
+    /** The touch names the drawing it was made on, and the engine knows whose call that was. */
+    @Test
+    fun `what answers a call keeps the touch when another comes in or it is answered`() {
+        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT, subject = "Ana")
+        val reject = hangUp.copy(token = MirrorActionToken.REJECT_CALL, subject = "Luis")
+        val answer = MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Ana")
+
+        assertEquals(live(hangUp).targetOf(hangUp), live(reject).targetOf(reject))
+        assertNotEquals(live(hangUp).targetOf(hangUp), live(hangUp, mount = "another page").targetOf(hangUp))
+        assertNotEquals(live(answer).targetOf(answer), live(hangUp).targetOf(hangUp))
+        assertEquals(listOf(1L, 1L), listOf(hangUp, answer).map { it.drawingFor(touched = 1, latest = 2) })
+        assertEquals(2L, open.drawingFor(touched = 1, latest = 2))
     }
 
     /** Two messages can read the same, and so can two pages. */

@@ -501,7 +501,7 @@
     <string name="mirror_action_dismiss">Dispensar</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Carrega no botão direcional do guiador: já o libertou noutras vezes, e dispensa o aviso se o painel estiver a mostrar algum. Depois, pede-o de novo.</string>
+    <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Se estiver a mostrar um aviso, carrega no botão direcional do guiador para o dispensar e pede o ecrã de novo.</string>
     <string name="mirror_state_refused_body">O painel não aceitou o pedido e mantém o seu ecrã. Se estiver a mostrar um aviso, carrega no botão direcional do guiador para o dispensar e pede o ecrã de novo.</string>
     <string name="mirror_state_unanswered_body">O painel não respondeu. Podes pedir o ecrã de novo.</string>
     <string name="mirror_state_request_handover">Ficar com o ecrã</string>
@@ -525,8 +525,9 @@
     <string name="riding_connecting_title">A ligar…</string>
     <string name="riding_connecting_body">O menu abre assim que a mota estiver pronta.</string>
     <string name="riding_dash_screen_title">O painel está a mostrar o seu próprio ecrã</string>
-    <string name="riding_dash_screen_body">Pede o ecrã para usar o menu do OpenSAB aqui e no guiador.</string>
+    <string name="riding_dash_screen_body">Pede o ecrã para usar aqui o menu do OpenSAB.</string>
     <string name="riding_waiting_body">O menu abre quando o painel cede o ecrã.</string>
+    <string name="riding_dash_from_handlebar">Ou mantém premida a direita no guiador durante alguns segundos para entrar no OpenSAB</string>
     <string name="riding_dash_unconfirmed">O painel não confirmou que está a mostrar este menu</string>
     <string name="riding_dash_behind">O painel pode ainda estar a mostrar a página anterior</string>
     <string name="riding_arrival">Chegada %1$s</string>

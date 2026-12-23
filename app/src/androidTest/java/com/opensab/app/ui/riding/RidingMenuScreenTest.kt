@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.DpSize
@@ -221,6 +222,35 @@ class RidingMenuScreenTest {
         waitOutAHold()
 
         assertEquals(emptyList<RidingMenuUiIntent>(), intents)
+    }
+
+    /** Asking from the phone is not always enough, and the motorcycle has a way in of its own. */
+    @Test
+    fun whileTheDashKeepsItsScreenItAlsoSaysTheWayInFromTheHandlebar() {
+        val keeps = listOf(
+            RidingStage.DashKeepsScreen(overdue = false), RidingStage.DashKeepsScreen(overdue = true),
+            RidingStage.DashKeepsScreen(overdue = false, refused = true), RidingStage.DashKeepsScreen(overdue = false, unanswered = true),
+        )
+        show(RidingMenuUiState(keeps.first()))
+        val hint = composeTestRule.onNodeWithText(text(R.string.riding_dash_from_handlebar))
+        val ask = composeTestRule.onNodeWithText(text(R.string.mirror_state_request_handover))
+        for ((width, height, scale) in listOf(Triple(412, 700, 1f), Triple(720, 340, 1f), Triple(360, 560, 1f), Triple(412, 700, 2f), Triple(720, 340, 2f))) {
+            size = DpSize(width.dp, height.dp)
+            fontScale = scale
+            for (stage in keeps + RidingStage.WaitingForDash) {
+                val here = "$stage at $width x $height, font $scale"
+                state = RidingMenuUiState(stage)
+                composeTestRule.waitForIdle()
+                if (stage != RidingStage.WaitingForDash) {
+                    val button = ask.assertIsDisplayed().assertHeightIsAtLeast(92.dp).getUnclippedBoundsInRoot()
+                    assertTrue("$here: $button", button.bottom <= height.dp)
+                }
+                if (scale > 1f && width > height) hint.performScrollTo()
+                assertTrue(here, hint.isDisplayed())
+            }
+        }
+        state = RidingMenuUiState(RidingStage.Connecting)
+        hint.assertDoesNotExist()
     }
 
     @Test

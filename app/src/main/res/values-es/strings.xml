@@ -504,7 +504,7 @@
     <string name="mirror_action_dismiss">Descartar</string>
 
     <!-- Espejo del cuadro: la pantalla que retiene el cuadro y sus iconos de estado -->
-    <string name="mirror_state_grant_overdue_body">El cuadro no ha cedido su pantalla. Pulsa la cruceta del manillar: eso la ha liberado otras veces, y descarta el aviso si el cuadro está mostrando uno. Después, pídela de nuevo.</string>
+    <string name="mirror_state_grant_overdue_body">El cuadro no ha cedido su pantalla. Si está mostrando un aviso, pulsa la cruceta del manillar para quitarlo y vuelve a pedirla.</string>
     <string name="mirror_state_refused_body">El cuadro no ha aceptado la petición y sigue con su pantalla. Si está mostrando un aviso, pulsa la cruceta del manillar para quitarlo y vuelve a pedirla.</string>
     <string name="mirror_state_unanswered_body">El cuadro no ha respondido. Puedes volver a pedir la pantalla.</string>
     <string name="mirror_state_request_handover">Tomar la pantalla</string>
@@ -528,8 +528,9 @@
     <string name="riding_connecting_title">Conectando…</string>
     <string name="riding_connecting_body">El menú se abrirá en cuanto la moto esté lista.</string>
     <string name="riding_dash_screen_title">El cuadro está mostrando su propia pantalla</string>
-    <string name="riding_dash_screen_body">Pide la pantalla para usar el menú de OpenSAB desde aquí y desde la cruceta.</string>
+    <string name="riding_dash_screen_body">Pide la pantalla para usar aquí el menú de OpenSAB.</string>
     <string name="riding_waiting_body">El menú se abre cuando el cuadro cede su pantalla.</string>
+    <string name="riding_dash_from_handlebar">O mantén pulsada la derecha en el manillar unos segundos para entrar en OpenSAB</string>
     <string name="riding_dash_unconfirmed">El cuadro no ha confirmado que esté mostrando este menú</string>
     <string name="riding_dash_behind">Puede que el cuadro siga mostrando la página anterior</string>
     <string name="riding_arrival">Llegada %1$s</string>

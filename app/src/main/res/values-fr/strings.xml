@@ -501,7 +501,7 @@
     <string name="mirror_action_dismiss">Ignorer</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">Le tableau de bord n\'a pas cédé son écran. Appuie sur la croix directionnelle au guidon : cela l\'a déjà débloqué, et cela efface l\'avertissement si le tableau de bord en affiche un. Redemande-le ensuite.</string>
+    <string name="mirror_state_grant_overdue_body">Le tableau de bord n\'a pas cédé son écran. S\'il affiche un avertissement, appuie sur la croix directionnelle au guidon pour l\'effacer, puis redemande l\'écran.</string>
     <string name="mirror_state_refused_body">Le tableau de bord n\'a pas accepté la demande et garde son écran. S\'il affiche un avertissement, appuie sur la croix directionnelle au guidon pour l\'effacer, puis redemande l\'écran.</string>
     <string name="mirror_state_unanswered_body">Le tableau de bord n\'a pas répondu. Tu peux redemander l\'écran.</string>
     <string name="mirror_state_request_handover">Prendre l\'écran</string>
@@ -525,8 +525,9 @@
     <string name="riding_connecting_title">Connexion…</string>
     <string name="riding_connecting_body">Le menu s\'ouvrira dès que la moto sera prête.</string>
     <string name="riding_dash_screen_title">Le tableau de bord affiche son propre écran</string>
-    <string name="riding_dash_screen_body">Demande l\'écran pour utiliser le menu OpenSAB d\'ici et au guidon.</string>
+    <string name="riding_dash_screen_body">Demande l\'écran pour utiliser le menu OpenSAB ici.</string>
     <string name="riding_waiting_body">Le menu s\'ouvre quand le tableau de bord cède son écran.</string>
+    <string name="riding_dash_from_handlebar">Ou maintiens la droite enfoncée au guidon quelques secondes pour entrer dans OpenSAB</string>
     <string name="riding_dash_unconfirmed">Le tableau de bord n\'a pas confirmé qu\'il affiche ce menu</string>
     <string name="riding_dash_behind">Le tableau de bord affiche peut-être encore la page précédente</string>
     <string name="riding_arrival">Arrivée %1$s</string>

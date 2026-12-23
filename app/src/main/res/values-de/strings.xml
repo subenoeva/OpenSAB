@@ -501,7 +501,7 @@
     <string name="mirror_action_dismiss">Verwerfen</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Drück das Steuerkreuz am Lenker: Das hat es schon öfter freigegeben und blendet eine Warnung aus, falls das Cockpit gerade eine zeigt. Fordere das Display danach neu an.</string>
+    <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Falls es eine Warnung zeigt, blende sie mit dem Steuerkreuz am Lenker aus und fordere das Display neu an.</string>
     <string name="mirror_state_refused_body">Das Cockpit hat die Anfrage nicht angenommen und behält seine Anzeige. Falls es eine Warnung zeigt, blende sie mit dem Steuerkreuz am Lenker aus und fordere das Display neu an.</string>
     <string name="mirror_state_unanswered_body">Das Cockpit hat nicht geantwortet. Du kannst das Display neu anfordern.</string>
     <string name="mirror_state_request_handover">Display übernehmen</string>
@@ -525,8 +525,9 @@
     <string name="riding_connecting_title">Verbinden…</string>
     <string name="riding_connecting_body">Das Menü öffnet sich, sobald das Motorrad bereit ist.</string>
     <string name="riding_dash_screen_title">Das Cockpit zeigt seine eigene Anzeige</string>
-    <string name="riding_dash_screen_body">Fordere das Display an, um das OpenSAB-Menü hier und am Lenker zu bedienen.</string>
+    <string name="riding_dash_screen_body">Fordere das Display an, um das OpenSAB-Menü hier zu bedienen.</string>
     <string name="riding_waiting_body">Das Menü öffnet sich, wenn das Cockpit sein Display übergibt.</string>
+    <string name="riding_dash_from_handlebar">Oder halte am Lenker einige Sekunden rechts gedrückt, um OpenSAB zu öffnen</string>
     <string name="riding_dash_unconfirmed">Das Cockpit hat nicht bestätigt, dass es dieses Menü zeigt</string>
     <string name="riding_dash_behind">Das Cockpit zeigt vielleicht noch die vorige Seite</string>
     <string name="riding_arrival">Ankunft %1$s</string>

@@ -503,7 +503,7 @@
     <string name="mirror_action_dismiss">Dismiss</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. Press the d-pad on the handlebar: that has released it before, and it dismisses a warning if the cluster is showing one. Then ask again.</string>
+    <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. If it is showing a warning, press the d-pad on the handlebar to dismiss it, then ask again.</string>
     <string name="mirror_state_refused_body">The dash did not accept the request and keeps its own screen. If it is showing a warning, press the d-pad on the handlebar to dismiss it, then ask again.</string>
     <string name="mirror_state_unanswered_body">The dash has not answered. You can ask for the screen again.</string>
     <string name="mirror_state_request_handover">Take the screen</string>
@@ -527,8 +527,9 @@
     <string name="riding_connecting_title">Connecting…</string>
     <string name="riding_connecting_body">The menu will open as soon as the motorcycle is ready.</string>
     <string name="riding_dash_screen_title">The dash is showing its own screen</string>
-    <string name="riding_dash_screen_body">Ask for the screen to use the OpenSAB menu from here and from the handlebar.</string>
+    <string name="riding_dash_screen_body">Ask for the screen to use the OpenSAB menu here.</string>
     <string name="riding_waiting_body">The menu opens when the dash hands over its screen.</string>
+    <string name="riding_dash_from_handlebar">Or hold right on the handlebar for a few seconds to enter OpenSAB</string>
     <string name="riding_dash_unconfirmed">The dash has not confirmed it is showing this menu</string>
     <string name="riding_dash_behind">The dash may still be showing the previous page</string>
     <string name="riding_arrival">Arrival %1$s</string>

@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ArrowCircleRight
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
@@ -153,11 +154,12 @@ fun RidingMenuScreen(
                                     else -> R.string.riding_dash_screen_body
                                 },
                                 action = R.string.mirror_state_request_handover,
-                                onAction = onRequestHandover
+                                onAction = onRequestHandover,
+                                handlebar = R.string.riding_dash_from_handlebar
                             )
 
                             RidingStage.WaitingForDash ->
-                                Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body)
+                                Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body, handlebar = R.string.riding_dash_from_handlebar)
 
                             // The page of a crash alert, which SosEmergencyOverlay covers while it lasts.
                             is RidingStage.Live -> Unit
@@ -590,14 +592,29 @@ private fun PadButton(
     }
 }
 
-/** Every state without a page: what is happening, in one sentence, and the way on if there is one. */
+/**
+ * Every state without a page: what is happening, in one sentence, and the way on if there is one.
+ * [handlebar] is the way there is on the motorcycle itself, next to the button and after it.
+ */
 @Composable
 private fun Notice(
     @StringRes title: Int,
     @StringRes body: Int,
     @StringRes action: Int? = null,
-    onAction: () -> Unit = {}
-) {
+    onAction: () -> Unit = {},
+    @StringRes handlebar: Int? = null
+) = BoxWithConstraints {
+    val wide = maxWidth > maxHeight
+    // Low and in large letters there is no room for both, and the button is the one that stays put.
+    val scrolls = wide && LocalDensity.current.fontScale > LargeFont
+    val hint = @Composable { modifier: Modifier -> if (handlebar != null) HandlebarHint(handlebar, modifier) }
+    val button = @Composable { modifier: Modifier ->
+        if (action != null) {
+            Button(onClick = onAction, shape = OpenSabShapes.Card, modifier = modifier.heightIn(min = 92.dp)) {
+                Text(stringResource(action), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
     Column {
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
@@ -616,16 +633,31 @@ private fun Notice(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            if (scrolls) hint(Modifier.fillMaxWidth())
         }
-        if (action != null) {
-            Button(
-                onClick = onAction,
-                shape = OpenSabShapes.Card,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 92.dp)
-            ) {
-                Text(stringResource(action), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (wide && !scrolls && action != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PaneGap)) {
+                button(Modifier.weight(1f))
+                hint(Modifier.weight(1f))
             }
+        } else {
+            button(Modifier.fillMaxWidth())
+            if (!scrolls) hint(Modifier.fillMaxWidth().padding(vertical = 12.dp))
         }
+    }
+}
+
+/** The arrow is the button on the handlebar, which is on the right in every language. */
+@Composable
+private fun HandlebarHint(@StringRes text: Int, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(
+            imageVector = Icons.Filled.ArrowCircleRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(48.dp)
+        )
+        Text(stringResource(text), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
     }
 }
 

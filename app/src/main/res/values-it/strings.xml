@@ -501,7 +501,7 @@
     <string name="mirror_action_dismiss">Ignora</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Premi la croce direzionale sul manubrio: altre volte lo ha sbloccato, e chiude l\'avviso se il cruscotto ne sta mostrando uno. Poi richiedilo di nuovo.</string>
+    <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Se sta mostrando un avviso, premi la croce direzionale sul manubrio per chiuderlo, poi richiedi di nuovo lo schermo.</string>
     <string name="mirror_state_refused_body">Il cruscotto non ha accettato la richiesta e mantiene la sua schermata. Se sta mostrando un avviso, premi la croce direzionale sul manubrio per chiuderlo, poi richiedi di nuovo lo schermo.</string>
     <string name="mirror_state_unanswered_body">Il cruscotto non ha risposto. Puoi richiedere di nuovo lo schermo.</string>
     <string name="mirror_state_request_handover">Prendi lo schermo</string>
@@ -525,8 +525,9 @@
     <string name="riding_connecting_title">Connessione…</string>
     <string name="riding_connecting_body">Il menu si aprirà appena la moto sarà pronta.</string>
     <string name="riding_dash_screen_title">Il cruscotto mostra la propria schermata</string>
-    <string name="riding_dash_screen_body">Richiedi lo schermo per usare il menu di OpenSAB da qui e dal manubrio.</string>
+    <string name="riding_dash_screen_body">Richiedi lo schermo per usare qui il menu di OpenSAB.</string>
     <string name="riding_waiting_body">Il menu si apre quando il cruscotto cede lo schermo.</string>
+    <string name="riding_dash_from_handlebar">Oppure tieni premuta la destra sul manubrio per qualche secondo per entrare in OpenSAB</string>
     <string name="riding_dash_unconfirmed">Il cruscotto non ha confermato che sta mostrando questo menu</string>
     <string name="riding_dash_behind">Il cruscotto potrebbe mostrare ancora la pagina precedente</string>
     <string name="riding_arrival">Arrivo %1$s</string>

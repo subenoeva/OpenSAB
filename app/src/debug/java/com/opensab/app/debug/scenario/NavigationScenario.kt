@@ -31,8 +31,11 @@ import com.opensab.app.ui.navigation.TabBadges
 import com.opensab.app.ui.navigation.TabsDisplay
 import com.opensab.app.ui.navigation.rememberAppNavigator
 import com.opensab.app.ui.preview.PreviewMockData
+import com.opensab.app.ui.rides.LastRide
+import com.opensab.app.ui.rides.LastRideCard
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.rides.PreciseLocationNotice
+import com.opensab.app.ui.rides.RidesPreviewData
 import com.opensab.app.ui.riding.RidingModeScreen
 import com.opensab.app.ui.riding.RidingModeUiEvent
 import com.opensab.app.ui.riding.RidingModeViewModel
@@ -54,6 +57,7 @@ import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.InMemoryGarageSecretStore
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
+import com.opensab.domain.settings.RideDistanceUnit
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
@@ -167,8 +171,10 @@ fun NavigationScenarioHost(scenario: NavigationScenario, exit: () -> Unit) {
     }
 }
 
+private val LAST_RIDE = LastRide(RidesPreviewData.ride("last", daysAgo = 0, km = 84.2, title = "Over the pass"), RideDistanceUnit.KILOMETERS)
+
 private fun screens(scenario: NavigationScenario, navigator: AppNavigator): (AppRoute) -> NavEntry<AppRoute> = entryProvider {
-    entry<AppRoute.Scan> { VehicleScanScreen(VehicleScanUiState(), onIntent = {}) }
+    entry<AppRoute.Scan> { VehicleScanScreen(VehicleScanUiState(), onIntent = {}, lastRide = { LastRideCard(LAST_RIDE, navigator::openLastRide) }) }
     entry<AppRoute.Dashboard> {
         DashboardLiveScreen(
             state = DashboardUiState(
@@ -176,6 +182,7 @@ private fun screens(scenario: NavigationScenario, navigator: AppNavigator): (App
                 activeVehicle = PreviewMockData.sampleVehicle1,
             ),
             onIntent = { if (it == DashboardUiIntent.OpenRidingMode) navigator.openRiding() },
+            lastRide = { LastRideCard(LAST_RIDE, navigator::openLastRide) },
         )
     }
     entry<AppRoute.RidingMode> {

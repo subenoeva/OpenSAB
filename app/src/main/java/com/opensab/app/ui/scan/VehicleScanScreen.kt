@@ -60,6 +60,8 @@ fun VehicleScanScreen(
     modifier: Modifier = Modifier,
     /** Self-updater banner, shown only when an update is actionable and not connected to the bike. */
     updateBanner: @Composable () -> Unit = {},
+    /** The last ride of the log, after the motorcycles. Null leaves no room for it. */
+    lastRide: (@Composable () -> Unit)? = null,
 ) {
     // The rider grants it on the permissions screen or in Android's settings, so coming back to
     // the foreground is the one reliable moment to read it again.
@@ -213,6 +215,8 @@ fun VehicleScanScreen(
                         )
                     }
                 }
+
+                if (lastRide != null) item { lastRide() }
             }
         }
     }

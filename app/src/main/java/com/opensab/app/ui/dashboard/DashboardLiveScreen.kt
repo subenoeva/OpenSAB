@@ -54,6 +54,7 @@ fun DashboardLiveScreen(
     /** Self-updater banner, never shown while actively connected to the motorcycle. */
     updateBanner: @Composable () -> Unit = {},
     offersRidingMode: Boolean = RidingModeAccess.isOffered,
+    lastRide: @Composable () -> Unit = {},
 ) {
     // The rider grants it on the permissions screen or in Android's settings, so coming back to
     // the foreground is the one reliable moment to read it again.
@@ -88,11 +89,12 @@ fun DashboardLiveScreen(
                         About(state, onIntent, rideChip, updateBanner)
                         garage()
                     }
-                    Stack(Modifier.weight(0.54f)) { Now(state, onIntent, offersRidingMode) }
+                    Stack(Modifier.weight(0.54f)) { Now(state, onIntent, offersRidingMode); lastRide() }
                 } else {
                     Stack(Modifier.weight(1f)) {
                         About(state, onIntent, rideChip, updateBanner)
                         Now(state, onIntent, offersRidingMode)
+                        lastRide()
                         garage()
                     }
                 }

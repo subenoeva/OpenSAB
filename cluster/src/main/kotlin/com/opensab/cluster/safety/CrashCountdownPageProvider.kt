@@ -11,9 +11,8 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
-import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
-import com.opensab.logging.Log
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
@@ -29,28 +28,30 @@ import kotlinx.coroutines.flow.Flow
  */
 class CrashCountdownPageProvider(
     private val controller: CrashAlertController,
-    /** No default: one would be an alert in English because the graph forgot. */
-    private val copy: ClusterTextResolver,
+    /** Words in memory: nothing the draw waits for, and nothing that can fail in it. */
+    private val copy: ReadyClusterText,
 ) : PageProvider {
 
     override val name: String = "CrashCountdownPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
-    override val invalidations: Flow<Unit> = redrawOn(controller.alert)
+    override val invalidations: Flow<Unit> = redrawOn(controller.alert, copy.words)
+
+    override val isOver: Boolean get() = controller.alert.value.state is CrashAlertState.Idle
 
     override fun render(requestId: Int): ProjectionFrame.LiveScreen = frameOf(requestId, controller.alert.value.state)
 
     internal fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {
         val sending = current is CrashAlertState.SosSending
         val (line1, line2) = when (current) {
-            is CrashAlertState.Countdown -> say(ClusterToken.CRASH_CANCEL) to "${current.secondsRemaining}s"
-            CrashAlertState.SosSending -> say(ClusterToken.CRASH_SENDING) to ""
-            is CrashAlertState.SosSent -> say(ClusterToken.CRASH_SENT) to if (current.isSimulation) say(ClusterToken.CRASH_TEST) else "OK"
-            CrashAlertState.SosFailed -> say(ClusterToken.CRASH_FAILED) to ""
-            CrashAlertState.SosRetryPending -> say(ClusterToken.CRASH_FAILED) to say(ClusterToken.CRASH_RETRYING)
-            CrashAlertState.SosUnconfirmed -> say(ClusterToken.CRASH_UNCONFIRMED) to ""
-            CrashAlertState.Idle -> say(ClusterToken.CRASH_CANCEL) to ""
+            is CrashAlertState.Countdown -> copy.resolve(ClusterToken.CRASH_CANCEL) to "${current.secondsRemaining}s"
+            CrashAlertState.SosSending -> copy.resolve(ClusterToken.CRASH_SENDING) to ""
+            is CrashAlertState.SosSent -> copy.resolve(ClusterToken.CRASH_SENT) to if (current.isSimulation) copy.resolve(ClusterToken.CRASH_TEST) else "OK"
+            CrashAlertState.SosFailed -> copy.resolve(ClusterToken.CRASH_FAILED) to ""
+            CrashAlertState.SosRetryPending -> copy.resolve(ClusterToken.CRASH_FAILED) to copy.resolve(ClusterToken.CRASH_RETRYING)
+            CrashAlertState.SosUnconfirmed -> copy.resolve(ClusterToken.CRASH_UNCONFIRMED) to ""
+            CrashAlertState.Idle -> copy.resolve(ClusterToken.CRASH_CANCEL) to ""
         }
 
         return ProjectionFrame.LiveScreen(
@@ -77,27 +78,6 @@ class CrashCountdownPageProvider(
             contentTextLine2 = line2,
             contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.PURE_WHITE else null,
         )
-    }
-
-    /** In English rather than not at all: a missing text must not cost the rider the page that cancels. */
-    private fun say(line: ClusterToken): String {
-        val text = try {
-            copy.resolve(line)
-        } catch (failure: RuntimeException) {
-            Log.w(failure, "The alert has no words for %s and says it in English", line)
-            ""
-        }
-        return text.ifBlank {
-            when (line) {
-                ClusterToken.CRASH_SENDING -> "Sending SOS"
-                ClusterToken.CRASH_SENT -> "SOS Sent"
-                ClusterToken.CRASH_FAILED -> "SOS Failed"
-                ClusterToken.CRASH_RETRYING -> "Retrying"
-                ClusterToken.CRASH_UNCONFIRMED -> "SOS Sent?"
-                ClusterToken.CRASH_TEST -> "Test"
-                else -> "Crash? Cancel"
-            }
-        }
     }
 
     override fun mirror(): MirrorPage {

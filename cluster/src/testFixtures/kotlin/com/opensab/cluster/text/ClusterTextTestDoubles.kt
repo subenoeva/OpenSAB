@@ -1,6 +1,8 @@
 package com.opensab.cluster.text
 
 import com.opensab.domain.weather.WmoCaption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 /**
  * Stable English stand-ins for tests that assert on real words — one of them as **bytes**, because
@@ -14,6 +16,9 @@ import com.opensab.domain.weather.WmoCaption
  * the engine must not compile here either.
  */
 val englishClusterText = ClusterTextResolver { it.inEnglish() }
+
+/** The words kept ready, with nobody reading them: they stay in English. */
+val englishReadyText = ReadyClusterText(englishClusterText, CoroutineScope(Job().apply { cancel() }))
 
 /** The caption half of the same stand-in, for the one page that paints a forecast. */
 val englishWeatherCaptions = WeatherCaptionResolver { it.inEnglish() }

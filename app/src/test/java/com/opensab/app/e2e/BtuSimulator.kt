@@ -123,6 +123,22 @@ class BtuSimulator(
     /** Simulated time between accepting a projection write and returning its Receipt. */
     var projectionReceiptDelayMs: Long = 0
 
+    /**
+     * A page arriving sooner than this after the one before is acknowledged and never painted. Zero, the
+     * default, paints everything. That a real dash acknowledges pages it does not paint has been seen at
+     * ten a second; which ones it drops is a guess, and this is the worst case.
+     */
+    var unpaintedWithinMs: Long = 0
+
+    /** The clock [unpaintedWithinMs] is measured on. */
+    var clockMillis: () -> Long = { 0L }
+
+    private var lastBaseFrameAt: Long? = null
+
+    /** The page the rider is looking at, which is not always the last one that was acknowledged. */
+    var painted: WireFrame? = null
+        private set
+
     /** Status the BTU answers with. Override to reject a frame, optionally at an offset. */
     var receiptStatusFor: (WireFrame) -> Int = { ReceiptStatus.SUCCESS.code }
 
@@ -257,6 +273,7 @@ class BtuSimulator(
         val requestId = if (payload.size > 1) payload[1].toInt() and 0xFF else 0
         val frame = WireFrame(commandId, requestId, payload.clone())
         synchronized(_frames) { _frames += frame }
+        if (commandId == CommandId.MYSTERY_BOX.value) paint(frame)
 
         if (echoHuModeOnSabModeRequest && commandId == CommandId.REQUEST_SAB_MODE.value) {
             notifyFunction(FunctionId.MODE_HU.value)
@@ -275,6 +292,13 @@ class BtuSimulator(
             SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
             receipt
         )
+    }
+
+    private fun paint(frame: WireFrame) {
+        val now = clockMillis()
+        val previous = lastBaseFrameAt
+        lastBaseFrameAt = now
+        if (previous == null || now - previous >= unpaintedWithinMs) painted = frame
     }
 
     private suspend fun notifyFunction(code: Int) {

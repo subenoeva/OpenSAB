@@ -13,6 +13,7 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -121,7 +122,7 @@ class SensitiveTouchTest {
         for (simulation in listOf(true, false)) for (key in pressable) {
             val crash = crash()
             crash.startCountdown(isSimulation = simulation)
-            val rig = showing(CrashInterruptSource(crash, englishClusterText))
+            val rig = showing(CrashInterruptSource(crash, englishReadyText))
 
             rig.touch(key)
             rig.touchWithoutFrame(key)
@@ -137,7 +138,7 @@ class SensitiveTouchTest {
         for (key in pressable) {
             val crash = crash()
             crash.startCountdown()
-            val rig = showing(CrashInterruptSource(crash, englishClusterText))
+            val rig = showing(CrashInterruptSource(crash, englishReadyText))
 
             rig.handlebar(key)
 
@@ -150,7 +151,7 @@ class SensitiveTouchTest {
     fun `a touch does not open the garage and the handlebar does`() = runTest {
         val opened = mutableListOf<String>()
         val controller = garage(opened)
-        val rig = showing(GaragePromptPageProvider(controller, englishClusterText))
+        val rig = showing(GaragePromptPageProvider(controller, englishReadyText))
 
         rig.touch(FunctionId.SELECT)
         assertEquals(emptyList<String>(), opened)
@@ -177,7 +178,7 @@ class SensitiveTouchTest {
     @Test
     fun `a touch still dismisses the garage prompt`() = runTest {
         val controller = garage(mutableListOf())
-        val rig = showing(GaragePromptPageProvider(controller, englishClusterText))
+        val rig = showing(GaragePromptPageProvider(controller, englishReadyText))
 
         rig.touch(FunctionId.BACK)
 
@@ -187,7 +188,7 @@ class SensitiveTouchTest {
     @Test
     fun `the crash page says what its action is for`() = runTest {
         val crash = crash()
-        val page = CrashCountdownPageProvider(crash, englishClusterText)
+        val page = CrashCountdownPageProvider(crash, englishReadyText)
         crash.startCountdown()
 
         val action = page.mirror().actions.single()

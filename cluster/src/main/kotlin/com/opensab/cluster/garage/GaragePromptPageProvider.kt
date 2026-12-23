@@ -12,8 +12,8 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
-import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -29,15 +29,18 @@ import kotlinx.coroutines.flow.Flow
  */
 class GaragePromptPageProvider(
     private val controller: GaragePromptController,
-    /** No default: one would be a page painting English because the graph forgot. */
-    private val copy: ClusterTextResolver,
+    /**
+     * Words in memory, which change only together with a redraw: a SELECT is held against what the page
+     * says now, and a language read at that moment would never match what the rider was reading.
+     */
+    private val copy: ReadyClusterText,
 ) : PageProvider {
 
     override val name: String = "GaragePromptPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
-    override val invalidations: Flow<Unit> = redrawOn(controller.activePrompt)
+    override val invalidations: Flow<Unit> = redrawOn(controller.activePrompt, copy.words)
 
     override fun render(requestId: Int): ProjectionFrame {
         val state = controller.activePrompt.value

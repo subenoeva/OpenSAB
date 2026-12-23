@@ -1,7 +1,8 @@
 package com.opensab.cluster.garage
 
 import com.opensab.cluster.NavigationAction
-import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.ReadyClusterText
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
@@ -112,7 +113,8 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller, copy = { "[$it]" })
+        val page = GaragePromptPageProvider(controller, ReadyClusterText({ "[$it]" }, backgroundScope))
+        runCurrent()
         fun lines() = (page.render(1) as ProjectionFrame.LiveScreen).let { listOf(it.headerText, it.contentTextLine2) }
 
         controller.present(action)
@@ -132,7 +134,7 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller, englishClusterText)
+        val page = GaragePromptPageProvider(controller, englishReadyText)
 
         controller.present(action)
         val waitingFrame = page.render(1) as ProjectionFrame.LiveScreen
@@ -349,7 +351,7 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller, englishClusterText)
+        val page = GaragePromptPageProvider(controller, englishReadyText)
         controller.present(action)
 
         advanceTimeBy(89_000L)
@@ -430,7 +432,7 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller, englishClusterText)
+        val page = GaragePromptPageProvider(controller, englishReadyText)
         controller.present(action)
         controller.confirm()
         runCurrent()

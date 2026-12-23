@@ -4,7 +4,7 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.ProjectionMirror
-import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSender
@@ -56,7 +56,7 @@ class CrashOffScreenPressTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(projector),
             projectionMirror = ProjectionMirror(),
-            interruptSource = CrashInterruptSource(controller, englishClusterText),
+            interruptSource = CrashInterruptSource(controller, englishReadyText),
             pageVoice = null,
             cuePlayer = MockCuePlayer(),
         ).apply { start(input, scope) }

@@ -2,7 +2,7 @@ package com.opensab.cluster.garage
 
 import com.opensab.cluster.InterruptSource
 import com.opensab.cluster.PageProvider
-import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ReadyClusterText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.map
  */
 class GarageInterruptSource(
     private val controller: GaragePromptController,
-    copy: ClusterTextResolver,
+    copy: ReadyClusterText,
     pageFactory: () -> PageProvider = { GaragePromptPageProvider(controller, copy) },
 ) : InterruptSource {
 

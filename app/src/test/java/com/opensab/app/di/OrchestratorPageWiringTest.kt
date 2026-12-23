@@ -1,6 +1,6 @@
 package com.opensab.app.di
 
-import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishReadyText
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.cluster.DefaultPageProviderFactory
@@ -176,8 +176,8 @@ class OrchestratorPageWiringTest {
             pageVoice = PageVoice({ "" }, MockSpeechSynthesizer(), sessionScope = scope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
             cuePlayer = NoCuePlayer,
             pageFactory = pageFactory,
-            crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashController, englishClusterText),
-            garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garageController, englishClusterText),
+            crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashController, englishReadyText),
+            garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garageController, englishReadyText),
         )
 
         init {

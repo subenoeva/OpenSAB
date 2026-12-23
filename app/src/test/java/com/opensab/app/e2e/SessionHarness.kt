@@ -42,6 +42,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishWeatherCaptions
@@ -389,6 +390,9 @@ class SessionHarness(
 
     val garagePromptController = com.opensab.cluster.garage.GaragePromptController(garageGate)
 
+    /** A change of language reaches it with `refresh()`, which is what the application does. */
+    val readyText = ReadyClusterText(clusterResolver, sessionScope)
+
     val engine: BaseStateManager = OrchestratorModule.provideBaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -398,8 +402,8 @@ class SessionHarness(
         pageVoice = PageVoice(speechResolver, spoken, sessionScope = sessionScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
         cuePlayer = wrappedCuePlayer,
         pageFactory = pageFactory,
-        crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, clusterResolver),
-        garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, clusterResolver),
+        crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
+        garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)

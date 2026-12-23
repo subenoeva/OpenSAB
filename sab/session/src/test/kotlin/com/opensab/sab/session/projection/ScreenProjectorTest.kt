@@ -6,6 +6,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.projection.ActiveIndicator
+import com.opensab.sab.protocol.projection.CommandId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.ble.GattTransport
@@ -75,6 +76,111 @@ class ScreenProjectorTest {
         assertTrue("requestId=12" in lines.single { it.startsWith("Cancelled in queue ") })
         assertTrue("requestId=10" in lines.single { it.startsWith("Writing to wire ") })
         projector.stop()
+    }
+
+    /** What reached the wire as a page: its requestId and the rest of it. */
+    private fun MockGattTransport.recordPages(): List<Pair<Int, List<Byte>>> {
+        val pages = mutableListOf<Pair<Int, List<Byte>>>()
+        val answer = onCharacteristicWrite
+        onCharacteristicWrite = { uuid, payload ->
+            if (payload[0] == CommandId.MYSTERY_BOX.value.toByte()) pages += payload[1].toInt() to payload.drop(2)
+            answer?.invoke(uuid, payload)
+        }
+        return pages
+    }
+
+    @Test
+    fun aPageRightAfterAnotherIsWrittenAtOnceAndOnceMoreWhenTheDashIsAtRest() = testScope.runTest {
+        val (transport, _) = ackingTransport()
+        val pages = transport.recordPages()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+
+        projector.updateBaseScreen(TestFrames.idle(101)).getOrThrow()
+        advanceTimeBy(60)
+        projector.updateBaseScreen(TestFrames.music(102, "Music", "A", "B", true)).getOrThrow()
+        assertEquals("written without waiting", listOf(101, 102), pages.map { it.first })
+
+        advanceTimeBy(60_000)
+        assertEquals(3, pages.size)
+        assertEquals("the same page", pages[1].second, pages[2].second)
+        assertTrue("with a requestId of its own", pages[2].first !in listOf(101, 102))
+        projector.stop()
+    }
+
+    @Test
+    fun pagesFarApartAreWrittenOnce() = testScope.runTest {
+        val (transport, _) = ackingTransport()
+        val pages = transport.recordPages()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+
+        projector.updateBaseScreen(TestFrames.idle(101)).getOrThrow()
+        advanceTimeBy(1_000)
+        projector.updateBaseScreen(TestFrames.music(102, "Music", "A", "B", true)).getOrThrow()
+        advanceTimeBy(60_000)
+
+        assertEquals(listOf(101, 102), pages.map { it.first })
+        projector.stop()
+    }
+
+    @Test
+    fun aPageThatKeepsMovingIsRepeatedOnlyWhenItStops() = testScope.runTest {
+        val (transport, _) = ackingTransport()
+        val pages = transport.recordPages()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+
+        for (step in 0 until 10) {
+            projector.updateBaseScreen(TestFrames.music(101 + step, "Music", "Track $step", "B", true)).getOrThrow()
+            advanceTimeBy(100)
+        }
+        assertEquals(10, pages.size)
+        // Drawn again without changes: it is not written, and it does not cancel what is owed.
+        projector.updateBaseScreen(TestFrames.music(120, "Music", "Track 9", "B", true)).getOrThrow()
+        advanceTimeBy(60_000)
+
+        assertEquals(11, pages.size)
+        assertEquals(pages[9].second, pages[10].second)
+        projector.stop()
+    }
+
+    @Test
+    fun aPageThatFollowsTheRepeatTooCloselyIsRepeatedToo() = testScope.runTest {
+        val (transport, _) = ackingTransport()
+        val pages = transport.recordPages()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+
+        projector.updateBaseScreen(TestFrames.idle(101)).getOrThrow()
+        projector.updateBaseScreen(TestFrames.music(102, "Music", "A", "B", true)).getOrThrow()
+        advanceTimeBy(320)
+        assertEquals("already repeated", 3, pages.size)
+        projector.updateBaseScreen(TestFrames.idle(104)).getOrThrow()
+        advanceTimeBy(60_000)
+
+        assertEquals(5, pages.size)
+        assertEquals(pages[3].second, pages[4].second)
+        projector.stop()
+    }
+
+    @Test
+    fun nothingIsRepeatedOnceThePageIsNotOursAnyMore() = testScope.runTest {
+        val leaving = listOf<suspend (ScreenProjector, MutableStateFlow<DashboardMode>) -> Unit>(
+            { _, mode -> mode.value = DashboardMode.HU_MODE },
+            { projector, _ -> projector.postPopUp(QueuedPopUp(id = "p", message = "Hi", icon = IconId.INCOMING_MESSAGE)).getOrThrow() },
+            { projector, _ -> projector.stop() },
+        )
+        for (leave in leaving) {
+            val (transport, _) = ackingTransport()
+            val pages = transport.recordPages()
+            val mode = MutableStateFlow(DashboardMode.SAB_MODE)
+            val projector = startedProjector(transport, mode)
+            projector.updateBaseScreen(TestFrames.idle(101)).getOrThrow()
+            projector.updateBaseScreen(TestFrames.music(102, "Music", "A", "B", true)).getOrThrow()
+
+            leave(projector, mode)
+            advanceTimeBy(60_000)
+
+            assertEquals(2, pages.size)
+            projector.stop()
+        }
     }
 
     private suspend fun captureLogs(block: suspend () -> Unit): List<String> {

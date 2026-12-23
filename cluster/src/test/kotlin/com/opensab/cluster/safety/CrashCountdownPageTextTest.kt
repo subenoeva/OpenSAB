@@ -2,14 +2,17 @@ package com.opensab.cluster.safety
 
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.IOException
 
 class CrashCountdownPageTextTest {
 
@@ -23,7 +26,7 @@ class CrashCountdownPageTextTest {
             currentSettings = { CrashAlertSettings() },
             clockMillis = { 0L },
         )
-        val frame = CrashCountdownPageProvider(controller, copy).frameOf(1, state)
+        val frame = CrashCountdownPageProvider(controller, ReadyClusterText(copy, CoroutineScope(Dispatchers.Unconfined))).frameOf(1, state)
         return listOf(frame.headerText, frame.contentTextLine1, frame.contentTextLine2)
     }
 
@@ -49,7 +52,12 @@ class CrashCountdownPageTextTest {
 
     @Test
     fun `an alert without its words goes up all the same, in English`() {
-        for (broken in listOf(ClusterTextResolver { throw IllegalStateException("no such string") }, ClusterTextResolver { " " })) {
+        for (broken in listOf(
+            ClusterTextResolver { throw IllegalStateException("no such string") },
+            ClusterTextResolver { throw IOException("unreadable") },
+            ClusterTextResolver { throw LinkageError("broken") },
+            ClusterTextResolver { " " },
+        )) {
             for ((state, expected) in states) {
                 val written = expected.map { if (it is ClusterToken) englishClusterText.resolve(it) else it }
                 assertEquals("$state", written, lines(broken, state))

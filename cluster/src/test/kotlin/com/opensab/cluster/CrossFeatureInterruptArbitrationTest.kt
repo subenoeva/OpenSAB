@@ -13,6 +13,7 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.call.CallInfo
@@ -100,7 +101,7 @@ class CrossFeatureInterruptArbitrationTest {
         )
 
         val interruptSource = combineInterruptSources(
-            CrashInterruptSource(crashController, englishClusterText),
+            CrashInterruptSource(crashController, englishReadyText),
             PriorityInterruptSource(
                 CallInterruptSource(activeCall, MutableStateFlow(InboundCallMode.ALERT)) { callPage },
                 MessageInterruptSource(
@@ -110,7 +111,7 @@ class CrossFeatureInterruptArbitrationTest {
                     readPageFactory = { messagePage },
                 ),
             ),
-            GarageInterruptSource(garageController, englishClusterText),
+            GarageInterruptSource(garageController, englishReadyText),
         )
 
         val engine = BaseStateManager(
@@ -236,7 +237,7 @@ class CrossFeatureInterruptArbitrationTest {
             clockMillis = { testScope.testScheduler.currentTime },
             currentSettings = { CrashAlertSettings(countdownSeconds = 15) },
         )
-        val crashPage = CrashCountdownPageProvider(crashController, englishClusterText)
+        val crashPage = CrashCountdownPageProvider(crashController, englishReadyText)
 
         // Idle + Countdown wire encoding check.
         assertTrue(crashPage.render(1).encode().isNotEmpty())
@@ -252,7 +253,7 @@ class CrossFeatureInterruptArbitrationTest {
                 scope = backgroundScope,
             )
         )
-        val garagePage = GaragePromptPageProvider(garageController, englishClusterText)
+        val garagePage = GaragePromptPageProvider(garageController, englishReadyText)
 
         assertTrue(garagePage.render(3).encode().isNotEmpty())
         garageController.present(garageAction)

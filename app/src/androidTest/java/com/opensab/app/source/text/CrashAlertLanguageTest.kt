@@ -8,6 +8,8 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
+import com.opensab.app.OpenSabApplication
+import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,8 +47,18 @@ class CrashAlertLanguageTest {
         }
     }
 
+    /** With no screen open and nobody asking: the application is told, and the words are read again. */
+    @Test
+    fun theWordsInMemoryFollowTheLanguageByThemselves() {
+        val words = (context as OpenSabApplication).readyClusterText.get()
+        for ((language, text) in listOf("es" to "¿Caída? Cancela", "de" to "Unfall? Abbrechen", "en" to "Crash? Cancel")) {
+            locales.applicationLocales = LocaleList.forLanguageTags(language)
+            assertEquals(language, text, words.waitFor(text))
+        }
+    }
+
     /** The system hands the new configuration to the process a moment later. */
-    private fun ResourceClusterTextResolver.waitFor(text: String): String {
+    private fun ClusterTextResolver.waitFor(text: String): String {
         val deadline = SystemClock.uptimeMillis() + 5_000
         while (resolve(ClusterToken.CRASH_CANCEL) != text && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
         return resolve(ClusterToken.CRASH_CANCEL)

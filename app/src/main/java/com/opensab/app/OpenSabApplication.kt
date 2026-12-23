@@ -5,10 +5,12 @@ import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
 import com.opensab.domain.backup.LocalBackup
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.os.Bundle
 import com.opensab.app.di.VerboseLogging
 import com.opensab.app.logging.FacadeAwareDebugTree
@@ -87,6 +89,10 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var crashAlertNotifier: Lazy<CrashAlertNotifier>
 
+    /** Lazy: resolving it reads the words, and one that is missing logs. */
+    @Inject
+    lateinit var readyClusterText: Lazy<ReadyClusterText>
+
     @Inject
     lateinit var memoryPressureObserver: Lazy<MemoryPressureObserver>
 
@@ -126,6 +132,7 @@ class OpenSabApplication : Application() {
         journalRecordingSwitch.get().start(journal::setEnabled)
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
         crashAlertNotifier.get().start()
+        readyClusterText.get()
         // At once, before any screen can use it: a backup cut by the death of the process stays there, not encrypted.
         backupFiles.get().clearTemp()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }
@@ -134,5 +141,11 @@ class OpenSabApplication : Application() {
         maintenanceReminder.get().start()
         autoRideSummaryCoordinator.get().start()
         registerComponentCallbacks(memoryPressureObserver.get())
+    }
+
+    /** Where a change of language arrives, of the phone or of the app alone, with or without a screen open. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        readyClusterText.get().refresh()
     }
 }

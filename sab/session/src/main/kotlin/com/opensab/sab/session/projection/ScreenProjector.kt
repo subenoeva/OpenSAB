@@ -11,10 +11,12 @@ import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.coroutines.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 class ProjectionTimeoutException(message: String) : Exception(message)
 
@@ -75,6 +77,9 @@ class DefaultScreenProjector(
     private var activePopUp: QueuedPopUp? = null
     private var modeObserverJob: Job? = null
 
+    /** Runs while the last base frame is recent enough for the cluster to miss the next one. */
+    private var settling: Job? = null
+
     override fun start(
         transport: GattTransport,
         modeFlow: StateFlow<DashboardMode>,
@@ -99,6 +104,8 @@ class DefaultScreenProjector(
     override fun stop() {
         modeObserverJob?.cancel()
         modeObserverJob = null
+        settling?.cancel()
+        settling = null
         controlPointGateway.clear()
         _renderState.value = RenderState.Idle
         currentBaseFrame = null
@@ -125,6 +132,7 @@ class DefaultScreenProjector(
         }
         frame.logStructure()
 
+        val rushed = settling?.isActive == true
         forgetShownBase()
         val generation = shownBaseGeneration
         val receipt = controlPointGateway.dispatch(
@@ -137,10 +145,48 @@ class DefaultScreenProjector(
         if (generation == shownBaseGeneration) {
             shownBase = content
             shownBaseReceipt = receipt
+            settle(frame, payload.takeIf { rushed })
         }
         currentBaseFrame = frame
         _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp)
         receipt
+    }
+
+    /**
+     * Waits for the cluster to be able to paint again and, if the frame just accepted came too close to
+     * the one before, writes [rushed] once more. The cluster acknowledges such a frame and may not paint
+     * it, which left the rider in front of a page that was over.
+     *
+     * Every frame is still written at once. The repeat goes only if nothing took the place of the frame
+     * in between, so a page that keeps moving is repeated once, when it stops.
+     */
+    private fun settle(frame: ProjectionFrame, rushed: ByteArray?) {
+        val generation = shownBaseGeneration
+        settling?.cancel()
+        settling = scope?.launch {
+            delay(SETTLE_TIME)
+            if (rushed == null || generation != shownBaseGeneration || activePopUp != null) return@launch
+            // Out of this job: the next frame cancels it, and a write on the wire has to get its Receipt.
+            scope?.launch { repeat(frame, rushed, generation) }
+        }
+    }
+
+    private suspend fun repeat(frame: ProjectionFrame, payload: ByteArray, generation: Long) {
+        val currentTransport = transport ?: return
+        val requestId = requestIdGenerator.nextId()
+        Log.i("Writing the last page again, it followed another too closely (requestId=%d)", requestId)
+        settle(frame, rushed = null)
+        runCatchingCancellable {
+            controlPointGateway.dispatch(
+                transport = currentTransport,
+                commandId = frame.commandId,
+                requestId = requestId,
+                payload = payload.copyOf().also { it[1] = requestId.toByte() }
+            )
+        }.onFailure {
+            Log.w(it, "Could not write the last page again")
+            if (generation == shownBaseGeneration) forgetShownBase()
+        }
     }
 
     override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> = runCatchingCancellable {
@@ -248,6 +294,11 @@ class DefaultScreenProjector(
 
     /** Byte 1 of every frame is its requestId, the one byte a repaint always changes. */
     private fun ByteArray.withoutRequestId(): ByteArray = copyOf().also { if (it.size > 1) it[1] = 0 }
+
+    private companion object {
+        /** On a real dash, pages 200 ms apart were painted and every other one was lost at 100 ms. */
+        val SETTLE_TIME = 300.milliseconds
+    }
 }
 
 private fun ProjectionFrame.logStructure() {

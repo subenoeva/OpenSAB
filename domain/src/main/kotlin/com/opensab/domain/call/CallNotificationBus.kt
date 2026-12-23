@@ -1,9 +1,16 @@
 package com.opensab.domain.call
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The pipe from `OpenSabNotificationListenerService` (`:app`) to [DefaultCallManager]. Built only by
@@ -37,8 +44,10 @@ import kotlinx.coroutines.flow.onSubscription
  * [stream]), and the one collector, `DefaultCallManager`, runs on a dispatched session thread, so
  * it is resumed there and never runs inside the lock. Even an inline dispatcher could not deadlock
  * it — the lock is reentrant and a collector does not post.
+ *
+ * @param shadeReads where [readShade] asks the system. Two threads, so that one that hangs leaves another.
  */
-class CallNotificationBus {
+class CallNotificationBus(private val shadeReads: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(2)) {
 
     /** Lent by the listener for as long as it is connected. */
     @Volatile
@@ -81,8 +90,22 @@ class CallNotificationBus {
             .collect { if (it.sequence > fence) emit(it.event) }
     }
 
-    /** What is up right now, ahead of any event still on its way here. `null` if it cannot be read. */
-    fun readShade(): List<CallNotificationEvent.Posted>? = shade?.read()
+    private val shadeScope = CoroutineScope(SupervisorJob() + shadeReads)
+
+    /**
+     * What is up right now, ahead of any event still on its way here. `null` if it cannot be read, or not
+     * in [SHADE_TIMEOUT]. The system is asked on a thread of its own, and one that never comes back is left
+     * behind: neither the caller nor the next reading waits for it.
+     */
+    suspend fun readShade(): List<CallNotificationEvent.Posted>? {
+        val lent = shade ?: return null
+        val reading = shadeScope.async { runCatching { lent.read() }.getOrNull() }
+        return try {
+            withTimeoutOrNull(SHADE_TIMEOUT) { reading.await() }
+        } finally {
+            reading.cancel()
+        }
+    }
 
     fun post(event: CallNotificationEvent) {
         synchronized(lock) {
@@ -106,7 +129,9 @@ class CallNotificationBus {
     }
 }
 
-/** The calls in the notification shade, and whatever else in it may be one. `null` if it cannot be read. */
+private val SHADE_TIMEOUT = 300.milliseconds
+
+/** The calls in the notification shade, and whatever else in it may be one. `null` if it cannot be read. May block. */
 fun interface CallShade {
     fun read(): List<CallNotificationEvent.Posted>?
 }

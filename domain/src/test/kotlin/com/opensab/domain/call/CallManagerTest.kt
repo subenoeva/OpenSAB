@@ -33,7 +33,7 @@ class CallManagerTest {
     private val testScope = TestScope(testDispatcher)
 
     /** A fresh instance per test: the bus is owned, not a global. */
-    private val bus = CallNotificationBus()
+    private val bus = callBusWithShade()
 
     private fun manager(nowMillis: () -> Long = { FIRST_STAMP }) = DefaultCallManager(
         notifications = bus,

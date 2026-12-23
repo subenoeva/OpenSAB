@@ -88,13 +88,14 @@ class DefaultCallManager(
      */
     private class LiveCall(
         val call: CallInfo,
-        val commands: CallCommands,
-        val notification: CallNotification,
+        val posted: CallNotificationEvent.Posted,
         val keyIsShared: Boolean = false,
         val covered: LiveCall? = null
     ) {
+        val commands: CallCommands get() = posted.commands
+
         fun withAnswerFailed(failed: Boolean) =
-            LiveCall(call.copy(answerFailed = failed), commands, notification, keyIsShared, covered)
+            LiveCall(call.copy(answerFailed = failed), posted, keyIsShared, covered)
     }
 
     /**
@@ -120,10 +121,10 @@ class DefaultCallManager(
                 callerName = parsed.callerName,
                 callerNumber = parsed.callerNumber,
                 status = parsed.status,
-                answerFailed = same.call.answerFailed && parsed.status == CallStatus.RINGING
+                answerFailed = same.call.answerFailed && parsed.status == CallStatus.RINGING &&
+                    event.isTheCallOf(same.posted) != Sameness.ANOTHER
             ) ?: parsed.asNewCall(),
-            commands = commands,
-            notification = event.notification,
+            posted = event,
             keyIsShared = keyIsShared || comesInOverIt,
             covered = when {
                 comesInOverIt -> this
@@ -207,61 +208,82 @@ class DefaultCallManager(
         val ongoing = answering?.takeIf { it.job.isActive }
         if (ongoing?.call == shown.identity) return
         ongoing?.job?.cancel()
-        // Undispatched, so that the first try goes out with the press.
+        // Undispatched, so that the post compared is the one pressed.
         val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) { answer(shown) } ?: return
         answering = Answering(shown.identity, job)
     }
 
-    /** Each way of answering once, and only for as long as that call rings. */
+    /**
+     * Each way of answering once, and only while it is certain that what rings is the call that was pressed.
+     *
+     * **Neither way names a call.** The phone answers whatever rings, and so does the button of Google Dialer,
+     * which is the same one for every call. So before each try the notifications are read again, because the
+     * event that ends this call may still be on its way here, and what is up is compared with the post that
+     * was pressed and not with the last one seen, which may be the next call's. In doubt nothing is sent, and
+     * the rider can press again on what is then on the screen.
+     *
+     * What is left is the instant between that reading and the order. Android has no way to answer one
+     * given call, so a call that ends and another that rings within it cannot be told apart.
+     */
     private suspend fun answer(shown: CallInfo) {
         markAnswerFailed(shown, false)
-        val pressed = ringing(shown)?.commands ?: return
+        val pressed = ringing(shown)?.posted ?: return
         val tried = mutableSetOf<AnswerRoute>()
         while (true) {
-            val route = routesFor(shown, pressed).firstOrNull { it !in tried } ?: break
+            val mayUsePhone = phone.canAnswerCallsOf(pressed.notification.packageName)
+            val up = notifications.readShade()
+            // Turning it down cancels this job; anything else that happened meanwhile shows here.
+            if (ringing(shown) == null) return
+            val same = when {
+                up == null -> Sameness.UNKNOWN
+                else -> up.find { it.notification.key == pressed.notification.key }?.isTheCallOf(pressed) ?: Sameness.ANOTHER
+            }
+            if (same == Sameness.ANOTHER) return
+            if (up == null || same == Sameness.UNKNOWN) break
+            val isAlone = up.none { it.notification.key != pressed.notification.key && it.mayRing }
+            val route = routesFor(pressed, mayUsePhone && isAlone).firstOrNull { it !in tried } ?: break
             tried += route
             val sent = when (route) {
-                AnswerRoute.NOTIFICATION -> pressed.answer()
+                AnswerRoute.NOTIFICATION -> pressed.commands.answer()
                 AnswerRoute.PHONE -> phone.answerRingingCall()
             }
             Log.i("Answer through %s sent=%s", route, sent)
             if (sent) delay(ANSWER_GRACE)
         }
-        if (ringing(shown) == null) return
-        Log.w("The call still rings after answering it")
+        if (ringing(shown)?.posted?.isTheCallOf(pressed) in setOf(null, Sameness.ANOTHER)) return
+        Log.w("The call still rings and was not answered")
         markAnswerFailed(shown, true)
     }
 
     /**
-     * The ways of answering [shown] right now, best first, or none if it cannot be told to be the call that
-     * was pressed. The notification's own button goes first, unless it has to open a screen: Android refuses
-     * that to an app in the background and says nothing. The phone is out when another call may ring.
-     *
-     * **Neither way names a call.** The phone answers whatever rings, and so does the button of Google Dialer,
-     * which is the same one for every call. So the notifications are read again, because the event that
-     * ends this call may still be on its way here, and only the very post this call was last seen in will
-     * do. A newer one is waited for: its event says whether it is this call or the next.
-     *
-     * What is left is the instant between that reading and the order. Android has no way to answer one
-     * given call, so a call that ends and another that rings within it cannot be told apart.
+     * Best first. The notification's own button goes first, unless it has to open a screen: Android refuses
+     * that to an app in the background and says nothing.
      */
-    private suspend fun routesFor(shown: CallInfo, pressed: CallCommands): List<AnswerRoute> {
-        repeat(SHADE_READS) {
-            val live = ringing(shown) ?: return emptyList()
-            if (live.commands !== pressed && !live.commands.hasSameHandlesAs(pressed)) return emptyList()
-            val up = notifications.readShade() ?: return listOf(AnswerRoute.NOTIFICATION)
-            if (up.any { it.notification == live.notification && it.commands.hasSameHandlesAs(pressed) }) {
-                return routesFor(live, isAlone = up.none { it.notification.key != live.notification.key && it.mayRing })
-            }
-            delay(SHADE_CATCH_UP)
-        }
-        return emptyList()
+    private fun routesFor(pressed: CallNotificationEvent.Posted, mayUsePhone: Boolean): List<AnswerRoute> = when {
+        !mayUsePhone -> listOf(AnswerRoute.NOTIFICATION)
+        pressed.commands.answerOpensScreen -> listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
+        else -> listOf(AnswerRoute.NOTIFICATION, AnswerRoute.PHONE)
     }
 
-    private fun routesFor(live: LiveCall, isAlone: Boolean): List<AnswerRoute> = when {
-        !isAlone || !phone.canAnswerCallsOf(live.notification.packageName) -> listOf(AnswerRoute.NOTIFICATION)
-        live.commands.answerOpensScreen -> listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
-        else -> listOf(AnswerRoute.NOTIFICATION, AnswerRoute.PHONE)
+    private enum class Sameness { SAME, UNKNOWN, ANOTHER }
+
+    /**
+     * Whether this post is about the ringing call of [pressed]. The very same post is; a later one only if
+     * something says who calls and it is still them. Two hidden callers look alike, buttons included.
+     */
+    private fun CallNotificationEvent.Posted.isTheCallOf(pressed: CallNotificationEvent.Posted): Sameness {
+        val before = CallNotificationParser.parse(pressed.notification)
+        val now = CallNotificationParser.parse(notification)
+        val caller = CallNotificationParser.callerOf(notification)
+        val sameButtons = commands === pressed.commands || commands.hasSameHandlesAs(pressed.commands)
+        return when {
+            sameButtons && notification == pressed.notification -> Sameness.SAME
+            now?.status != CallStatus.RINGING -> Sameness.ANOTHER
+            now.callerName != before?.callerName || caller != CallNotificationParser.callerOf(pressed.notification) -> Sameness.ANOTHER
+            caller != null && sameButtons -> Sameness.SAME
+            caller != null || sameButtons -> Sameness.UNKNOWN
+            else -> Sameness.ANOTHER
+        }
     }
 
     /** Whatever does not say it is up already: a call without `CallStyle` does not say which it is. */
@@ -339,7 +361,7 @@ class DefaultCallManager(
         } else {
             Log.d("Call from [redacted] (%s)", parsed.status)
             if (previousKey != null && previous != null) heldCalls[previousKey] = previous
-            show(key, LiveCall(parsed.asNewCall(), event.commands, event.notification))
+            show(key, LiveCall(parsed.asNewCall(), event))
         }
     }
 
@@ -369,9 +391,5 @@ class DefaultCallManager(
     private companion object {
         /** Google Dialer takes up to a second and a half to say it was answered. */
         val ANSWER_GRACE = 2500.milliseconds
-
-        /** Half a second in all for an event already on its way to arrive. */
-        const val SHADE_READS = 10
-        val SHADE_CATCH_UP = 50.milliseconds
     }
 }

@@ -1,6 +1,7 @@
 package com.opensab.domain.call
 
 import com.opensab.domain.audio.NoAudioFocus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -17,7 +18,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnswerCallTest {
 
-    private val bus = CallNotificationBus()
+    /** Read right where it is asked for, so that virtual time rules. The real thread is [ReadingTheShadeTest]'s. */
+    private val bus = CallNotificationBus(shadeReads = Dispatchers.Unconfined)
     private val phone = Phone()
 
     /** The notifications of the phone. What is up can be ahead of what the bus has been told. */
@@ -36,9 +38,10 @@ class AnswerCallTest {
             key: String = "dialer",
             packageName: String = "com.google.android.dialer",
             template: String? = "android.app.Notification\$CallStyle",
-            commands: CallCommands = Buttons(answerOpensScreen = true)
+            commands: CallCommands = Buttons(answerOpensScreen = true),
+            uri: String? = "tel:600000001".takeIf { name != "Private" }
         ): CallNotificationEvent.Posted = CallNotificationEvent.Posted(
-            CallNotification(key, packageName, "call", template, callType, name, name, null, postTimeMillis = clock++),
+            CallNotification(key, packageName, "call", template, callType, name, name, uri, postTimeMillis = clock++),
             commands
         ).also { up[key] = it }
 
@@ -283,26 +286,12 @@ class AnswerCallTest {
         assertEquals(listOf("phone"), tried)
     }
 
-    /** No name, no number, the same key and no word of the first one being over. */
-    @Test
-    fun theButtonOfTheCallThatTookItsPlaceIsNotPressed() = session {
-        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
-        manager.acceptCall(live)
-        pass(2_499)
-
-        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "B"))
-        pass()
-
-        assertEquals(listOf("phone"), tried)
-        assertTrue(live.answerFailed)
-    }
-
     @Test
     fun aRepostOfTheSameCallKeepsTheSecondWay() = session {
-        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true, name = "A"))
         manager.acceptCall(live)
 
-        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true, name = "A"))
         pass()
 
         assertEquals(listOf("phone", "A"), tried)
@@ -340,19 +329,6 @@ class AnswerCallTest {
     }
 
     @Test
-    fun aRepostStillOnItsWayIsWaitedFor() = session {
-        phone.post("Laura", commands = Buttons(answerOpensScreen = true))
-        val repost = phone.show("Laura")
-
-        manager.acceptCall(live)
-        assertEquals(emptyList<String>(), tried)
-
-        bus.post(repost)
-        pass(200)
-        assertEquals(listOf("phone"), tried)
-    }
-
-    @Test
     fun aCallNoLongerUpIsNotAnswered() = session {
         phone.post("Laura", commands = Buttons(answerOpensScreen = true))
         phone.up.clear()
@@ -379,15 +355,147 @@ class AnswerCallTest {
     }
 
     @Test
-    fun whenNothingCanBeReadOnlyTheButtonIsLeft() = session {
+    fun whenNothingCanBeReadNothingIsSentAndItCanBePressedAgain() = session {
         phone.readable = false
         phone.post("Laura", commands = Buttons(answerOpensScreen = true))
 
         manager.acceptCall(live)
         pass()
-
-        assertEquals(listOf("button"), tried)
+        assertEquals(emptyList<String>(), tried)
         assertTrue(live.answerFailed)
+
+        phone.readable = true
+        manager.acceptCall(live)
+        assertEquals(listOf("phone"), tried)
+        assertFalse(live.answerFailed)
+    }
+
+    @Test
+    fun aReadingThatBreaksIsAsGoodAsNone() = session {
+        bus.shade = CallShade { error("binder") }
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true))
+
+        manager.acceptCall(live)
+        pass()
+
+        assertEquals(emptyList<String>(), tried)
+        assertTrue(live.answerFailed)
+    }
+
+    /** The same buttons, as Google Dialer gives them, and nobody has said that the first one is over. */
+    @Test
+    fun aHiddenCallerPostedAgainIsNotTriedAgainButCanBePressedAgain() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+        manager.acceptCall(live)
+        pass(2_499)
+
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+        pass()
+        assertEquals(listOf("phone"), tried)
+        assertTrue(live.answerFailed)
+
+        manager.acceptCall(live)
+        assertEquals(listOf("phone", "phone"), tried)
+    }
+
+    /** What is compared is the post that was pressed, and not the last one seen. */
+    @Test
+    fun aHiddenCallerPostedAgainRightAfterThePressIsNotTriedAgainEither() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+        manager.acceptCall(live)
+
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+        pass()
+
+        assertEquals(listOf("phone"), tried)
+    }
+
+    @Test
+    fun aHiddenCallerNotPostedAgainKeepsTheSecondWay() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+
+        manager.acceptCall(live)
+        pass()
+
+        assertEquals(listOf("phone", "button"), tried)
+    }
+
+    @Test
+    fun aNameWithNothingBehindItIdentifiesNobody() = session {
+        for (uri in listOf(null, "", "tel:", "tel:-2")) {
+            tried.clear()
+            bus.post(phone.show("Laura", uri = uri))
+            manager.acceptCall(live)
+            bus.post(phone.show("Laura", uri = uri))
+            pass()
+
+            assertEquals("$uri", listOf("phone"), tried)
+            phone.remove()
+        }
+    }
+
+    @Test
+    fun aContactPostedAgainIsStillThatContact() = session {
+        val contact = "content://com.android.contacts/contacts/lookup/0r1-41/1"
+        bus.post(phone.show("Laura", uri = contact))
+        manager.acceptCall(live)
+
+        bus.post(phone.show("Laura", uri = contact))
+        pass()
+
+        assertEquals(listOf("phone", "button"), tried)
+    }
+
+    @Test
+    fun theSameNameFromAnotherNumberIsAnotherCall() = session {
+        bus.post(phone.show("Laura", uri = "tel:600000001"))
+        val first = live
+        bus.post(phone.show("Laura", uri = "content://com.android.contacts/contacts/lookup/0r2-41/2"))
+        phone.show("Laura", uri = "content://com.android.contacts/contacts/lookup/0r3-41/3")
+
+        manager.acceptCall(first)
+        manager.acceptCall(live)
+
+        assertEquals(emptyList<String>(), tried)
+    }
+
+    /** As when the phone is locked: Google Dialer posts the call again without its category. */
+    @Test
+    fun theFirstWayGoesOutForACallPostedAgainThatNobodyHasToldYet() = session {
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true))
+        phone.show("Laura")
+
+        manager.acceptCall(live)
+
+        assertEquals(listOf("phone"), tried)
+    }
+
+    @Test
+    fun theCallThatTookItsPlaceIsNotToldAsFailed() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        manager.acceptCall(live)
+        pass(2_499)
+
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "B"))
+        pass()
+
+        assertEquals(listOf("phone"), tried)
+        assertFalse(live.answerFailed)
+    }
+
+    @Test
+    fun aFailureIsNotInheritedByTheCallThatTakesItsPlace() = session {
+        telephony.allowed = false
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        manager.acceptCall(live)
+        pass()
+        assertTrue(live.answerFailed)
+
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "B"))
+        runCurrent()
+
+        assertFalse(live.answerFailed)
     }
 
     private companion object {

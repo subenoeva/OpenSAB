@@ -55,6 +55,22 @@ internal object CallNotificationParser {
     }
 
     /**
+     * Who calls, or `null` when nothing says so: the number, or the contact the phone app looked up. A name
+     * alone is not enough, because "Private number" is one too, in every language.
+     */
+    fun callerOf(notification: CallNotification): String? {
+        val uri = notification.personUri?.clean().orEmpty()
+        return when {
+            uri.startsWith(TEL_SCHEME) -> uri.takeIf { it.isANumber() }
+            uri.startsWith(CONTACT_SCHEME) -> uri
+            else -> notification.title?.clean()?.takeIf { it.looksLikeANumber() && it.isANumber() }
+        }
+    }
+
+    /** Networks send codes such as "-2" in the place of a number they hide. */
+    private fun String.isANumber(): Boolean = count { it.isDigit() } >= SHORTEST_NUMBER
+
+    /**
      * Drops the Unicode format characters a dialer wraps its text in.
      *
      * Google Dialer publishes `android.title` as `"‪+34 600 11 12 22‬"` — bidi controls
@@ -73,6 +89,8 @@ internal object CallNotificationParser {
     private const val CALL_TYPE_INCOMING = 1
     private const val CALL_TYPE_ONGOING = 2
     private const val TEL_SCHEME = "tel:"
+    private const val CONTACT_SCHEME = "content://com.android.contacts/"
+    private const val SHORTEST_NUMBER = 3
     private const val UNKNOWN_CALLER = "Unknown Caller"
     private const val NUMBER_PUNCTUATION = "+ ()-.#*"
 }

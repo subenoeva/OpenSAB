@@ -32,8 +32,6 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
-import com.opensab.cluster.safety.AlertSnapshot
-import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -87,19 +85,18 @@ class RidingInputTest {
         lines: List<String> = listOf("Line"),
         content: MirrorContent = MirrorContent.Lines,
         renderToken: Long = 1,
-        alert: AlertSnapshot = AlertSnapshot.NONE,
+        alertRun: AlertRunId? = null,
         mount: Any = "page"
     ) = RidingModeUiState(
         RidingStage.Live(
             MirrorState.Projecting(
-                page = MirrorPage("Page", "Title", lines, ColorId.BLUE, actions.toList(), content, alert.runId),
+                page = MirrorPage("Page", "Title", lines, ColorId.BLUE, actions.toList(), content, alertRun),
                 trail = listOf("RootMenu", "Page"),
                 delivery = MirrorDelivery.Confirmed,
                 renderToken = renderToken,
                 mount = mount
             )
-        ),
-        alert
+        )
     )
 
     private fun action(token: MirrorActionToken, purpose: MirrorPurpose = MirrorPurpose.Ordinary) =
@@ -238,18 +235,9 @@ class RidingInputTest {
         assertEquals(listOf(1L, 1L, 2L), intents.map { (it as RidingModeUiIntent.Press).renderToken })
     }
 
-    private val cancel = action(MirrorActionToken.DISMISS, MirrorPurpose.CancelCrash)
-    private val first = AlertRunId("first")
-    private val second = AlertRunId("second")
-
-    private fun alert(run: AlertRunId, state: CrashAlertState, renderToken: Long = 1) =
-        live(cancel, renderToken = renderToken, alert = AlertSnapshot(run, state))
-
-    private fun label(id: Int) = composeTestRule.onNodeWithText(context.getString(id))
-
     @Test
     fun theSystemBackLeavesNoAlert() {
-        show(alert(first, CrashAlertState.Countdown(9)))
+        show(live(action(MirrorActionToken.DISMISS, MirrorPurpose.CancelCrash), alertRun = AlertRunId("run")))
 
         Espresso.pressBack()
 
@@ -271,81 +259,11 @@ class RidingInputTest {
         assertEquals(listOf(RidingModeUiIntent.Close), intents)
     }
 
-    @Test
-    fun anAlertOffersOnlyTheButtonThatNamesWhatItCancels() {
-        show(alert(first, CrashAlertState.Countdown(9)))
-
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.riding_close)).assertDoesNotExist()
-        pad(R.string.mirror_action_dismiss).assertDoesNotExist()
-        label(R.string.riding_cancel_sos).performClick()
-
-        assertEquals(listOf(RidingModeUiIntent.CancelAlert(first)), intents)
-    }
-
-    @Test
-    fun theCountdownTickingDoesNotEatTheCancel() {
-        show(alert(first, CrashAlertState.Countdown(9)))
-        label(R.string.riding_cancel_sos).performTouchInput { down(center) }
-
-        state = alert(first, CrashAlertState.Countdown(8), renderToken = 2)
-        label(R.string.riding_cancel_sos).performTouchInput { up() }
-
-        assertEquals(listOf(RidingModeUiIntent.CancelAlert(first)), intents)
-    }
-
-    @Test
-    fun aTouchMeantForOneAlertDoesNotCancelTheNext() {
-        for (test in listOf(true, false)) {
-            val drawn = alert(first, CrashAlertState.Countdown(9, isSimulation = test))
-            if (test) show(drawn) else state = drawn
-            label(if (test) R.string.riding_cancel_test else R.string.riding_cancel_sos).performTouchInput { down(center) }
-
-            state = alert(second, CrashAlertState.Countdown(9), renderToken = 2)
-            label(R.string.riding_cancel_sos).performTouchInput { up() }
-
-            assertEquals(emptyList<RidingModeUiIntent>(), intents)
-        }
-    }
-
-    /** Losing the motorcycle is what a crash looks like. The alert goes on, and so does its button. */
-    @Test
-    fun theAlertAndItsButtonOutliveTheMotorcycle() {
-        show(alert(first, CrashAlertState.Countdown(9)))
-        label(R.string.riding_cancel_sos).performTouchInput { down(center) }
-
-        state = RidingModeUiState(RidingStage.Disconnected, AlertSnapshot(first, CrashAlertState.Countdown(8)))
-        label(R.string.riding_disconnected_title).assertDoesNotExist()
-        label(R.string.riding_cancel_sos).performTouchInput { up() }
-
-        assertEquals(listOf(RidingModeUiIntent.CancelAlert(first)), intents)
-    }
-
-    @Test
-    fun everyStateOfTheAlertSaysWhatHappensAndOffersCancelOnlyWhileItHelps() {
-        show(alert(first, CrashAlertState.Countdown(9)))
-        for ((shown, words) in listOf(
-            CrashAlertState.SosSending to R.string.crash_alert_sending,
-            CrashAlertState.SosRetryPending to R.string.crash_alert_retrying,
-            CrashAlertState.SosUnconfirmed to R.string.crash_alert_unconfirmed,
-            CrashAlertState.SosFailed to R.string.crash_alert_failed,
-            CrashAlertState.SosSent() to R.string.crash_alert_sent,
-            CrashAlertState.SosSent(isSimulation = true) to R.string.crash_alert_sent_test
-        )) {
-            state = alert(first, shown)
-            label(words).assertExists()
-            val cancel = label(R.string.riding_cancel_sos)
-            if (shown.isCancellable) cancel.assertExists() else cancel.assertDoesNotExist()
-            label(R.string.riding_cancel_test).assertDoesNotExist()
-        }
-    }
-
     /** The mirror can be late in letting go of the page. It must not look like an alert again. */
     @Test
     fun thePageOfAnAlertThatIsOverIsNotDrawn() {
-        show(live(cancel, lines = listOf("Crash? Cancel")).let { ui ->
-            val mirror = (ui.stage as RidingStage.Live).mirror
-            ui.copy(stage = RidingStage.Live(mirror.copy(page = mirror.page.copy(alertRun = first))))
-        })
+        val cancel = action(MirrorActionToken.DISMISS, MirrorPurpose.CancelCrash)
+        show(live(cancel, lines = listOf("Crash? Cancel"), alertRun = AlertRunId("run")))
 
         composeTestRule.onNodeWithText("Crash? Cancel").assertDoesNotExist()
         pad(R.string.mirror_action_dismiss).assertDoesNotExist()

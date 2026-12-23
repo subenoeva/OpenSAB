@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.ai.AiModelCatalog
 import com.opensab.domain.ai.AiModelState
 import com.opensab.domain.ai.HardwareAiTier
@@ -364,6 +364,7 @@ internal fun LocalAiSection(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            destructive = true,
             title = { Text(stringResource(R.string.settings_ai_delete_confirm_title)) },
             text = { Text(stringResource(R.string.settings_ai_delete_confirm_body)) },
             confirmButton = {

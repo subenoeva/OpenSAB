@@ -10,12 +10,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.opensab.app.R
 import com.opensab.app.ui.dashboard.mirror.ClusterMirrorCard
 import com.opensab.app.ui.dashboard.mirror.ui
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.safety.AlertRunId
@@ -36,16 +38,24 @@ class MirrorAlertTapTest {
 
     private var state by mutableStateOf(drawing(AlertRunId("first"), seconds = 15, token = 1))
     private val cancelled = mutableListOf<AlertRunId>()
+    private val dismissed = mutableListOf<AlertRunId>()
     private val pressed = mutableListOf<FunctionId>()
     private val pressedOn = mutableListOf<Long>()
 
-    private fun drawing(run: AlertRunId?, seconds: Int, token: Long) = MirrorState.Projecting(
+    private fun drawing(
+        run: AlertRunId?,
+        seconds: Int,
+        token: Long,
+        purpose: MirrorPurpose = if (run == null) MirrorPurpose.Ordinary else MirrorPurpose.CancelCrash,
+    ) = MirrorState.Projecting(
         page = MirrorPage(
             pageName = "Page",
             title = "SOS",
             lines = listOf("${seconds}s"),
             accent = ColorId.NEGATIVE,
-            actions = listOf(MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.PRIMARY)),
+            actions = listOf(
+                MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.PRIMARY, purpose = purpose)
+            ),
             alertRun = run,
         ),
         renderToken = token,
@@ -72,10 +82,16 @@ class MirrorAlertTapTest {
                     pressedOn += renderToken
                 },
                 onCancelAlert = { cancelled += it },
+                onDismissAlert = { dismissed += it },
                 onRequestHandover = {},
             )
         }
-        val label = ApplicationProvider.getApplicationContext<Context>().getString(on.ui().labelRes)
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(
+            when (state.page.actions.single().purpose) {
+                MirrorPurpose.CancelCrash -> R.string.mirror_action_cancel_alert
+                else -> on.ui().labelRes
+            }
+        )
         val button = composeTestRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.center
         composeTestRule.onRoot().performTouchInput { down(button) }
         composeTestRule.runOnIdle { state = next }
@@ -129,5 +145,21 @@ class MirrorAlertTapTest {
         tapWhileItTurnsInto(drawing(AlertRunId("first"), seconds = 15, token = 2))
         assertEquals(emptyList<AlertRunId>(), cancelled)
         assertEquals(emptyList<FunctionId>(), pressed)
+    }
+
+    @Test
+    fun theOutcomeIsDismissedAndNotCancelled() {
+        state = drawing(AlertRunId("first"), seconds = 0, token = 1, purpose = MirrorPurpose.DismissCrash)
+        tapWhileItTurnsInto(state.copy(renderToken = 2))
+        assertEquals(listOf(AlertRunId("first")), dismissed)
+        assertEquals(emptyList<AlertRunId>(), cancelled)
+        assertEquals(emptyList<FunctionId>(), pressed)
+    }
+
+    @Test
+    fun aCancelDoesNotTurnIntoADismissUnderTheFinger() {
+        tapWhileItTurnsInto(drawing(AlertRunId("first"), seconds = 0, token = 2, purpose = MirrorPurpose.DismissCrash))
+        assertEquals(emptyList<AlertRunId>(), dismissed)
+        assertEquals(emptyList<AlertRunId>(), cancelled)
     }
 }

@@ -70,6 +70,7 @@ class MirrorTapTargetTest {
                 state = shown,
                 onAction = { functionId, _, _ -> pressed += functionId },
                 onCancelAlert = {},
+                onDismissAlert = {},
                 onRequestHandover = {},
             )
         }

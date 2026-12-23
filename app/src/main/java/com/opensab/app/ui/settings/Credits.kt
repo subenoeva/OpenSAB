@@ -3,6 +3,9 @@ package com.opensab.app.ui.settings
 /** One thing OpenSAB uses and has to credit: who made it, what it says, under which licence. */
 data class Credit(val name: String, val notice: String, val licence: String, val url: String)
 
+/** A project whose ideas helped and none of whose code is used, so it has no licence to show. */
+data class Thanks(val name: String, val reason: Int, val url: String)
+
 /** A heading of the licences sheet and what goes under it. */
 data class CreditGroup(val title: Int, val credits: List<Credit>)
 
@@ -11,6 +14,10 @@ data class CreditGroup(val title: Int, val credits: List<Credit>)
  * source libraries in the APK. A map folds its own line behind an (i); here it is all whole.
  */
 object Credits {
+
+    val thanks: List<Thanks> = listOf(
+        Thanks("Gadgetbridge", com.opensab.app.R.string.settings_credits_gadgetbridge, "https://codeberg.org/Freeyourgadget/Gadgetbridge"),
+    )
 
     val groups: List<CreditGroup> = listOf(
         CreditGroup(

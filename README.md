@@ -149,6 +149,10 @@ Developers will find the architecture, build instructions and full Bluetooth pro
 
 ---
 
+## Acknowledgements
+
+- [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge): the way OpenSAB handles phone calls is inspired by its approach. OpenSAB uses none of its code and is not affiliated with or endorsed by the project.
+
 ## Legal & License
 
 OpenSAB is an independent project and is not affiliated with, endorsed by or supported by Honda Motor Co., Ltd. "Honda" and model names are trademarks of their owners and are used here only to describe compatibility. The protocol was documented for the sole purpose of interoperability and the app contains no third-party proprietary code. Use it at your own risk and never interact with your phone while riding.

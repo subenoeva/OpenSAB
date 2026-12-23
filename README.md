@@ -128,4 +128,4 @@ Developers will find the architecture, build instructions and full Bluetooth pro
 
 OpenSAB is an independent project and is not affiliated with, endorsed by or supported by Honda Motor Co., Ltd. "Honda" and model names are trademarks of their owners and are used here only to describe compatibility. The protocol was documented for the sole purpose of interoperability and the app contains no third-party proprietary code. Use it at your own risk and never interact with your phone while riding.
 
-Copyright (C) 2026 The OpenSAB contributors — licensed under the [GNU General Public License v3.0 or later](LICENSE).
+Copyright (C) 2026 The OpenSAB contributors — licensed under the [GNU General Public License v3.0 or later](LICENSE). Code whose authors have agreed to it, marked in its source files, also carries [an additional permission](APP-STORE-PERMISSION.md) to distribute it through the Apple App Store and TestFlight.

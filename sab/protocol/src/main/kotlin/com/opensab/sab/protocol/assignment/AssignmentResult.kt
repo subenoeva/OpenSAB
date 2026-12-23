@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// With an additional permission under section 7 for the Apple App Store: see APP-STORE-PERMISSION.md
+
 package com.opensab.sab.protocol.assignment
 
 /** The BTU's answer to one assignment record, notified on AssignmentControl. */

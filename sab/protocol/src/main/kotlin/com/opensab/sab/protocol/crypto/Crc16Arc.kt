@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// With an additional permission under section 7 for the Apple App Store: see APP-STORE-PERMISSION.md
+
 package com.opensab.sab.protocol.crypto
 
 /** Table-driven CRC-16/ARC (poly 0x8005, reflected 0xA001, init 0x0000). */

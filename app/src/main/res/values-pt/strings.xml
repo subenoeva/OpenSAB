@@ -1106,8 +1106,6 @@
     <string name="settings_credits_weather">Meteorologia</string>
     <string name="settings_credits_libraries">Bibliotecas de código aberto</string>
     <string name="settings_credits_app">O OpenSAB é software livre sob a licença GNU GPL v3.</string>
-    <string name="settings_credits_thanks">Agradecimentos</string>
-    <string name="settings_credits_gadgetbridge">A forma como o OpenSAB gere as chamadas telefónicas inspira-se na sua abordagem. Não é usado nenhum do seu código, e o projeto não apoia oficialmente o OpenSAB.</string>
     <string name="rides_detail_split_speed">Velocidade média</string>
     <string name="rides_detail_splits_show">Mostrar</string>
     <string name="rides_detail_splits_hide">Ocultar</string>

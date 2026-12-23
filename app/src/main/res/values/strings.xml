@@ -1124,8 +1124,6 @@
     <string name="settings_credits_weather">Weather</string>
     <string name="settings_credits_libraries">Open source libraries</string>
     <string name="settings_credits_app">OpenSAB is free software under the GNU GPL v3.</string>
-    <string name="settings_credits_thanks">Thanks</string>
-    <string name="settings_credits_gadgetbridge">The way OpenSAB handles phone calls is inspired by its approach. None of its code is used, and it does not endorse OpenSAB.</string>
     <string name="rides_detail_split_speed">Avg speed</string>
     <string name="rides_detail_splits_show">Show</string>
     <string name="rides_detail_splits_hide">Hide</string>

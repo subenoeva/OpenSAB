@@ -54,7 +54,6 @@ import com.opensab.app.ui.common.signalGreen
 import com.opensab.app.ui.common.toCardUi
 import com.opensab.app.ui.dashboard.mirror.ClusterMirrorCard
 import com.opensab.app.ui.riding.RidingModeAccess
-import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 
 @Composable

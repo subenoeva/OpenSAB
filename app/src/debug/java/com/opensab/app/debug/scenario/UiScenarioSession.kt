@@ -78,6 +78,7 @@ class UiScenarioSession(
     )
 
     override val state: StateFlow<SabSessionState> = controller.state
+    override val abandoned = controller.abandoned
 
     override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) =
         controller.submit(SessionCommand.Start(macAddress, origin, nextStartId.getAndIncrement(), attempt))

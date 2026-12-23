@@ -113,6 +113,11 @@ class VehicleScanViewModel @Inject constructor(
                 }
             }
         }
+
+        // An automatic start of another motorcycle takes the place of the one asked for here.
+        viewModelScope.launch {
+            sabSessions.abandoned.collect { if (it == attempt) settle() }
+        }
     }
 
     override suspend fun handleIntent(intent: VehicleScanUiIntent) {
@@ -185,8 +190,9 @@ class VehicleScanViewModel @Inject constructor(
         sessionLauncher.start(device.address, SessionOrigin.SCANNER, asked)
     }
 
+    /** Only the attempt of this screen: by now the session can be of another motorcycle. */
     private fun cancelConnect() {
-        sessionLauncher.stop(SessionOrigin.SCANNER)
+        sessionLauncher.stop(SessionOrigin.SCANNER, confirmedFor = attempt ?: return)
         settle()
     }
 

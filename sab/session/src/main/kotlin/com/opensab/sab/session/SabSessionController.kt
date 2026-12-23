@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,10 @@ class SabSessionController(
 
     private val _state = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
     override val state: StateFlow<SabSessionState> = _state.asStateFlow()
+
+    /** Never holds the loop back: whoever is that far behind only loses attempts long gone. */
+    private val _abandoned = MutableSharedFlow<SessionAttemptId>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val abandoned: SharedFlow<SessionAttemptId> = _abandoned.asSharedFlow()
 
     private val _idle = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
@@ -223,7 +228,7 @@ class SabSessionController(
     private suspend fun handleDisconnect(confirmedFor: SessionAttemptId?) {
         val session = liveSession
         if (confirmedFor != null) {
-            if (session?.attempt != confirmedFor) {
+            if ((session?.attempt ?: pendingRetry?.attempt) != confirmedFor) {
                 Log.i("Session command %s ignored: %s", "DISCONNECT", "confirmed for a session that is over")
                 return
             }
@@ -328,6 +333,7 @@ class SabSessionController(
         val retry = pendingRetry ?: return false
         pendingRetry = null
         retry.timer?.cancel()
+        retry.attempt?.let(_abandoned::tryEmit)
         return true
     }
 
@@ -381,6 +387,7 @@ class SabSessionController(
         }
         session.close(reason)
         _state.value = SabSessionState.Disconnected
+        session.attempt?.let(_abandoned::tryEmit)
     }
 
     private fun checkIdle() {

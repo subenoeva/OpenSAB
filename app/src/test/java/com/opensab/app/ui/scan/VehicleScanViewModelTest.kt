@@ -110,16 +110,19 @@ class VehicleScanViewModelTest {
     }
 
     @Test
-    fun `cancel connect asks the service to disconnect`() = runTest {
+    fun `cancel connect asks the service to disconnect the attempt it asked for`() = runTest {
         val launcher = RecordingSessionLauncher()
-        val viewModel = createViewModel(launcher = launcher)
+        val viewModel = createViewModel(
+            vehicleRepository = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle(mac)) },
+            launcher = launcher,
+        )
 
         viewModel.sendIntent(
             VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-BTU-RH10", mac, -60))
         )
         viewModel.sendIntent(VehicleScanUiIntent.CancelConnect)
 
-        assertEquals(listOf(SessionOrigin.SCANNER), launcher.stops)
+        assertEquals(listOf<Pair<SessionOrigin, SessionAttemptId?>>(SessionOrigin.SCANNER to asked!!), launcher.stops)
         assertNull(
             "A cancelled attempt must stop reporting progress on the row",
             viewModel.uiState.value.pairingAddress
@@ -595,7 +598,7 @@ class VehicleScanViewModelTest {
         private val onStart: () -> Unit = {}
     ) : SessionLauncher {
         val starts = mutableListOf<Pair<String, SessionOrigin>>()
-        val stops = mutableListOf<SessionOrigin>()
+        val stops = mutableListOf<Pair<SessionOrigin, SessionAttemptId?>>()
 
         override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
             asked = attempt
@@ -604,7 +607,7 @@ class VehicleScanViewModelTest {
         }
 
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
-            stops += origin
+            stops += origin to confirmedFor
         }
     }
 

@@ -96,6 +96,26 @@ class SabSessionControllerReconnectTest {
     }
 
     @Test
+    fun `a disconnect for an attempt ends its wait and nobody else's`() = runTest {
+        links.failures += UNREACHABLE
+        val controller = controller()
+        val asked = SessionAttemptId("asked")
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, 1, asked))
+        runCurrent()
+
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.SCANNER, 2, confirmedFor = SessionAttemptId("another")))
+        runCurrent()
+        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY, asked), controller.state.value)
+
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.SCANNER, 3, confirmedFor = asked))
+        runCurrent()
+        assertEquals(SabSessionState.Disconnected, controller.state.value)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("no retry was opened", 1, links.calls)
+    }
+
+    @Test
     fun `a failure with the vehicle no longer linked is final`() = runTest {
         links.failures += UNREACHABLE
         linked.value = false

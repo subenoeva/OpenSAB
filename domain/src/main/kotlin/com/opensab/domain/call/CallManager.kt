@@ -8,6 +8,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,7 +149,7 @@ class DefaultCallManager(
     private var scope: CoroutineScope? = null
     private var answering: Answering? = null
 
-    private class Answering(val call: CallIdentity, val job: Job)
+    private class Answering(val call: CallIdentity, val job: Job, val again: SendChannel<Unit>? = null)
 
     /** Whoever is being told if the call they turned down goes on. */
     private var ending: Answering? = null
@@ -401,43 +404,60 @@ class DefaultCallManager(
         ending = Answering(shown.identity, job)
     }
 
+    /** Pressed again while the last press is being checked, it tries again without starting the wait over. */
     private fun endPhone(shown: CallInfo) {
-        if (ending?.takeIf { it.job.isActive }?.call == shown.identity) return
+        if (ending?.takeIf { it.job.isActive && it.call == shown.identity }?.again?.trySend(Unit)?.isSuccess == true) return
         ending?.job?.cancel()
         mark(shown)
+        val again = Channel<Unit>(Channel.CONFLATED)
         val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (!endPhoneChecking(shown)) return@launch
+            if (!endPhoneChecking(shown, again)) return@launch
             Log.w("The call of the phone goes on and was not ended")
             mark(shown, endFailed = true)
         } ?: return
-        ending = Answering(shown.identity, job)
+        ending = Answering(shown.identity, job, again)
+    }
+
+    private enum class Order { SENT, NOT_SENT, UNSURE, OVER }
+
+    /**
+     * Each way of ending once, and Telecom once more for each press [again]. That an order was sent proves
+     * nothing: some phones bring a hang up button that does not end a call that rings. Only the lines tell.
+     *
+     * @return whether that call is still there.
+     */
+    private suspend fun endPhoneChecking(shown: CallInfo, again: ReceiveChannel<Unit>): Boolean {
+        val named = labels(line.noticesOfCurrent())
+        for (route in listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)) {
+            when (orderToEnd(shown, named, route)) {
+                Order.OVER -> return false
+                Order.UNSURE -> return true
+                Order.NOT_SENT -> continue
+                Order.SENT -> withTimeoutOrNull(ORDER_GRACE) {
+                    for (press in again) orderToEnd(shown, named, AnswerRoute.PHONE)
+                }
+            }
+        }
+        return find(shown) != null
     }
 
     /**
      * The system ends the call that is up before the one that rings, whichever is on the screen. So it is only
      * asked when it is known to be the only one, which it checks again right before. Otherwise there is the
      * button of the one notification that can be about this call.
-     *
-     * @return whether that call is still there.
      */
-    private suspend fun endPhoneChecking(shown: CallInfo): Boolean {
-        val named = labels(line.noticesOfCurrent())
-        val left = mutableListOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
-        while (left.isNotEmpty()) {
-            val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
-            val lines = notifications.askSystem { phone.linesNow() }
-            if (find(shown) == null) return false
-            val call = line.current?.takeIf { it.id == shown.id } ?: return false
-            if (up == null || lines == null || lines.statusAfter(call.status) != call.status || !up.stillName(named)) return true
-            val route = left.removeAt(0)
-            val sent = when (route) {
-                AnswerRoute.PHONE -> phone.mayAct && call.isOnly && lines.busy == 1 && !up.areOfTwoCalls && phone.endCall()
-                AnswerRoute.NOTIFICATION -> up.pressToEnd(call)
-            }
-            Log.i("End the call of the phone through %s sent=%s", route, sent)
-            if (sent) delay(ORDER_GRACE)
+    private suspend fun orderToEnd(shown: CallInfo, named: Set<String>, route: AnswerRoute): Order {
+        val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
+        val lines = notifications.askSystem { phone.linesNow() }
+        if (find(shown) == null) return Order.OVER
+        val call = line.current?.takeIf { it.id == shown.id } ?: return Order.OVER
+        if (up == null || lines == null || lines.statusAfter(call.status) != call.status || !up.stillName(named)) return Order.UNSURE
+        val sent = when (route) {
+            AnswerRoute.PHONE -> phone.mayAct && call.isOnly && lines.busy == 1 && !up.areOfTwoCalls && phone.endCall()
+            AnswerRoute.NOTIFICATION -> up.pressToEnd(call)
         }
-        return find(shown) != null
+        Log.i("End the call of the phone through %s sent=%s", route, sent)
+        return if (sent) Order.SENT else Order.NOT_SENT
     }
 
     /** A second call dialled over the first changes nothing in what the system says, but may show here. */

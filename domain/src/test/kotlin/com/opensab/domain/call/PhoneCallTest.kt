@@ -653,4 +653,31 @@ class PhoneCallTest {
         rings()
         assertEquals("", live.callerName)
     }
+
+    @Test
+    fun pressingAgainToDeclineASecondCallNeverEndsTheFirst() = session {
+        answered()
+        post("Laura", "hang up", type = 2, key = "first")
+        rings()
+        post("Marta", "decline", key = "second")
+
+        repeat(4) {
+            manager.rejectCall(live)
+            pass(600)
+        }
+
+        assertEquals("its button, once", listOf("decline"), tried)
+    }
+
+    @Test
+    fun aSecondCallComingInBetweenTwoPressesStopsTheNextOne() = session {
+        answered()
+        manager.endCall(live)
+        pass(600)
+        ahead = PhoneLines(RINGING, listOf(RINGING))
+        manager.endCall(live)
+        pass(600)
+
+        assertEquals(listOf("phone ends"), tried)
+    }
 }

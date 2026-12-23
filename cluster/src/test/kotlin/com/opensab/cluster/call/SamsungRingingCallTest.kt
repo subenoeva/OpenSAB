@@ -198,6 +198,35 @@ class SamsungRingingCallTest {
         assertEquals(CallStatus.RINGING, calls.activeCall.value?.status)
     }
 
+    /** The button of the notification is sent without an error and ends nothing, so it settles nothing either. */
+    @Test
+    fun `every BACK tries Telecom again while the call goes on`() = session {
+        obeys = false
+        rings()
+        for (untilNext in listOf(2_789L, 1_784L, 621L)) {
+            press(FunctionId.BACK)
+            pass(untilNext)
+        }
+        assertEquals(3, orders.count { it == "telecom ends" })
+        assertEquals("the button only once", 1, orders.count { it == "button hangs up" })
+        obeys = true
+        press(FunctionId.BACK)
+        assertEquals("telecom ends", orders.last())
+        assertNull(calls.activeCall.value)
+    }
+
+    @Test
+    fun `pressing BACK over and over does not put off saying that the call goes on`() = session {
+        obeys = false
+        rings()
+        repeat(12) {
+            press(FunctionId.BACK)
+            pass(500)
+            if (calls.activeCall.value?.endFailed == true) return@session
+        }
+        throw AssertionError("never said")
+    }
+
     private companion object {
         const val CALL_SCREEN = "com.samsung.android.incallui"
     }

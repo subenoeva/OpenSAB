@@ -49,24 +49,26 @@ class GaragePromptControllerTest {
         val secrets = InMemoryGarageSecretStore().apply { setToken("g1", action.url, "tok-123") }
         var seenToken: String? = null
         val controller = GaragePromptController(
-            webhookClient = { _, token ->
-                seenToken = token
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = secrets,
-            cuePlayer = cues,
-            resultDisplayMillis = 2_000L,
+            garageGate(
+                webhookClient = { _, token ->
+                    seenToken = token
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = secrets,
+                cuePlayer = cues,
+                resultDisplayMillis = 2_000L,
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
 
         controller.present(action)
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, controller.activePrompt.value?.status)
 
         controller.confirm()
         runCurrent()
 
         assertEquals("tok-123", seenToken)
-        assertEquals(GaragePromptStatus.SUCCEEDED, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.DONE, controller.activePrompt.value?.status)
         assertEquals(listOf(Cue.SUCCESS), playedCues)
 
         advanceTimeBy(2_000L)
@@ -78,18 +80,20 @@ class GaragePromptControllerTest {
     fun failurePlaysFailureCueAndAutoDismisses() = runTest {
         val playedCues = mutableListOf<Cue>()
         val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Failure(GarageFailureReason.TIMEOUT) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(playedCues),
-            resultDisplayMillis = 1_500L,
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Failure(GarageFailureReason.TIMEOUT) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(playedCues),
+                resultDisplayMillis = 1_500L,
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
 
         controller.present(action)
         controller.confirm()
         runCurrent()
 
-        assertEquals(GaragePromptStatus.FAILED, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.NOT_SENT, controller.activePrompt.value?.status)
         assertEquals(listOf(Cue.FAILURE), playedCues)
 
         advanceTimeBy(1_500L)
@@ -100,11 +104,13 @@ class GaragePromptControllerTest {
     @Test
     fun pageProviderRespectsLiveContentIconInvariantAndHandlesInput() = runTest {
         val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
         val page = GaragePromptPageProvider(controller)
 
         controller.present(action)
@@ -120,18 +126,20 @@ class GaragePromptControllerTest {
     @Test
     fun cancellingAttachedScopeWhileSendingClearsActivePrompt() = runTest {
         val gate = CompletableDeferred<GarageTriggerResult>()
-        val controller = GaragePromptController(
-            webhookClient = { _, _ -> gate.await() },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
-        )
         val childScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        controller.attach(childScope)
+        val controller = GaragePromptController(
+            garageGate(
+                webhookClient = { _, _ -> gate.await() },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = childScope,
+            )
+        )
 
         controller.present(action)
         controller.confirm()
         runCurrent()
-        assertEquals(GaragePromptStatus.SENDING, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.SENDING, controller.activePrompt.value?.status)
 
         childScope.cancel()
         runCurrent()
@@ -143,13 +151,15 @@ class GaragePromptControllerTest {
 
     @Test
     fun presentOnAlreadyCancelledScopeLeavesActivePromptNull() = runTest {
-        val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
-        )
         val cancelledScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)).apply { cancel() }
-        controller.attach(cancelledScope)
+        val controller = GaragePromptController(
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = cancelledScope,
+            )
+        )
 
         controller.present(action)
         runCurrent()
@@ -158,15 +168,17 @@ class GaragePromptControllerTest {
 
     @Test
     fun confirmOnAlreadyCancelledScopeClearsActivePrompt() = runTest {
-        val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
-        )
         val childScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        controller.attach(childScope)
+        val controller = GaragePromptController(
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = childScope,
+            )
+        )
         controller.present(action)
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, controller.activePrompt.value?.status)
 
         childScope.cancel()
         controller.confirm()
@@ -181,11 +193,13 @@ class GaragePromptControllerTest {
         Log.install(sink)
         try {
             val controller = GaragePromptController(
-                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-                secretStore = InMemoryGarageSecretStore(),
-                cuePlayer = recordingCues(mutableListOf()),
+                garageGate(
+                    webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                    secretStore = InMemoryGarageSecretStore(),
+                    cuePlayer = recordingCues(mutableListOf()),
+                    scope = backgroundScope,
+                )
             )
-            controller.attach(backgroundScope)
             controller.present(action)
             controller.confirm()
             runCurrent()
@@ -213,18 +227,20 @@ class GaragePromptControllerTest {
             override fun removeAllForAction(actionId: String) = Unit
         }
         val controller = GaragePromptController(
-            webhookClient = { _, _ ->
-                webhookCalls++
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = secrets,
-            cuePlayer = recordingCues(mutableListOf()),
-            isActionStillValid = { actionStillValid },
+            garageGate(
+                webhookClient = { _, _ ->
+                    webhookCalls++
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = secrets,
+                cuePlayer = recordingCues(mutableListOf()),
+                isActionStillValid = { actionStillValid },
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
 
         controller.present(action)
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, controller.activePrompt.value?.status)
 
         // Simulate the action being deleted or edited before the rider confirms on the handlebar.
         actionStillValid = false
@@ -243,14 +259,16 @@ class GaragePromptControllerTest {
         }
         var seenToken: String? = "sentinel"
         val controller = GaragePromptController(
-            webhookClient = { _, token ->
-                seenToken = token
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = secrets,
-            cuePlayer = recordingCues(mutableListOf()),
+            garageGate(
+                webhookClient = { _, token ->
+                    seenToken = token
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = secrets,
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
 
         val originAAction = action.copy(url = "https://origin-a.local/hook")
         controller.present(originAAction)
@@ -276,15 +294,17 @@ class GaragePromptControllerTest {
             override fun removeAllForAction(actionId: String) = Unit
         }
         val controller = GaragePromptController(
-            webhookClient = { _, _ ->
-                webhookCalls++
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = secrets,
-            cuePlayer = recordingCues(mutableListOf()),
-            isActionStillValid = { valid },
+            garageGate(
+                webhookClient = { _, _ ->
+                    webhookCalls++
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = secrets,
+                cuePlayer = recordingCues(mutableListOf()),
+                isActionStillValid = { valid },
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
 
         controller.present(action)
         controller.confirm()
@@ -298,20 +318,22 @@ class GaragePromptControllerTest {
     fun unansweredPromptExpiresAndLateSelectFiresNothing() = runTest {
         var calls = 0
         val controller = GaragePromptController(
-            webhookClient = { _, _ ->
-                calls++
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
+            garageGate(
+                webhookClient = { _, _ ->
+                    calls++
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
         val page = GaragePromptPageProvider(controller)
         controller.present(action)
 
         advanceTimeBy(89_000L)
         runCurrent()
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, controller.activePrompt.value?.status)
 
         advanceTimeBy(2_000L)
         runCurrent()
@@ -327,15 +349,17 @@ class GaragePromptControllerTest {
         var calls = 0
         var clock = 0L
         val controller = GaragePromptController(
-            webhookClient = { _, _ ->
-                calls++
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
-            clockMillis = { clock },
+            garageGate(
+                webhookClient = { _, _ ->
+                    calls++
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                clockMillis = { clock },
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
         controller.present(action)
 
         // Deep sleep: the clock moves on while coroutine delays stand still.
@@ -350,11 +374,13 @@ class GaragePromptControllerTest {
     @Test
     fun expiryOfAnOldPromptNeverRemovesANewerOne() = runTest {
         val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
         controller.present(action)
         advanceTimeBy(60_000L)
         controller.dismiss()
@@ -362,7 +388,7 @@ class GaragePromptControllerTest {
 
         advanceTimeBy(60_000L)
         runCurrent()
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, controller.activePrompt.value?.status)
 
         advanceTimeBy(31_000L)
         runCurrent()
@@ -373,20 +399,22 @@ class GaragePromptControllerTest {
     fun lostAnswerAsksTheRiderToCheckTheDoorAndIsNeverRetried() = runTest {
         var calls = 0
         val controller = GaragePromptController(
-            webhookClient = { _, _ ->
-                calls++
-                GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST)
-            },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = recordingCues(mutableListOf()),
+            garageGate(
+                webhookClient = { _, _ ->
+                    calls++
+                    GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST)
+                },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = backgroundScope,
+            )
         )
-        controller.attach(backgroundScope)
         val page = GaragePromptPageProvider(controller)
         controller.present(action)
         controller.confirm()
         runCurrent()
 
-        assertEquals(GaragePromptStatus.UNCERTAIN, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.UNCERTAIN, controller.activePrompt.value?.status)
         assertEquals("Check the door", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
 
         page.onInput(FunctionId.SELECT)

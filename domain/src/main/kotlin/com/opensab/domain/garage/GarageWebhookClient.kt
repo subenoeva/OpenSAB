@@ -8,6 +8,8 @@ import java.util.Locale
 /**
  * Why a [GarageAction] webhook failed. Closed on purpose: it reaches the session journal, which riders
  * attach to public issues, so it must never carry a host, an address or an exception message.
+ *
+ * Every reason but [ANSWER_LOST] and [HTTP_STATUS] promises that the request was never sent.
  */
 enum class GarageFailureReason {
     INVALID_URL,
@@ -39,7 +41,14 @@ sealed interface GarageTriggerResult {
     data class Failure(val reason: GarageFailureReason, val httpCode: Int? = null) : GarageTriggerResult
 }
 
-/** Executes a rider-configured HTTP webhook. Pure contract; platform client lives in `:app`. */
+/**
+ * Executes a rider-configured HTTP webhook. Pure contract; platform client lives in `:app`.
+ *
+ * [trigger] ends when its request has really ended, and not before, also when it is cancelled: it
+ * asks the request to stop, waits until it has, and only then throws. Whoever sends one request at a
+ * time counts on that to know there is none left. Its connection and its answer must have a time limit.
+ * A name lookup may not have one, as it is up to the system: until it returns, [trigger] does not end.
+ */
 fun interface GarageWebhookClient {
     suspend fun trigger(action: GarageAction, bearerToken: String?): GarageTriggerResult
 }

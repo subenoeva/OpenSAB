@@ -749,9 +749,11 @@ class SettingsViewModelTest {
         },
         garageSecretStore: com.opensab.domain.garage.GarageSecretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
         garagePromptController: com.opensab.cluster.garage.GaragePromptController = com.opensab.cluster.garage.GaragePromptController(
-            webhookClient = garageWebhookClient,
-            secretStore = garageSecretStore,
-            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            com.opensab.cluster.garage.garageGate(
+                webhookClient = garageWebhookClient,
+                secretStore = garageSecretStore,
+                cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            )
         ),
         localNetwork: com.opensab.app.source.garage.LocalNetworkAccess = com.opensab.app.source.garage.LocalNetworkAccess { true },
         appUpdateController: com.opensab.app.source.update.AppUpdateController = com.opensab.app.source.update.AppUpdateController(
@@ -1212,11 +1214,13 @@ class SettingsViewModelTest {
         val secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore()
         var gate = kotlinx.coroutines.CompletableDeferred<com.opensab.domain.garage.GarageTriggerResult>()
         val promptController = com.opensab.cluster.garage.GaragePromptController(
-            webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
-            secretStore = secretStore,
-            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            com.opensab.cluster.garage.garageGate(
+                webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
+                secretStore = secretStore,
+                cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+                scope = backgroundScope,
+            )
         )
-        promptController.attach(backgroundScope)
         val viewModel = createViewModel(
             settingsRepository = settingsRepo,
             garageWebhookClient = { _, _ -> gate.await() },
@@ -1388,18 +1392,20 @@ class SettingsViewModelTest {
         val secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore()
         val webhookCalls = mutableListOf<Pair<String, String?>>()
         val promptController = com.opensab.cluster.garage.GaragePromptController(
-            webhookClient = { action, token ->
-                webhookCalls += action.url to token
-                com.opensab.domain.garage.GarageTriggerResult.Success(200)
-            },
-            secretStore = secretStore,
-            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
-            isActionStillValid = { prompted ->
-                val garage = controlledRepo.getSettings().garage
-                garage.enabled && garage.actions.any { it == prompted }
-            },
+            com.opensab.cluster.garage.garageGate(
+                webhookClient = { action, token ->
+                    webhookCalls += action.url to token
+                    com.opensab.domain.garage.GarageTriggerResult.Success(200)
+                },
+                secretStore = secretStore,
+                cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+                scope = backgroundScope,
+                isActionStillValid = { prompted ->
+                    val garage = controlledRepo.getSettings().garage
+                    garage.enabled && garage.actions.any { it == prompted }
+                },
+            )
         )
-        promptController.attach(backgroundScope)
 
         val viewModel = createViewModel(
             settingsRepository = controlledRepo,

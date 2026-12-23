@@ -190,7 +190,7 @@ class RidingStageTest {
 
     @Test
     fun `touching an entry that opens a door does nothing`() {
-        val garage = open.copy(purpose = MirrorPurpose.TriggerGarage("a"))
+        val garage = open.copy(purpose = MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()))
 
         assertNull(live(garage, content = items(1)).tapOn(1))
     }
@@ -294,7 +294,7 @@ class RidingStageTest {
 
     @Test
     fun `the pad never offers a door nor the cancelling of an alert`() {
-        val garage = open.copy(purpose = MirrorPurpose.TriggerGarage("a"))
+        val garage = open.copy(purpose = MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()))
 
         assertNull(ridingPadOf(live(garage, back).page).primary)
         assertEquals(listOf(back), ridingPadOf(live(garage, back).page).side)

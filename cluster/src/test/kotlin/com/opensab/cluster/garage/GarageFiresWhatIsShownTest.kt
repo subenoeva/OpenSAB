@@ -45,7 +45,8 @@ class GarageFiresWhatIsShownTest {
     private val gate = GarageAction(id = "gate", name = "Gate", url = "https://ha.local/gate")
 
     private val actions = MutableStateFlow(listOf(door, gate))
-    private val fired = mutableListOf<GarageAction>()
+    private val menu = RecordingGarageMenu()
+    private val fired = menu.fired
     private val input = FakeInputDispatcher()
     private val recorder = RecordingScreenProjector()
 
@@ -61,7 +62,7 @@ class GarageFiresWhatIsShownTest {
     private val mirror = ProjectionMirror()
 
     private suspend fun TestScope.openGarage(byHolding: Boolean = false) {
-        val garage = GarageMenuPageProvider(actions, MutableStateFlow(null), { fired += it }, englishClusterText)
+        val garage = menu.page(actions, englishClusterText)
         val home = StubPageProvider("Home", LiveScreenPresets.callStandby(1, "Home", "Ready"))
         BaseStateManager(
             screenProjector = projector,
@@ -208,7 +209,8 @@ class GarageFiresWhatIsShownTest {
             val shown = mirror.state.value as MirrorState.Projecting
             val open = shown.page.actions.single { it.functionId == FunctionId.SELECT }
             assertEquals(listOf("Door", "1/2"), shown.page.lines)
-            assertEquals(MirrorPurpose.TriggerGarage(door.id), open.purpose)
+            assertEquals(door, menu.shown.value?.action)
+            assertEquals(MirrorPurpose.TriggerGarage(menu.shown.value?.reference), open.purpose)
             assertNotNull(open.subject)
 
             input.injectMirrorPress(FunctionId.SELECT, shown.renderToken)

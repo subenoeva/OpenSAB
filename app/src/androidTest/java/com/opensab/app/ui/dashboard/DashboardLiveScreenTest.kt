@@ -302,7 +302,7 @@ class DashboardLiveScreenTest {
     }
 
     @Test
-    fun ridingModeIsOfferedOnlyWhereItIsToBeTried() {
+    fun ridingModeIsOfferedOnlyWhereItIsSwitchedOn() {
         var offered by mutableStateOf(false)
         composeTestRule.setContent {
             DashboardLiveScreen(state = connected, onIntent = ::record, offersRidingMode = offered)

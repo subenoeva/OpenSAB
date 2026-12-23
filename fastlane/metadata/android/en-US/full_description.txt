@@ -12,7 +12,7 @@
 
 <p><b>On the phone</b></p>
 <ul>
-<li><b>Live cluster mirror:</b> see and control what is shown on the cluster.</li>
+<li><b>Riding mode:</b> the menu on the cluster, on your phone as well and with large buttons.</li>
 <li><b>Ride log:</b> records each ride locally with elevation, curves, lean angle, street/satellite maps, privacy zones and GPX/GeoJSON/CSV export.</li>
 <li><b>Optional on-device AI:</b> summarizes long incoming messages, suggests contextual quick replies and drafts ride summaries completely offline on supported ARM64 devices.</li>
 <li><b>Crash detection (eCall):</b> optional accelerometer impact monitor with a cancellable countdown and emergency SMS.</li>

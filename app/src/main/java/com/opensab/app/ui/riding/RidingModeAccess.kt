@@ -4,13 +4,12 @@ import com.opensab.app.BuildConfig
 import com.opensab.domain.settings.RidingSetting
 
 /**
- * **The one switch of the way into riding mode**, which has not been tried on a motorcycle yet. Every
- * place that offers it reads [isOffered], which is always true in a debug build. To offer it to
- * everyone, make [IN_RELEASES] true.
+ * **The one switch of the way into riding mode.** Every place that offers it reads [isOffered], so
+ * making [IN_RELEASES] false takes it out of a release. A debug build always has it.
  */
 object RidingModeAccess {
 
-    private const val IN_RELEASES = false
+    private const val IN_RELEASES = true
 
     val isOffered: Boolean = isOffered(BuildConfig.DEBUG)
 

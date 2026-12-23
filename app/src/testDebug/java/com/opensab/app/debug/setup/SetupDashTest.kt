@@ -13,7 +13,6 @@ import com.opensab.sab.protocol.projection.ProjectionBuffer
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,7 +41,6 @@ class SetupDashTest {
         val call = quiet.scene(Interruption.CALL)!!
         assertEquals(listOf(DashPage.MUSIC, DashPage.MUSIC), listOf(message.page, call.page))
         assertTrue(ActiveIndicator.MESSAGE in message.indicators && ActiveIndicator.PHONE in call.indicators)
-        assertNull("Nothing is said of it either", message.spoken ?: call.spoken)
     }
 
     @Test

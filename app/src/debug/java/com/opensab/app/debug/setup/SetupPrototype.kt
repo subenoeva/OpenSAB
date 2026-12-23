@@ -64,6 +64,8 @@ internal fun SetupPrototypeHost(prototype: SetupPrototype, isUpdate: Boolean, on
         players = PreviewMockData.sampleMediaApps,
         actions = SetupActions(
             onEdit = { change -> move { edit(change) } },
+            onProfile = { profile -> move { choose(profile) } },
+            onVoice = { voice -> move { choose(voice) } },
             onNext = { move { next() } },
             onBack = { move { back() } },
             onOpen = { step -> move { open(step) } },

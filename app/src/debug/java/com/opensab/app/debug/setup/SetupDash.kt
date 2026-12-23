@@ -73,7 +73,7 @@ internal fun SetupState.scene(interruption: Interruption): DashScene? = when (st
         }
     SetupStep.PHONE -> DashScene(
         DashPage.MENU,
-        if (accepted.keepScreenOnWhileRiding) "En marcha, la pantalla del móvil sigue encendida" else "En marcha, la pantalla del móvil se apaga sola",
+        if (draft.keepScreenOnWhileRiding) "En marcha, la pantalla del móvil sigue encendida" else "En marcha, la pantalla del móvil se apaga sola",
         spoken = SpeechRequest(SpeechToken.ROOT_MUSIC_PLAYING, SpeechArg.Text(SONG.title)),
     )
     SetupStep.MUSIC -> when {
@@ -102,7 +102,6 @@ private fun SetupState.interrupted(by: Interruption): DashScene {
                 "Derecha contesta, izquierda rechaza",
                 setOf(ActiveIndicator.PHONE),
                 DpadDirection.RIGHT,
-                spoken = SpeechRequest(SpeechToken.CALL_RINGING, SpeechArg.Text(PERSON)),
             )
             InboundCallMode.IGNORE -> DashScene(DashPage.MUSIC, "La llamada solo enciende su icono", Playing + ActiveIndicator.PHONE)
         }
@@ -112,14 +111,12 @@ private fun SetupState.interrupted(by: Interruption): DashScene {
                 "Derecha lo lee, izquierda lo deja",
                 Playing + ActiveIndicator.MESSAGE,
                 DpadDirection.RIGHT,
-                spoken = SpeechRequest(SpeechToken.MESSAGE_PROMPT, SpeechArg.Text(PERSON), SpeechArg.Text(APP)),
             )
             InboundMessageMode.READ_DIRECTLY -> DashScene(
                 DashPage.MESSAGE_READ,
                 "Derecha contesta, izquierda lo cierra",
                 Playing + ActiveIndicator.MESSAGE,
                 DpadDirection.RIGHT,
-                spoken = SpeechRequest(SpeechToken.MESSAGE_READ, SpeechArg.Text(TEXT)),
             )
             InboundMessageMode.IGNORE -> DashScene(DashPage.MUSIC, "El mensaje solo enciende su icono", Playing + ActiveIndicator.MESSAGE)
         }

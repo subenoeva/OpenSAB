@@ -108,9 +108,20 @@ class SetupStateTest {
 
     @Test
     fun `the way of carrying the phone changes what it announces and never gives a silenced voice back`() {
-        val pocket = { state: SetupState -> state.open(SetupStep.PHONE).edit { it.copy(ridingProfile = RidingProfile.POCKET) }.next().saved }
+        val pocket = { state: SetupState -> state.open(SetupStep.PHONE).choose(RidingProfile.POCKET).next().saved }
 
         assertFalse(pocket(start()).keepScreenOnWhileRiding)
         assertEquals(VoiceVerbosity.NONE, pocket(start(customized)).voiceVerbosity)
+    }
+
+    @Test
+    fun `a profile proposes how much it speaks until it is chosen by hand`() {
+        val phone = start().open(SetupStep.PHONE).choose(RidingProfile.MOUNT)
+        assertEquals(VoiceVerbosity.STANDARD, phone.draft.voiceVerbosity)
+        assertEquals(VoiceVerbosity.ADVANCED, phone.choose(RidingProfile.POCKET).draft.voiceVerbosity)
+
+        val silent = phone.choose(VoiceVerbosity.NONE).choose(RidingProfile.POCKET).next()
+        assertEquals(VoiceVerbosity.NONE, silent.saved.voiceVerbosity)
+        assertFalse(silent.saved.keepScreenOnWhileRiding)
     }
 }

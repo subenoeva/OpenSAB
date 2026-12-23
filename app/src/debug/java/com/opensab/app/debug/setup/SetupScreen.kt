@@ -78,6 +78,8 @@ import com.opensab.domain.settings.VoiceVerbosity
 /** What the person can do in the assistant; the host decides what each one does. */
 internal class SetupActions(
     val onEdit: ((AppSettings) -> AppSettings) -> Unit,
+    val onProfile: (RidingProfile) -> Unit,
+    val onVoice: (VoiceVerbosity) -> Unit,
     val onNext: () -> Unit,
     val onBack: () -> Unit,
     val onOpen: (SetupStep) -> Unit,
@@ -228,14 +230,17 @@ private fun ColumnScope.StepContent(
 ) {
     when (step) {
         SetupStep.CONNECTION, SetupStep.RIDES -> Unit
-        SetupStep.PHONE -> PhoneChoice(state, actions)
+        SetupStep.PHONE -> {
+            PhoneChoice(state, actions)
+            VoiceChoice(state.draft, actions)
+        }
         SetupStep.MUSIC -> MusicChoice(state.draft, players, actions)
         SetupStep.NAVIGATION -> NavigationChoice()
         SetupStep.CALLS -> CallsChoice(state.draft, actions, onInterruption)
         SetupStep.CRASH -> CrashChoice(state, actions)
     }
-    scene?.spoken?.let { SpokenLine(it, state.accepted.voiceVerbosity) }
-    if (step == SetupStep.PHONE && RidingProfilePolicy.keepsSilence(state.saved, state.draft.ridingProfile)) {
+    scene?.spoken?.let { SpokenLine(it, state.draft.voiceVerbosity) }
+    if (step == SetupStep.PHONE && !state.isVoiceChosen && RidingProfilePolicy.keepsSilence(state.saved, state.draft.ridingProfile)) {
         Text("Tenías la voz apagada, y así sigue", style = MaterialTheme.typography.bodyMedium)
     }
     val asks = state.asks(step)
@@ -259,7 +264,7 @@ private fun PhoneChoice(state: SetupState, actions: SetupActions) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .selectable(isSelected, role = Role.RadioButton) { actions.onEdit { it.copy(ridingProfile = profile) } }
+                    .selectable(isSelected, role = Role.RadioButton) { actions.onProfile(profile) }
                     .heightIn(min = 64.dp)
                     .padding(vertical = 8.dp),
                 Arrangement.spacedBy(16.dp),
@@ -356,25 +361,6 @@ private fun CallsChoice(settings: AppSettings, actions: SetupActions, onInterrup
             actions.onEdit { it.copy(inboundCallMode = mode) }
         },
     )
-    SettingsSegmentedTabSelector(
-        title = "Cuánto te habla",
-        subtitle = when (settings.voiceVerbosity) {
-            VoiceVerbosity.NONE -> "Todo se queda en el cuadro"
-            VoiceVerbosity.STANDARD -> "Quién llama, quién escribe y el tiempo"
-            VoiceVerbosity.ADVANCED -> "Y además, qué hace cada botón"
-        },
-        options = VoiceVerbosity.entries,
-        selected = settings.voiceVerbosity,
-        optionLabel = { it.label },
-        optionIcon = {
-            when (it) {
-                VoiceVerbosity.NONE -> Icons.Default.VoiceOverOff
-                VoiceVerbosity.STANDARD -> Icons.Default.RecordVoiceOver
-                VoiceVerbosity.ADVANCED -> Icons.Default.SupportAgent
-            }
-        },
-        onSelect = { mode -> actions.onEdit { it.copy(voiceVerbosity = mode) } },
-    )
 }
 
 private val InboundMessageMode.label: String
@@ -422,6 +408,29 @@ private fun CrashChoice(state: SetupState, actions: SetupActions) {
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun VoiceChoice(settings: AppSettings, actions: SetupActions) {
+    SettingsSegmentedTabSelector(
+        title = "Cuánto te habla",
+        subtitle = when (settings.voiceVerbosity) {
+            VoiceVerbosity.NONE -> "Todo se queda en el cuadro"
+            VoiceVerbosity.STANDARD -> "Quién llama, quién escribe y el tiempo"
+            VoiceVerbosity.ADVANCED -> "Y además, qué hace cada botón"
+        },
+        options = VoiceVerbosity.entries,
+        selected = settings.voiceVerbosity,
+        optionLabel = { it.label },
+        optionIcon = {
+            when (it) {
+                VoiceVerbosity.NONE -> Icons.Default.VoiceOverOff
+                VoiceVerbosity.STANDARD -> Icons.Default.RecordVoiceOver
+                VoiceVerbosity.ADVANCED -> Icons.Default.SupportAgent
+            }
+        },
+        onSelect = { mode -> actions.onVoice(mode) },
     )
 }
 
@@ -503,7 +512,11 @@ private fun SetupStep.summary(state: SetupState, players: List<MediaAppInfo>): S
     val settings = state.saved
     return when (this) {
         SetupStep.CONNECTION, SetupStep.NAVIGATION -> ""
-        SetupStep.PHONE -> settings.ridingProfile?.title ?: "Sin elegir"
+        SetupStep.PHONE -> (settings.ridingProfile?.title ?: "Sin elegir") + when (settings.voiceVerbosity) {
+            VoiceVerbosity.NONE -> ", sin voz"
+            VoiceVerbosity.STANDARD -> ", voz con lo justo"
+            VoiceVerbosity.ADVANCED -> ", voz con ayuda"
+        }
         SetupStep.MUSIC -> (players.appNameFor(settings.favoriteMediaPackage) ?: ANY_PLAYER) +
             if (settings.startsMusic) ", empieza sola" else ", no empieza sola"
         SetupStep.CALLS -> {

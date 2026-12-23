@@ -33,8 +33,8 @@ class CrashCountdownE2eTest {
         harness.crashAlertController.startCountdown(isSimulation = true)
         runCurrent()
         val initial = harness.btu.baseFrames().drop(observed).single()
-        assertTrue(initial.payload.containsAscii("SOS"))
-        assertTrue(initial.payload.containsAscii("Cancel? ${total} s"))
+        assertTrue(initial.payload.containsAscii("Crash"))
+        assertTrue(initial.payload.containsAscii("${total} s"))
 
         harness.btu.projectionReceiptDelayMs = 20
         val countdownStarted = testScheduler.currentTime
@@ -45,14 +45,14 @@ class CrashCountdownE2eTest {
             runCurrent()
             val frames = harness.btu.baseFrames().drop(observed)
             assertEquals("Frame count at ${seconds}s", 1, frames.size)
-            assertTrue("Frame contents at ${seconds}s", frames.single().payload.containsAscii("Cancel? ${seconds} s"))
+            assertTrue("Frame contents at ${seconds}s", frames.single().payload.containsAscii("${seconds} s"))
         }
 
         observed = harness.btu.baseFrames().size
         advanceTimeBy(1_000)
         runCurrent()
         val result = harness.btu.baseFrames().drop(observed).single()
-        assertTrue(result.payload.containsAscii("SOS Sent"))
+        assertTrue(result.payload.containsAscii("Sent"))
         assertTrue(result.payload.containsAscii("Test"))
     }
 
@@ -74,7 +74,7 @@ class CrashCountdownE2eTest {
         spanish = false
         harness.readyText.refresh()
         runCurrent()
-        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancel? "))
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancel?"))
     }
 
     @Test
@@ -90,7 +90,7 @@ class CrashCountdownE2eTest {
 
         assertEquals(CrashAlertState.Idle, harness.crashAlertController.state.value)
         val after = harness.btu.baseFrames().drop(before)
-        assertEquals("one page, and not the alert", listOf(false), after.map { it.payload.containsAscii("SOS") })
+        assertEquals("one page, and not the alert", listOf(false), after.map { it.payload.containsAscii("Crash") })
     }
 
     @Test
@@ -99,13 +99,13 @@ class CrashCountdownE2eTest {
         harness.crashAlertController.startCountdown(isSimulation = true)
         advanceTimeBy(2_020)
         runCurrent()
-        assertTrue(harness.btu.painted!!.payload.containsAscii("SOS"))
+        assertTrue(harness.btu.painted!!.payload.containsAscii("Crash"))
 
         harness.btu.press(FunctionId.SELECT)
         advanceTimeBy(500)
         runCurrent()
 
-        assertFalse("the rider still reads the alert", harness.btu.painted!!.payload.containsAscii("SOS"))
+        assertFalse("the rider still reads the alert", harness.btu.painted!!.payload.containsAscii("Crash"))
         val settled = harness.btu.baseFrames().size
         advanceTimeBy(10_000)
         runCurrent()
@@ -120,7 +120,7 @@ class CrashCountdownE2eTest {
         runCurrent()
 
         assertEquals(CrashAlertState.Idle, harness.crashAlertController.state.value)
-        assertFalse("the rider still reads the alert", harness.btu.painted!!.payload.containsAscii("SOS"))
+        assertFalse("the rider still reads the alert", harness.btu.painted!!.payload.containsAscii("Crash"))
     }
 
     @Test
@@ -133,11 +133,11 @@ class CrashCountdownE2eTest {
         val before = harness.btu.baseFrames().size
         harness.crashAlertController.startCountdown(isSimulation = true)
         runCurrent()
-        assertTrue("written without waiting", harness.btu.baseFrames().drop(before).single().payload.containsAscii("SOS"))
+        assertTrue("written without waiting", harness.btu.baseFrames().drop(before).single().payload.containsAscii("Crash"))
 
         advanceTimeBy(500)
         runCurrent()
-        assertTrue("the rider reads the alert", harness.btu.painted!!.payload.containsAscii("SOS"))
+        assertTrue("the rider reads the alert", harness.btu.painted!!.payload.containsAscii("Crash"))
     }
 
     @Test
@@ -147,7 +147,7 @@ class CrashCountdownE2eTest {
         )
         harness.crashAlertController.startCountdown(isSimulation = true)
         runCurrent()
-        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancel? "))
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancel?"))
     }
 
     /** Connected, on the root menu and at rest, on a dash that does not paint pages in a rush. */

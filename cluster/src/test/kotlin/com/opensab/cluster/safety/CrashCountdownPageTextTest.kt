@@ -32,23 +32,17 @@ class CrashCountdownPageTextTest {
 
     /** Whatever the alert is doing, with the token of each of its words. */
     private val states = mapOf(
-        CrashAlertState.Countdown(12, isSimulation = false) to listOf("SOS", ClusterToken.CRASH_DETECTED, ClusterToken.CRASH_CANCEL to " 12 s"),
+        CrashAlertState.Countdown(12, isSimulation = false) to listOf(ClusterToken.CRASH_TITLE, ClusterToken.CRASH_CANCEL, "12 s"),
         CrashAlertState.SosSending to listOf("SOS", ClusterToken.CRASH_SENDING, ""),
         CrashAlertState.SosSent(isSimulation = false) to listOf("SOS", ClusterToken.CRASH_SENT, "OK"),
         CrashAlertState.SosSent(isSimulation = true) to listOf("SOS", ClusterToken.CRASH_SENT, ClusterToken.CRASH_TEST),
         CrashAlertState.SosFailed to listOf("SOS", ClusterToken.CRASH_FAILED, ""),
         CrashAlertState.SosRetryPending to listOf("SOS", ClusterToken.CRASH_FAILED, ClusterToken.CRASH_RETRYING),
         CrashAlertState.SosUnconfirmed to listOf("SOS", ClusterToken.CRASH_UNCONFIRMED, ""),
-        CrashAlertState.Idle to listOf("SOS", ClusterToken.CRASH_DETECTED, ""),
+        CrashAlertState.Idle to listOf(ClusterToken.CRASH_TITLE, ClusterToken.CRASH_CANCEL, ""),
     )
 
-    private fun List<Any>.written(say: (ClusterToken) -> String) = map {
-        when (it) {
-            is ClusterToken -> say(it)
-            is Pair<*, *> -> say(it.first as ClusterToken) + it.second
-            else -> it
-        }
-    }
+    private fun List<Any>.written(say: (ClusterToken) -> String) = map { if (it is ClusterToken) say(it) else it }
 
     @Test
     fun `every word of the alert comes from the language of the rider`() {

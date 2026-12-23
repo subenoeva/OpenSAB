@@ -52,19 +52,19 @@ class ReadyClusterText(
     companion object {
         /** The words kept ready, and what is said without a translation. */
         internal val IN_ENGLISH: Map<ClusterToken, String> = mapOf(
-            ClusterToken.CRASH_DETECTED to "Crash detected",
+            ClusterToken.CRASH_TITLE to "Crash",
             ClusterToken.CRASH_CANCEL to "Cancel?",
-            ClusterToken.CRASH_SENDING to "Sending SOS",
-            ClusterToken.CRASH_SENT to "SOS Sent",
-            ClusterToken.CRASH_FAILED to "SOS Failed",
+            ClusterToken.CRASH_SENDING to "Sending",
+            ClusterToken.CRASH_SENT to "Sent",
+            ClusterToken.CRASH_FAILED to "Not sent",
             ClusterToken.CRASH_RETRYING to "Retrying",
-            ClusterToken.CRASH_UNCONFIRMED to "SOS Sent?",
+            ClusterToken.CRASH_UNCONFIRMED to "Uncertain",
             ClusterToken.CRASH_TEST to "Test",
             ClusterToken.HEADER_GARAGE to "Garage",
             ClusterToken.GARAGE_OPEN to "Open?",
             ClusterToken.GARAGE_DONE to "Done",
             ClusterToken.GARAGE_FAILED to "Failed",
-            ClusterToken.GARAGE_UNCERTAIN to "Check the door",
+            ClusterToken.GARAGE_UNCERTAIN to "Check door",
         )
     }
 }

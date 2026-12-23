@@ -130,7 +130,7 @@ class CrashAlertControllerTest {
 
         val frame = page.render(1) as ProjectionFrame.LiveScreen
         assertEquals(IconId.IC_NONE, frame.contentIconId)
-        assertEquals("Cancel? 15 s", frame.contentTextLine2)
+        assertEquals("15 s", frame.contentTextLine2)
 
         val aliases = page.mirror().actions.single().aliases
         assertTrue(aliases.containsAll(setOf(FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN, FunctionId.VOLUME_MUTE)))

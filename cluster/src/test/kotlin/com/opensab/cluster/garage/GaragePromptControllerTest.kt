@@ -438,7 +438,7 @@ class GaragePromptControllerTest {
         runCurrent()
 
         assertEquals(GarageStatus.UNCERTAIN, controller.activePrompt.value?.status)
-        assertEquals("Check the door", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+        assertEquals("Check door", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
 
         page.onInput(FunctionId.SELECT)
         advanceTimeBy(60_000L)

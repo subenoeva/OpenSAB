@@ -1,0 +1,116 @@
+package com.opensab.domain.nav
+
+import com.opensab.domain.nav.ManeuverType.*
+
+/**
+ * Reads OsmAnd guidance. Its notification has no text of its own but the expanded one, and an arrow
+ * drawn as it goes, so there is no drawing to compare: the turn is the text OsmAnd wrote, looked up
+ * among its own translations. That works in any language it is in, and guesses in none.
+ *
+ * The title is `distance • turn`. The expanded text has up to three lines: the turn again with its
+ * street and the distance of the turn after it; the next intermediate point; and what is left,
+ * `distance • time • arrival • speed`. From `NavigationNotification.java` and
+ * `RouteCalculationResult.java` in OsmAnd at b677504367025cbc0332a7c3c76e54ca5f9241b9.
+ */
+object OsmAndReader : NavigationReader {
+
+    override val packageNames: Set<String> =
+        setOf("net.osmand", "net.osmand.plus", "net.osmand.huawei", "net.osmand.dev")
+
+    override val arrowDrawables: Set<String> = emptySet()
+
+    private const val ROUNDABOUT_STRING = "route_roundabout_short"
+
+    private val byString: Map<String, ManeuverType> = mapOf(
+        "route_head" to STRAIGHT,
+        "route_tsll" to TURN_SLIGHT_LEFT,
+        "route_tl" to TURN_LEFT,
+        "route_tshl" to TURN_SHARP_LEFT,
+        "route_tslr" to TURN_SLIGHT_RIGHT,
+        "route_tr" to TURN_RIGHT,
+        "route_tshr" to TURN_SHARP_RIGHT,
+        "route_tu" to UTURN,
+        "route_kl" to FORK_LEFT,
+        "route_kr" to FORK_RIGHT
+    )
+
+    private val unitStrings = setOf("m", "km", "mile", "foot", "yard", "nm")
+
+    override val stringNames: Set<String> = byString.keys + ROUNDABOUT_STRING + unitStrings
+
+    private const val SEPARATOR = " • "
+    private const val EXIT = "%1\$d"
+    private const val NUMBER = """\p{Nd}+(?:[.,\u066B]\p{Nd}+)?"""
+    private const val GAP = """[\s\u00A0-]"""
+    private val DIGIT = Regex("""\p{Nd}""")
+    private val EXIT_NUMBER = Regex("""\p{Nd}+""")
+    private val DIRECTION_MARKS = Regex("[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+
+    override fun presence(notification: NavigationNotification): NavigationPresence {
+        val title = notification.title?.unmarked().orEmpty()
+        return when {
+            !notification.isGroupSummary -> NavigationPresence.NOTHING_NEW
+            !DIGIT.containsMatchIn(title.substringBefore(SEPARATOR)) -> NavigationPresence.NOT_GUIDING
+            SEPARATOR !in title -> NavigationPresence.NOTHING_NEW
+            else -> NavigationPresence.GUIDING
+        }
+    }
+
+    override fun read(notification: NavigationNotification): NavInstruction? {
+        if (presence(notification) != NavigationPresence.GUIDING) return null
+        val title = notification.title!!.unmarked()
+        val distance = title.substringBefore(SEPARATOR).trim()
+        val turn = title.substringAfter(SEPARATOR).trim()
+        val lines = notification.bigText?.unmarked().orEmpty().split("\n")
+        val left = lines.last().split(SEPARATOR)
+        val arrival = left.getOrNull(2)?.trim()
+
+        if (turn.isEmpty()) {
+            val offRoute = notification.app.offRoute
+            return NavInstruction(offRoute, offRoute, distance, UNKNOWN, etaFormatted = arrival)
+        }
+
+        val languages = notification.app.languages
+        val language = (languages.firstOrNull { namesOf(turn, it).isNotEmpty() } ?: languages.firstOrNull()).orEmpty()
+        val name = namesOf(turn, language).singleOrNull()
+        val sentence = lines.first().takeIf { lines.size > 1 && SEPARATOR !in it }.orEmpty().withoutNextDistance(language)
+        val street = sentence.removePrefix(turn).trim()
+
+        return NavInstruction(
+            title = turn,
+            streetName = if (name == ROUNDABOUT_STRING) "$turn $street".trim() else street,
+            distanceFormatted = distance,
+            maneuver = when (name) {
+                ROUNDABOUT_STRING -> if (notification.side { roundaboutSide() } == OsmAndDrawing.Side.LEFT) ROUNDABOUT_CW else ROUNDABOUT
+                "route_tu" -> if (notification.side { uTurnSide() } == OsmAndDrawing.Side.RIGHT) UTURN_RIGHT else UTURN
+                "route_head" -> if (distance == left.first().trim()) DESTINATION else STRAIGHT
+                else -> byString[name] ?: UNKNOWN
+            },
+            etaFormatted = arrival
+        )
+    }
+
+    /** The turns [turn] is the text of in one [language]: two when its translation tells them apart badly. */
+    private fun namesOf(turn: String, language: Map<String, String>): List<String> =
+        byString.keys.filter { language[it]?.trim() == turn } +
+            listOf(ROUNDABOUT_STRING).filter { language[it]?.let { text -> isExit(turn, text.trim()) } == true }
+
+    private fun isExit(turn: String, text: String): Boolean {
+        val before = text.substringBefore(EXIT, missingDelimiterValue = "")
+        val after = text.substringAfter(EXIT, missingDelimiterValue = "")
+        return EXIT in text && turn.length > before.length + after.length &&
+            turn.startsWith(before) && turn.endsWith(after) &&
+            EXIT_NUMBER.matches(turn.substring(before.length, turn.length - after.length))
+    }
+
+    /** Without the distance of the turn after this one, written in the units of [language]. */
+    private fun String.withoutNextDistance(language: Map<String, String>): String {
+        val units = unitStrings.mapNotNull { language[it] }.ifEmpty { return trim() }.joinToString("|") { Regex.escape(it) }
+        return replace(Regex("""(?:^|\s)(?:$NUMBER$GAP(?:$units)|(?:$units)$GAP$NUMBER)\s*$"""), "").trim()
+    }
+
+    private fun NavigationNotification.side(read: OsmAndDrawing.() -> OsmAndDrawing.Side?): OsmAndDrawing.Side? =
+        app.icon()?.let { OsmAndDrawing(it).read() }
+
+    private fun String.unmarked(): String = replace(DIRECTION_MARKS, "")
+}

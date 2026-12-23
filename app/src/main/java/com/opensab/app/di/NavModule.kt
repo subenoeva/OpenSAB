@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import com.opensab.app.source.nav.AndroidDeviceUnlockSource
 import com.opensab.app.source.nav.AndroidNavigationLauncher
 import com.opensab.app.source.nav.MapsArrowCatalog
+import com.opensab.app.source.nav.NavigationAppTexts
 import com.opensab.app.source.nav.ResourceRouteTextResolver
 import com.opensab.app.ui.settings.RouteDocumentOpener
 import com.opensab.domain.nav.DeviceUnlockSource
@@ -56,6 +57,11 @@ object NavModule {
     @Singleton
     fun provideMapsArrowCatalog(@ApplicationContext context: Context): MapsArrowCatalog =
         MapsArrowCatalog(context)
+
+    @Provides
+    @Singleton
+    fun provideNavigationAppTexts(@ApplicationContext context: Context): NavigationAppTexts =
+        NavigationAppTexts(context)
 
     /** The GPX follower: it shares the ride log's receiver and its conditions, and asks for its own fixes. */
     @Provides

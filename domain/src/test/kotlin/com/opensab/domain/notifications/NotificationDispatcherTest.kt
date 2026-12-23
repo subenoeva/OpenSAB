@@ -7,6 +7,7 @@ import com.opensab.domain.message.MessageNotificationEvent
 import com.opensab.domain.nav.ArrowBits
 import com.opensab.domain.nav.ArrowMatch
 import com.opensab.domain.nav.ArrowRecognition
+import com.opensab.domain.nav.DefaultNavigationManager
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotificationBus
@@ -381,6 +382,79 @@ class NotificationDispatcherTest {
         assertEquals("app.organicmaps", outcome.instruction.sourcePackage)
         dispatcher.onRemoved(organic)
         assertNull(collected.instructions.last())
+    }
+
+    private fun osmAnd(title: String, postTimeMillis: Long = 0, summary: Boolean = true) =
+        ListenedNotification<String, String>(
+            key = if (summary) "osmand" else "osmand-watch",
+            packageName = "net.osmand.plus",
+            category = "navigation",
+            isGroupSummary = summary,
+            postTimeMillis = postTimeMillis,
+            texts = mapOf(EXTRA_TITLE to title)
+        )
+
+    @Test
+    fun pausingOsmAndRetiresItsManeuver() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        assertEquals(PostedOutcome.Ignored, dispatcher.onPosted(osmAnd("Navigation"), drawing(null)))
+
+        assertNull(collected.instructions.last())
+        assertEquals("OsmAnd has no drawing to compare", 0, arrowDraws)
+    }
+
+    @Test
+    fun osmAndsCopyForWatchesNeitherShowsNorRetiresAnything() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        dispatcher.onPosted(osmAnd("180 m • Head", summary = false), drawing(null))
+        dispatcher.onPosted(osmAnd("Navigation", summary = false), drawing(null))
+        dispatcher.onRemoved(osmAnd("Navigation", summary = false))
+
+        assertEquals(listOf("200 m"), collected.instructions.map { it?.distanceFormatted })
+    }
+
+    /** OsmAnd's service keeps one notification: when the guidance ends and a recording goes on, it changes in place. */
+    @Test
+    fun aGuidanceNotificationThatStopsBeingOneRetiresTheManeuver() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+
+        dispatcher.onPosted(osmAnd("Recording").copy(category = null), drawing(null))
+
+        assertNull(collected.instructions.last())
+    }
+
+    @Test
+    fun ofTwoAppsGuidingAtOnceTheOneThatStartedLastStays() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps(), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        assertEquals(PostedOutcome.Ignored, dispatcher.onPosted(maps(title = "Gira"), drawing(departArrow)))
+        dispatcher.onPosted(osmAnd("180 m • Head"), drawing(null))
+
+        assertEquals(listOf("", "200 m", "180 m"), collected.instructions.map { it?.distanceFormatted })
+
+        dispatcher.onPosted(osmAnd("Navigation"), drawing(null))
+        dispatcher.onPosted(maps(title = "Gira"), drawing(departArrow))
+        assertEquals("Gira", collected.instructions.last()?.title)
+    }
+
+    @Test
+    fun anAppThatGoesSilentGivesWayToTheOtherOne() = runTest {
+        val collected = collectAll()
+        val silent = DefaultNavigationManager.APP_SILENT_MILLIS
+        dispatcher.onPosted(maps(), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        dispatcher.onPosted(maps(title = "Pronto").copy(postTimeMillis = silent - 1), drawing(departArrow))
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onPosted(maps(title = "Gira").copy(postTimeMillis = silent), drawing(departArrow))
+
+        assertEquals("Gira", collected.instructions.last()?.title)
     }
 
     @Test

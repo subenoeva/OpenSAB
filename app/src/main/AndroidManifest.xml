@@ -185,6 +185,10 @@
         <package android:name="app.comaps.google" />
         <package android:name="app.comaps.fdroid" />
         <package android:name="app.comaps.huawei" />
+        <package android:name="net.osmand" />
+        <package android:name="net.osmand.plus" />
+        <package android:name="net.osmand.huawei" />
+        <package android:name="net.osmand.dev" />
 
         <!-- Schemes for turn-by-turn navigation launch -->
         <intent>

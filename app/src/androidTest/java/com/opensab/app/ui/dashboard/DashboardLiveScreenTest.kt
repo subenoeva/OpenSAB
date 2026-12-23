@@ -272,6 +272,18 @@ class DashboardLiveScreenTest {
         onText(R.string.dashboard_notification_access_missing).assertDoesNotExist()
     }
 
+    @Test
+    fun callsThatCannotBeAnsweredAreToldBeforeOneComesIn() {
+        show(connected.copy(answeringBlocked = true))
+
+        onText(R.string.call_answer_blocked_title).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf(DashboardUiIntent.OpenPermissions), intents)
+
+        composeTestRule.runOnIdle { state = state.copy(mediaAccessGranted = false) }
+        onText(R.string.call_answer_blocked_title).assertDoesNotExist()
+        onText(R.string.dashboard_notification_access_missing).assertIsDisplayed()
+    }
+
     /** The page of the dash is the screen, and what is not for every moment is behind one button. */
     @Test
     fun theOptionsTakeThePlaceOfThePageAndGiveItBack() {

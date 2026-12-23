@@ -5,6 +5,7 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -437,6 +438,26 @@ class CallPageProviderTest {
         }
 
         assertEquals(listOf("[CALL_RINGING]", "[CALL_IN_CALL]", "[CALL_ENDED]"), lines)
+    }
+
+    @Test
+    fun `a call that rings on after being answered says so on both screens and is not announced again`() = runTest {
+        val ringing = CallInfo(callerName = "Ana", callerNumber = "600", status = CallStatus.RINGING)
+        val call = MutableStateFlow<CallInfo?>(ringing)
+        val page = CallPageProvider(call, copy = { "[${it.name}]" }, telecomAdapter = null, volumeSource = null)
+        val spoken = mutableListOf<List<SpeechRequest>>()
+        var redraws = 0
+        backgroundScope.launch { page.speech.collect { spoken.add(it) } }
+        backgroundScope.launch { page.invalidations.collect { redraws++ } }
+        runCurrent()
+
+        call.value = ringing.copy(answerFailed = true)
+        runCurrent()
+
+        assertEquals("[CALL_ANSWER_ON_PHONE]", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+        assertEquals(MirrorContent.Call("Ana", "600", CallStatus.RINGING, answerFailed = true), page.mirror().content)
+        assertEquals(1, redraws)
+        assertEquals(1, spoken.size)
     }
 
     /**

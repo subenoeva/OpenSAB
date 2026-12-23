@@ -997,6 +997,24 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun answeringIsBlockedUntilTheRiderAllowsIt() = runTest {
+        val permissions = FakePermissionStatusReader(
+            statuses = mapOf(
+                PermissionId.ANSWER_CALLS to PermissionStatus.DENIED,
+                PermissionId.DRAW_OVERLAYS to PermissionStatus.DENIED
+            )
+        )
+        val viewModel = createViewModel(permissionStatusReader = permissions)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.answeringBlocked)
+
+        permissions.statuses += mapOf(PermissionId.ANSWER_CALLS to PermissionStatus.GRANTED)
+        viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.answeringBlocked)
+    }
+
+    @Test
     fun whatTheSosWouldNotSayIsReadAgainOnTheWayBackAndNeverStopsTheTest() = runTest {
         val controller = com.opensab.cluster.safety.CrashAlertController(
             alertScope = backgroundScope,

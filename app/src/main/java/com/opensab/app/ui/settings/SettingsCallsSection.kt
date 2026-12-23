@@ -1,17 +1,24 @@
 package com.opensab.app.ui.settings
 
+import android.Manifest
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.opensab.app.R
+import com.opensab.app.ui.common.PermissionNotice
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 
 @Composable
 internal fun CallsSection(
     settings: AppSettings,
+    answeringBlocked: Boolean,
     onIntent: (SettingsUiIntent) -> Unit
 ) {
     SettingsCategory(
@@ -42,6 +49,17 @@ internal fun CallsSection(
                 onIntent(SettingsUiIntent.UpdateSettings {
                     it.copy(inboundCallMode = mode)
                 })
+            }
+        )
+    }
+    if (answeringBlocked) {
+        Spacer(Modifier.height(12.dp))
+        PermissionNotice(
+            title = stringResource(R.string.call_answer_blocked_title),
+            body = stringResource(R.string.permission_answer_calls_desc),
+            action = stringResource(R.string.permission_grant_button),
+            onAction = rememberPermissionRequest(Manifest.permission.ANSWER_PHONE_CALLS) {
+                onIntent(SettingsUiIntent.RefreshPermissions)
             }
         )
     }

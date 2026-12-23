@@ -361,6 +361,24 @@ class DashboardViewModelTest {
         assertTrue(viewModel.uiState.value.mediaAccessGranted)
     }
 
+    @Test
+    fun `should say that calls cannot be answered until the rider allows it`() = runTest {
+        val reader = FakePermissionStatusReader(
+            statuses = mapOf(
+                PermissionId.ANSWER_CALLS to PermissionStatus.DENIED,
+                PermissionId.DRAW_OVERLAYS to PermissionStatus.DENIED
+            ),
+            fallback = PermissionStatus.GRANTED
+        )
+        val viewModel = createViewModel(permissionStatusReader = reader)
+        assertTrue(viewModel.uiState.value.answeringBlocked)
+
+        reader.statuses += mapOf(PermissionId.ANSWER_CALLS to PermissionStatus.GRANTED)
+        viewModel.sendIntent(DashboardUiIntent.RefreshPermissions)
+
+        assertFalse(viewModel.uiState.value.answeringBlocked)
+    }
+
     /** The card explains; the permissions screen asks. */
     @Test
     fun `should ask to open the permissions screen instead of the system one`() = runTest {

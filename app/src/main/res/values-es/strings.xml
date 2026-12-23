@@ -41,7 +41,7 @@
     <string name="permission_battery_title">Batería sin restricciones</string>
     <string name="permission_battery_desc">Sin esto Android mata el servicio de conexión en segundo plano y la autoconexión deja de responder al dar contacto.</string>
     <string name="permission_overlay_title">Mostrar sobre otras apps</string>
-    <string name="permission_overlay_desc">Sin esto Android bloquea el inicio del reproductor de música en segundo plano cuando el móvil está bloqueado en el bolsillo.</string>
+    <string name="permission_overlay_desc">Sin esto Android bloquea el inicio del reproductor de música en segundo plano cuando el móvil está bloqueado en el bolsillo. También bloquea contestar una llamada si su app abre su propia pantalla.</string>
     <string name="permission_notifications_title">Notificaciones</string>
     <string name="permission_notifications_desc">Sin esto el servicio de conexión sigue vivo sin nada visible que tocar, así que no hay vuelta a la app desde la barra de estado.</string>
     <string name="permission_location_weather_title">Ubicación aproximada</string>
@@ -57,7 +57,7 @@
     <string name="permission_place_calls_title">Realizar llamadas</string>
     <string name="permission_place_calls_desc">Para marcar desde el manillar. Sin él, la entrada de teléfono solo muestra una llamada que ya está en curso.</string>
     <string name="permission_answer_calls_title">Responder llamadas</string>
-    <string name="permission_answer_calls_desc">Una reserva, para marcadores que publican una llamada sin los intents para actuar sobre ella. Hoy no depende de esto nada del cuadro.</string>
+    <string name="permission_answer_calls_desc">Para contestar las llamadas del teléfono desde el manillar o desde OpenSAB. El botón de algunas apps de teléfono, como la de Google, abre una pantalla, y Android lo bloquea en segundo plano.</string>
     <string name="permission_answer_calls_unsupported_desc">Las llamadas entrantes llegan como notificación CallStyle, que Android añadió en la versión 12. Este móvil es anterior, así que al cuadro no se le puede avisar de una llamada.</string>
     <string name="permission_send_sms_title">Enviar SMS</string>
     <string name="permission_send_sms_desc">Para redactar y enviar mensajes desde el manillar. Sin él, el menú de redacción de mensajes permanece cerrado.</string>
@@ -70,6 +70,7 @@
     <string name="scan_error_permissions_missing">El permiso de Bluetooth se fue a mitad del escaneo. Concédelo otra vez desde la pantalla de permisos.</string>
     <string name="dashboard_open_permissions">Abrir permisos</string>
     <string name="dashboard_notification_access_missing">Falta el acceso a notificaciones</string>
+    <string name="call_answer_blocked_title">No se pueden contestar llamadas</string>
 
     <!-- Pantalla de Escaneo de Vehículos -->
     <string name="scan_subtitle">Descubrimiento de motocicletas</string>
@@ -530,6 +531,7 @@
     <string name="riding_arrival">Llegada %1$s</string>
     <string name="riding_muted">Silenciado</string>
     <string name="riding_call_ringing">Llamada entrante</string>
+    <string name="riding_call_answer_failed">No se ha podido contestar. Hazlo en la app de teléfono.</string>
     <string name="riding_call_active">En llamada</string>
     <string name="riding_call_ended">Llamada finalizada</string>
     <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
@@ -765,6 +767,7 @@
     <string name="cluster_empty_messages">Sin mensajes</string>
     <string name="cluster_empty_navigation">Sin navegación</string>
     <string name="cluster_call_ringing">Entrante</string>
+    <string name="cluster_call_answer_on_phone">Contesta en el móvil</string>
     <string name="cluster_call_in_call">En llamada</string>
     <string name="cluster_call_ended">Finalizada</string>
     <string name="cluster_call_calling">Llamando...</string>

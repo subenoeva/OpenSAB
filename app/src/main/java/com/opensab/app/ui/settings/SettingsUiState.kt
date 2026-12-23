@@ -84,6 +84,9 @@ data class SettingsUiState(
     /** `SEND_SMS`, read with the rest of the permissions. */
     val smsAllowed: Boolean = false,
 
+    /** Calls are shown and Android would not let them be answered. */
+    val answeringBlocked: Boolean = false,
+
     /** What would keep an SOS from saying where, read with the rest of the permissions. */
     val sosLocationGaps: List<SosLocationGap> = emptyList(),
     val garageTestingActionId: String? = null,

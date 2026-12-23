@@ -1,6 +1,5 @@
 package com.opensab.app.ui.settings
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -15,16 +14,16 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 
 /**
- * Asks for `SEND_SMS`. Once the system stops showing the dialog, the same call opens the app's
+ * Asks for [permission]. Once the system stops showing the dialog, the same call opens the app's
  * settings, which is the only place left to allow it. [onAnswered] reads the permission again.
  */
 @Composable
-internal fun rememberSmsPermissionRequest(onAnswered: () -> Unit): () -> Unit {
+internal fun rememberPermissionRequest(permission: String, onAnswered: () -> Unit): () -> Unit {
     val activity = LocalActivity.current
     var blocked by rememberSaveable { mutableStateOf(false) }
     val dialog = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         blocked = !granted && activity != null &&
-            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
         onAnswered()
     }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onAnswered() }
@@ -34,7 +33,7 @@ internal fun rememberSmsPermissionRequest(onAnswered: () -> Unit): () -> Unit {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
             )
         } else {
-            dialog.launch(Manifest.permission.SEND_SMS)
+            dialog.launch(permission)
         }
     }
 }

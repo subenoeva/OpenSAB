@@ -39,7 +39,7 @@
     <string name="permission_battery_title">Batteria senza limitazioni</string>
     <string name="permission_battery_desc">Senza, Android chiude il servizio di connessione in background e la connessione automatica non risponde più quando giri la chiave.</string>
     <string name="permission_overlay_title">Mostra sopra altre app</string>
-    <string name="permission_overlay_desc">Senza, Android impedisce di avviare il lettore musicale in background quando il telefono è bloccato in tasca.</string>
+    <string name="permission_overlay_desc">Senza, Android impedisce di avviare il lettore musicale in background quando il telefono è bloccato in tasca. Impedisce anche di rispondere a una chiamata se la sua app apre una propria schermata.</string>
     <string name="permission_notifications_title">Notifiche</string>
     <string name="permission_notifications_desc">Senza, il servizio di connessione resta attivo ma non mostra nulla da toccare, quindi non puoi tornare all\'app dalla barra di stato.</string>
     <string name="permission_location_weather_title">Posizione approssimativa</string>
@@ -55,7 +55,7 @@
     <string name="permission_place_calls_title">Effettuare chiamate</string>
     <string name="permission_place_calls_desc">Per chiamare dal manubrio. Senza, la voce telefono mostra solo una chiamata già in corso.</string>
     <string name="permission_answer_calls_title">Rispondere alle chiamate</string>
-    <string name="permission_answer_calls_desc">Una riserva, per le app telefono che segnalano una chiamata senza fornire i comandi per gestirla. Oggi nel cruscotto non dipende nulla da questa.</string>
+    <string name="permission_answer_calls_desc">Per rispondere alle chiamate del telefono dal manubrio o da OpenSAB. Il pulsante di alcune app telefono, come quella di Google, apre una schermata e Android lo blocca in background.</string>
     <string name="permission_answer_calls_unsupported_desc">Le chiamate in arrivo sono notifiche CallStyle, che Android ha introdotto con la versione 12. Questo telefono è più vecchio, quindi il cruscotto non può essere avvisato di nessuna chiamata.</string>
     <string name="permission_send_sms_title">Inviare SMS</string>
     <string name="permission_send_sms_desc">Per inviare l\'SOS in caso di incidente e per scrivere SMS dal manubrio. Senza, dopo un incidente non viene avvisato nessuno e il menu per scrivere messaggi resta chiuso.</string>
@@ -68,6 +68,7 @@
     <string name="scan_error_permissions_missing">L\'autorizzazione Bluetooth è stata revocata durante la ricerca. Concedila di nuovo dalla schermata delle autorizzazioni.</string>
     <string name="dashboard_open_permissions">Apri autorizzazioni</string>
     <string name="dashboard_notification_access_missing">Manca l\'accesso alle notifiche</string>
+    <string name="call_answer_blocked_title">Non si può rispondere alle chiamate</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Ricerca moto</string>
@@ -527,6 +528,7 @@
     <string name="riding_arrival">Arrivo %1$s</string>
     <string name="riding_muted">Audio disattivato</string>
     <string name="riding_call_ringing">Chiamata in arrivo</string>
+    <string name="riding_call_answer_failed">Impossibile rispondere. Fallo dall\'app Telefono.</string>
     <string name="riding_call_active">In chiamata</string>
     <string name="riding_call_ended">Chiamata terminata</string>
     <string name="riding_garage_handlebar">Per aprirlo, conferma dal manubrio</string>
@@ -754,6 +756,7 @@
     <string name="cluster_empty_messages">Nessun messaggio</string>
     <string name="cluster_empty_navigation">Nessuna navigazione</string>
     <string name="cluster_call_ringing">In arrivo</string>
+    <string name="cluster_call_answer_on_phone">Rispondi dal telefono</string>
     <string name="cluster_call_in_call">In chiamata</string>
     <string name="cluster_call_ended">Terminata</string>
     <string name="cluster_call_calling">Sto chiamando...</string>

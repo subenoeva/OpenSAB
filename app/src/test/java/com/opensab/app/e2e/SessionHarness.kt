@@ -53,6 +53,7 @@ import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.MockCallDialer
+import com.opensab.domain.call.NoRingingCallAnswerer
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.message.MessageSource
@@ -266,7 +267,7 @@ class SessionHarness(
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
     val calls =
-        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus)
+        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, NoRingingCallAnswerer)
 
     // --- The ride log --------------------------------------------------------------------------
 

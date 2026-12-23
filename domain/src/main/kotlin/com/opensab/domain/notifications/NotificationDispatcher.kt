@@ -1,6 +1,5 @@
 package com.opensab.domain.notifications
 
-import com.opensab.domain.call.CallAudio
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationEvent
 import com.opensab.domain.call.PendingIntentCallCommands
@@ -44,7 +43,7 @@ sealed interface PostedOutcome {
  * @param sendIntent fires a call intent: `PendingIntent.send()` in production.
  * @param opensScreen whether that call intent starts an activity.
  * @param isOfThePhone whether the calls that package posts are the phone's own.
- * @param callAudio what the phone's audio is doing right now.
+ * @param callAudio what the phone's audio is doing right now, for the log.
  * @param sendReply fills the free-form `RemoteInput`s of the action with the text and fires it; the
  *   first argument is the package that posted the notification, for the log.
  */
@@ -57,7 +56,7 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val sendIntent: (I) -> Unit,
     private val opensScreen: (I) -> Boolean = { false },
     private val isOfThePhone: (packageName: String) -> Boolean = { false },
-    private val callAudio: () -> CallAudio = { CallAudio.UNKNOWN },
+    private val callAudio: () -> String = { "unknown" },
     private val sendReply: suspend (packageName: String, action: A, text: String) -> Boolean
 ) {
 
@@ -74,7 +73,8 @@ class NotificationDispatcher<I : Any, A : Any>(
     private fun onPosted(notification: ListenedNotification<I, A>, timesOff: Int, drawArrow: () -> ArrowBits?): PostedOutcome {
         val route = notification.route
         if (route != NotificationRoute.CALL) {
-            callBus.post(CallNotificationEvent.Removed(notification.key))
+            // Whatever the phone app shows of a call names it, although it does not look like one.
+            callBus.post(if (notification.isOfAPhoneCall) callOf(notification) else CallNotificationEvent.Removed(notification.key))
         }
 
         return when (route) {
@@ -125,14 +125,18 @@ class NotificationDispatcher<I : Any, A : Any>(
      * rings. Touches nothing of this dispatcher, so it may be asked from any thread.
      */
     fun callsIn(active: Sequence<ListenedNotification<I, A>>): List<CallNotificationEvent.Posted> =
-        active.filter { it.route == NotificationRoute.CALL || it.category == CATEGORY_CALL }.map(::callOf).toList()
+        active.filter { it.route == NotificationRoute.CALL || it.category == CATEGORY_CALL || it.isOfAPhoneCall }.map(::callOf).toList()
+
+    /** A call lasts, so its notification cannot be swiped away. That leaves out the missed ones and voicemail. */
+    private val ListenedNotification<I, A>.isOfAPhoneCall: Boolean
+        get() = !isGroupSummary && isOfThePhone(packageName) && (category == CATEGORY_CALL || ((category == null || isForegroundService) && isOngoing))
 
     /**
      * What a notification of a call brings, for the log: what it is and what can be pressed, and nothing
      * of who calls. `null` if it is not one, nor says it is.
      */
     fun describeCall(notification: ListenedNotification<I, A>): String? {
-        if (notification.route != NotificationRoute.CALL && notification.category != CATEGORY_CALL) return null
+        if (notification.route != NotificationRoute.CALL && notification.category != CATEGORY_CALL && !notification.isOfAPhoneCall) return null
         fun I?.describe() = when {
             this == null -> "no"
             opensScreen(this) -> "screen"
@@ -147,8 +151,7 @@ class NotificationDispatcher<I : Any, A : Any>(
 
     private fun callOf(notification: ListenedNotification<I, A>) = CallNotificationEvent.Posted(
         notification = notification.toCallNotification().copy(
-            isOfThePhone = isOfThePhone(notification.packageName),
-            audio = callAudio()
+            isOfThePhone = isOfThePhone(notification.packageName)
         ),
         commands = PendingIntentCallCommands(
             answerIntent = notification.answerIntent,
@@ -184,7 +187,7 @@ class NotificationDispatcher<I : Any, A : Any>(
         drawArrow: (ListenedNotification<I, A>) -> ArrowBits? = { null }
     ) {
         val timesOff = navigationBus.timesOff
-        val (calls, others) = active.partition { it.route == NotificationRoute.CALL }
+        val (calls, others) = active.partition { it.route == NotificationRoute.CALL || it.isOfAPhoneCall }
         calls.forEach { onPosted(it) { null } }
         // Oldest first, so that the app that spoke last is the one left on the cluster.
         others.filter { it.route == NotificationRoute.NAVIGATION && it.postTimeMillis > navigationBus.forgottenUntilMillis }

@@ -28,6 +28,7 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.EMPTY_MESSAGES -> R.string.cluster_empty_messages
     ClusterToken.EMPTY_NAVIGATION -> R.string.cluster_empty_navigation
     ClusterToken.CALL_RINGING -> R.string.cluster_call_ringing
+    ClusterToken.CALL_UNKNOWN_NUMBER -> R.string.cluster_call_unknown_number
     ClusterToken.CALL_ANSWER_ON_PHONE -> R.string.cluster_call_answer_on_phone
     ClusterToken.CALL_END_ON_PHONE -> R.string.cluster_call_end_on_phone
     ClusterToken.CALL_IN_CALL -> R.string.cluster_call_in_call

@@ -48,6 +48,9 @@ enum class ClusterToken(val budget: TextBudget) {
     // ── Call state ──────────────────────────────────────────────────────────
     CALL_RINGING(TextBudget.LINE),
 
+    /** There is a call and nothing says whose. */
+    CALL_UNKNOWN_NUMBER(TextBudget.LINE),
+
     /** Answered and still ringing: only the phone itself can answer it now. */
     CALL_ANSWER_ON_PHONE(TextBudget.LINE),
 

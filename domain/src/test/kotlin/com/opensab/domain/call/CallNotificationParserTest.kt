@@ -135,7 +135,7 @@ class CallNotificationParserTest {
     fun aBlankIdentityFallsBackToUnknownCaller() {
         val parsed = CallNotificationParser.parse(notification(title = "   ", personName = null))
 
-        assertEquals("Unknown Caller", parsed?.callerName)
+        assertEquals("the page says it, in the language of the rider", "", parsed?.callerName)
     }
 
     @Test

@@ -65,7 +65,7 @@ class CallPageProvider(
             header = header,
             empty = copy.resolve(ClusterToken.EMPTY_CALL)
         )
-        val nameOrNumber = call.callerName.ifEmpty { call.callerNumber.ifEmpty { header } }
+        val nameOrNumber = call.callerName.ifEmpty { call.callerNumber.ifEmpty { copy.resolve(ClusterToken.CALL_UNKNOWN_NUMBER) } }
         return when (call.status) {
             CallStatus.RINGING -> LiveScreenPresets.callRinging(
                 requestId = requestId,

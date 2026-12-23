@@ -1,6 +1,5 @@
 package com.opensab.domain.notifications
 
-import com.opensab.domain.call.CallAudio
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationEvent
 import com.opensab.domain.message.MessageNotificationBus
@@ -46,7 +45,7 @@ class NotificationDispatcherTest {
 
     private var intercept = true
     private var phoneApp: String? = null
-    private var audio = CallAudio.UNKNOWN
+    private var audio = "normal"
 
     private val dispatcher = NotificationDispatcher<String, String>(
         callBus = callBus,
@@ -205,36 +204,50 @@ class NotificationDispatcherTest {
     }
 
     @Test
-    fun aCallSaysWhetherItIsOfThePhoneAndWhatTheAudioWasDoing() = runTest {
+    fun aCallSaysWhetherItIsOfThePhone() = runTest {
         val collected = collectAll()
         phoneApp = dialer(1).packageName
-        audio = CallAudio.RINGTONE
 
         dispatcher.onPosted(dialer(2), drawing(null))
 
         val posted = (collected.calls.single() as CallNotificationEvent.Posted).notification
         assertTrue(posted.isOfThePhone)
-        assertEquals(CallAudio.RINGTONE, posted.audio)
-        assertEquals(CallAudio.RINGTONE, dispatcher.callsIn(sequenceOf(dialer(2))).single().notification.audio)
+    }
+
+    /** The system says whether there is a call; that notification may still say whose. */
+    @Test
+    fun whateverThePhoneAppKeepsUpIsPostedWithoutLookingLikeACall() = runTest {
+        phoneApp = dialer(1).packageName
+        val bare = dialer(1).copy(category = null, template = null, isOngoing = true)
+        val missed = dialer(1).copy(category = "missed_call", template = null)
+        val collected = collectAll()
+
+        dispatcher.onPosted(bare, drawing(null))
+        dispatcher.onPosted(missed, drawing(null))
+        dispatcher.onPosted(bare.copy(packageName = "com.whatsapp"), drawing(null))
+
+        assertTrue(collected.calls[0] is CallNotificationEvent.Posted)
+        assertEquals(List(2) { CallNotificationEvent.Removed(bare.key) }, collected.calls.drop(1))
+        assertEquals(1, dispatcher.callsIn(sequenceOf(bare, missed, bare.copy(packageName = "com.whatsapp"))).size)
     }
 
     @Test
     fun theLogOfACallHasWhatItBringsAndNothingOfWhoCalls() {
         phoneApp = "system.call.screen"
-        audio = CallAudio.RINGTONE
+        audio = "ringtone"
 
         assertEquals(
-            "callType=1, category=true, callStyle=true, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=RINGTONE",
+            "callType=1, category=true, callStyle=true, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=ringtone",
             dispatcher.describeCall(dialer(1))
         )
         assertEquals(
-            "callType=2, category=false, callStyle=true, answer=no, decline=no, hangUp=yes, actions=0, ofThePhone=true, audio=RINGTONE",
+            "callType=2, category=false, callStyle=true, answer=no, decline=no, hangUp=yes, actions=0, ofThePhone=true, audio=ringtone",
             dispatcher.describeCall(
                 dialer(2).copy(packageName = "system.call.screen", category = null, answerIntent = null, declineIntent = null)
             )
         )
         assertEquals(
-            "callType=2, category=true, callStyle=false, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=RINGTONE",
+            "callType=2, category=true, callStyle=false, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=ringtone",
             dispatcher.describeCall(dialer(2).copy(template = null))
         )
         assertNull(dispatcher.describeCall(whatsAppMessage()))

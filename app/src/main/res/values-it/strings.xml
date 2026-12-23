@@ -59,7 +59,7 @@
     <string name="permission_place_calls_title">Effettuare chiamate</string>
     <string name="permission_place_calls_desc">Per chiamare dal manubrio. Senza, la voce telefono mostra solo una chiamata già in corso.</string>
     <string name="permission_answer_calls_title">Rispondere alle chiamate</string>
-    <string name="permission_answer_calls_desc">Per rispondere alle chiamate del telefono dal manubrio o da OpenSAB. Il pulsante di alcune app telefono, come quella di Google, apre una schermata e Android lo blocca in background.</string>
+    <string name="permission_answer_calls_desc">Per vedere le chiamate del telefono, rispondere e chiudere, qualunque app Telefono usi. Android la chiama gestione delle chiamate. OpenSAB vede se il telefono squilla, non il registro chiamate.</string>
     <string name="permission_answer_calls_unsupported_desc">Le chiamate in arrivo sono notifiche CallStyle, che Android ha introdotto con la versione 12. Questo telefono è più vecchio, quindi il cruscotto non può essere avvisato di nessuna chiamata.</string>
     <string name="permission_send_sms_title">Inviare SMS</string>
     <string name="permission_send_sms_desc">Per inviare l\'SOS in caso di incidente e per scrivere SMS dal manubrio. Senza, dopo un incidente non viene avvisato nessuno e il menu per scrivere messaggi resta chiuso.</string>
@@ -768,6 +768,7 @@
     <string name="cluster_empty_messages">Nessun messaggio</string>
     <string name="cluster_empty_navigation">Nessuna navigazione</string>
     <string name="cluster_call_ringing">In arrivo</string>
+    <string name="cluster_call_unknown_number">Numero sconosciuto</string>
     <string name="cluster_call_answer_on_phone">Rispondi dal telefono</string>
     <string name="cluster_call_end_on_phone">Chiudi dal telefono</string>
     <string name="cluster_call_in_call">In chiamata</string>

@@ -61,7 +61,7 @@
     <string name="permission_place_calls_title">Realizar llamadas</string>
     <string name="permission_place_calls_desc">Para marcar desde el manillar. Sin él, la entrada de teléfono solo muestra una llamada que ya está en curso.</string>
     <string name="permission_answer_calls_title">Responder llamadas</string>
-    <string name="permission_answer_calls_desc">Para contestar las llamadas del teléfono desde el manillar o desde OpenSAB. El botón de algunas apps de teléfono, como la de Google, abre una pantalla, y Android lo bloquea en segundo plano.</string>
+    <string name="permission_answer_calls_desc">Para ver, contestar y colgar las llamadas del teléfono, uses la app de teléfono que uses. Android lo llama gestionar llamadas. OpenSAB ve si el teléfono suena, no tu registro de llamadas.</string>
     <string name="permission_answer_calls_unsupported_desc">Las llamadas entrantes llegan como notificación CallStyle, que Android añadió en la versión 12. Este móvil es anterior, así que al cuadro no se le puede avisar de una llamada.</string>
     <string name="permission_send_sms_title">Enviar SMS</string>
     <string name="permission_send_sms_desc">Para redactar y enviar mensajes desde el manillar. Sin él, el menú de redacción de mensajes permanece cerrado.</string>
@@ -779,6 +779,7 @@
     <string name="cluster_empty_messages">Sin mensajes</string>
     <string name="cluster_empty_navigation">Sin navegación</string>
     <string name="cluster_call_ringing">Entrante</string>
+    <string name="cluster_call_unknown_number">Número desconocido</string>
     <string name="cluster_call_answer_on_phone">Contesta en el móvil</string>
     <string name="cluster_call_end_on_phone">Cuelga en el móvil</string>
     <string name="cluster_call_in_call">En llamada</string>

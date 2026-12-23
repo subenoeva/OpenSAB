@@ -59,7 +59,7 @@
     <string name="permission_place_calls_title">Fazer chamadas</string>
     <string name="permission_place_calls_desc">Para ligar a partir do guiador. Sem isto, a entrada de telefone só mostra uma chamada que já esteja em curso.</string>
     <string name="permission_answer_calls_title">Atender chamadas</string>
-    <string name="permission_answer_calls_desc">Para atender as chamadas do telefone a partir do guiador ou do OpenSAB. O botão de algumas apps de telefone, como a da Google, abre um ecrã, e o Android bloqueia isso em segundo plano.</string>
+    <string name="permission_answer_calls_desc">Para ver, atender e desligar as chamadas do telefone, seja qual for a app de telefone. O Android chama-lhe gerir chamadas. O OpenSAB vê se o telefone toca, não o registo de chamadas.</string>
     <string name="permission_answer_calls_unsupported_desc">As chamadas recebidas chegam como notificação CallStyle, que o Android só tem desde a versão 12. Este telemóvel é mais antigo, por isso o painel não pode ser avisado de nenhuma chamada.</string>
     <string name="permission_send_sms_title">Enviar SMS</string>
     <string name="permission_send_sms_desc">Para enviar o SOS em caso de acidente e para escrever SMS a partir do guiador. Sem isto, ninguém é avisado após um acidente e o menu para escrever mensagens fica fechado.</string>
@@ -768,6 +768,7 @@
     <string name="cluster_empty_messages">Sem mensagens</string>
     <string name="cluster_empty_navigation">Sem navegação</string>
     <string name="cluster_call_ringing">A receber</string>
+    <string name="cluster_call_unknown_number">Número desconhecido</string>
     <string name="cluster_call_answer_on_phone">Atende no telemóvel</string>
     <string name="cluster_call_end_on_phone">Desliga no telemóvel</string>
     <string name="cluster_call_in_call">Em chamada</string>

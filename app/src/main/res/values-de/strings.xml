@@ -59,7 +59,7 @@
     <string name="permission_place_calls_title">Anrufe starten</string>
     <string name="permission_place_calls_desc">Zum Anrufen vom Lenker aus. Ohne das zeigt der Telefoneintrag nur einen Anruf, der schon läuft.</string>
     <string name="permission_answer_calls_title">Anrufe annehmen</string>
-    <string name="permission_answer_calls_desc">Um Anrufe des Telefons vom Lenker oder in OpenSAB anzunehmen. Die Taste mancher Telefon-Apps, etwa der von Google, öffnet einen Bildschirm, und das blockiert Android im Hintergrund.</string>
+    <string name="permission_answer_calls_desc">Um die Anrufe des Telefons anzuzeigen, anzunehmen und zu beenden, egal mit welcher Telefon-App. Android nennt es Anrufe verwalten. OpenSAB sieht, ob das Telefon klingelt, nicht deine Anrufliste.</string>
     <string name="permission_answer_calls_unsupported_desc">Eingehende Anrufe kommen als CallStyle-Benachrichtigung, die es erst seit Android 12 gibt. Dieses Handy ist älter, daher kann das Cockpit gar nicht über Anrufe informiert werden.</string>
     <string name="permission_send_sms_title">SMS senden</string>
     <string name="permission_send_sms_desc">Zum Senden des SOS nach einem Unfall und zum Verfassen von SMS vom Lenker aus. Ohne das wird nach einem Unfall niemand benachrichtigt und das Menü zum Schreiben bleibt geschlossen.</string>
@@ -768,6 +768,7 @@
     <string name="cluster_empty_messages">Keine Nachrichten</string>
     <string name="cluster_empty_navigation">Keine Navigation</string>
     <string name="cluster_call_ringing">Eingehend</string>
+    <string name="cluster_call_unknown_number">Unbekannte Nummer</string>
     <string name="cluster_call_answer_on_phone">Am Handy annehmen</string>
     <string name="cluster_call_end_on_phone">Am Handy auflegen</string>
     <string name="cluster_call_in_call">Im Gespräch</string>

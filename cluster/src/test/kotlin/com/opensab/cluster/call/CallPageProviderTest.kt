@@ -424,7 +424,7 @@ class CallPageProviderTest {
         val frame = page.render(1) as ProjectionFrame.LiveScreen
 
         assertEquals("[HEADER_PHONE]", frame.headerText)
-        assertEquals("[HEADER_PHONE]", frame.contentTextLine1)
+        assertEquals("[CALL_UNKNOWN_NUMBER]", frame.contentTextLine1)
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.audio.AudioFocusKind
 import com.opensab.domain.audio.AudioFocusLease
 import com.opensab.logging.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -45,14 +47,15 @@ interface CallManager {
  * it" cannot drift apart if nobody can hold one without the other.
  *
  * An answer is not taken as given because it was sent. While the same call goes on ringing the other way
- * of answering is tried, once, and then the rider is told through [CallInfo.answerFailed]. The same goes for
- * turning it down and [CallInfo.endFailed].
+ * of answering is tried, once, and then the rider is told through [CallInfo.answerFailed]. The same goes
+ * for turning it down and [CallInfo.endFailed].
  *
- * Nor is a call of the phone taken to be up because its notification says so: some phones post the one that
- * rings, the one dialled and the one being talked on all alike. The phone's audio tells them apart, see [review].
+ * **Two kinds of call.** The one of the phone is what the system says of its lines, see [PhoneCallTracker],
+ * and the system acts on it. The one an app makes over the internet is what its notification says, and has
+ * the buttons of that notification. A phone that does not tell its lines has its calls taken as the second.
  *
  * @param notifications one instance per graph, built by `NotificationModule`.
- * @param phone the other way of answering and of ending, for the calls of the phone itself.
+ * @param phone the lines of the phone, and the other way of answering for its own calls.
  * @param nowMillis injected so the suite can move it and watch the timestamp not move.
  */
 class DefaultCallManager(
@@ -89,28 +92,16 @@ class DefaultCallManager(
      *   be about either, or about a third.
      * @property covered the call this one came in over under the same key. Kept to recognise it if it
      *   comes back, and never to act on it: its handles are not in the notification any more.
-     * @property wasUp it is known to have been up, and not only because its notification says so.
-     * @property changedHands somebody else has shown under this key since it was up, so that this one
-     *   notification may stand for two calls.
      */
     private class LiveCall(
         val call: CallInfo,
         val posted: CallNotificationEvent.Posted,
         val keyIsShared: Boolean = false,
-        val covered: LiveCall? = null,
-        val wasUp: Boolean = false,
-        val changedHands: Boolean = false
+        val covered: LiveCall? = null
     ) {
         val commands: CallCommands get() = posted.commands
 
-        /** A call of the phone that its notification gives as up, which nothing has confirmed. */
-        val isUnsure: Boolean get() = posted.saysThePhoneIsInACall && !wasUp
-
-        /** It rings, and its notification says otherwise. */
-        val ringsUnsaid: Boolean get() = isUnsure && call.status == CallStatus.RINGING
-
-        fun with(call: CallInfo = this.call, wasUp: Boolean = this.wasUp) =
-            LiveCall(call, posted, keyIsShared, covered, wasUp, changedHands)
+        fun with(call: CallInfo) = LiveCall(call, posted, keyIsShared, covered)
     }
 
     /**
@@ -121,8 +112,7 @@ class DefaultCallManager(
      */
     private fun LiveCall.reposted(parsed: CallInfo, event: CallNotificationEvent.Posted): LiveCall {
         val commands = event.commands
-        val comesInOverIt = call.status == CallStatus.ACTIVE && parsed.status == CallStatus.RINGING &&
-            !(isUnsure && audio != CallAudio.UNKNOWN)
+        val comesInOverIt = call.status == CallStatus.ACTIVE && parsed.status == CallStatus.RINGING
         val sameCaller = call.callerName == parsed.callerName && call.callerNumber == parsed.callerNumber
         val same = when {
             comesInOverIt -> null
@@ -139,8 +129,7 @@ class DefaultCallManager(
                 status = parsed.status,
                 answerFailed = same.call.answerFailed && parsed.status == CallStatus.RINGING &&
                     event.isTheCallOf(same.posted) != Sameness.ANOTHER,
-                endFailed = same.call.endFailed && parsed.status == same.call.status &&
-                    event.isTheCallOf(same.posted) != Sameness.ANOTHER
+                endFailed = same.call.endFailed && parsed.status == same.call.status
             ) ?: parsed.asNewCall(),
             posted = event,
             keyIsShared = keyIsShared || comesInOverIt,
@@ -148,11 +137,7 @@ class DefaultCallManager(
                 comesInOverIt -> this
                 parsed.status == CallStatus.RINGING -> covered
                 else -> null
-            },
-            // One that said it was ringing and now says it is up has been answered.
-            wasUp = same != null && parsed.status == CallStatus.ACTIVE &&
-                (same.wasUp || same.call.status == CallStatus.RINGING),
-            changedHands = changedHands || (wasUp && !sameCaller)
+            }
         )
     }
 
@@ -163,24 +148,11 @@ class DefaultCallManager(
 
     private class Answering(val call: CallIdentity, val job: Job)
 
-    /** The call being turned down. [checksFirst] if the notifications are read before each order. */
-    private class Ending(val call: CallIdentity, val checksFirst: Boolean, val job: Job)
+    /** Whoever is being told if the call they turned down goes on. */
+    private var ending: Answering? = null
 
-    private var ending: Ending? = null
-
-    /** The last thing the phone said about its audio. */
-    private var audio = CallAudio.UNKNOWN
-    private var audioJob: Job? = null
-
-    /**
-     * Whether the audio went to the calls that are up under this session. If not, there may be more of them
-     * than the notifications show.
-     */
-    private var sawCallsBegin = false
-
-    /** Waiting to see whether the audio is taken for the call under this id. */
-    private var settling: Pair<Long, Job>? = null
-
+    private val line = PhoneCallTracker(newId = { ++lastId }, nowMillis = nowMillis)
+    private var lineJob: Job? = null
     private var busJob: Job? = null
     private var focusJob: Job? = null
 
@@ -201,15 +173,17 @@ class DefaultCallManager(
         Log.i("Starting CallManager service")
         this.scope = scope
 
-        audioJob = scope.launch {
-            phone.audio.collect {
-                sawCallsBegin = it == CallAudio.IN_CALL && (sawCallsBegin || audio != CallAudio.UNKNOWN)
-                audio = it
-                review()
+        val linesTold = CompletableDeferred<Unit>()
+        lineJob = scope.launch {
+            phone.lines.collect {
+                onLines(it)
+                linesTold.complete(Unit)
             }
         }
 
         busJob = scope.launch {
+            // So that a call already there is not taken first for one of an app, and announced twice.
+            withTimeoutOrNull(LINES_GRACE) { linesTold.await() }
             notifications.events.collect { onEvent(it) }
         }
 
@@ -229,15 +203,16 @@ class DefaultCallManager(
         busJob = null
         focusJob?.cancel()
         focusJob = null
-        audioJob?.cancel()
-        audioJob = null
-        audio = CallAudio.UNKNOWN
-        sawCallsBegin = false
+        lineJob?.cancel()
+        lineJob = null
         answering?.job?.cancel()
         answering = null
         ending?.job?.cancel()
         ending = null
+        nameless?.second?.cancel()
+        nameless = null
         scope = null
+        line.onLines(null)
         forget()
         // The collector that owned the focus is gone, so the last release has to be explicit, and
         // without a coroutine: a manager that has stopped can never be asked to give the music back
@@ -264,7 +239,7 @@ class DefaultCallManager(
         ongoing?.job?.cancel()
         if (ending?.call == shown.identity) ending?.job?.cancel()
         // Undispatched, so that the post compared is the one pressed.
-        val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) { answer(shown) } ?: return
+        val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) { if (shown.isKnownById) answerPhone(shown) else answer(shown) } ?: return
         answering = Answering(shown.identity, job)
     }
 
@@ -286,19 +261,16 @@ class DefaultCallManager(
         val tried = mutableSetOf<AnswerRoute>()
         while (true) {
             val mayUsePhone = phone.mayActOnCallsOf(pressed.notification.packageName)
-            val up = notifications.readShade()
+            val up = notifications.readShade()?.filter { CallNotificationParser.saysItIsACall(it.notification) }
             // Turning it down cancels this job; anything else that happened meanwhile shows here.
-            val unsaid = (ringing(shown) ?: return).ringsUnsaid
-            val same = up.samenessOf(pressed)
+            if (ringing(shown) == null) return
+            val same = when {
+                up == null -> Sameness.UNKNOWN
+                else -> up.find { it.notification.key == pressed.notification.key }?.isTheCallOf(pressed) ?: Sameness.ANOTHER
+            }
             if (same == Sameness.ANOTHER) return
             if (up == null || same == Sameness.UNKNOWN) break
-            if (unsaid) {
-                val now = up.first { it.notification.key == pressed.notification.key }.notification.audio
-                // Answered already, on the phone or on the headset.
-                if (now == CallAudio.IN_CALL) return
-                if (now != CallAudio.RINGTONE && now != CallAudio.NORMAL) break
-            }
-            val isAlone = up.none { it.notification.key != pressed.notification.key && (unsaid || it.mayRing) }
+            val isAlone = up.none { it.notification.key != pressed.notification.key && it.mayRing }
             val route = routesFor(pressed, mayUsePhone && isAlone).firstOrNull { it !in tried } ?: break
             tried += route
             val sent = when (route) {
@@ -311,12 +283,6 @@ class DefaultCallManager(
         if (ringing(shown)?.posted?.isTheCallOf(pressed) in setOf(null, Sameness.ANOTHER)) return
         Log.w("The call still rings and was not answered")
         mark(shown, answerFailed = true)
-    }
-
-    /** What the notifications say now about the call of [pressed], which is not in them if it is over. */
-    private fun List<CallNotificationEvent.Posted>?.samenessOf(pressed: CallNotificationEvent.Posted): Sameness = when {
-        this == null -> Sameness.UNKNOWN
-        else -> find { it.notification.key == pressed.notification.key }?.isTheCallOf(pressed) ?: Sameness.ANOTHER
     }
 
     /**
@@ -332,20 +298,18 @@ class DefaultCallManager(
     private enum class Sameness { SAME, UNKNOWN, ANOTHER }
 
     /**
-     * Whether this post is about the call of [pressed]. The very same post is; a later one only if
+     * Whether this post is about the ringing call of [pressed]. The very same post is; a later one only if
      * something says who calls and it is still them. Two hidden callers look alike, buttons included.
      */
     private fun CallNotificationEvent.Posted.isTheCallOf(pressed: CallNotificationEvent.Posted): Sameness {
         val before = CallNotificationParser.parse(pressed.notification)
         val now = CallNotificationParser.parse(notification)
         val caller = CallNotificationParser.callerOf(notification)
-        val sameButtons = commands === pressed.commands || commands.hasSameHandlesAs(pressed.commands) ||
-            (!commands.hasHandles && !pressed.commands.hasHandles)
+        val sameButtons = commands === pressed.commands || commands.hasSameHandlesAs(pressed.commands)
         return when {
-            sameButtons && notification.copy(audio = pressed.notification.audio) == pressed.notification -> Sameness.SAME
-            now == null || (now.status == CallStatus.ACTIVE && before?.status != CallStatus.ACTIVE) -> Sameness.ANOTHER
+            sameButtons && notification == pressed.notification -> Sameness.SAME
+            now?.status != CallStatus.RINGING -> Sameness.ANOTHER
             now.callerName != before?.callerName || caller != CallNotificationParser.callerOf(pressed.notification) -> Sameness.ANOTHER
-            now.status != before?.status -> Sameness.UNKNOWN
             caller != null && sameButtons -> Sameness.SAME
             caller != null || sameButtons -> Sameness.UNKNOWN
             else -> Sameness.ANOTHER
@@ -360,19 +324,47 @@ class DefaultCallManager(
 
     private fun ringing(shown: CallInfo): LiveCall? = find(shown)?.takeIf { it.call.status == CallStatus.RINGING }
 
+    /**
+     * Answers the call of the phone. The system takes the one that rings, so that one has to be the one
+     * pressed: the phone still rings, nothing has happened to its lines since, and whoever the
+     * notifications name is who they named then. In doubt nothing is sent, as in [answer].
+     */
+    private suspend fun answerPhone(shown: CallInfo) {
+        mark(shown)
+        val named = labels(line.noticesOfCurrent())
+        val left = mutableListOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
+        while (left.isNotEmpty()) {
+            val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
+            val lines = notifications.askSystem { phone.linesNow() }
+            if (ringing(shown) == null || line.current?.id != shown.id) return
+            if (up == null || lines == null || !lines.isRinging || !up.stillName(named)) break
+            val route = left.removeAt(0)
+            val sent = when (route) {
+                AnswerRoute.PHONE -> phone.mayAct && phone.answerRingingCall()
+                AnswerRoute.NOTIFICATION -> up.singleOrNull { it.status == CallStatus.RINGING }?.commands?.answer() == true
+            }
+            Log.i("Answer the phone through %s sent=%s", route, sent)
+            if (sent) delay(ORDER_GRACE)
+        }
+        if (ringing(shown) == null) return
+        Log.w("The phone still rings and was not answered")
+        mark(shown, answerFailed = true)
+    }
+
+    /** Whether nobody has taken the place of [named]. Nobody named then is no contradiction: they may be late. */
+    private fun List<CallNotificationEvent.Posted>.stillName(named: Set<String>): Boolean =
+        named.isEmpty() || labels(this).any(named::contains)
+
     /** Only the last press counts, so that one failure takes the place of the other. */
     private fun mark(shown: CallInfo, answerFailed: Boolean = false, endFailed: Boolean = false) {
         val live = find(shown) ?: return
         if (live.call.answerFailed == answerFailed && live.call.endFailed == endFailed) return
-        replace(live, live.with(live.call.copy(answerFailed = answerFailed, endFailed = endFailed)))
-    }
-
-    private fun replace(live: LiveCall, by: LiveCall) {
+        val marked = live.with(live.call.copy(answerFailed = answerFailed, endFailed = endFailed))
         val key = currentKey
         if (live === current && key != null) {
-            show(key, by)
+            show(key, marked)
         } else {
-            heldCalls.entries.firstOrNull { it.value === live }?.setValue(by)
+            heldCalls.entries.firstOrNull { it.value === live }?.setValue(marked)
         }
     }
 
@@ -385,83 +377,82 @@ class DefaultCallManager(
         stopAnswering(shown)
         val found = stillOn(shown, "Rejecting") ?: return
         // The notification of a call that is up no longer carries the means to decline it.
-        turnDown(shown, found, hangsUp = found.call.status == CallStatus.ACTIVE || found.ringsUnsaid)
+        if (shown.isKnownById) endPhone(shown) else turnDown(shown, found, hangsUp = found.call.status == CallStatus.ACTIVE)
     }
 
     override fun endCall(shown: CallInfo) {
         stopAnswering(shown)
-        turnDown(shown, stillOn(shown, "Hanging up") ?: return, hangsUp = true)
+        val found = stillOn(shown, "Hanging up") ?: return
+        if (shown.isKnownById) endPhone(shown) else turnDown(shown, found, hangsUp = true)
     }
 
-    /**
-     * The button of the notification at once, if it is the one for what the call is doing. Otherwise the
-     * phone itself, checking first. Whoever pressed is told if the call goes on.
-     */
+    /** With the button of the notification, at once. Whoever pressed is told if there is none or the call goes on. */
     private fun turnDown(shown: CallInfo, found: LiveCall, hangsUp: Boolean) {
-        val scope = scope
-        val pressed = found.posted
-        // A button to hang up is not known to do anything to a call that rings.
-        val isUnsure = found.isUnsure && audio in setOf(CallAudio.NORMAL, CallAudio.RINGTONE)
-        if (scope == null || (hangsUp && !found.ringsUnsaid && found.call.status == CallStatus.RINGING)) {
-            pressed.pressOwn(hangsUp)
-            return
-        }
-        val before = ending?.takeIf { it.job.isActive && it.call == shown.identity }
-        if (before?.checksFirst == true && (isUnsure || !pressed.hasOwn(hangsUp))) return
         ending?.job?.cancel()
         mark(shown)
-        val hasButton = pressed.hasOwn(hangsUp)
-        val isSent = !isUnsure && hasButton && pressed.pressOwn(hangsUp)
-        val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (isSent) {
-                delay(ORDER_GRACE)
-            } else if (!endChecking(shown, pressed, hangsUp, hasButton && isUnsure)) {
-                return@launch
-            }
+        val pressed = found.posted
+        val sent = if (hangsUp) pressed.commands.disconnect() else pressed.commands.reject()
+        val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (sent) delay(ORDER_GRACE)
             if (find(shown)?.posted?.isTheCallOf(pressed) in setOf(null, Sameness.ANOTHER)) return@launch
             Log.w("The call goes on and was not ended")
             mark(shown, endFailed = true)
-        }
-        ending = Ending(shown.identity, checksFirst = !isSent, job)
+        } ?: return
+        ending = Answering(shown.identity, job)
     }
 
-    private fun CallNotificationEvent.Posted.hasOwn(hangsUp: Boolean): Boolean =
-        if (hangsUp) commands.canDisconnect else commands.canReject
-
-    private fun CallNotificationEvent.Posted.pressOwn(hangsUp: Boolean): Boolean =
-        if (hangsUp) commands.disconnect() else commands.reject()
+    private fun endPhone(shown: CallInfo) {
+        if (ending?.takeIf { it.job.isActive }?.call == shown.identity) return
+        ending?.job?.cancel()
+        mark(shown)
+        val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (!endPhoneChecking(shown)) return@launch
+            Log.w("The call of the phone goes on and was not ended")
+            mark(shown, endFailed = true)
+        } ?: return
+        ending = Answering(shown.identity, job)
+    }
 
     /**
-     * As in [answer]: the phone ends a call without being told which, so the notifications are read again
-     * before each order, and it is only asked when this is the only call there is, of any app.
+     * The system ends the call that is up before the one that rings, whichever is on the screen. So it is only
+     * asked when it is known to be the only one, which it checks again right before. Otherwise there is the
+     * button of the one notification that can be about this call.
      *
-     * @return whether that call may still be there. If it is over or another has taken its place, nothing failed.
+     * @return whether that call is still there.
      */
-    private suspend fun endChecking(
-        shown: CallInfo,
-        pressed: CallNotificationEvent.Posted,
-        hangsUp: Boolean,
-        mayUseButton: Boolean
-    ): Boolean {
-        val left = mutableListOf(AnswerRoute.PHONE)
-        if (mayUseButton) left += AnswerRoute.NOTIFICATION
+    private suspend fun endPhoneChecking(shown: CallInfo): Boolean {
+        val named = labels(line.noticesOfCurrent())
+        val left = mutableListOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
         while (left.isNotEmpty()) {
-            val mayUsePhone = phone.mayActOnCallsOf(pressed.notification.packageName)
-            val up = notifications.readShade()
-            val live = find(shown) ?: return false
-            val same = up.samenessOf(pressed)
-            if (same == Sameness.ANOTHER) return false
-            if (up == null || same == Sameness.UNKNOWN) return true
-            val isAlone = up.none { it.notification.key != pressed.notification.key } && !live.changedHands && noOtherIsUp
+            val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
+            val lines = notifications.askSystem { phone.linesNow() }
+            if (find(shown) == null) return false
+            val call = line.current?.takeIf { it.id == shown.id } ?: return false
+            if (up == null || lines == null || lines.statusAfter(call.status) != call.status || !up.stillName(named)) return true
             val route = left.removeAt(0)
             val sent = when (route) {
-                AnswerRoute.PHONE -> mayUsePhone && isAlone && phone.endCall()
-                AnswerRoute.NOTIFICATION -> pressed.pressOwn(hangsUp)
+                AnswerRoute.PHONE -> phone.mayAct && call.isOnly && lines.busy == 1 && !up.areOfTwoCalls && phone.endCall()
+                AnswerRoute.NOTIFICATION -> up.pressToEnd(call)
             }
-            Log.i("End through %s sent=%s", route, sent)
+            Log.i("End the call of the phone through %s sent=%s", route, sent)
             if (sent) delay(ORDER_GRACE)
         }
-        return true
+        return find(shown) != null
+    }
+
+    /** A second call dialled over the first changes nothing in what the system says, but may show here. */
+    private val List<CallNotificationEvent.Posted>.areOfTwoCalls: Boolean
+        get() = filter { it.status == CallStatus.ACTIVE }
+            .mapNotNullTo(mutableSetOf()) { CallNotificationParser.callerOf(it.notification) }.size > 1
+
+    private fun List<CallNotificationEvent.Posted>.pressToEnd(call: PhoneCallTracker.Current): Boolean {
+        val same = singleOrNull { it.status == call.status }
+        return when {
+            call.status == CallStatus.ACTIVE -> same?.commands?.disconnect() == true
+            same != null -> same.commands.reject()
+            // The only call there is, and its notification takes it to be up.
+            else -> call.isOnly && singleOrNull { it.status == CallStatus.ACTIVE }?.commands?.disconnect() == true
+        }
     }
 
     /** That very call as it is now, in front or under another one, or null if it is over. */
@@ -475,83 +466,93 @@ class DefaultCallManager(
 
     private fun find(shown: CallInfo): LiveCall? = allLive().firstOrNull { it.call.isSameCallAs(shown) }
 
-    private val noOtherIsUp: Boolean
-        get() = when (audio) {
-            CallAudio.NORMAL, CallAudio.RINGTONE -> true
-            CallAudio.IN_CALL -> sawCallsBegin
-            CallAudio.UNKNOWN, CallAudio.COMMUNICATION, CallAudio.OTHER -> false
+    private fun onEvent(event: CallNotificationEvent) = when (event) {
+        is CallNotificationEvent.Posted -> onPosted(event)
+        is CallNotificationEvent.Removed -> onRemoved(event.key)
+        CallNotificationEvent.ListenerDisconnected -> {
+            Log.w("Notification listener disconnected, dropping the live calls it told of")
+            line.forgetNotices()
+            (heldCalls.keys + listOfNotNull(currentKey)).filter { it != PHONE_KEY }.forEach(::onGone)
         }
-
-    private fun onEvent(event: CallNotificationEvent) {
-        when (event) {
-            is CallNotificationEvent.Posted -> onPosted(event)
-            is CallNotificationEvent.Removed -> onRemoved(event.key)
-            CallNotificationEvent.ListenerDisconnected -> {
-                Log.w("Notification listener disconnected, dropping the live call")
-                forget()
-            }
-        }
-        // When a call goes, the audio may still be the one it had.
-        if (event !is CallNotificationEvent.Removed || audio != CallAudio.IN_CALL) review()
     }
+
+    private fun onLines(lines: PhoneLines?) {
+        if (lines != null && !line.isListening) {
+            // From here on the system tells, and what the notifications of the phone had told is dropped.
+            allLive().map { it.posted.notification }.filter { it.isOfThePhone }.forEach { onGone(it.key) }
+        }
+        val before = line.current
+        line.onLines(lines)
+        val now = line.current
+        if (now?.status != before?.status || now?.id != before?.id) Log.i("The phone is %s (only call=%s)", now?.status, now?.isOnly)
+        showPhone()
+    }
+
+    /** The call the page waits for a name to show. */
+    private var nameless: Pair<Long, Job>? = null
 
     /**
-     * Tells whether a call of the phone that its notification gives as up is up, or rings.
-     *
-     * Telecom takes the audio for a call from the moment it is dialled or answered, and rings with it. So
-     * a call that has not had it and is there while the phone rings is the one that rings, if it is the only
-     * one that can be and nothing else says it rings. A phone in silence rings without touching the audio:
-     * then it is the call for which it has not been taken in [AUDIO_GRACE].
-     *
-     * It is taken as ringing until the audio goes to a call, and once up it never rings again. While another
-     * call is up the audio says nothing about this one, and it stays as its notification has it.
+     * One page for the call of the phone, however many notifications there are of it. The system is ahead of
+     * them, so a call with no name yet waits [NAME_GRACE] for it, or it would be shown and announced twice.
+     * The one it takes the place of stays meanwhile, and a press on it does nothing: it has another id.
      */
-    private fun review() {
-        val ofThePhone = allLive().filter { it.posted.saysThePhoneIsInACall }
-        val unsure = ofThePhone.filter { !it.wasUp }
-        val candidate = unsure.singleOrNull()
-            ?.takeIf { allLive().none { CallNotificationParser.liveStatus(it.posted.notification) == CallStatus.RINGING } }
-        if (audio != CallAudio.NORMAL || candidate?.call?.status != CallStatus.ACTIVE || settling?.first != candidate.call.id) {
-            settling?.second?.cancel()
-            settling = null
+    private fun showPhone(waits: Boolean = true) {
+        val call = line.settled()
+        if (nameless?.first != call?.id) {
+            nameless?.second?.cancel()
+            nameless = null
         }
-        when (audio) {
-            CallAudio.IN_CALL -> unsure.forEach { it.takeAsUp(isKnown = ofThePhone.size == 1) }
-            CallAudio.COMMUNICATION -> unsure.filter { it.ringsUnsaid }.forEach { it.takeAsUp(isKnown = true) }
-            CallAudio.RINGTONE -> candidate?.takeAsRinging()
-            CallAudio.NORMAL -> if (candidate != null && candidate.call.status == CallStatus.ACTIVE && settling == null) {
-                val job = scope?.launch {
-                    delay(AUDIO_GRACE)
-                    settling = null
-                    allLive().firstOrNull { it.call.id == candidate.call.id }?.takeAsRinging()
-                }
-                settling = job?.let { candidate.call.id to it }
+        if (call == null) return onGone(PHONE_KEY)
+        val before = allLive().map { it.call }.firstOrNull { it.isKnownById && it.id == call.id }
+        val notices = line.noticesOfCurrent().map { it.notification }
+        val (name, number) = CallNotificationParser.callerAmong(notices)
+        val isNamed = name.isNotEmpty() || number.isNotEmpty()
+        if (before == null && !isNamed && waits) {
+            if (nameless == null) {
+                nameless = scope?.launch {
+                    delay(NAME_GRACE)
+                    showPhone(waits = false)
+                }?.let { call.id to it }
             }
-            CallAudio.UNKNOWN, CallAudio.OTHER -> Unit
+            return
+        }
+        val info = (before ?: CallInfo("", "", timestamp = nowMillis(), id = call.id, isKnownById = true)).copy(
+            callerName = if (before == null || isNamed) name else before.callerName,
+            callerNumber = if (before == null || isNamed) number else before.callerNumber,
+            status = call.status,
+            answerFailed = before != null && before.answerFailed && call.status == CallStatus.RINGING,
+            endFailed = before != null && before.endFailed && call.status == before.status
+        )
+        val posted = CallNotificationEvent.Posted(CallNotification(PHONE_KEY, "", null, null, null, null, null, null), NoButtons)
+        val updated = LiveCall(info, posted)
+        if (heldCalls.containsKey(PHONE_KEY) && before != null) {
+            heldCalls[PHONE_KEY] = updated
+        } else {
+            heldCalls.remove(PHONE_KEY)
+            bringToFront(PHONE_KEY, updated)
         }
     }
 
-    private fun LiveCall.takeAsRinging() {
-        if (!isUnsure || call.status == CallStatus.RINGING) return
-        Log.i("The call rings although its notification says it is up (audio=%s)", audio)
-        replace(this, with(call.copy(status = CallStatus.RINGING, answerFailed = false, endFailed = false)))
+    private object NoButtons : CallCommands {
+        override fun answer() = false
+        override fun reject() = false
+        override fun disconnect() = false
     }
 
-    private fun LiveCall.takeAsUp(isKnown: Boolean) {
-        if (!isKnown && call.status == CallStatus.ACTIVE) return
-        val asUp = when (call.status) {
-            CallStatus.ACTIVE -> call
-            else -> call.copy(status = CallStatus.ACTIVE, answerFailed = false, endFailed = false)
-        }
-        replace(this, with(asUp, wasUp = isKnown))
+    private fun bringToFront(key: String, live: LiveCall) {
+        val previousKey = currentKey
+        val previous = current
+        if (previousKey != null && previousKey != key && previous != null) heldCalls[previousKey] = previous
+        show(key, live)
     }
 
     private fun onPosted(event: CallNotificationEvent.Posted) {
-        val said = CallNotificationParser.parse(event.notification) ?: return
         val key = event.notification.key
-        val before = heldCalls[key] ?: current.takeIf { key == currentKey }
-        val ringsOn = before?.ringsUnsaid == true && event.saysThePhoneIsInACall
-        val parsed = if (ringsOn) said.copy(status = CallStatus.RINGING) else said
+        if (event.notification.isOfThePhone) {
+            line.onPosted(event)
+            if (line.isListening) return showPhone()
+        }
+        val parsed = CallNotificationParser.parse(event.notification) ?: return onGone(key)
 
         heldCalls[key]?.let { held ->
             heldCalls[key] = held.reposted(parsed, event)
@@ -567,8 +568,7 @@ class DefaultCallManager(
             show(key, previous.reposted(parsed, event))
         } else {
             Log.d("Call from [redacted] (%s)", parsed.status)
-            if (previousKey != null && previous != null) heldCalls[previousKey] = previous
-            show(key, LiveCall(parsed.asNewCall(), event))
+            bringToFront(key, LiveCall(parsed.asNewCall(), event))
         }
     }
 
@@ -579,6 +579,11 @@ class DefaultCallManager(
     }
 
     private fun onRemoved(key: String) {
+        line.onRemoved(key)
+        onGone(key)
+    }
+
+    private fun onGone(key: String) {
         if (heldCalls.remove(key) != null) return
         if (key != currentKey) return
         Log.d("Call [redacted] is gone")
@@ -599,10 +604,13 @@ class DefaultCallManager(
         /** Google Dialer takes up to a second and a half to say it was answered. */
         val ORDER_GRACE = 2500.milliseconds
 
-        /** Telecom takes the audio of a dialled call before its notification is even up. */
-        val AUDIO_GRACE = 1000.milliseconds
+        /** Google Dialer posts about half a second after the system says that it rings. */
+        val NAME_GRACE = 1000.milliseconds
+
+        /** The system tells the state of the lines as soon as it is asked. */
+        val LINES_GRACE = 500.milliseconds
+
+        /** Of the one page there is for the call of the phone. No notification has a key like it. */
+        const val PHONE_KEY = "phone"
     }
 }
-
-private val CallNotificationEvent.Posted.saysThePhoneIsInACall: Boolean
-    get() = notification.isOfThePhone && CallNotificationParser.liveStatus(notification) == CallStatus.ACTIVE

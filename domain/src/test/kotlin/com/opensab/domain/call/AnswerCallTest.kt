@@ -3,6 +3,7 @@ package com.opensab.domain.call
 import com.opensab.domain.audio.NoAudioFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -59,6 +60,10 @@ class AnswerCallTest {
 
     private inner class Telephony(var allowed: Boolean = true, var takes: Boolean = true) : PhoneCalls {
         override fun mayActOnCallsOf(packageName: String) = allowed && packageName == "com.google.android.dialer"
+        override val mayAct get() = allowed
+        override val lines = flowOf(null)
+        override fun linesNow() = null
+        override fun endCall() = tried.add("phone ends")
         override fun answerRingingCall(): Boolean {
             tried += "phone"
             return takes

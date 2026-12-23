@@ -59,7 +59,7 @@
     <string name="permission_place_calls_title">Passer des appels</string>
     <string name="permission_place_calls_desc">Pour appeler depuis le guidon. Sans cela, l\'entrée téléphone n\'affiche qu\'un appel déjà en cours.</string>
     <string name="permission_answer_calls_title">Répondre aux appels</string>
-    <string name="permission_answer_calls_desc">Pour répondre aux appels du téléphone depuis le guidon ou depuis OpenSAB. Le bouton de certaines applis de téléphone, comme celle de Google, ouvre un écran, ce qu\'Android bloque en arrière-plan.</string>
+    <string name="permission_answer_calls_desc">Pour afficher les appels du téléphone, y répondre et raccrocher, quelle que soit ton appli Téléphone. Android appelle ça gérer les appels. OpenSAB voit si le téléphone sonne, pas ton journal d\'appels.</string>
     <string name="permission_answer_calls_unsupported_desc">Les appels entrants arrivent sous forme de notification CallStyle, ajoutée par Android dans la version 12. Ce téléphone est plus ancien : le tableau de bord ne peut donc pas être averti d\'un appel.</string>
     <string name="permission_send_sms_title">Envoyer des SMS</string>
     <string name="permission_send_sms_desc">Pour envoyer le SOS en cas d\'accident et pour écrire des SMS depuis le guidon. Sans cela, personne n\'est prévenu après un accident et le menu de rédaction reste fermé.</string>
@@ -768,6 +768,7 @@
     <string name="cluster_empty_messages">Aucun message</string>
     <string name="cluster_empty_navigation">Aucun guidage</string>
     <string name="cluster_call_ringing">Appel entrant</string>
+    <string name="cluster_call_unknown_number">Numéro inconnu</string>
     <string name="cluster_call_answer_on_phone">Réponds sur le téléphone</string>
     <string name="cluster_call_end_on_phone">Raccroche au téléphone</string>
     <string name="cluster_call_in_call">En appel</string>

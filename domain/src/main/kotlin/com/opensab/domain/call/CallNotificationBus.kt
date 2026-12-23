@@ -99,7 +99,12 @@ class CallNotificationBus(private val shadeReads: CoroutineDispatcher = Dispatch
      */
     suspend fun readShade(): List<CallNotificationEvent.Posted>? {
         val lent = shade ?: return null
-        val reading = shadeScope.async { runCatching { lent.read() }.getOrNull() }
+        return askSystem { lent.read() }
+    }
+
+    /** Asks the system anything that may block, on the same terms as [readShade]. */
+    suspend fun <T : Any> askSystem(question: () -> T?): T? {
+        val reading = shadeScope.async { runCatching(question).getOrNull() }
         return try {
             withTimeoutOrNull(SHADE_TIMEOUT) { reading.await() }
         } finally {
@@ -109,7 +114,8 @@ class CallNotificationBus(private val shadeReads: CoroutineDispatcher = Dispatch
 
     fun post(event: CallNotificationEvent) {
         synchronized(lock) {
-            val update = if (event is CallNotificationEvent.Posted &&
+            // One of the phone is kept whatever it says of itself: the system says whether there is a call.
+            val update = if (event is CallNotificationEvent.Posted && !event.notification.isOfThePhone &&
                 CallNotificationParser.liveStatus(event.notification) == null
             ) {
                 CallNotificationEvent.Removed(event.notification.key)

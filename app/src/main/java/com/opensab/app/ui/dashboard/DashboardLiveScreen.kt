@@ -182,6 +182,7 @@ fun DashboardLiveScreen(
                         }
                     },
                     onCancelAlert = { runId -> onIntent(DashboardUiIntent.CancelCrashAlert(runId)) },
+                    onDismissAlert = { runId -> onIntent(DashboardUiIntent.DismissCrashAlert(runId)) },
                     onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) }
                 )
 

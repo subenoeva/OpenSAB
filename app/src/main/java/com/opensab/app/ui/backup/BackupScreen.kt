@@ -18,7 +18,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +48,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.app.ui.rides.Group
 import com.opensab.app.ui.rides.ShareRide
 import com.opensab.logging.Log
@@ -151,6 +151,8 @@ fun BackupScreen(
     state.confirmation?.let { confirmation ->
         AlertDialog(
             onDismissRequest = { onIntent(BackupUiIntent.Cancel) },
+            // Restoring replaces the settings there are.
+            destructive = true,
             title = { Text(stringResource(confirmation.title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

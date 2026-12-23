@@ -95,9 +95,9 @@ class CrashCountdownPageProvider(
                         FunctionId.BACK, FunctionId.PREVIOUS, FunctionId.NEXT, FunctionId.MENU,
                         FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN, FunctionId.VOLUME_MUTE,
                     ),
-                    enabled = shown.state.isCancellable,
+                    enabled = shown.state.isCancellable || shown.state.isOutcome,
                     subject = shown.runId,
-                    purpose = MirrorPurpose.CancelCrash,
+                    purpose = if (shown.state.isOutcome) MirrorPurpose.DismissCrash else MirrorPurpose.CancelCrash,
                 ),
             ),
         ).copy(alertRun = shown.runId)

@@ -15,10 +15,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +45,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.common.AlertDialog
+import com.opensab.app.ui.common.DatePickerDialog
 import com.opensab.app.ui.rides.Group
 import com.opensab.app.ui.rides.RideFormat.short
 import com.opensab.app.ui.rides.SwitchRow
@@ -144,6 +144,7 @@ fun MaintenanceScreen(
     confirming?.let { key ->
         AlertDialog(
             onDismissRequest = { confirming = null },
+            destructive = true,
             title = { Text(stringResource(key.kind.labelRes())) },
             text = { Text(stringResource(R.string.maintenance_done_confirm)) },
             confirmButton = {

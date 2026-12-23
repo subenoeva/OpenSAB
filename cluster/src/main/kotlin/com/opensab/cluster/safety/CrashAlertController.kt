@@ -40,6 +40,9 @@ sealed interface CrashAlertState {
     /** Whether [CrashAlertController.cancel] can still prevent an SMS, or a test from going on. */
     val isCancellable: Boolean get() = this is Countdown || this is SosRetryPending
 
+    /** Whether it only says how the alert ended: nothing left to cancel, and nothing on its way. */
+    val isOutcome: Boolean get() = this is SosSent || this is SosFailed || this is SosUnconfirmed
+
     fun isSimulationState(): Boolean = when (this) {
         is Countdown -> isSimulation
         is SosSent -> isSimulation
@@ -227,6 +230,14 @@ class CrashAlertController(
             shown.runId == runId && shown.state.isCancellable &&
                 (!simulationOnly || shown.state.isSimulationState())
         }
+
+    /**
+     * Puts away the outcome of [runId], and only that one. It never cancels: false while there is
+     * still something to cancel or an SMS on its way, so a Dismiss that arrives late or was drawn for
+     * another alert does nothing.
+     */
+    fun dismissIfCurrent(runId: AlertRunId): Boolean =
+        cancelWhen(playCue = false) { shown -> shown.runId == runId && shown.state.isOutcome }
 
     /**
      * Any handlebar press cancels the alert there was when it was made, and no other: one made before

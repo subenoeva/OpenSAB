@@ -13,6 +13,7 @@ import com.opensab.app.debug.scenario.NavigationScenario
 import com.opensab.app.debug.scenario.NavigationScenarioHost
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.navigation.OutsideRequest
+import com.opensab.app.ui.riding.keepScreenOnWhile
 
 /**
  * The navigation the app ships, with a motorcycle that does what the [EXTRA_STEP] of each intent says,
@@ -26,6 +27,7 @@ class DebugNavigationActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) follow(intent)
+        keepScreenOnWhile(scenario.keepsScreenOn)
         setContent {
             OpenSABTheme {
                 Surface(Modifier.fillMaxSize()) { NavigationScenarioHost(scenario, exit = ::finish) }

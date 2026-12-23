@@ -36,7 +36,7 @@ class RidingProfilePolicyTest {
             val after = own.with(profile)
             val rest = after.copy(
                 autoOpenRiding = own.autoOpenRiding, keepScreenOnWhileRiding = own.keepScreenOnWhileRiding, voiceVerbosity = own.voiceVerbosity,
-                ridingProfile = null, ridingProfileAsked = false,
+                ridingProfile = null, ridingProfileAsked = false, autoOpenOffered = false,
             )
             assertEquals(own, rest)
         }
@@ -93,16 +93,43 @@ class RidingProfilePolicyTest {
 
     @Test
     fun theQuestionIsAskedOnceAndAfterTheIntroduction() {
-        assertFalse(RidingProfilePolicy.asks(AppSettings()))
-        assertTrue(RidingProfilePolicy.asks(fresh))
-        assertFalse("answered", RidingProfilePolicy.asks(fresh.with(POCKET)))
-        assertFalse("skipped", RidingProfilePolicy.asks(fresh.with(null)))
-        assertFalse("brought by a backup", RidingProfilePolicy.asks(fresh.copy(ridingProfile = MOUNT)))
+        assertFalse(RidingProfilePolicy.asks(AppSettings(), all))
+        assertTrue(RidingProfilePolicy.asks(fresh, all))
+        assertFalse("answered", RidingProfilePolicy.asks(fresh.with(POCKET), all))
+        assertFalse("skipped", RidingProfilePolicy.asks(fresh.with(null), all))
+        assertFalse("brought by a backup", RidingProfilePolicy.asks(fresh.copy(ridingProfile = MOUNT, autoOpenOffered = true), all))
+    }
+
+    @Test
+    fun whoAcceptedAProfileWithoutSeeingTheAutomaticOpeningIsOfferedItOnce() {
+        val unseen = all - AUTO_OPEN
+        val accepted = fresh.with(MOUNT, unseen)
+        assertFalse("not yet", RidingProfilePolicy.asks(accepted, unseen))
+        assertTrue(RidingProfilePolicy.asks(accepted, all))
+        assertFalse("taken", RidingProfilePolicy.asks(accepted.with(MOUNT), all))
+
+        val declined = RidingProfilePolicy.skip(accepted, all)
+        assertFalse(RidingProfilePolicy.asks(declined, all))
+        assertEquals("and the profile stays", accepted.copy(autoOpenOffered = true), declined)
+    }
+
+    @Test
+    fun itIsNotOfferedToWhoHasNothingToGainFromIt() {
+        val unseen = all - AUTO_OPEN
+        assertFalse("in a pocket", RidingProfilePolicy.asks(fresh.with(POCKET, unseen), all))
+        assertFalse("no profile", RidingProfilePolicy.asks(RidingProfilePolicy.skip(fresh, unseen), all))
+        val own = fresh.with(MOUNT, unseen).byHand { it.copy(autoOpenRiding = true) }.byHand { it.copy(autoOpenRiding = false) }
+        assertFalse("already decided", RidingProfilePolicy.asks(own, all))
+    }
+
+    @Test
+    fun skippingTheQuestionChangesNoValue() {
+        assertEquals(fresh.copy(ridingProfileAsked = true, autoOpenOffered = true), RidingProfilePolicy.skip(fresh, all))
     }
 
     @Test
     fun everythingSavedBeforeProfilesIsTheRiders() {
         val old = fresh.copy(manualRidingSettings = RidingProfilePolicy.BEFORE_PROFILES)
-        assertEquals(old.copy(ridingProfile = POCKET, ridingProfileAsked = true), old.with(POCKET))
+        assertEquals(old.copy(ridingProfile = POCKET, ridingProfileAsked = true, autoOpenOffered = true), old.with(POCKET))
     }
 }

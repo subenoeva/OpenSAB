@@ -41,25 +41,40 @@ class ScreenOnPolicyTest {
         session = sampleSecuritySession
     )
 
+    private fun ScreenOnPolicy.shouldKeepScreenOn(settings: AppSettings, session: SabSessionState) =
+        shouldKeepScreenOn(settings, session, ridingVisible = true, ridingOffered = true)
+
+    @Test
+    fun onlyRidingModeKeepsItOn() {
+        val settings = AppSettings(keepScreenOnWhileRiding = true)
+        assertTrue(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, ridingVisible = true, ridingOffered = true))
+        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, ridingVisible = false, ridingOffered = true))
+    }
+
+    /** Nobody could keep it on otherwise. */
+    @Test
+    fun whileRidingModeIsNotOfferedTheLinkIsEnough() {
+        val settings = AppSettings(keepScreenOnWhileRiding = true)
+        assertTrue(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, ridingVisible = false, ridingOffered = false))
+        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, SabSessionState.Disconnected, ridingVisible = false, ridingOffered = false))
+    }
+
     @Test
     fun shouldKeepScreenOnWhenPreferenceIsEnabledAndBleIsConnected() {
         val settings = AppSettings(keepScreenOnWhileRiding = true)
         assertTrue(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState))
-        assertTrue(ScreenOnPolicy.shouldKeepScreenOn(keepScreenOnWhileRiding = true, isConnected = true))
     }
 
     @Test
     fun shouldNotKeepScreenOnWhenPreferenceIsDisabledEvenIfBleIsConnected() {
         val settings = AppSettings(keepScreenOnWhileRiding = false)
         assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState))
-        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(keepScreenOnWhileRiding = false, isConnected = true))
     }
 
     @Test
     fun shouldNotKeepScreenOnWhenDisconnectedEvenIfPreferenceIsEnabled() {
         val settings = AppSettings(keepScreenOnWhileRiding = true)
         assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, SabSessionState.Disconnected))
-        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(keepScreenOnWhileRiding = true, isConnected = false))
     }
 
     @Test

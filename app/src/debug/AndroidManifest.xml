@@ -76,7 +76,7 @@
 
         <!-- The navigation of the app with a scripted motorcycle; see DebugNavigationActivity:
              adb shell am start -n com.opensab.debug/com.opensab.app.debug.DebugNavigationActivity, with
-             the string extra "step" set to link, lose, sos or sos_test, or "ride" to the id of a ride -->
+             the string extra "step" set to link, show, take_back, lose, sos or sos_test, or "ride" to the id of a ride -->
         <activity
             android:name="com.opensab.app.debug.DebugNavigationActivity"
             android:exported="true"

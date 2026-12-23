@@ -478,7 +478,7 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(when_, null, settings.ridingProfile)
             assertFalse(when_, settings.autoOpenRiding)
             assertEquals(when_, setOf("keepScreenOnWhileRiding", "voiceVerbosityChoice"), settings.manualRidingSettings)
-            assertFalse("$when_: not a newcomer", RidingProfilePolicy.asks(settings.copy(permissionsIntroSeen = true)))
+            assertFalse("$when_: not a newcomer", RidingProfilePolicy.asks(settings.copy(permissionsIntroSeen = true), RidingSetting.entries))
             repo.updateSettings { it.copy(autoDisconnect = false) }
         }
     }

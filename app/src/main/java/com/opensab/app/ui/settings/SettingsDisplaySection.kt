@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
+import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.HoldDownAction
 
@@ -23,7 +24,7 @@ internal fun DisplaySection(
     ) {
         SettingsSwitchItem(
             title = stringResource(R.string.settings_keep_screen_on_title),
-            subtitle = stringResource(R.string.settings_keep_screen_on_desc),
+            subtitle = stringResource(if (RidingModeAccess.isOffered) R.string.settings_keep_screen_on_riding_desc else R.string.settings_keep_screen_on_desc),
             checked = settings.keepScreenOnWhileRiding,
             onCheckedChange = { checked ->
                 onIntent(SettingsUiIntent.UpdateSettings {

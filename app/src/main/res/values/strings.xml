@@ -195,8 +195,7 @@
     <string name="riding_profile_kept">This stays as it is, because you set it or silenced it:</string>
     <string name="riding_profile_no_change">Nothing will change.</string>
     <string name="riding_auto_open_title">Open riding mode automatically</string>
-    <string name="riding_auto_open_desc">Only saves your preference: OpenSAB does not open it by itself yet</string>
-    <string name="riding_auto_open_pending">no effect yet</string>
+    <string name="riding_auto_open_desc">Once per connection, when the motorcycle shows OpenSAB, if you have the app open on the Bike tab</string>
     <string name="settings_sab_mode_wait_title">Wait for the Cluster Screen</string>
     <string name="settings_sab_mode_wait_desc">How long the app waits for the cluster to hand over its screen before saying it has not</string>
     <string name="settings_reset_keys_title">Reset Session Keys</string>
@@ -209,6 +208,7 @@
     <string name="settings_category_display">Display &amp; Motorcycle Cluster</string>
     <string name="settings_keep_screen_on_title">Keep Screen On While Riding</string>
     <string name="settings_keep_screen_on_desc">Prevents phone screen from turning off when mounted on handlebar</string>
+    <string name="settings_keep_screen_on_riding_desc">Keeps the phone screen on while riding mode is open and the motorcycle is connected</string>
     <string name="settings_show_on_lock_screen_title">Show Over Lock Screen</string>
     <string name="settings_show_on_lock_screen_desc">Displays live dashboard without unlocking phone in handlebar mount</string>
     <string name="settings_root_menu_title">Cluster menu</string>

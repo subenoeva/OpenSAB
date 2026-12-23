@@ -200,6 +200,7 @@ class PersistenceFormatCompatibilityTest {
             "autoOpenRiding",
             "manualRidingSettings",
             "ridingProfileAsked",
+            "autoOpenOffered",
             "sessionLogLimitMb",
             "sessionJournalEnabled",
             "muteAction",

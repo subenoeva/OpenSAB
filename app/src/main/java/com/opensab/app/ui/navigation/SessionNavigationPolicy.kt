@@ -49,6 +49,10 @@ object SessionNavigationPolicy {
     fun hasRoomForQuestion(tabs: TabsState, sosShown: Boolean): Boolean =
         hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Scan
 
+    /** Whether riding mode may open by itself: where a notice may, and only over a dashboard with nothing on top. */
+    fun hasRoomForRiding(tabs: TabsState, sosShown: Boolean): Boolean =
+        hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Dashboard
+
     fun openRide(tabs: TabsState, rideId: String): TabsState =
         tabs.metWith(TopLevelTab.RIDES, AppRoute.RideDetail(rideId))
 

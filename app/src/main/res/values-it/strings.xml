@@ -194,8 +194,7 @@
     <string name="riding_profile_kept">Questo resta com\'è, perché l\'hai scelto o silenziato tu:</string>
     <string name="riding_profile_no_change">Non cambierà nulla.</string>
     <string name="riding_auto_open_title">Apri automaticamente la modalità guida</string>
-    <string name="riding_auto_open_desc">Salva solo la tua preferenza: OpenSAB non la apre ancora da solo</string>
-    <string name="riding_auto_open_pending">ancora senza effetto</string>
+    <string name="riding_auto_open_desc">Una volta per connessione, quando la moto mostra OpenSAB e l\'app è aperta nella scheda Moto</string>
     <string name="settings_sab_mode_wait_title">Attesa dello schermo del cruscotto</string>
     <string name="settings_sab_mode_wait_desc">Quanto aspetta l\'app che il cruscotto ceda lo schermo prima di segnalare che non l\'ha fatto</string>
     <string name="settings_reset_keys_title">Reimposta le chiavi di sessione</string>
@@ -208,6 +207,7 @@
     <string name="settings_category_display">Schermo e cruscotto</string>
     <string name="settings_keep_screen_on_title">Schermo acceso durante la guida</string>
     <string name="settings_keep_screen_on_desc">Evita che lo schermo del telefono si spenga quando è montato sul manubrio</string>
+    <string name="settings_keep_screen_on_riding_desc">Tiene acceso lo schermo del telefono con la modalità guida aperta e la moto connessa</string>
     <string name="settings_show_on_lock_screen_title">Mostra sulla schermata di blocco</string>
     <string name="settings_show_on_lock_screen_desc">Mostra il pannello in tempo reale senza sbloccare il telefono sul manubrio</string>
     <string name="settings_root_menu_title">Menu del cruscotto</string>

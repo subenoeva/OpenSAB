@@ -53,6 +53,11 @@ class AppNavigator internal constructor(
         kept.value = SessionNavigationPolicy.openRiding(tabs)
     }
 
+    /** Riding mode without the rider asking for it, which gives way to anything else. */
+    fun openRidingByItself() {
+        if (SessionNavigationPolicy.hasRoomForRiding(tabs, sosShown.value)) openRiding()
+    }
+
     /** Keeps [request] until it is [due]. Only the last one counts. */
     fun request(request: OutsideRequest) {
         kept.value = tabs.copy(waiting = request)

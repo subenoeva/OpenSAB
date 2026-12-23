@@ -218,4 +218,17 @@ class SessionNavigationPolicyTest {
     }
 
     // endregion
+
+    @Test
+    fun ridingModeOpensByItselfOnlyOverABareDashboard() {
+        fun TabsState.hasRoom(sosShown: Boolean = false) = SessionNavigationPolicy.hasRoomForRiding(this, sosShown)
+        assertTrue(moto(Dashboard).hasRoom())
+        assertFalse("an alert", moto(Dashboard).hasRoom(sosShown = true))
+        assertFalse("something asked for", moto(Dashboard).copy(waiting = OutsideRequest.Update).hasRoom())
+        assertFalse("another tab", moto(Dashboard, active = RIDES).hasRoom())
+        assertFalse("something over it", moto(Dashboard, Permissions()).hasRoom())
+        assertFalse("already open", moto(Dashboard, RidingMode).hasRoom())
+        assertFalse("no motorcycle", moto(Scan).hasRoom())
+        assertFalse("the introduction", moto(Permissions(isIntro = true)).hasRoom())
+    }
 }

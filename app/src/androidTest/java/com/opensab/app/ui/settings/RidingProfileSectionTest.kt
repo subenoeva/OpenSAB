@@ -73,7 +73,7 @@ class RidingProfileSectionTest {
         question()
         composeTestRule.onNodeWithText(text(R.string.riding_profile_mount)).performClick()
         composeTestRule.onNodeWithText(line(R.string.settings_voice_verbosity_title, text(R.string.settings_voice_verbosity_standard_label))).performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText(line(R.string.riding_auto_open_title, text(R.string.settings_mode_on) + " · " + text(R.string.riding_auto_open_pending))).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(line(R.string.riding_auto_open_title, text(R.string.settings_mode_on))).performScrollTo().assertIsDisplayed()
         assertEquals(emptyList<RidingProfile?>(), answers)
         composeTestRule.onNodeWithText(text(R.string.riding_profile_apply)).assertIsEnabled().performClick()
         assertEquals(listOf<RidingProfile?>(RidingProfile.MOUNT), answers)

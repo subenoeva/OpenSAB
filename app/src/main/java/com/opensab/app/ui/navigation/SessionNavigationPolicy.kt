@@ -36,6 +36,15 @@ object SessionNavigationPolicy {
     /** What a notification asked for, once neither a crash alert nor riding mode is in the way. */
     fun due(tabs: TabsState, sosShown: Boolean): OutsideRequest? = tabs.waiting.takeUnless { sosShown || isRiding(tabs) }
 
+    /**
+     * Whether a notice nobody asked for may come up. What a notification asked for goes first, while it
+     * waits and while it is in front.
+     */
+    fun hasRoomForNotice(tabs: TabsState, sosShown: Boolean): Boolean {
+        val front = tabs.current.last()
+        return !sosShown && !isRiding(tabs) && tabs.waiting == null && front !is AppRoute.RideDetail && front != AppRoute.Maintenance
+    }
+
     fun openRide(tabs: TabsState, rideId: String): TabsState =
         tabs.metWith(TopLevelTab.RIDES, AppRoute.RideDetail(rideId))
 

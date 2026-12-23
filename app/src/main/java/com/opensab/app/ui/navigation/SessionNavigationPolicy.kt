@@ -22,27 +22,19 @@ object SessionNavigationPolicy {
         }
     }
 
-    /** Whether riding mode is the screen in front, with or without a link. */
-    fun isRiding(tabs: TabsState): Boolean = tabs.current.last() == AppRoute.RidingMode
+    /** Whether the menu of the motorcycle is the screen in front. */
+    fun isMenuInFront(tabs: TabsState): Boolean = tabs.current.last() == AppRoute.Dashboard
 
-    /** Riding mode, only over the dashboard: the link may be gone by the time the tap gets here. */
-    fun openRiding(tabs: TabsState): TabsState =
-        if (tabs.current.last() == AppRoute.Dashboard) {
-            tabs.copy(stacks = tabs.stacks + (tabs.active to tabs.current + AppRoute.RidingMode))
-        } else {
-            tabs
-        }
-
-    /** What a notification asked for, once neither a crash alert nor riding mode is in the way. */
-    fun due(tabs: TabsState, sosShown: Boolean): OutsideRequest? = tabs.waiting.takeUnless { sosShown || isRiding(tabs) }
+    /** What a notification asked for, once there is no crash alert in the way. */
+    fun due(tabs: TabsState, sosShown: Boolean): OutsideRequest? = tabs.waiting.takeUnless { sosShown }
 
     /**
-     * Whether a notice nobody asked for may come up. What a notification asked for goes first, while it
+     * Whether a notice nobody asked for may come up, which is never over the menu. What a notification asked for goes first, while it
      * waits and while it is in front.
      */
     fun hasRoomForNotice(tabs: TabsState, sosShown: Boolean): Boolean {
         val front = tabs.current.last()
-        return !sosShown && !isRiding(tabs) && tabs.waiting == null && front !is AppRoute.RideDetail && front != AppRoute.Maintenance
+        return !sosShown && !isMenuInFront(tabs) && tabs.waiting == null && front !is AppRoute.RideDetail && front != AppRoute.Maintenance
     }
 
     /** Whether the first-run question may come up: where a notice may, and only where there is no motorcycle yet. */
@@ -51,13 +43,9 @@ object SessionNavigationPolicy {
 
     /** The ride of the card on the bike tab, only from there: the rest of a double tap finds it open already. */
     fun openLastRide(tabs: TabsState, rideId: String): TabsState = when (tabs.current.last()) {
-        AppRoute.Scan, AppRoute.Dashboard -> openRide(tabs, rideId)
+        AppRoute.Scan -> openRide(tabs, rideId)
         else -> tabs
     }
-
-    /** Whether riding mode may open by itself: where a notice may, and only over a dashboard with nothing on top. */
-    fun hasRoomForRiding(tabs: TabsState, sosShown: Boolean): Boolean =
-        hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Dashboard
 
     fun openRide(tabs: TabsState, rideId: String): TabsState =
         tabs.metWith(TopLevelTab.RIDES, AppRoute.RideDetail(rideId))

@@ -11,7 +11,6 @@ import com.opensab.app.source.music.FavoriteMediaRepository
 import com.opensab.app.source.music.MediaAppScanner
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.base.BaseViewModel
-import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
@@ -20,7 +19,6 @@ import com.opensab.app.source.garage.LocalNetworkAccess
 import com.opensab.app.source.garage.OkHttpGarageWebhookClient
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.safety.CrashAlertController
-import com.opensab.domain.ai.AiModelState
 import com.opensab.domain.ai.LocalAiEngine
 import com.opensab.domain.ai.ModelCatalogRepository
 import com.opensab.domain.garage.GarageAction
@@ -177,7 +175,7 @@ class SettingsViewModel @Inject constructor(
                 }
             }
             is SettingsUiIntent.ApplyRidingProfile ->
-                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, RidingModeAccess.settings, intent.shown) }
+                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, intent.shown) }
             is SettingsUiIntent.SetFavoriteMediaPackage -> {
                 setFavoriteMediaPackage(intent.packageName)
             }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -17,9 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.entryProvider
 import com.opensab.app.ui.ScreenOnPolicy
-import com.opensab.app.ui.common.ObserveAsEvents
 import com.opensab.app.ui.dashboard.DashboardLiveScreen
-import com.opensab.app.ui.dashboard.DashboardUiIntent
 import com.opensab.app.ui.dashboard.DashboardUiState
 import com.opensab.app.ui.garage.GarageTouch
 import com.opensab.app.ui.navigation.AppNavigator
@@ -37,15 +36,15 @@ import com.opensab.app.ui.rides.LastRideCard
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.rides.PreciseLocationNotice
 import com.opensab.app.ui.rides.RidesPreviewData
-import com.opensab.app.ui.riding.RidingCoordinator
-import com.opensab.app.ui.riding.RidingModeScreen
-import com.opensab.app.ui.riding.RidingModeUiEvent
-import com.opensab.app.ui.riding.RidingModeViewModel
-import com.opensab.app.ui.riding.RidingPresence
+import com.opensab.app.ui.rides.LiveRideChip
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
+import com.opensab.app.ui.riding.RidingMenuPreviewProvider
+import com.opensab.app.ui.riding.RidingMenuViewModel
+import com.opensab.app.ui.riding.RidingStage
 import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiState
-import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.garage.GarageExecutionGate
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -63,7 +62,6 @@ import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RideDistanceUnit
-import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
@@ -74,17 +72,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** The motorcycle, the alert and the notice of a saved ride of [NavigationScenarioHost], all scripted. */
 class NavigationScenario : ViewModel() {
 
     /** [SHOW] is the motorcycle confirming the page it shows, and [TAKE_BACK] its own dials coming back. */
-    enum class Step { LINK, SHOW, TAKE_BACK, LOSE, SOS, SOS_TEST }
+    enum class Step { LINK, SHOW, TAKE_BACK, LOSE, SOS, SOS_TEST, CAROUSEL, MUSIC, CALL, LONG_MENU, LONG_MUSIC }
 
     private val session = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
-    private val mirror = ProjectionMirror()
+    val mirror = ProjectionMirror()
     private val sessions = object : SabSessions {
         override val state = session
     }
@@ -121,35 +117,16 @@ class NavigationScenario : ViewModel() {
         isStillValid = { _, _ -> false },
     )
 
-    /** The real one, which here lives as long as the scenario. */
-    val coordinator = RidingCoordinator(
-        sessions,
-        mirror,
-        object : SettingsRepository {
-            override val settingsFlow = settings
-            override suspend fun getSettings() = settings.value
-            override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) = settings.update(transform)
-            override suspend fun resetToDefaults() = Unit
-        },
-        crash,
-    )
+    val menuInFront = MutableStateFlow(false)
 
-    val keepsScreenOn = combine(settings, session, coordinator.isRidingVisible) { settings, session, riding ->
-        ScreenOnPolicy.shouldKeepScreenOn(settings, session, riding, ridingOffered = true)
+    val keepsScreenOn = combine(settings, session, menuInFront) { settings, session, menu ->
+        ScreenOnPolicy.shouldKeepScreenOn(settings, session, menu)
     }
 
-    init {
-        viewModelScope.launch { coordinator.run() }
-    }
-
-    internal fun riding() = RidingModeViewModel(
+    internal fun riding() = RidingMenuViewModel(
         sabSessions = sessions,
         projectionMirror = mirror,
         inputDispatcher = FakeInputDispatcher(),
-        crashAlertController = crash,
-        handoverCoordinator = object : ClusterHandoverCoordinator {
-            override suspend fun requestClusterHandover(): Result<Unit> = Result.success(Unit)
-        },
         garage = GarageTouch(gate, MutableStateFlow(emptyList()), crash.state, MutableStateFlow(null)),
     )
 
@@ -165,12 +142,39 @@ class NavigationScenario : ViewModel() {
                 session.value = SabSessionState.Disconnected
                 mirror.clear()
             }
+            Step.CAROUSEL -> publish { it is MirrorContent.Items }
+            Step.MUSIC -> publish { it is MirrorContent.Music }
+            Step.CALL -> publish { it is MirrorContent.Call }
+            Step.LONG_MENU -> publish(::lengthened) { it is MirrorContent.Items }
+            Step.LONG_MUSIC -> publish(::lengthened) { it is MirrorContent.Music }
             Step.SOS -> crash.startCountdown()
             Step.SOS_TEST -> crash.startCountdown(isSimulation = true)
         }
     }
 
+    /** The first page of the previews of the menu with that content. */
+    private fun publish(change: (MirrorContent) -> MirrorContent = { it }, content: (MirrorContent) -> Boolean) {
+        val example = RidingMenuPreviewProvider().values.mapNotNull { (it.stage as? RidingStage.Live)?.mirror }.first { content(it.page.content) }
+        mirror.publishDelivery(mirror.publishPage(example.page.copy(content = change(example.page.content)), example.trail), MirrorDelivery.Confirmed)
+    }
+
+    /** With words that fit in no phone. */
+    private fun lengthened(content: MirrorContent): MirrorContent = when (content) {
+        is MirrorContent.Music -> content.copy(title = LONG_SONG, artist = LONG_ARTIST, album = "En directo")
+        is MirrorContent.Items -> content.copy(
+            entries = content.entries.mapIndexed { index, entry ->
+                if (index == content.selectedIndex) entry.copy(title = "Música", lines = listOf(LONG_SONG, LONG_ARTIST)) else entry.copy(title = LONG_ENTRIES[index])
+            },
+        )
+        else -> content
+    }
+
     private companion object {
+        const val LONG_SONG = "La carretera que sube al puerto cuando ya no queda nadie (versión acústica)"
+        const val LONG_ARTIST = "Los Hermanos de la Curva Cerrada y la Orquesta del Valle"
+        val LONG_ENTRIES = listOf(
+            "Tiempo en Santiago de Compostela", "Navegación", "Teléfono", "Mensajes sin leer de los contactos favoritos", "Música", "Volumen",
+        )
         val ROOT = MirrorPage(
             pageName = "RootMenu",
             title = "Menu",
@@ -183,7 +187,7 @@ class NavigationScenario : ViewModel() {
 }
 
 /**
- * The navigator, the tabs, riding mode and the crash alert of the app. The rides are only names, and
+ * The navigator, the tabs, the menu and the crash alert of the app. The rides are only names, and
  * the scan and the dashboard are drawn from a fixed state.
  */
 @Composable
@@ -196,7 +200,11 @@ fun NavigationScenarioHost(scenario: NavigationScenario, exit: () -> Unit) {
         onDismiss = { runId -> scenario.crash.dismissIfCurrent(runId) },
     ) {
         val navigator = rememberAppNavigator(AppRoute.Scan, scenario.connected.collectAsState(), exit)
-        RidingPresence(scenario.coordinator, navigator, scenario.inbox)
+        val menuInFront = navigator.isMenuInFront
+        DisposableEffect(menuInFront) {
+            scenario.menuInFront.value = menuInFront
+            onDispose { scenario.menuInFront.value = false }
+        }
         val noticeDue by scenario.preciseNoticeDue.collectAsState()
         OutsideRequests(navigator, scenario.inbox, showUpdate = {}) {
             if (!noticeDue) return@OutsideRequests
@@ -209,29 +217,27 @@ fun NavigationScenarioHost(scenario: NavigationScenario, exit: () -> Unit) {
     }
 }
 
+private val LIVE_RIDE = LiveRide("live", 0L, 42_300.0, LiveRideStatus.RECORDING)
+
 private val LAST_RIDE = LastRide(RidesPreviewData.ride("last", daysAgo = 0, km = 84.2, title = "Over the pass"), RideDistanceUnit.KILOMETERS)
 
 private fun screens(scenario: NavigationScenario, navigator: AppNavigator): (AppRoute) -> NavEntry<AppRoute> = entryProvider {
     entry<AppRoute.Scan> { VehicleScanScreen(VehicleScanUiState(), onIntent = {}, lastRide = { LastRideCard(LAST_RIDE, navigator::openLastRide) }) }
     entry<AppRoute.Dashboard> {
+        val menu = viewModel { scenario.riding() }
+        val state by menu.uiState.collectAsStateWithLifecycle()
+        val mirror by scenario.mirror.state.collectAsStateWithLifecycle()
         DashboardLiveScreen(
             state = DashboardUiState(
                 sessionState = SabSessionState.Connected(PreviewMockData.sampleVehicle1, PreviewMockData.sampleSession1),
                 activeVehicle = PreviewMockData.sampleVehicle1,
+                mirrorState = mirror,
             ),
-            onIntent = { if (it == DashboardUiIntent.OpenRidingMode) navigator.openRiding() },
-            lastRide = { LastRideCard(LAST_RIDE, navigator::openLastRide) },
+            menu = state,
+            onIntent = {},
+            onMenuIntent = menu::sendIntent,
+            rideLine = { LiveRideChip(LIVE_RIDE, RideDistanceUnit.KILOMETERS, nowMillis = 4_320_000) },
         )
-    }
-    entry<AppRoute.RidingMode> {
-        val riding = viewModel { scenario.riding() }
-        val state by riding.uiState.collectAsStateWithLifecycle()
-        ObserveAsEvents(riding.uiEvents) { event ->
-            when (event) {
-                RidingModeUiEvent.Close -> navigator.dispatch(TabAction.Close(AppRoute.RidingMode))
-            }
-        }
-        RidingModeScreen(state, riding::sendIntent, Modifier.fillMaxSize())
     }
     entry<AppRoute.Rides> { Named("Every ride", "Open first") { navigator.dispatch(TabAction.Push(AppRoute.RideDetail("first"))) } }
     entry<AppRoute.RideDetail> { route ->

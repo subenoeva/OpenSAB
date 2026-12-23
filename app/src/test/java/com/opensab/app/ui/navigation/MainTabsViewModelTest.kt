@@ -1,13 +1,10 @@
 package com.opensab.app.ui.navigation
 
-import androidx.lifecycle.SavedStateHandle
 import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.HeldSettings
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.app.ui.rides.FakeRideLibrary
-import com.opensab.app.ui.riding.RidingCoordinator
-import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.SmsSender
@@ -22,6 +19,7 @@ import com.opensab.domain.update.AppVersion
 import com.opensab.domain.update.FakeAppUpdateStore
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -34,7 +32,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 /** The question about the riding profile, asked over the scan. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,7 +69,6 @@ class MainTabsViewModelTest {
         val viewModel = mainDispatcherRule.register(
             MainTabsViewModel(
                 sessions, IdleRideRecorder.create(), settings, updates, FakeRideLibrary(),
-                RidingCoordinator(sessions, ProjectionMirror(), settings, crash), SavedStateHandle(),
             )
         )
         backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.profileQuestion.collect {} }
@@ -80,23 +76,20 @@ class MainTabsViewModelTest {
         return viewModel
     }
 
-    /** Accepted a profile that could not speak of the automatic opening, so it is asked once more. */
-    private val mount = AppSettings(
-        permissionsIntroSeen = true, ridingProfile = RidingProfile.MOUNT, ridingProfileAsked = true, voiceVerbosity = VoiceVerbosity.STANDARD,
-    )
+    private val asked = AppSettings(permissionsIntroSeen = true, voiceVerbosity = VoiceVerbosity.ADVANCED)
 
     @Test
     fun acceptingChangesWhatWasShown() = runTest {
-        val settings = HeldSettings(mount)
+        val settings = HeldSettings(asked)
         val viewModel = asking(settings)
         viewModel.acceptProfile(RidingProfile.MOUNT, viewModel.profileQuestion.value!!)
-        assertTrue(settings.getSettings().autoOpenRiding)
+        assertEquals(VoiceVerbosity.STANDARD, settings.getSettings().voiceVerbosity)
         assertNull("and is not asked again", viewModel.profileQuestion.value)
     }
 
     @Test
     fun whatWasTurnedOffBeforeTheQuestionHeardOfItStaysOff() = runTest {
-        val settings = HeldSettings(mount)
+        val settings = HeldSettings(asked)
         val viewModel = asking(settings)
         settings.hold()
         settings.updateSettings { it.copy(keepScreenOnWhileRiding = false) }
@@ -105,7 +98,7 @@ class MainTabsViewModelTest {
         viewModel.acceptProfile(RidingProfile.MOUNT, shown)
         settings.release()
         assertFalse("it was not shown to change", settings.getSettings().keepScreenOnWhileRiding)
-        assertTrue("and this was", settings.getSettings().autoOpenRiding)
+        assertEquals("and this was", VoiceVerbosity.STANDARD, settings.getSettings().voiceVerbosity)
     }
 
     @Test
@@ -116,15 +109,15 @@ class MainTabsViewModelTest {
         settings.updateSettings { it.copy(voiceVerbosity = VoiceVerbosity.ADVANCED) }
         viewModel.acceptProfile(RidingProfile.MOUNT, shown)
         assertEquals("it was shown as staying silent", VoiceVerbosity.ADVANCED, settings.getSettings().voiceVerbosity)
-        assertTrue(settings.getSettings().autoOpenRiding)
+        assertEquals("and the profile is the one chosen", RidingProfile.MOUNT, settings.getSettings().ridingProfile)
     }
 
     @Test
     fun skippingKeepsEverything() = runTest {
-        val settings = HeldSettings(mount)
+        val settings = HeldSettings(asked)
         val viewModel = asking(settings)
         viewModel.skipProfileQuestion()
-        assertEquals(mount.copy(autoOpenOffered = true), settings.getSettings())
+        assertEquals(asked.copy(ridingProfileAsked = true), settings.getSettings())
         assertNull(viewModel.profileQuestion.value)
     }
 }

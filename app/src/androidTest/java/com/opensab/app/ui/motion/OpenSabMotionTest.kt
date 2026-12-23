@@ -1,13 +1,19 @@
 package com.opensab.app.ui.motion
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,27 +22,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.opensab.app.R
-import com.opensab.app.ui.dashboard.DeliveryDetail
-import com.opensab.app.ui.dashboard.DeliveryDisclosure
-import com.opensab.app.ui.dashboard.DeliveryTone
-import com.opensab.app.ui.dashboard.SessionStatus
+import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.AppRoute
 import com.opensab.app.ui.navigation.TabAction
@@ -44,8 +45,8 @@ import com.opensab.app.ui.navigation.TabBadges
 import com.opensab.app.ui.navigation.TabsDisplay
 import com.opensab.app.ui.navigation.TopLevelTab
 import com.opensab.app.ui.navigation.rememberAppNavigator
-import com.opensab.app.ui.riding.RidingModeScreen
-import com.opensab.app.ui.riding.RidingModeUiState
+import com.opensab.app.ui.riding.RidingMenuScreen
+import com.opensab.app.ui.riding.RidingMenuUiState
 import com.opensab.app.ui.riding.RidingStage
 import com.opensab.app.ui.riding.SafeHoldButton
 import com.opensab.cluster.mirror.MirrorContent
@@ -145,18 +146,6 @@ class OpenSabMotionTest {
     }
 
     @Test
-    fun ridingModeDoesNotMove() {
-        showTabs()
-        move { navigator.openRiding() }
-        twoFrames()
-        assertEquals(0f, leftOf("The RidingMode"), 0.01f)
-        clock.advanceTimeBy(260)
-        tapTheMiddle()
-        clock.advanceTimeBy(200)
-        assertEquals(listOf<AppRoute>(AppRoute.RidingMode), touched)
-    }
-
-    @Test
     fun losingTheMotorcycleIsShownAtOnce() {
         showTabs()
         move { connected.value = false }
@@ -188,7 +177,7 @@ class OpenSabMotionTest {
 
     // endregion
 
-    // region Pages of riding mode
+    // region Pages of the menu
 
     private fun projecting(content: MirrorContent, vararg trail: String) = MirrorState.Projecting(
         MirrorPage(trail.last(), null, emptyList(), ColorId.BLUE, emptyList(), content),
@@ -201,7 +190,7 @@ class OpenSabMotionTest {
     private var page by mutableStateOf(menu)
 
     private fun showRiding() {
-        composeTestRule.setContent { RidingModeScreen(RidingModeUiState(RidingStage.Live(page)), onIntent = {}) }
+        composeTestRule.setContent { RidingMenuScreen(RidingMenuUiState(RidingStage.Live(page)), onIntent = {}, onRequestHandover = {}) }
         composeTestRule.waitForIdle()
         clock.autoAdvance = false
     }
@@ -264,58 +253,110 @@ class OpenSabMotionTest {
 
     // endregion
 
-    // region The delivery
+    // region One line
 
-    private var generation by mutableStateOf(1L)
+    private val long = "A song with a name that goes on and on and does not fit in any phone there is"
 
-    private fun showDelivery() {
-        val status = SessionStatus(R.string.riding_title, DeliveryTone.SHOWN, DeliveryDetail(R.string.riding_subtitle, emptyList()))
+    private fun picture(text: String) = composeTestRule.onNodeWithText(text).captureToImage().asAndroidBitmap()
+
+    private fun playing(title: String, artist: String, token: Long = 1) = music.copy(
+        page = music.page.copy(content = MirrorContent.Music(title, artist, null, playing = true)),
+        renderToken = token,
+    )
+
+    /** What goes round and round is cancelled in a test whose clock runs by itself. */
+    private fun showLine() {
+        clock.autoAdvance = false
+        composeTestRule.setContent { RidingMenuScreen(RidingMenuUiState(RidingStage.Live(page)), onIntent = {}, onRequestHandover = {}) }
+        twoFrames()
+    }
+
+    @Test
+    fun onlyWhatDoesNotFitGoesByAfterAPauseToReadIt() {
+        page = playing(long, "Band")
+        showLine()
+        val start = picture(long)
+        val short = picture("Band")
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS - 300L)
+        assertTrue("it can be read from its start", start.sameAs(picture(long)))
+        clock.advanceTimeBy(1_500)
+        assertFalse(start.sameAs(picture(long)))
+        assertTrue("what fits stays", short.sameAs(picture("Band")))
+        assertEquals("nor does the room it takes change", start.width to start.height, picture(long).run { width to height })
+    }
+
+    /** The page is drawn again with each second of the song. */
+    @Test
+    fun theSameTextDrawnAgainGoesOnFromWhereItWas() {
+        page = playing(long, "Band")
+        showLine()
+        val start = picture(long)
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        for (token in 2L..4L) {
+            move { page = playing(long, "Band $token", token) }
+            twoFrames()
+            assertTrue(isShown("Band $token"))
+            assertFalse("it started over", start.sameAs(picture(long)))
+        }
+    }
+
+    @Test
+    fun aLineUnderACrashAlertStays() {
+        var covered by mutableStateOf(false)
+        clock.autoAdvance = false
         composeTestRule.setContent {
-            Column {
-                DeliveryDisclosure(status, generation, Modifier.testTag(DELIVERY).semantics { })
+            CompositionLocalProvider(LocalSosShown provides covered) { SlidingText(long, Modifier.width(200.dp)) }
+        }
+        twoFrames()
+        val start = picture(long)
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        assertFalse(start.sameAs(picture(long)))
+        move { covered = true }
+        twoFrames()
+        val under = picture(long)
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        assertTrue(under.sameAs(picture(long)))
+    }
+
+    /** Out of the column it is in, which is not the end of the window. It is read from its start on coming back. */
+    @Test
+    fun aLineScrolledAwayWaitsToBeSeenAgain() {
+        val scroll = ScrollState(0)
+        clock.autoAdvance = false
+        composeTestRule.setContent {
+            Column(Modifier.size(200.dp, 100.dp).verticalScroll(scroll)) {
+                SlidingText(long)
+                Spacer(Modifier.height(300.dp))
             }
         }
-        composeTestRule.waitForIdle()
-        clock.autoAdvance = false
-    }
-
-    private fun height() = composeTestRule.onNodeWithTag(DELIVERY).getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
-
-    private fun tapDelivery() {
-        composeTestRule.onNodeWithText(text(R.string.riding_title)).performTouchInput { click() }
         twoFrames()
+        val start = picture(long)
+        move { scroll.dispatchRawDelta(10f) }
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        move { scroll.dispatchRawDelta(-10f) }
+        twoFrames()
+        assertFalse("part of it is still in sight", start.sameAs(picture(long)))
+
+        move { scroll.dispatchRawDelta(Float.MAX_VALUE) }
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        move { scroll.dispatchRawDelta(-Float.MAX_VALUE) }
+        twoFrames()
+        assertTrue(start.sameAs(picture(long)))
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        assertFalse(start.sameAs(picture(long)))
     }
 
     @Test
-    fun theDeliveryUnfoldsAndAnotherSessionFindsItFolded() {
-        showDelivery()
-        val folded = height()
-        tapDelivery()
-        clock.advanceTimeBy(80)
-        val halfway = height()
-        clock.advanceTimeBy(2_000)
-        val open = height()
-        assertTrue("$folded, $halfway, $open", folded < halfway && halfway < open)
-
-        move { generation = 2 }
-        twoFrames()
-        assertEquals(folded, height(), 0.01f)
-    }
-
-    @Test
-    fun withLessMotionTheDeliveryIsOpenAtOnce() {
+    fun withLessMotionALineEndsInDotsAndStays() {
         scale.scaleFactor = 0f
-        showDelivery()
-        val folded = height()
-        tapDelivery()
-        clock.advanceTimeByFrame()
-        val open = height()
-        assertTrue(open > folded)
-        clock.advanceTimeBy(2_000)
-        assertEquals(open, height(), 0.01f)
-        tapDelivery()
-        clock.advanceTimeByFrame()
-        assertEquals(folded, height(), 0.01f)
+        page = playing(long, "Band")
+        showLine()
+        val start = picture(long)
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 3_000L)
+        assertTrue(start.sameAs(picture(long)))
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText(long).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        assertTrue(layouts.single().isLineEllipsized(0))
     }
 
     // endregion
@@ -338,9 +379,5 @@ class OpenSabMotionTest {
         assertEquals(0, held)
         clock.advanceTimeBy(320)
         assertEquals(1, held)
-    }
-
-    private companion object {
-        const val DELIVERY = "delivery"
     }
 }

@@ -98,16 +98,7 @@
     <string name="dashboard_disconnect_button">Desligar da mota</string>
     <string name="dashboard_status_connected">Conectada</string>
     <string name="dashboard_status_disconnected">Sem ligação</string>
-    <string name="dashboard_delivery_in_flight">A enviar</string>
-    <string name="dashboard_delivery_confirmed">Entrega confirmada</string>
-    <string name="dashboard_delivery_unconfirmed">Cedência por confirmar</string>
-    <string name="dashboard_delivery_rejected">Trama rejeitada</string>
-    <string name="dashboard_delivery_timed_out">Sem resposta</string>
-    <string name="dashboard_previous_vehicle">Última mota</string>
-    <string name="dashboard_series">Série %1$s</string>
     <string name="dashboard_options">Opções da mota</string>
-    <string name="dashboard_preparing">A preparar o ecrã</string>
-    <string name="dashboard_notice">Aviso no painel</string>
     <string name="dashboard_disconnect_title">Terminar a ligação a %1$s?</string>
     <string name="dashboard_disconnect_desc">O painel deixa de mostrar o OpenSAB até voltares a ligar.</string>
     <string name="dashboard_disconnect_confirm">Terminar ligação</string>
@@ -203,8 +194,6 @@
     <string name="riding_profile_changes">Isto vai mudar:</string>
     <string name="riding_profile_silence_kept">Silenciaste a voz, e nenhum perfil a volta a ativar.</string>
     <string name="riding_profile_no_change">Nada vai mudar.</string>
-    <string name="riding_auto_open_title">Abrir o modo de condução automaticamente</string>
-    <string name="riding_auto_open_desc">Uma vez por ligação, quando a mota mostra o OpenSAB e tens a app aberta no separador Mota</string>
     <string name="settings_sab_mode_wait_title">Espera pelo ecrã do painel</string>
     <string name="settings_sab_mode_wait_desc">Quanto tempo a app espera que o painel ceda o ecrã antes de avisar que não o fez</string>
     <string name="settings_reset_keys_title">Repor chaves de sessão</string>
@@ -216,8 +205,7 @@
 
     <string name="settings_category_display">Ecrã e painel da mota</string>
     <string name="settings_keep_screen_on_title">Manter o ecrã ligado em andamento</string>
-    <string name="settings_keep_screen_on_desc">Evita que o ecrã do telemóvel se apague quando está montado no guiador</string>
-    <string name="settings_keep_screen_on_riding_desc">Mantém o ecrã do telemóvel ligado com o modo de condução aberto e a mota ligada</string>
+    <string name="settings_keep_screen_on_desc">Mantém o ecrã do telemóvel ligado enquanto o menu está à vista e a mota ligada</string>
     <string name="settings_show_on_lock_screen_title">Mostrar no ecrã de bloqueio</string>
     <string name="settings_show_on_lock_screen_desc">Mostra o resumo em direto sem desbloquear o telemóvel no suporte do guiador</string>
     <string name="settings_root_menu_title">Menu do painel</string>
@@ -513,12 +501,11 @@
     <string name="mirror_action_dismiss">Dispensar</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Carrega no botão direcional do guiador: já o libertou noutras vezes, e dispensa o aviso se o painel estiver a mostrar algum. Depois, pede-o de novo.</string>
+    <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Se estiver a mostrar um aviso, carrega no botão direcional do guiador para o dispensar e pede o ecrã de novo.</string>
     <string name="mirror_state_refused_body">O painel não aceitou o pedido e mantém o seu ecrã. Se estiver a mostrar um aviso, carrega no botão direcional do guiador para o dispensar e pede o ecrã de novo.</string>
     <string name="mirror_state_unanswered_body">O painel não respondeu. Podes pedir o ecrã de novo.</string>
     <string name="mirror_state_request_handover">Ficar com o ecrã</string>
     <string name="mirror_state_handover_pending">À espera do painel…</string>
-    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Telefone</string>
     <string name="mirror_indicator_navigation">Navegação</string>
     <string name="mirror_indicator_music">Música</string>
@@ -527,28 +514,20 @@
     <string name="mirror_indicator_no_network">Sem rede</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
-    <string name="mirror_delivery_in_flight">A enviar…</string>
-    <string name="mirror_delivery_confirmed">Visível no painel</string>
-    <string name="mirror_delivery_handover_unconfirmed">Enviado, mas o painel não confirmou que cedeu o ecrã</string>
-    <string name="mirror_delivery_rejected">O painel rejeitou-o e ainda mostra o ecrã anterior</string>
-    <string name="mirror_delivery_timed_out">Sem resposta do painel: pode ainda mostrar o ecrã anterior</string>
 
     <!-- Dashboard mirror: content descriptions -->
     <string name="cd_mirror_action">%1$s. Envia o toque ao painel.</string>
     <string name="cd_mirror_action_disabled">%1$s. Indisponível de momento.</string>
 
-    <!-- Riding mode -->
-    <string name="riding_open">Modo de condução</string>
-    <string name="riding_title">Menu do OpenSAB</string>
-    <string name="riding_subtitle">Move-se com o botão direcional do guiador</string>
-    <string name="riding_close">Fechar o modo de condução</string>
+    <!-- The menu of the motorcycle -->
     <string name="riding_disconnected_title">Nenhuma mota ligada</string>
     <string name="riding_disconnected_body">O menu volta sozinho assim que a ligação for recuperada.</string>
     <string name="riding_connecting_title">A ligar…</string>
     <string name="riding_connecting_body">O menu abre assim que a mota estiver pronta.</string>
     <string name="riding_dash_screen_title">O painel está a mostrar o seu próprio ecrã</string>
-    <string name="riding_dash_screen_body">Pede o ecrã para usar o menu do OpenSAB aqui e no guiador.</string>
+    <string name="riding_dash_screen_body">Pede o ecrã para usar aqui o menu do OpenSAB.</string>
     <string name="riding_waiting_body">O menu abre quando o painel cede o ecrã.</string>
+    <string name="riding_dash_from_handlebar">Ou mantém premida a direita no guiador durante alguns segundos para entrar no OpenSAB</string>
     <string name="riding_dash_unconfirmed">O painel não confirmou que está a mostrar este menu</string>
     <string name="riding_dash_behind">O painel pode ainda estar a mostrar a página anterior</string>
     <string name="riding_arrival">Chegada %1$s</string>
@@ -557,7 +536,6 @@
     <string name="riding_call_active">Em chamada</string>
     <string name="riding_call_ended">Chamada terminada</string>
     <string name="riding_garage_handlebar">Para abrir, confirma no guiador</string>
-    <string name="riding_back_to_phone">Voltar ao telemóvel</string>
     <string name="riding_hold_reject">Mantém premido para recusar</string>
     <string name="riding_confirm_reject">Toca outra vez para recusar</string>
     <string name="riding_hold_hang_up">Mantém premido para desligar</string>

@@ -58,7 +58,7 @@ class ControllerSessionE2eTest {
             runCurrent()
             val requestsBefore = harness.btu.frames.count { it.commandId == CommandId.REQUEST_SAB_MODE.value }
 
-            dashboard.sendIntent(DashboardUiIntent.RequestHandover)
+            dashboard.sendIntent(DashboardUiIntent.RequestHandover(dashboard.uiState.value.sessionGeneration))
             runCurrent()
 
             assertEquals(

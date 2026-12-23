@@ -32,11 +32,11 @@ import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -247,12 +247,34 @@ class DashboardViewModelTest {
     @Test
     fun `the handover button asks the coordinator for the screen`() = runTest {
         val coordinator = FakeClusterHandoverCoordinator()
-        val viewModel = createViewModel(handoverCoordinator = coordinator)
+        val sessions = FakeSabSessions()
+        val viewModel = createViewModel(handoverCoordinator = coordinator, sabSessions = sessions)
+        sessions.emitConnected(mac)
 
-        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration))
         runCurrent()
 
         assertEquals(1, coordinator.handoverRequests)
+    }
+
+    /** It may wait behind something else until another session is there, which nobody asked for anything. */
+    @Test
+    fun `a request made to a session that was replaced does not reach the next one`() = runTest {
+        val coordinator = FakeClusterHandoverCoordinator()
+        val sessions = FakeSabSessions()
+        val viewModel = createViewModel(handoverCoordinator = coordinator, sabSessions = sessions)
+        sessions.emitConnected(mac)
+        val asked = DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration)
+        sessions.emit(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU))
+        sessions.emitConnected(mac)
+
+        viewModel.sendIntent(asked)
+        runCurrent()
+        assertEquals(0, coordinator.handoverRequests)
+
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+        assertEquals("The new one can be asked", 1, coordinator.handoverRequests)
     }
 
     /** The motorcycle takes its time to answer, and an impatient rider taps again. */
@@ -267,9 +289,11 @@ class DashboardViewModelTest {
                 return answers.receive()
             }
         }
-        val viewModel = createViewModel(handoverCoordinator = coordinator, projectionMirror = mirror)
+        val sessions = FakeSabSessions()
+        val viewModel = createViewModel(handoverCoordinator = coordinator, projectionMirror = mirror, sabSessions = sessions)
+        sessions.emitConnected(mac)
 
-        repeat(2) { viewModel.sendIntent(DashboardUiIntent.RequestHandover) }
+        repeat(2) { viewModel.sendIntent(DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration)) }
         runCurrent()
         assertEquals(1, requests)
 
@@ -278,12 +302,12 @@ class DashboardViewModelTest {
         answers.send(Result.success(Unit))
         runCurrent()
         assertEquals("Nothing was kept to be sent later", 1, requests)
-        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration))
         runCurrent()
         assertEquals(1, requests)
 
         mirror.publishGrantOverdue()
-        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration))
         runCurrent()
         assertEquals("That wait is over", 2, requests)
     }
@@ -298,7 +322,7 @@ class DashboardViewModelTest {
         val viewModel = createViewModel(handoverCoordinator = neverAnswered, sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover(viewModel.uiState.value.sessionGeneration))
         viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
         runCurrent()
 
@@ -439,16 +463,6 @@ class DashboardViewModelTest {
         override suspend fun requestClusterHandover(): Result<Unit> {
             handoverRequests++
             return handoverFailure?.let { Result.failure(it) } ?: Result.success(Unit)
-        }
-    }
-
-    @Test
-    fun ridingModeOpensFromTheDashboard() = runTest {
-        val viewModel = createViewModel()
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(DashboardUiIntent.OpenRidingMode)
-            assertEquals(DashboardUiEvent.NavigateToRidingMode, awaitItem())
         }
     }
 

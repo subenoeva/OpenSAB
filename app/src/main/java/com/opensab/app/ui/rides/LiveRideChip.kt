@@ -23,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.motion.SlidingText
 import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.settings.RideDistanceUnit
@@ -91,7 +92,7 @@ private fun Pill(text: String, dot: Color, warning: Boolean, modifier: Modifier)
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.size(10.dp).background(dot, CircleShape))
             Spacer(Modifier.width(8.dp))
-            Text(
+            SlidingText(
                 text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -119,7 +120,7 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
                 )
             )
             Spacer(Modifier.width(8.dp))
-            Text(
+            SlidingText(
                 when (text) {
                     is LiveChipText.Recording -> stringResource(R.string.rides_live_recording, text.distance, text.clock)
                     LiveChipText.WaitingForFix -> stringResource(R.string.rides_live_waiting)
@@ -133,6 +134,14 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
         }
     }
 }
+
+/** What of [state] is worth a line over the menu. That it is off, or about to begin, is not. */
+fun rideLineOf(state: RideChipState, unit: RideDistanceUnit, nowMillis: @Composable () -> Long, onAllow: () -> Unit): (@Composable () -> Unit)? =
+    when (state) {
+        is RideChipState.Live -> { -> LiveRideChip(state.ride, unit, nowMillis()) }
+        RideChipState.NeedsPrecise -> { -> RideChip(state, unit, nowMillis = 0, onToggle = {}, onAllow = onAllow) }
+        RideChipState.Starting, RideChipState.Off -> null
+    }
 
 @Preview(showBackground = true)
 @Composable

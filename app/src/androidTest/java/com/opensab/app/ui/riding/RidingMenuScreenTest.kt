@@ -1,9 +1,13 @@
 package com.opensab.app.ui.riding
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
@@ -18,8 +22,10 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.DpSize
@@ -47,7 +53,7 @@ import org.junit.runner.RunWith
 
 /** Whether every button is there, big enough and within reach, in the sizes a phone comes in. */
 @RunWith(AndroidJUnit4::class)
-class RidingModeScreenTest {
+class RidingMenuScreenTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
@@ -55,12 +61,12 @@ class RidingModeScreenTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
-    private val intents = mutableListOf<RidingModeUiIntent>()
-    private var state by mutableStateOf(RidingModeUiState())
+    private val intents = mutableListOf<RidingMenuUiIntent>()
+    private var state by mutableStateOf(RidingMenuUiState())
     private var size by mutableStateOf(portrait)
     private var fontScale by mutableStateOf(1f)
 
-    private fun show(initial: RidingModeUiState) {
+    private fun show(initial: RidingMenuUiState) {
         state = initial
         composeTestRule.setContent {
             DeviceConfigurationOverride(
@@ -69,7 +75,7 @@ class RidingModeScreenTest {
                     DeviceConfigurationOverride.ForcedSize(size) then
                     DeviceConfigurationOverride.FontScale(fontScale)
             ) {
-                RidingModeScreen(state = state, onIntent = { intents += it.undated() })
+                RidingMenuScreen(state = state, onIntent = { intents += it.undated() }, onRequestHandover = {}, options = { Box(Modifier.size(64.dp).testTag("options")) })
             }
         }
     }
@@ -82,7 +88,7 @@ class RidingModeScreenTest {
     private val reject = MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT)
     private val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
 
-    private fun live(content: MirrorContent, vararg actions: MirrorAction, renderToken: Long = 1) = RidingModeUiState(
+    private fun live(content: MirrorContent, vararg actions: MirrorAction, renderToken: Long = 1) = RidingMenuUiState(
         RidingStage.Live(
             MirrorState.Projecting(
                 page = MirrorPage("Page", "Title", emptyList(), ColorId.ORANGE, actions.toList(), content),
@@ -133,7 +139,7 @@ class RidingModeScreenTest {
                 assertTrue("${text(label)} at $width x $height, font $scale: $bounds", node.isDisplayed())
                 node.assertHeightIsAtLeast(64.dp).assertWidthIsAtLeast(64.dp)
             }
-            composeTestRule.onNodeWithContentDescription(text(R.string.riding_close)).assertIsDisplayed()
+            composeTestRule.onNodeWithTag("options").assertIsDisplayed()
         }
     }
 
@@ -150,7 +156,7 @@ class RidingModeScreenTest {
         composeTestRule.onNodeWithContentDescription(text(R.string.riding_back)).performClick()
         button(R.string.mirror_action_pause).assertIsDisplayed()
 
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.PREVIOUS, 1, 0L)), intents)
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.PREVIOUS, 1, 0L)), intents)
     }
 
     @Test
@@ -167,10 +173,10 @@ class RidingModeScreenTest {
     fun answeringIsATapAndRejectingIsNot() {
         show(ringing())
         hold(R.string.riding_hold_reject).assertHeightIsAtLeast(96.dp).performTouchInput { down(center); up() }
-        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
 
         button(R.string.mirror_action_accept_call).assertHeightIsAtLeast(96.dp).performClick()
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
     }
 
     @Test
@@ -179,7 +185,7 @@ class RidingModeScreenTest {
         hold(R.string.riding_hold_reject).performTouchInput { down(center) }
         waitOutAHold()
 
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
     }
 
     /** The button that hangs up takes the place of the one that answered, under the same finger. */
@@ -192,7 +198,7 @@ class RidingModeScreenTest {
         waitOutAHold()
         hold(R.string.riding_hold_hang_up).performTouchInput { up() }
 
-        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
     }
 
     /** Whoever holds Reject wants that call over, also when it is answered on the headset meanwhile. */
@@ -204,7 +210,7 @@ class RidingModeScreenTest {
         composeTestRule.waitForIdle()
         waitOutAHold()
 
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
     }
 
     @Test
@@ -215,18 +221,42 @@ class RidingModeScreenTest {
         composeTestRule.waitForIdle()
         waitOutAHold()
 
-        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
+    }
+
+    /** Asking from the phone is not always enough, and the motorcycle has a way in of its own. */
+    @Test
+    fun whileTheDashKeepsItsScreenItAlsoSaysTheWayInFromTheHandlebar() {
+        val keeps = listOf(
+            RidingStage.DashKeepsScreen(overdue = false), RidingStage.DashKeepsScreen(overdue = true),
+            RidingStage.DashKeepsScreen(overdue = false, refused = true), RidingStage.DashKeepsScreen(overdue = false, unanswered = true),
+        )
+        show(RidingMenuUiState(keeps.first()))
+        val hint = composeTestRule.onNodeWithText(text(R.string.riding_dash_from_handlebar))
+        val ask = composeTestRule.onNodeWithText(text(R.string.mirror_state_request_handover))
+        for ((width, height, scale) in listOf(Triple(412, 700, 1f), Triple(720, 340, 1f), Triple(360, 560, 1f), Triple(412, 700, 2f), Triple(720, 340, 2f))) {
+            size = DpSize(width.dp, height.dp)
+            fontScale = scale
+            for (stage in keeps + RidingStage.WaitingForDash) {
+                val here = "$stage at $width x $height, font $scale"
+                state = RidingMenuUiState(stage)
+                composeTestRule.waitForIdle()
+                if (stage != RidingStage.WaitingForDash) {
+                    val button = ask.assertIsDisplayed().assertHeightIsAtLeast(92.dp).getUnclippedBoundsInRoot()
+                    assertTrue("$here: $button", button.bottom <= height.dp)
+                }
+                if (scale > 1f && width > height) hint.performScrollTo()
+                assertTrue(here, hint.isDisplayed())
+            }
+        }
+        state = RidingMenuUiState(RidingStage.Connecting)
+        hint.assertDoesNotExist()
     }
 
     @Test
-    fun aCallLeavesOnlyTheWayBackToThePhone() {
+    fun aCallHasNoWayToTheMenu() {
         show(active())
-
-        composeTestRule.onNodeWithContentDescription(text(R.string.riding_close)).assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription(text(R.string.mirror_action_open_root_menu)).assertDoesNotExist()
-        composeTestRule.onNodeWithContentDescription(text(R.string.riding_back_to_phone)).assertHeightIsAtLeast(64.dp).performClick()
-
-        assertEquals(listOf(RidingModeUiIntent.Close), intents)
     }
 
     @Test
@@ -241,10 +271,10 @@ class RidingModeScreenTest {
                 composeTestRule.onNodeWithContentDescription(text(R.string.riding_list_next)).performClick()
             }
         }
-        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
         composeTestRule.onNodeWithText("Entry 11").performClick()
 
-        assertEquals(listOf(RidingModeUiIntent.Select(11, 1, 0L)), intents)
+        assertEquals(listOf(RidingMenuUiIntent.Select(11, 1, 0L)), intents)
     }
 
     /** The list is turned with the thumb, and the button that sends stays under the other one. */
@@ -264,12 +294,12 @@ class RidingModeScreenTest {
         composeTestRule.onNodeWithContentDescription(
             context.getString(R.string.cd_mirror_action_disabled, text(R.string.mirror_action_send_message))
         ).assertIsNotEnabled().performTouchInput { down(center); up() }
-        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
 
         composeTestRule.onNodeWithContentDescription(text(R.string.riding_list_previous)).performClick()
         composeTestRule.onNodeWithText("Yes").assertIsDisplayed()
         button(R.string.mirror_action_send_message).performClick()
-        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
     }
 
     /** A route starting changes what Navigation opens, and that is no reason to move the list. */

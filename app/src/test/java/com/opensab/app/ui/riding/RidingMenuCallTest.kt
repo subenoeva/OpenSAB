@@ -1,18 +1,16 @@
 package com.opensab.app.ui.riding
 
 import com.opensab.app.ui.MainDispatcherRule
-import com.opensab.app.ui.garage.garageTouch
 import com.opensab.app.ui.dashboard.mirror.drawingFor
+import com.opensab.app.ui.garage.garageTouch
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.CallInterruptSource
-import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
-import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
@@ -20,8 +18,6 @@ import com.opensab.domain.call.CallCommands
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.DefaultCallManager
-import com.opensab.domain.message.MockSmsSender
-import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
@@ -43,11 +39,11 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Answering, rejecting and hanging up from riding mode, through the real engine and the real call
+ * Answering, rejecting and hanging up from the menu, through the real engine and the real call
  * manager: a touch is for the call that was under the finger as it went down, or for nobody.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class RidingModeCallTest {
+class RidingMenuCallTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -76,7 +72,7 @@ class RidingModeCallTest {
         )
 
         private val viewModel = mainDispatcherRule.register(
-            RidingModeViewModel(
+            RidingMenuViewModel(
                 sabSessions = object : SabSessions {
                     override val state = MutableStateFlow<SabSessionState>(
                         SabSessionState.Connected(PreviewMockData.sampleVehicle1, PreviewMockData.sampleSession1)
@@ -84,16 +80,6 @@ class RidingModeCallTest {
                 },
                 projectionMirror = mirror,
                 inputDispatcher = input,
-                crashAlertController = CrashAlertController(
-                    alertScope = test.backgroundScope,
-                    smsSender = MockSmsSender(),
-                    cuePlayer = NoCuePlayer,
-                    clockMillis = { test.testScheduler.currentTime },
-                    currentSettings = { CrashAlertSettings() }
-                ),
-                handoverCoordinator = object : ClusterHandoverCoordinator {
-                    override suspend fun requestClusterHandover(): Result<Unit> = Result.success(Unit)
-                },
                 garage = garageTouch()
             )
         )
@@ -135,7 +121,7 @@ class RidingModeCallTest {
             return {
                 val action = touched.page.actions.first { it.functionId == key }
                 val drawing = action.drawingFor(touched = touched.renderToken, latest = shown.renderToken)
-                viewModel.sendIntent(RidingModeUiIntent.Press(key, drawing, at))
+                viewModel.sendIntent(RidingMenuUiIntent.Press(key, drawing, at))
                 test.runCurrent()
             }
         }

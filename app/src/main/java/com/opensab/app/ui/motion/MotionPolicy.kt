@@ -12,16 +12,13 @@ internal sealed interface ScreenMotion {
     /** Within a tab, the push or the pop the app always had. */
     data object Within : ScreenMotion
 
-    /** Into riding mode or out of it. */
-    data object Fade : ScreenMotion
-
     /** [sign] is the side the new tab comes from: 1 the right, -1 the left. */
     data class Tab(val sign: Int) : ScreenMotion
 }
 
 /** A screen of the display. [tab] is null when it is no longer in any, or in more than one. */
 internal data class MotionPlace(val tab: TopLevelTab?, val screen: Screen = Screen.OTHER) {
-    enum class Screen { SCAN, DASHBOARD, RIDING, OTHER }
+    enum class Screen { SCAN, DASHBOARD, OTHER }
 }
 
 /** What moves and which way, as pure functions. Whatever is urgent or not understood does not move. */
@@ -31,13 +28,12 @@ internal object MotionPolicy {
     fun screens(from: MotionPlace, to: MotionPlace, rtl: Boolean, reduced: Boolean): ScreenMotion = when {
         reduced -> ScreenMotion.None
         from.screen == MotionPlace.Screen.DASHBOARD && to.screen == MotionPlace.Screen.SCAN -> ScreenMotion.None
-        from.screen == MotionPlace.Screen.RIDING || to.screen == MotionPlace.Screen.RIDING -> ScreenMotion.Fade
         from.tab == null || to.tab == null || from.tab == to.tab -> ScreenMotion.Within
         else -> ScreenMotion.Tab((to.tab.ordinal - from.tab.ordinal).sign.mirrored(rtl))
     }
 
     /**
-     * The side a page of riding mode comes from, 1 the right and -1 the left, or 0 to have it there at
+     * The side a page of the menu comes from, 1 the right and -1 the left, or 0 to have it there at
      * once. Only a page with nothing to touch moves, and only a level down or up the menu: what
      * interrupts and what it leaves behind never do.
      */

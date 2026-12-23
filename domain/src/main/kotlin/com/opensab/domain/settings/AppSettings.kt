@@ -149,6 +149,15 @@ data class AppSettings(
      * whether it ever did. Cleared by the undo and never in a backup.
      */
     val restoredBy: String? = null,
+
+    /** How the rider carries the phone, or null if they never said. See [RidingProfilePolicy]. */
+    val ridingProfile: RidingProfile? = null,
+    /** Whether riding mode should open by itself. Only kept and shown for now: nothing acts on it. */
+    val autoOpenRiding: Boolean = false,
+    /** The [RidingSetting.key]s the rider set by hand, which no profile changes. */
+    val manualRidingSettings: Set<String> = emptySet(),
+    /** Whether the first-run question about the profile has been answered or skipped. */
+    val ridingProfileAsked: Boolean = false,
 ) {
     override fun toString(): String =
         "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +

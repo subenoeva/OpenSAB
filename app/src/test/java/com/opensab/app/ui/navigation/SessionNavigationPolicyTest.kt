@@ -203,5 +203,19 @@ class SessionNavigationPolicyTest {
         assertFalse(moto(Dashboard, RidingMode).hasRoomForNotice())
     }
 
+    @Test
+    fun theFirstRunQuestionOnlyComesUpOverTheScan() {
+        fun TabsState.hasRoom(sosShown: Boolean = false) = SessionNavigationPolicy.hasRoomForQuestion(this, sosShown)
+        assertTrue(moto(Scan).hasRoom())
+        assertFalse("an alert", moto(Scan).hasRoom(sosShown = true))
+        for (request in listOf(OutsideRequest.Ride("a"), OutsideRequest.Maintenance, OutsideRequest.Update)) {
+            assertFalse("$request", moto(Scan).copy(waiting = request).hasRoom())
+        }
+        assertFalse("with a motorcycle", SessionNavigationPolicy.settle(moto(Scan), connected = true).hasRoom())
+        assertFalse(moto(Dashboard, RidingMode).hasRoom())
+        assertFalse("link lost in riding mode", SessionNavigationPolicy.settle(moto(Dashboard, RidingMode), connected = false).hasRoom())
+        assertFalse("another tab", rides(Rides).hasRoom())
+    }
+
     // endregion
 }

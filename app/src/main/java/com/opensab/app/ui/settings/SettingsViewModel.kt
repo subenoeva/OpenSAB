@@ -11,6 +11,7 @@ import com.opensab.app.source.music.FavoriteMediaRepository
 import com.opensab.app.source.music.MediaAppScanner
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
@@ -32,6 +33,7 @@ import com.opensab.domain.music.MediaControllerAdapter
 import com.opensab.domain.music.MediaLibraryBrowser
 import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.SessionLogLimit
+import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.resolveVerboseLogging
 import com.opensab.logging.DeviceAlias
@@ -169,11 +171,13 @@ class SettingsViewModel @Inject constructor(
     override suspend fun handleIntent(intent: SettingsUiIntent) {
         when (intent) {
             is SettingsUiIntent.UpdateSettings -> {
-                settingsRepository.updateSettings(intent.transform)
+                settingsRepository.updateSettings { RidingProfilePolicy.edited(it, intent.transform(it)) }
                 if (!settingsRepository.getSettings().garage.enabled) {
                     garagePromptController.dismiss()
                 }
             }
+            is SettingsUiIntent.ApplyRidingProfile ->
+                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, RidingModeAccess.settings) }
             is SettingsUiIntent.SetFavoriteMediaPackage -> {
                 setFavoriteMediaPackage(intent.packageName)
             }

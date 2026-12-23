@@ -42,6 +42,8 @@ class AppNavigator internal constructor(
     /** Whether the app may bring up a notice of its own. */
     val hasRoomForNotice: Boolean get() = SessionNavigationPolicy.hasRoomForNotice(tabs, sosShown.value)
 
+    val hasRoomForQuestion: Boolean get() = SessionNavigationPolicy.hasRoomForQuestion(tabs, sosShown.value)
+
     fun dispatch(action: TabAction) {
         val next = TabNavigation.reduce(tabs, action)
         if (next == null) exit() else kept.value = next

@@ -414,6 +414,25 @@ class NotificationDispatcherTest {
     }
 
     @Test
+    fun aNumberInFrontIsNotEnoughToTakeOverFromMapsNorToKeepCalimotosTurn() = runTest {
+        val collected = collectAll()
+        for ((title, text) in listOf(
+            "2 min Turn right" to "Turn right onto Kerkstraat",
+            "Navigation paused in 2 kilometers Turn right" to "Turn right onto Kerkstraat",
+            "12 km Recording ride" to "Recording ride",
+            "15 minutes Paused" to "Paused"
+        )) {
+            dispatcher.onPosted(maps(), drawing(departArrow))
+            dispatcher.onPosted(calimoto(title, text), drawing(null))
+            assertEquals(title, "com.google.android.apps.maps", collected.instructions.last()?.sourcePackage)
+
+            dispatcher.onPosted(calimoto("in 2 kilometers Turn right", "Turn right onto Kerkstraat"), drawing(null))
+            dispatcher.onPosted(calimoto(title, text), drawing(null))
+            assertNull(title, collected.instructions.last())
+        }
+    }
+
+    @Test
     fun calimotosManeuverGoesWhenItsNotificationStopsGuiding() = runTest {
         val collected = collectAll()
         dispatcher.onPosted(calimoto("in 2 kilometers Turn right", "Turn right onto Kerkstraat"), drawing(null))

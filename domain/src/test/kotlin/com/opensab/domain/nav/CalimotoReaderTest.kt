@@ -56,6 +56,12 @@ class CalimotoReaderTest {
             "in 2 kilometers Turn right" to null,
             "in 2 kilometers" to "Turn right onto Kerkstraat",
             "in 2 kilometers Turn" to "Turning point",
+            "2 min Turn right" to "Turn right onto Kerkstraat",
+            "in 2 min Turn right" to "Turn right onto Kerkstraat",
+            "2 kilometers Turn right" to "Turn right onto Kerkstraat",
+            "Navigation paused in 2 kilometers Turn right" to "Turn right onto Kerkstraat",
+            "12 km Recording ride" to "Recording ride",
+            "15 minutes Paused" to "Paused",
             null to null
         )) {
             assertEquals("$title", NavigationPresence.NOT_GUIDING, CalimotoReader.presence(notification(title, text)))

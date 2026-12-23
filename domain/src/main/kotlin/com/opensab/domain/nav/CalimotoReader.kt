@@ -5,7 +5,8 @@ package com.opensab.domain.nav
  * and the instruction, "in 700 meters At the roundabout, take exit 2"; the text is the instruction
  * again with its street, "At the roundabout, take exit 2 onto Stationslaan".
  *
- * That repetition is what tells guidance from anything else calimoto posts, whatever the language.
+ * A title of exactly that form, with its words repeated in the text, is what counts as guidance; a
+ * number and some words are not enough, since a paused route or a recording could have them too.
  * Only the two turns seen are named. Any other keeps its whole sentence in place of the street, so
  * the rider reads it instead of a guess. There is no arrow and no category.
  */
@@ -15,7 +16,8 @@ object CalimotoReader : NavigationReader {
     override val arrowDrawables: Set<String> = emptySet()
     override val postsCategory: Boolean = false
 
-    private val DISTANCE = Regex("""\p{Nd}+(?:[.,]\p{Nd}+)?[\s\u00A0]\p{L}+""")
+    /** The whole title, with the only two units seen. */
+    private val TITLE = Regex("""in (\d+ (?:meters|kilometers)) (.+)""")
     private const val RIGHT = "Turn right"
     private val EXIT = Regex("""At the roundabout, (take exit \d+)""")
     private const val ONTO = " onto "
@@ -50,10 +52,9 @@ object CalimotoReader : NavigationReader {
         val title = notification.title?.trim().orEmpty()
         val text = notification.text?.trim().orEmpty()
         if (!notification.isForegroundService || text.isEmpty()) return null
-        val distance = DISTANCE.find(title) ?: return null
-        val instruction = title.substring(distance.range.last + 1).trim()
+        val (distance, instruction) = TITLE.matchEntire(title)?.destructured ?: return null
         val rest = text.removePrefix(instruction)
-        return Parts(distance.value, instruction, rest)
-            .takeIf { instruction.isNotEmpty() && text.startsWith(instruction) && (rest.isEmpty() || !rest[0].isLetterOrDigit()) }
+        return Parts(distance, instruction, rest)
+            .takeIf { text.startsWith(instruction) && (rest.isEmpty() || !rest[0].isLetterOrDigit()) }
     }
 }

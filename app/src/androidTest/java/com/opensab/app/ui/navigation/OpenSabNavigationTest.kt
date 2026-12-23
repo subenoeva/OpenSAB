@@ -56,8 +56,11 @@ class OpenSabNavigationTest {
         composeTestRule.waitForIdle()
     }
 
-    private fun notificationAsksFor(ride: String) {
-        activity.onActivity { it.scenario.rideToOpen.value = ride }
+    private fun notificationAsksFor(ride: String) = notificationsAskFor(OutsideRequest.Ride(ride))
+
+    /** All of them before the screen is drawn again. */
+    private fun notificationsAskFor(vararg requests: OutsideRequest) {
+        activity.onActivity { it.scenario.ask(*requests) }
         composeTestRule.waitForIdle()
     }
 
@@ -185,6 +188,54 @@ class OpenSabNavigationTest {
 
         tap(cancel)
         waitFor("Ride first")
+    }
+
+    @Test
+    fun ofTwoThingsAskedForAtOnceTheLastOneOpens() {
+        val ride = OutsideRequest.Ride("first")
+        val orders = listOf(
+            listOf(OutsideRequest.Maintenance, ride) to "Ride first",
+            listOf(ride, OutsideRequest.Maintenance) to "The maintenance",
+        )
+        for ((asked, last) in orders) for (underAnAlert in listOf(true, false)) run {
+            if (underAnAlert) {
+                perform(Step.SOS_TEST)
+                waitFor(text(R.string.crash_alert_cancel_test))
+            }
+            notificationsAskFor(*asked.toTypedArray())
+            if (underAnAlert) tap(text(R.string.crash_alert_cancel_test))
+
+            waitFor(last)
+            composeTestRule.waitForIdle()
+            assertTrue("$asked, under an alert $underAnAlert", isShown(last))
+        }
+    }
+
+    /** Asked for in riding mode and under an alert, with the notice due since before. */
+    @Test
+    fun theNoticeOfPreciseLocationWaitsForTheRideThatOpened() = run {
+        val notice = text(R.string.rides_precise_notice_title)
+        ride()
+        perform(Step.SOS_TEST)
+        activity.onActivity { it.scenario.preciseNoticeDue.value = true }
+        notificationAsksFor("first")
+        tap(text(R.string.crash_alert_cancel_test))
+        waitFor(menuEntry)
+        assertFalse(isShown(notice))
+
+        closeRiding.performClick()
+        waitFor("Ride first")
+        composeTestRule.waitForIdle()
+        assertFalse("It came up over the ride", isShown(notice))
+        activity.recreate()
+        waitFor("Ride first")
+        assertFalse("It came up over the ride", isShown(notice))
+
+        tap("Leave first")
+        waitFor(notice)
+        tap(text(R.string.rides_precise_not_now))
+        waitFor("Every ride")
+        assertFalse(isShown(notice))
     }
 
     @Test

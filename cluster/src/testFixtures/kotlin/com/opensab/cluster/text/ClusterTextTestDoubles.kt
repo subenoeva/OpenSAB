@@ -68,6 +68,8 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.NAV_VOICE_NO_APP -> "No navigation app"
     ClusterToken.NAV_VOICE_AMBIGUOUS -> "Select on phone"
     ClusterToken.NAV_VOICE_UNLOCK_PHONE -> "Unlock your phone"
+    ClusterToken.NAV_VOICE_NO_NOTIFICATION_ACCESS -> "Allow notification access"
+    ClusterToken.NAV_VOICE_APP_NOTIFICATIONS_OFF -> "Turn on Maps notifications"
     ClusterToken.LISTEN_NOTHING_UNDERSTOOD -> "I didn't catch that"
     ClusterToken.LISTEN_NO_PERMISSION -> "Microphone denied"
     ClusterToken.LISTEN_NO_RECOGNIZER -> "No voice input"

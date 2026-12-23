@@ -164,5 +164,7 @@ class SpeechRequestTest {
         assertEquals(0, SpeechToken.NAV_NO_APP_AVAILABLE.arity)
         assertEquals(0, SpeechToken.NAV_AMBIGUOUS_QUERY.arity)
         assertEquals(0, SpeechToken.NAV_UNLOCK_PHONE.arity)
+        assertEquals(0, SpeechToken.NAV_NO_NOTIFICATION_ACCESS.arity)
+        assertEquals(0, SpeechToken.NAV_APP_NOTIFICATIONS_OFF.arity)
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +61,9 @@ internal fun holdRemaining(downAt: Long, now: Long, holdMillis: Long = HOLD_MILL
  * A screen reader cannot hold, so there it is activated twice: the first time it says what the second
  * one will do.
  *
- * [onHeld] gets when the finger went down, like a click dated by [TouchInstant].
+ * [onHeld] gets when the finger went down and what [drawing] was then, like a click told by
+ * [TouchInstant]. [about] is what the button acts on: the second step of a screen reader has to be for
+ * the same thing as the first.
  */
 @Composable
 internal fun SafeHoldButton(
@@ -68,8 +71,10 @@ internal fun SafeHoldButton(
     confirmLabel: String,
     icon: ImageVector,
     color: Color,
-    onHeld: (pressedAt: Long) -> Unit,
+    onHeld: (drawing: Long, pressedAt: Long) -> Unit,
     modifier: Modifier = Modifier,
+    drawing: Long = 0L,
+    about: Any? = null,
     showIcon: Boolean = true,
     interrupted: () -> Boolean = { false },
     clock: () -> Long = SystemClock::elapsedRealtime
@@ -78,8 +83,9 @@ internal fun SafeHoldButton(
     val currentInterrupted by rememberUpdatedState(interrupted)
     val currentClock by rememberUpdatedState(clock)
     val touch = remember { TouchInstant() }
+    SideEffect { touch.drawing = drawing }
     var holding by remember { mutableStateOf(false) }
-    var asked by remember { mutableStateOf(false) }
+    var asked by remember(about, confirmLabel) { mutableStateOf(false) }
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(holding) {
@@ -102,7 +108,7 @@ internal fun SafeHoldButton(
                 contentDescription = if (asked) confirmLabel else label
                 if (asked) liveRegion = LiveRegionMode.Assertive
                 onClick {
-                    if (asked) currentOnHeld(touch.ofThisClick())
+                    if (asked) currentOnHeld(touch.drawingOfThisClick(), touch.ofThisClick())
                     asked = !asked
                     true
                 }
@@ -110,6 +116,7 @@ internal fun SafeHoldButton(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    touch.fingerDown()
                     val downAt = currentClock()
                     holding = true
                     try {
@@ -118,7 +125,7 @@ internal fun SafeHoldButton(
                             if (remaining == 0L) {
                                 // The hold ends on a timer and not on an event of the finger.
                                 touch.fingerEvent(down.uptimeMillis)
-                                currentOnHeld(touch.ofThisClick())
+                                currentOnHeld(touch.drawingOfThisClick(), touch.ofThisClick())
                                 touch.fingerEventHandled()
                                 break
                             }

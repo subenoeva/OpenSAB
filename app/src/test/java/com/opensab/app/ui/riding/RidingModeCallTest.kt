@@ -1,6 +1,7 @@
 package com.opensab.app.ui.riding
 
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.app.ui.garage.garageTouch
 import com.opensab.app.ui.dashboard.mirror.drawingFor
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.BaseStateManager
@@ -92,7 +93,8 @@ class RidingModeCallTest {
                 ),
                 handoverCoordinator = object : ClusterHandoverCoordinator {
                     override suspend fun requestClusterHandover(): Result<Unit> = Result.success(Unit)
-                }
+                },
+                garage = garageTouch()
             )
         )
 

@@ -3,6 +3,7 @@ package com.opensab.app.ui.riding
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.dashboard.mirror.actionOn
+import com.opensab.app.ui.garage.GarageTouch
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPurpose
@@ -15,7 +16,10 @@ import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.InputDispatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -30,26 +34,39 @@ class RidingModeViewModel @Inject constructor(
     private val projectionMirror: ProjectionMirror,
     private val inputDispatcher: InputDispatcher,
     private val crashAlertController: CrashAlertController,
-    private val handoverCoordinator: ClusterHandoverCoordinator
+    private val handoverCoordinator: ClusterHandoverCoordinator,
+    private val garage: GarageTouch
 ) : BaseViewModel<RidingModeUiState, RidingModeUiIntent, RidingModeUiEvent>(
     RidingModeUiState(ridingStageOf(sabSessions.state.value, projectionMirror.state.value))
 ) {
 
+    private val stages: Flow<RidingStage> = combine(sabSessions.state, projectionMirror.state, ::ridingStageOf)
+
     init {
         viewModelScope.launch {
-            combine(sabSessions.state, projectionMirror.state, ::ridingStageOf)
+            stages
                 .whileSubscribed()
                 .collect { stage -> updateState { copy(stage = stage) } }
+        }
+        viewModelScope.launch {
+            garage.riding(onPage = stages.map { it.garagePurpose != null }.distinctUntilChanged()).whileSubscribed().collect { garage -> updateState { copy(garage = garage) } }
         }
     }
 
     /**
      * A handover the motorcycle has not answered yet does not hold up the way out. An alert nobody has
-     * drawn yet does stop it, because it was meant for what the alert covers.
+     * drawn yet does stop it, because it was meant for what the alert covers. Neither does it hold up a
+     * door, which would open once the rider has given up on it.
      */
     override fun handleAtOnce(intent: RidingModeUiIntent): Boolean {
-        if (intent != RidingModeUiIntent.Close) return false
-        if (!isAlertUp()) sendEvent(RidingModeUiEvent.Close)
+        when (intent) {
+            RidingModeUiIntent.Close -> if (!isAlertUp()) sendEvent(RidingModeUiEvent.Close)
+            is RidingModeUiIntent.ConfirmGarage -> {
+                val mounted = ridingStageOf(sabSessions.state.value, projectionMirror.state.value).garagePurpose
+                if (mounted?.reference === intent.offer.reference) garage.confirm(intent.offer)
+            }
+            else -> return false
+        }
         return true
     }
 
@@ -64,7 +81,7 @@ class RidingModeViewModel @Inject constructor(
                 inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken, intent.pressedAt).logRefusal()
             }
 
-            RidingModeUiIntent.Close -> Unit // Done in handleAtOnce.
+            RidingModeUiIntent.Close, is RidingModeUiIntent.ConfirmGarage -> Unit // Done in handleAtOnce.
 
             RidingModeUiIntent.RequestHandover ->
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

@@ -512,7 +512,8 @@ class SessionHarness(
         projectionMirror = mirror,
         crashAlertController = crashAlertController,
         permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),
-        permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)
+        permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED),
+        garage = com.opensab.app.di.GarageModule.provideGarageTouch(garageGate, garageActions, crashAlertController, calls)
     ).also { viewModelStore.put(DASHBOARD_KEY, it) }
 
     // --- Driving the session -------------------------------------------------------------------

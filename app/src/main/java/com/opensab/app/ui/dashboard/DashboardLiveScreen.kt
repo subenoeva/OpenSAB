@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -33,7 +35,9 @@ import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.PermissionNotice
+import com.opensab.app.ui.garage.GarageHoldCard
 import com.opensab.app.ui.riding.RidingModeAccess
+import com.opensab.app.ui.riding.countingFingers
 import com.opensab.sab.session.SabSessionState
 
 /**
@@ -57,8 +61,20 @@ fun DashboardLiveScreen(
         onIntent(DashboardUiIntent.RefreshPermissions)
     }
 
+    val fingers = remember { mutableIntStateOf(0) }
+    val garage = @Composable {
+        state.garage?.takeIf { state.sessionState is SabSessionState.Connected && !state.mirrorState.isInterruption }?.let { panel ->
+            GarageHoldCard(
+                panel = panel,
+                onChoose = { onIntent(DashboardUiIntent.ChooseGarage(it)) },
+                onConfirm = { onIntent(DashboardUiIntent.ConfirmGarage(it)) },
+                severalFingers = { fingers.intValue > 1 }
+            )
+        }
+    }
+
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().countingFingers(fingers),
         color = MaterialTheme.colorScheme.background
     ) {
         BoxWithConstraints(Modifier.safeDrawingPadding().padding(16.dp)) {
@@ -68,12 +84,16 @@ fun DashboardLiveScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (twoColumns) {
-                    Stack(Modifier.weight(0.46f)) { About(state, onIntent, rideChip, updateBanner) }
+                    Stack(Modifier.weight(0.46f)) {
+                        About(state, onIntent, rideChip, updateBanner)
+                        garage()
+                    }
                     Stack(Modifier.weight(0.54f)) { Now(state, onIntent, offersRidingMode) }
                 } else {
                     Stack(Modifier.weight(1f)) {
                         About(state, onIntent, rideChip, updateBanner)
                         Now(state, onIntent, offersRidingMode)
+                        garage()
                     }
                 }
             }

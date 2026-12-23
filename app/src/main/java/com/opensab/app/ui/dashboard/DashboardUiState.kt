@@ -1,6 +1,8 @@
 package com.opensab.app.ui.dashboard
 
 import androidx.annotation.StringRes
+import com.opensab.app.ui.garage.GaragePanel
+import com.opensab.cluster.garage.GarageView
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.vehicle.KnownVehicle
@@ -11,6 +13,9 @@ data class DashboardUiState(
     /** Which connection this is, counted by the ViewModel. It names nothing outside of it. */
     val sessionGeneration: Long = 0,
     val mirrorState: MirrorState = MirrorState.Idle,
+
+    /** Null when there is nothing to open: no session, no action set up, or something more urgent. */
+    val garage: GaragePanel? = null,
 
     /**
      * Defaults to `true`, unlike [com.opensab.app.ui.scan.VehicleScanUiState.blePermissionsGranted]: the
@@ -27,6 +32,11 @@ sealed interface DashboardUiIntent {
 
     /** The rider asking the cluster to hand the screen over. Never implicit. */
     data object RequestHandover : DashboardUiIntent
+
+    data class ChooseGarage(val id: String) : DashboardUiIntent
+
+    /** The rider held [offer] for as long as it takes. It is the one drawn when the finger went down. */
+    data class ConfirmGarage(val offer: GarageView) : DashboardUiIntent
 
     /** Sent on ON_RESUME. */
     data object RefreshPermissions : DashboardUiIntent

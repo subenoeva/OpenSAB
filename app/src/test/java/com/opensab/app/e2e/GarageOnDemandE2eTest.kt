@@ -1,5 +1,7 @@
 package com.opensab.app.e2e
 
+import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.app.ui.dashboard.DashboardUiIntent
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.garage.GarageTriggerResult
@@ -7,6 +9,7 @@ import com.opensab.domain.settings.HoldDownAction
 import com.opensab.sab.protocol.assignment.FunctionId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -15,11 +18,15 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /** The garage from the handlebar, from the stored settings to the bytes the cluster receives. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GarageOnDemandE2eTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private val testScope = TestScope(UnconfinedTestDispatcher())
 
@@ -106,5 +113,31 @@ class GarageOnDemandE2eTest {
 
         assertTrue("$first", first.last().startsWith("Music"))
         assertEquals(listOf("RootMenu", "NavMenu"), second)
+    }
+
+    /** The dashboard has its own offer, whatever the cluster shows, and a plain press has none. */
+    @Test
+    fun `the phone opens the door once, and not with the next session`() = runTest(mainDispatcherRule.testDispatcher) {
+        val harness = connected(GarageSettings(actions = listOf(door)))
+        val dashboard = harness.dashboardViewModel()
+        backgroundScope.launch { dashboard.uiState.collect {} }
+        runCurrent()
+        val held = requireNotNull(dashboard.uiState.value.garage?.offer)
+        assertTrue(harness.garageRequests.isEmpty())
+
+        repeat(2) { dashboard.sendIntent(DashboardUiIntent.ConfirmGarage(held)) }
+        runCurrent()
+        assertEquals(listOf(door), harness.garageRequests)
+
+        advanceTimeBy(3_000L)
+        val before = requireNotNull(dashboard.uiState.value.garage?.offer)
+        harness.garageGate.close()
+        runCurrent()
+        assertEquals(null, dashboard.uiState.value.garage)
+        harness.garageGate.open(backgroundScope)
+        runCurrent()
+        dashboard.sendIntent(DashboardUiIntent.ConfirmGarage(before))
+        runCurrent()
+        assertEquals(1, harness.garageRequests.size)
     }
 }

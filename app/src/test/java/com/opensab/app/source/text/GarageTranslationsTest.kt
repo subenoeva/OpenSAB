@@ -11,7 +11,7 @@ class GarageTranslationsTest {
     @Test
     fun everyLanguageHasTheGarageOnDemandTexts() {
         val garage = names("values").filter(GARAGE::containsMatchIn)
-        assertTrue("found only ${garage.size}", garage.size >= 18)
+        assertTrue("found only ${garage.size}", garage.size >= 30)
 
         val missing = resDir().listFiles().orEmpty()
             .filter { File(it, "strings.xml").isFile && it.name != "values" }
@@ -30,7 +30,7 @@ class GarageTranslationsTest {
     private companion object {
         val GARAGE = Regex(
             "^(settings_garage_root_menu_|settings_hold_down_|cluster_header_garage|cluster_garage_|" +
-                "speech_root_garage|speech_garage_|mirror_action_open_garage|mirror_action_switch_music)"
+                "garage_|speech_root_garage|speech_garage_|mirror_action_open_garage|mirror_action_switch_music)"
         )
     }
 }

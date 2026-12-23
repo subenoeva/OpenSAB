@@ -18,14 +18,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-/** Where an action is offered. The hold-down shortcut opens the garage page, so it is [MENU] too. */
-enum class GarageRoute { PROMPT, MENU }
+/**
+ * Where an action is offered. The hold-down shortcut opens the garage page, so it is [MENU] too.
+ * [PHONE] is an action the rider picked on the phone, which the cluster is not showing.
+ */
+enum class GarageRoute { PROMPT, MENU, PHONE }
 
 /** What [GarageExecutionGate.submit] did with a press. Only [ACCEPTED] can lead to a request. */
 enum class GarageAdmission {
@@ -49,6 +53,10 @@ enum class GarageAdmission {
  * really let go of it: neither dismissing the prompt nor closing the session frees it any earlier.
  * A press refused meanwhile is lost, never queued or repeated. A route also keeps its result on
  * screen for [resultDisplayMillis] and takes nothing new until then.
+ *
+ * A hold on the phone lasts a second, long enough for the cluster to have sent the same thing and be
+ * done. So a request from the cluster takes back what the phone had on offer, and while the phone
+ * shows how its own went the cluster cannot send that action again.
  *
  * [isStillValid] has to read what is saved and not a copy that may lag behind it. It is asked before
  * reading the token and again right before sending; what is saved after that no longer stops it.
@@ -75,8 +83,19 @@ class GarageExecutionGate(
     private val shown = GarageRoute.entries.associateWith { MutableStateFlow<GaragePresentation?>(null) }
     private var sessionScope: CoroutineScope? = null
     private var inFlight: InFlight? = null
+    private var unsent: GarageReference? = null
 
-    /** What the rider has in front of them. The proximity prompt goes before the menu. */
+    private val _isOpen = MutableStateFlow(false)
+
+    /** Whether there is a session to offer anything in. */
+    val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()
+
+    /** The request that is going, or showing how it went, whatever route it left by. */
+    val running: Flow<GarageView?> = combine(shown.values) { all ->
+        all.firstOrNull { it != null && it.status != GarageStatus.READY }?.view
+    }.distinctUntilChanged()
+
+    /** What the cluster has in front of the rider. The proximity prompt goes before the menu. */
     val view: Flow<GarageView?> =
         combine(shownOn(GarageRoute.PROMPT), shownOn(GarageRoute.MENU)) { prompt, menu -> (prompt ?: menu)?.view }
             .distinctUntilChanged()
@@ -89,12 +108,16 @@ class GarageExecutionGate(
 
     fun open(scope: CoroutineScope) {
         close()
-        synchronized(lock) { sessionScope = scope }
+        synchronized(lock) {
+            sessionScope = scope
+            _isOpen.value = true
+        }
     }
 
     fun close() {
         synchronized(lock) {
             sessionScope = null
+            _isOpen.value = false
             shown.values.forEach { it.value = null }
             inFlight?.job
         }?.cancel()
@@ -131,6 +154,9 @@ class GarageExecutionGate(
         }?.cancel()
     }
 
+    /** Whether [reference] was accepted last and went away without a word because nothing was sent. */
+    fun wentUnsent(reference: GarageReference): Boolean = synchronized(lock) { unsent === reference }
+
     fun submit(reference: GarageReference): GarageAdmission {
         val session: Job
         val job = synchronized(lock) {
@@ -143,6 +169,13 @@ class GarageExecutionGate(
                 ?: return GarageAdmission.INVALID
             val offered = here.value?.takeIf { it.status == GarageStatus.READY && inFlight == null }
                 ?: return GarageAdmission.BUSY
+            val onPhone = shown.getValue(GarageRoute.PHONE)
+            if (route != GarageRoute.PHONE) {
+                if (onPhone.value?.let { it.status != GarageStatus.READY && it.action.id == offered.action.id } == true) {
+                    return GarageAdmission.BUSY
+                }
+                onPhone.value = null
+            }
             here.value = offered.copy(status = GarageStatus.SENDING)
             // Not a child of the session, which waits for its children to close: a client that is slow to
             // let go keeps its place here and holds up nobody else.
@@ -171,9 +204,12 @@ class GarageExecutionGate(
 
     private suspend fun run(route: GarageRoute, offered: GaragePresentation, session: CoroutineScope) {
         // It expired or its session ended while it was being checked: it goes away as if nobody had answered it.
-        val status = send(route, offered, session) ?: return
+        val status = send(route, offered, session)
         // A prompt for something that is no longer so just goes away. On the page the rider asked for it.
-        if (status == GarageStatus.INVALID && route == GarageRoute.PROMPT) return
+        if (status == null || (status == GarageStatus.INVALID && route == GarageRoute.PROMPT)) {
+            synchronized(lock) { unsent = offered.reference }
+            return
+        }
         val stillShown = synchronized(lock) {
             release(offered.reference)
             current(offered.reference)?.let { it.value = offered.copy(status = status) } != null

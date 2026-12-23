@@ -140,6 +140,43 @@ class GarageExecutionGateTest {
         }
     }
 
+    /** The finger is still down when the cluster is done: that hold was for a door that has moved since. */
+    @Test
+    fun `a request from the cluster takes back what the phone had on offer`() = runTest {
+        for (route in listOf(GarageRoute.PROMPT, GarageRoute.MENU)) {
+            sent.clear()
+            val gate = openGate()
+            val held = gate.offer(door, GarageRoute.PHONE)
+            assertEquals(GarageAdmission.ACCEPTED, gate.submit(gate.offer(door, route)))
+            runCurrent()
+
+            assertEquals(GarageStatus.DONE, gate.statusOn(route))
+            assertEquals(GarageAdmission.INVALID, gate.submit(held))
+            runCurrent()
+            assertEquals(1, sent.size)
+        }
+    }
+
+    @Test
+    fun `the cluster cannot send again what the phone has just sent`() = runTest {
+        for (route in listOf(GarageRoute.PROMPT, GarageRoute.MENU)) {
+            sent.clear()
+            val gate = openGate()
+            val onCluster = gate.offer(door, route)
+            gate.submit(gate.offer(door, GarageRoute.PHONE))
+            runCurrent()
+
+            assertEquals(GarageStatus.DONE, gate.statusOn(GarageRoute.PHONE))
+            assertEquals(GarageAdmission.BUSY, gate.submit(onCluster))
+            runCurrent()
+            assertEquals(1, sent.size)
+
+            advanceTimeBy(2_001L)
+            assertEquals(GarageAdmission.ACCEPTED, gate.submit(onCluster))
+            runCurrent()
+        }
+    }
+
     /** Most garage doors toggle: a bounce that sent it twice would close what it just opened. */
     @Test
     fun `a route takes nothing new until its result has been shown`() = runTest {
@@ -299,7 +336,7 @@ class GarageExecutionGateTest {
 
             assertTrue("$route, $after", sent.isEmpty())
             // The prompt goes away. On the page the rider asked for it and has to be told.
-            assertEquals(GarageStatus.INVALID.takeIf { route == GarageRoute.MENU }, gate.statusOn(route))
+            assertEquals(GarageStatus.INVALID.takeIf { route != GarageRoute.PROMPT }, gate.statusOn(route))
         }
     }
 

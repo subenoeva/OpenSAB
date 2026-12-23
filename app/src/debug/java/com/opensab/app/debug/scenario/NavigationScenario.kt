@@ -20,6 +20,7 @@ import com.opensab.app.ui.common.ObserveAsEvents
 import com.opensab.app.ui.dashboard.DashboardLiveScreen
 import com.opensab.app.ui.dashboard.DashboardUiIntent
 import com.opensab.app.ui.dashboard.DashboardUiState
+import com.opensab.app.ui.garage.GarageTouch
 import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.AppRoute
 import com.opensab.app.ui.navigation.OutsideInbox
@@ -39,6 +40,7 @@ import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiState
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.garage.GarageExecutionGate
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
@@ -48,6 +50,8 @@ import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.garage.GarageTriggerResult
+import com.opensab.domain.garage.InMemoryGarageSecretStore
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.ColorId
@@ -89,6 +93,14 @@ class NavigationScenario : ViewModel() {
         postSosCooldownMillis = 0,
     )
 
+    /** Never opened, so it sends nothing. */
+    private val gate = GarageExecutionGate(
+        webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+        secretStore = InMemoryGarageSecretStore(),
+        cuePlayer = NoCuePlayer,
+        isStillValid = { _, _ -> false },
+    )
+
     internal fun riding() = RidingModeViewModel(
         sabSessions = object : SabSessions {
             override val state = session
@@ -99,6 +111,7 @@ class NavigationScenario : ViewModel() {
         handoverCoordinator = object : ClusterHandoverCoordinator {
             override suspend fun requestClusterHandover(): Result<Unit> = Result.success(Unit)
         },
+        garage = GarageTouch(gate, MutableStateFlow(emptyList()), crash.state, MutableStateFlow(null)),
     )
 
     fun perform(step: Step) {

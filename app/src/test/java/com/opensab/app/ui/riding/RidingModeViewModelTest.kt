@@ -2,8 +2,13 @@ package com.opensab.app.ui.riding
 
 import app.cash.turbine.test
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.app.ui.garage.garageTouch
+import com.opensab.app.ui.garage.GarageOutcome
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.ClusterHandoverCoordinator
+import com.opensab.cluster.garage.GarageReference
+import com.opensab.cluster.garage.GarageRoute
+import com.opensab.cluster.garage.garageGate
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
@@ -18,6 +23,8 @@ import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.sab.protocol.assignment.ColorId
@@ -54,6 +61,14 @@ class RidingModeViewModelTest {
     private var handovers = 0
     private lateinit var crash: CrashAlertController
 
+    private val door = GarageAction("door", "Door", "https://ha.local/door")
+    private val actions = MutableStateFlow(listOf(door))
+    private val opened = mutableListOf<GarageAction>()
+    private val garage = garageGate(webhookClient = { action, _ ->
+        opened += action
+        GarageTriggerResult.Success(200)
+    })
+
     /** What the motorcycle answers when it is asked for its screen, if it does. */
     private var handoverAnswer: suspend () -> Result<Unit> = { Result.success(Unit) }
 
@@ -71,7 +86,8 @@ class RidingModeViewModelTest {
                         handovers++
                         return handoverAnswer()
                     }
-                }
+                },
+                garage = garageTouch(garage, actions, crash.state)
             )
         )
     }
@@ -321,5 +337,50 @@ class RidingModeViewModelTest {
         runCurrent()
 
         assertEquals(1, handovers)
+    }
+
+    private fun doorPage(reference: GarageReference?) = mount(open.copy(purpose = MirrorPurpose.TriggerGarage(reference)))
+
+    /** Asking for the screen can take as long as the motorcycle wants, and a door must not open then. */
+    @Test
+    fun `a door is held for the page that is up and does not wait for anything`() = runTest {
+        observe()
+        garage.open(backgroundScope)
+        handoverAnswer = { CompletableDeferred<Result<Unit>>().await() }
+        viewModel.sendIntent(RidingModeUiIntent.RequestHandover)
+        doorPage(garage.present(GarageRoute.MENU, door))
+        runCurrent()
+
+        viewModel.sendIntent(RidingModeUiIntent.ConfirmGarage(requireNotNull(viewModel.uiState.value.garage.offer)))
+        runCurrent()
+
+        assertEquals(listOf(door), opened)
+        assertEquals(GarageOutcome.SENT, viewModel.uiState.value.garage.feedback?.outcome)
+        mount(open)
+        runCurrent()
+        assertEquals("said on another page it is about nothing", null, viewModel.uiState.value.garage.feedback)
+    }
+
+    @Test
+    fun `a door whose page is gone, covered or cut off does not open`() = runTest {
+        observe()
+        garage.open(backgroundScope)
+        val changes = listOf<() -> Unit>(
+            { mount(open) },
+            { mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpPriority.INCOMING_CALL, emptyList())) },
+            { doorPage(garage.present(GarageRoute.MENU, door)) },
+            { crash.startCountdown() },
+            { session.value = SabSessionState.Disconnected },
+        )
+        for (change in changes) {
+            mirror.publishPopUp(null)
+            doorPage(garage.present(GarageRoute.MENU, door))
+            runCurrent()
+            val held = garage.shownOn(GarageRoute.MENU).value!!.view
+            change()
+            viewModel.sendIntent(RidingModeUiIntent.ConfirmGarage(held))
+            runCurrent()
+            assertTrue(opened.isEmpty())
+        }
     }
 }

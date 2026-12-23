@@ -25,11 +25,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 internal const val HOLD_MILLIS = 600L
 
@@ -76,6 +79,7 @@ internal fun SafeHoldButton(
     drawing: Long = 0L,
     about: Any? = null,
     showIcon: Boolean = true,
+    holdMillis: Long = HOLD_MILLIS,
     interrupted: () -> Boolean = { false },
     clock: () -> Long = SystemClock::elapsedRealtime
 ) {
@@ -89,7 +93,12 @@ internal fun SafeHoldButton(
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(holding) {
-        if (holding) progress.animateTo(1f, tween(HOLD_MILLIS.toInt(), easing = LinearEasing)) else progress.snapTo(0f)
+        // It measures the hold, so it takes as long even with the animations of the phone turned off.
+        if (holding) {
+            withContext(RealTime) { progress.animateTo(1f, tween(holdMillis.toInt(), easing = LinearEasing)) }
+        } else {
+            progress.snapTo(0f)
+        }
     }
     LaunchedEffect(asked) {
         if (asked) {
@@ -113,7 +122,7 @@ internal fun SafeHoldButton(
                     true
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(holdMillis) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     touch.fingerDown()
@@ -121,7 +130,7 @@ internal fun SafeHoldButton(
                     holding = true
                     try {
                         while (!currentInterrupted()) {
-                            val remaining = holdRemaining(downAt, currentClock())
+                            val remaining = holdRemaining(downAt, currentClock(), holdMillis)
                             if (remaining == 0L) {
                                 // The hold ends on a timer and not on an event of the finger.
                                 touch.fingerEvent(down.uptimeMillis)
@@ -163,11 +172,16 @@ internal fun SafeHoldButton(
 /** Returns when the finger lifts, slides off, is taken by somebody else or gets company. */
 private suspend fun AwaitPointerEventScope.awaitLoss(finger: PointerId) {
     while (true) {
-        val event = awaitPointerEvent()
+        // Last of all, when a list that scrolls has already said whether the finger is its own.
+        val event = awaitPointerEvent(PointerEventPass.Final)
         val change = event.changes.firstOrNull { it.id == finger } ?: return
         val inside = change.position.x in 0f..size.width.toFloat() && change.position.y in 0f..size.height.toFloat()
         if (!change.pressed || change.isConsumed || !inside || event.changes.count { it.pressed } > 1) return
     }
+}
+
+private object RealTime : MotionDurationScale {
+    override val scaleFactor = 1f
 }
 
 /** Short enough for a second finger to be noticed long before the hold is over. */

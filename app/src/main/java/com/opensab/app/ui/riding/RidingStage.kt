@@ -82,6 +82,11 @@ internal fun RidingStage.back(alertUp: Boolean = false): RidingBack {
     return RidingBack.Press(leave.functionId, mirror.renderToken)
 }
 
+/** The offer the page on screen can open with, or null when it is not about a door or cannot now. */
+internal val RidingStage.garagePurpose: MirrorPurpose.TriggerGarage?
+    get() = (this as? RidingStage.Live)?.mirror?.takeIf { it.popUp == null && it.page.alertRun == null }
+        ?.page?.actions?.firstNotNullOfOrNull { it.purpose as? MirrorPurpose.TriggerGarage }
+
 internal val MirrorContent.isLiveCall: Boolean
     get() = this is MirrorContent.Call && (status == CallStatus.RINGING || status == CallStatus.ACTIVE)
 

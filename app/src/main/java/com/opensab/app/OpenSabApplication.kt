@@ -5,6 +5,7 @@ import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.update.AppUpdateNotifier
+import com.opensab.cluster.safety.CrashAlertVoice
 import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
 import com.opensab.domain.backup.LocalBackup
@@ -94,6 +95,9 @@ class OpenSabApplication : Application() {
     lateinit var readyClusterText: Lazy<ReadyClusterText>
 
     @Inject
+    lateinit var crashAlertVoice: Lazy<CrashAlertVoice>
+
+    @Inject
     lateinit var memoryPressureObserver: Lazy<MemoryPressureObserver>
 
     @Inject
@@ -133,6 +137,7 @@ class OpenSabApplication : Application() {
         Timber.i("OpenSAB starting up, session journal ready at %s", logDir.absolutePath)
         crashAlertNotifier.get().start()
         readyClusterText.get()
+        crashAlertVoice.get().start()
         // At once, before any screen can use it: a backup cut by the death of the process stays there, not encrypted.
         backupFiles.get().clearTemp()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { localBackup.get().recover() }

@@ -82,11 +82,11 @@ object AudioModule {
         @SoundCuesEnabled enabled: StateFlow<Boolean>
     ): CuePlayer = GatedCuePlayer(player, player) { enabled.value }
 
-    /** Same player and same containment as [provideCuePlayer], without the switch. */
+    /** Same containment as [provideCuePlayer], without the switch and on the channel of the alert. */
     @Provides
     @Singleton
     @CrashAlertCues
-    fun provideCrashAlertCues(player: AndroidCuePlayer): CuePlayer = alertCues(player, player)
+    fun provideCrashAlertCues(player: AndroidCuePlayer): CuePlayer = alertCues(player.alert, player)
 
     internal fun alertCues(player: CuePlayer, output: CueOutput): CuePlayer = GatedCuePlayer(player, output) { true }
 

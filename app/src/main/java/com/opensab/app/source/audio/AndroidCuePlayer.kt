@@ -15,6 +15,7 @@ import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.CueRecipes
 import com.opensab.domain.audio.GatedCuePlayer
 import com.opensab.domain.audio.HeadsetPresence
+import com.opensab.logging.Log
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -34,9 +35,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * nothing in the helmet. The route is read at every [play], so a headset connected mid-session
  * takes the next cue.
  *
+ * **The crash alert has its own way out**, [alert], which silent mode does not mute ([CueChannel.forAlert]).
+ * The volume of alarms is still the rider's, and so is total silence, the one Do Not Disturb that stops
+ * alarms too.
+ *
  * `MODE_STATIC`, one track per cue and channel, all synthesised once and written into their buffers
  * at construction: firing is then `stop()` + `reloadStaticData()` + `play()`, with nothing to
- * synthesise and nothing to allocate. Eighteen buffers under 200 ms at 22 050 Hz are about 80 KB
+ * synthesise and nothing to allocate. Twenty-seven buffers under 200 ms at 22 050 Hz are about 120 KB
  * in total; what is not measured is whether some device caps the number of open tracks, and the way
  * back if it does is one shared `MODE_STREAM` track at the cost of latency.
  *
@@ -59,6 +64,10 @@ class AndroidCuePlayer(
         CueChannel.MEDIA to AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(),
+        CueChannel.ALARM to AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
     )
 
@@ -66,8 +75,22 @@ class AndroidCuePlayer(
         Cue.entries.associateWith { trackFor(it, attributes.getValue(channel)) }
     }
 
-    override fun play(cue: Cue) {
-        val track = tracks.getValue(channel()).getValue(cue)
+    /** The same tones, where a crash alert has to be heard. */
+    val alert: CuePlayer = object : CuePlayer {
+        override fun play(cue: Cue) = play(cue, alertChannel())
+    }
+
+    /** How the voice of a crash alert has to sound now, to come out where its tones do. */
+    fun alertVoiceAttributes(): AudioAttributes {
+        val channel = alertChannel()
+        Log.i("The crash alert speaks on %s", describe(channel))
+        return AudioAttributes.Builder(attributes.getValue(channel)).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    }
+
+    override fun play(cue: Cue) = play(cue, channel())
+
+    private fun play(cue: Cue, channel: CueChannel) {
+        val track = tracks.getValue(channel).getValue(cue)
         track.stop()
         track.reloadStaticData()
         track.play()
@@ -88,21 +111,31 @@ class AndroidCuePlayer(
         awaitClose { audioManager.unregisterAudioDeviceCallback(callback) }
     }.distinctUntilChanged()
 
-    override fun isSilenced(): Boolean {
-        val stream = streamOf(channel())
+    override fun isSilenced(): Boolean = isSilenced(channel())
+
+    private fun isSilenced(channel: CueChannel): Boolean {
+        val stream = streamOf(channel)
         return audioManager.getStreamVolume(stream) == 0 || audioManager.isStreamMute(stream)
     }
 
     private fun streamOf(channel: CueChannel): Int = when (channel) {
         CueChannel.NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
         CueChannel.MEDIA -> AudioManager.STREAM_MUSIC
+        CueChannel.ALARM -> AudioManager.STREAM_ALARM
     }
 
     private fun channel(): CueChannel = CueChannel.forRoute(headsetConnected())
 
-    private fun headsetConnected(): Boolean =
+    /** A headset that only takes calls does not count: media would come out of the phone. */
+    private fun alertChannel(): CueChannel = CueChannel.forAlert(
+        headsetConnected = headsetConnected(HEADSET_TYPES - AudioDeviceInfo.TYPE_BLUETOOTH_SCO),
+        mediaSilenced = isSilenced(CueChannel.MEDIA),
+        inCall = audioManager.mode == AudioManager.MODE_IN_CALL || audioManager.mode == AudioManager.MODE_IN_COMMUNICATION
+    )
+
+    private fun headsetConnected(types: Set<Int> = HEADSET_TYPES): Boolean =
         audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
-            device.type in HEADSET_TYPES ||
+            device.type in types ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
         }
 
@@ -111,8 +144,9 @@ class AndroidCuePlayer(
      * and mute, and the interruption filter — Do Not Disturb silences sonification below this class, so
      * the log carries the facts and not a guess about what the rider heard.
      */
-    override fun describe(): String {
-        val channel = channel()
+    override fun describe(): String = describe(channel())
+
+    private fun describe(channel: CueChannel): String {
         val stream = streamOf(channel)
         return "%s on the %s channel (volume %d/%d, muted=%b, interruptions=%s)".format(
             route(attributes.getValue(channel)),

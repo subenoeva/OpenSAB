@@ -611,6 +611,18 @@
     <string name="speech_music_loading">Musik wird geöffnet</string>
     <string name="speech_music_error">Die Musik-App reagiert nicht</string>
     <string name="speech_music_error_help">Drück %2$s, um zurückzugehen.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Unfall erkannt. Drücke zum Abbrechen eine beliebige Taste am Lenker.</string>
+    <string name="speech_crash_started_phone">Unfall erkannt. Brich am Handy ab.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">Noch %1$d Sekunden.</string>
+    <string name="speech_crash_cancelled">Alarm abgebrochen.</string>
+    <string name="speech_crash_test_over">Das war ein Test. Es wurde nichts gesendet.</string>
+    <string name="speech_crash_sent">SOS gesendet.</string>
+    <string name="speech_crash_not_sent">SOS nicht gesendet. Ruf Hilfe.</string>
+    <string name="speech_crash_retrying">SOS nicht gesendet. Es wird erneut versucht.</string>
+    <string name="speech_crash_unconfirmed">Es ist nicht sicher, ob das SOS gesendet wurde. Ruf Hilfe.</string>
     <string name="speech_volume_level">Lautstärke, %1$s</string>
     <string name="speech_volume_level_help">%5$s macht lauter, %6$s macht leiser. Drück %1$s zum Stummschalten oder %2$s, um zurückzugehen.</string>
     <string name="speech_volume_muted">Lautstärke, stumm</string>

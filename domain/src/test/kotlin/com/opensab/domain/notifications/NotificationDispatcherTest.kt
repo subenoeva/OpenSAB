@@ -383,6 +383,46 @@ class NotificationDispatcherTest {
         assertNull(collected.instructions.last())
     }
 
+    private fun calimoto(title: String, text: String) = ListenedNotification<String, String>(
+        key = "calimoto",
+        packageName = "com.calimoto.calimoto",
+        isForegroundService = true,
+        texts = mapOf(EXTRA_TITLE to title, EXTRA_TEXT to text)
+    )
+
+    /** calimoto gives its guidance no category, unlike the other navigation apps. */
+    @Test
+    fun calimotoGuidanceIsReadWithoutACategory() = runTest {
+        val collected = collectAll()
+
+        dispatcher.onPosted(calimoto("in 2 kilometers Turn right", "Turn right onto Kerkstraat"), drawing(null))
+
+        assertEquals(ManeuverType.TURN_RIGHT, collected.instructions.single()?.maneuver)
+        assertEquals("com.calimoto.calimoto", collected.instructions.single()?.sourcePackage)
+    }
+
+    @Test
+    fun whatCalimotoPostsWithoutGuidingTouchesNoOtherAppsManeuver() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps(), drawing(departArrow))
+
+        val outcome = dispatcher.onPosted(calimoto("Recording", "12 km"), drawing(null))
+        dispatcher.onRemoved(calimoto("Recording", "12 km"))
+
+        assertEquals(PostedOutcome.Ignored, outcome)
+        assertEquals(1, collected.instructions.size)
+    }
+
+    @Test
+    fun calimotosManeuverGoesWhenItsNotificationStopsGuiding() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(calimoto("in 2 kilometers Turn right", "Turn right onto Kerkstraat"), drawing(null))
+
+        dispatcher.onPosted(calimoto("Recording", "12 km"), drawing(null))
+
+        assertNull(collected.instructions.last())
+    }
+
     @Test
     fun removingACallRetiresOnlyTheCall() = runTest {
         val collected = collectAll()

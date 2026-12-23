@@ -265,7 +265,7 @@
 
     <string name="settings_category_navigation">Navigation &amp; GPS (Turn-by-Turn)</string>
     <string name="settings_intercept_gps_title">Intercept GPS Notifications</string>
-    <string name="settings_intercept_gps_desc">Reads turn-by-turn directions from Google Maps, Organic Maps, and CoMaps for the cluster</string>
+    <string name="settings_intercept_gps_desc">Reads turn-by-turn directions from Google Maps, Organic Maps, CoMaps, and calimoto for the cluster</string>
 
     <string name="gpx_route_title">Follow a GPX route</string>
     <string name="gpx_route_desc">Pick a .gpx file and the cluster shows the distance and bearing to its next point, with no other app. It shows no turns, and a navigation app that is guiding takes priority.</string>

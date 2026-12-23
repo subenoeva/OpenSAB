@@ -105,7 +105,8 @@ data class ListenedNotification<out I : Any, out A : Any>(
         packageName = packageName,
         arrow = arrow,
         text = texts::get,
-        int = ints::get
+        int = ints::get,
+        isForegroundService = isForegroundService
     )
 
     companion object {

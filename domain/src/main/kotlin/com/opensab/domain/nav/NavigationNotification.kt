@@ -14,7 +14,8 @@ data class NavigationNotification(
     val subText: String?,
     val progress: Int?,
     val progressMax: Int?,
-    val shortCriticalText: String?
+    val shortCriticalText: String?,
+    val isForegroundService: Boolean = false
 ) {
     override fun toString(): String = "NavigationNotification(packageName=$packageName, arrow=$arrow)"
 
@@ -31,7 +32,8 @@ data class NavigationNotification(
             packageName: String,
             arrow: String?,
             text: (String) -> CharSequence?,
-            int: (String) -> Int?
+            int: (String) -> Int?,
+            isForegroundService: Boolean = false
         ): NavigationNotification = NavigationNotification(
             packageName = packageName,
             arrow = arrow,
@@ -40,7 +42,8 @@ data class NavigationNotification(
             subText = text(EXTRA_SUB_TEXT)?.toString(),
             progress = int(EXTRA_PROGRESS),
             progressMax = int(EXTRA_PROGRESS_MAX),
-            shortCriticalText = text(EXTRA_SHORT_CRITICAL_TEXT)?.toString()
+            shortCriticalText = text(EXTRA_SHORT_CRITICAL_TEXT)?.toString(),
+            isForegroundService = isForegroundService
         )
     }
 }

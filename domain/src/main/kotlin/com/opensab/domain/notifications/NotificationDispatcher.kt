@@ -12,6 +12,7 @@ import com.opensab.domain.nav.ArrowRecognition
 import com.opensab.domain.nav.ArrowRecognizer
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.NavigationPresence
 import com.opensab.domain.nav.NavigationReaders
 
 /** What [NotificationDispatcher.onPosted] did, for the listener to log under its own tag. */
@@ -97,6 +98,13 @@ class NotificationDispatcher<I : Any, A : Any>(
                 }
                 val packageName = notification.packageName
                 val reader = NavigationReaders.readerFor(packageName) ?: return PostedOutcome.Ignored
+                if (reader.presence(notification.toNavigationNotification(arrow = null)) == NavigationPresence.NOT_GUIDING) {
+                    if (notification.key == activeNavigationKey) {
+                        activeNavigationKey = null
+                        navigationBus.post(null)
+                    }
+                    return PostedOutcome.Ignored
+                }
                 val arrows = arrowsByPackage.getOrPut(packageName) {
                     ArrowRecognizer { arrowReferences(packageName) }
                 }

@@ -264,7 +264,7 @@
 
     <string name="settings_category_navigation">Navigation et GPS (guidage)</string>
     <string name="settings_intercept_gps_title">Lire les notifications GPS</string>
-    <string name="settings_intercept_gps_desc">Récupère les indications de Google Maps, Organic Maps et CoMaps pour le tableau de bord</string>
+    <string name="settings_intercept_gps_desc">Récupère les indications de Google Maps, Organic Maps, CoMaps et calimoto pour le tableau de bord</string>
     <string name="gpx_route_title">Suivre un itinéraire GPX</string>
     <string name="gpx_route_desc">Choisis un fichier .gpx et le tableau de bord affiche la distance et le cap jusqu\'au point suivant, sans autre appli. Il n\'indique pas les virages, et une appli de navigation en cours de guidage est prioritaire.</string>
     <string name="gpx_route_pick">Choisir un fichier</string>

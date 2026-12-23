@@ -494,7 +494,6 @@
     <string name="mirror_action_cancel_dictation">Abbrechen</string>
     <string name="mirror_action_dismiss_message">Verwerfen</string>
     <string name="mirror_action_dismiss">Verwerfen</string>
-    <string name="mirror_action_cancel_alert">Alarm abbrechen</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Drück das Steuerkreuz am Lenker: Das hat es schon öfter freigegeben und blendet eine Warnung aus, falls das Cockpit gerade eine zeigt. Fordere das Display danach neu an.</string>

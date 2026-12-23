@@ -494,7 +494,6 @@
     <string name="mirror_action_cancel_dictation">Annulla</string>
     <string name="mirror_action_dismiss_message">Ignora</string>
     <string name="mirror_action_dismiss">Ignora</string>
-    <string name="mirror_action_cancel_alert">Annulla l\'allarme</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Premi la croce direzionale sul manubrio: altre volte lo ha sbloccato, e chiude l\'avviso se il cruscotto ne sta mostrando uno. Poi richiedilo di nuovo.</string>

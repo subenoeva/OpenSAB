@@ -497,7 +497,6 @@
     <string name="mirror_action_cancel_dictation">Cancelar</string>
     <string name="mirror_action_dismiss_message">Descartar</string>
     <string name="mirror_action_dismiss">Descartar</string>
-    <string name="mirror_action_cancel_alert">Cancelar la alerta</string>
 
     <!-- Espejo del cuadro: la pantalla que retiene el cuadro y sus iconos de estado -->
     <string name="mirror_state_grant_overdue_body">El cuadro no ha cedido su pantalla. Pulsa la cruceta del manillar: eso la ha liberado otras veces, y descarta el aviso si el cuadro está mostrando uno. Después, pídela de nuevo.</string>

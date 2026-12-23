@@ -494,7 +494,6 @@
     <string name="mirror_action_cancel_dictation">Annuler</string>
     <string name="mirror_action_dismiss_message">Ignorer</string>
     <string name="mirror_action_dismiss">Ignorer</string>
-    <string name="mirror_action_cancel_alert">Annuler l\'alerte</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Le tableau de bord n\'a pas cédé son écran. Appuie sur la croix directionnelle au guidon : cela l\'a déjà débloqué, et cela efface l\'avertissement si le tableau de bord en affiche un. Redemande-le ensuite.</string>

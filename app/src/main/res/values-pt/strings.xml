@@ -494,7 +494,6 @@
     <string name="mirror_action_cancel_dictation">Cancelar</string>
     <string name="mirror_action_dismiss_message">Dispensar</string>
     <string name="mirror_action_dismiss">Dispensar</string>
-    <string name="mirror_action_cancel_alert">Cancelar o alerta</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Carrega no botão direcional do guiador: já o libertou noutras vezes, e dispensa o aviso se o painel estiver a mostrar algum. Depois, pede-o de novo.</string>

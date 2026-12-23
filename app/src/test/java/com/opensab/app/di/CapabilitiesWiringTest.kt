@@ -106,7 +106,7 @@ class CapabilitiesWiringTest {
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = musicAutoReturnOff,
         garageActions = kotlinx.coroutines.flow.MutableStateFlow(emptyList()),
-        garageRunner = com.opensab.cluster.garage.inertGarageRunner(),
+        garageGate = com.opensab.cluster.garage.garageGate(),
         holdDownAction = kotlinx.coroutines.flow.MutableStateFlow(com.opensab.domain.settings.HoldDownAction.MUTE),
         inboundCallMode = FakeSettingsRepository().settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = FakeSettingsRepository().settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
@@ -147,9 +147,11 @@ class CapabilitiesWiringTest {
             ),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
-                    webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
-                    secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
-                    cuePlayer = NoCuePlayer,
+                    com.opensab.cluster.garage.garageGate(
+                        webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
+                        secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
+                        cuePlayer = NoCuePlayer,
+                    )
                 )
             )
         )
@@ -204,9 +206,11 @@ class CapabilitiesWiringTest {
             ),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
-                    webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
-                    secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
-                    cuePlayer = NoCuePlayer,
+                    com.opensab.cluster.garage.garageGate(
+                        webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
+                        secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
+                        cuePlayer = NoCuePlayer,
+                    )
                 )
             )
         )

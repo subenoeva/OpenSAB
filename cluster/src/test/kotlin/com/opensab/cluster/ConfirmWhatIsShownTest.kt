@@ -6,6 +6,7 @@ import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.garage.GaragePromptPageProvider
+import com.opensab.cluster.garage.garageGate
 import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessagePageProvider
@@ -477,13 +478,16 @@ class ConfirmWhatIsShownTest {
     private val office = GarageAction(id = "b", name = "Office", url = "https://office.local/hook")
 
     private fun TestScope.garage(opened: MutableList<String>) = GaragePromptController(
-        webhookClient = { action, _ ->
-            opened += action.name
-            GarageTriggerResult.Success(200)
-        },
-        secretStore = InMemoryGarageSecretStore(),
-        cuePlayer = NoCuePlayer
-    ).apply { attach(backgroundScope) }
+        garageGate(
+            webhookClient = { action, _ ->
+                opened += action.name
+                GarageTriggerResult.Success(200)
+            },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = NoCuePlayer,
+            scope = backgroundScope,
+        )
+    )
 
     @Test
     fun `a destination the cluster is not showing is not launched`() = whileTheNextFrameIsNotShown { notShown ->

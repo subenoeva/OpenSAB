@@ -1,19 +1,15 @@
 package com.opensab.cluster
 import com.opensab.cluster.garage.GarageMenuPageProvider
-import com.opensab.cluster.garage.inertGarageRunner
+import com.opensab.cluster.garage.garageGate
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.music.MusicLoadingPageProvider
 import com.opensab.cluster.music.MusicPageProvider
 import com.opensab.cluster.music.musicAutoReturnOff
+import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
-import com.opensab.domain.garage.GarageAction
-import com.opensab.domain.nav.ManeuverType
-import com.opensab.domain.nav.NavInstruction
-import com.opensab.domain.settings.HoldDownAction
-import com.opensab.cluster.music.volumeControlOn
-import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.cluster.text.englishPresentation
+import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.DefaultCallManager
@@ -21,6 +17,7 @@ import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.RecordingTelecomAdapter
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
+import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MockMessageMenuAccess
 import com.opensab.domain.message.MockMessageSource
@@ -28,13 +25,17 @@ import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.music.RecordingMusicManager
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.nav.FakeDeviceUnlockSource
+import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.MockNavigationLauncher
+import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +51,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PageProviderFactoryIdentityTest {
@@ -79,7 +79,7 @@ class PageProviderFactoryIdentityTest {
     private val inboundMessageMode = MutableStateFlow(InboundMessageMode.PROMPT)
     private val presentation = englishPresentation
     private val garageActions = MutableStateFlow(listOf(GarageAction("door", "Door", "https://ha.local/door")))
-    private val garageRunner = inertGarageRunner()
+    private val garageGate = garageGate()
     private val holdDownAction = MutableStateFlow(HoldDownAction.MUTE)
 
     private fun createFactory(
@@ -108,7 +108,7 @@ class PageProviderFactoryIdentityTest {
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = musicAutoReturnOff,
         garageActions = garageActions,
-        garageRunner = garageRunner,
+        garageGate = garageGate,
         holdDownAction = holdDownAction,
         inboundCallMode = callMode,
         inboundMessageMode = messageMode,

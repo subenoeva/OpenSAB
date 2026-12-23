@@ -137,7 +137,7 @@ class OrchestratorPageWiringTest {
             handlebarVolumeControl = volumeControlOn,
             musicAutoReturnTimeout = musicAutoReturnOff,
             garageActions = kotlinx.coroutines.flow.MutableStateFlow(emptyList()),
-            garageRunner = com.opensab.cluster.garage.inertGarageRunner(),
+            garageGate = com.opensab.cluster.garage.garageGate(),
             holdDownAction = kotlinx.coroutines.flow.MutableStateFlow(com.opensab.domain.settings.HoldDownAction.MUTE),
             inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
             inboundMessageMode = settings.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
@@ -158,10 +158,13 @@ class OrchestratorPageWiringTest {
         )
 
         val garageController = com.opensab.cluster.garage.GaragePromptController(
-            webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
-            secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
-            cuePlayer = NoCuePlayer,
-        ).apply { attach(scope) }
+            com.opensab.cluster.garage.garageGate(
+                webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
+                secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
+                cuePlayer = NoCuePlayer,
+                scope = scope,
+            )
+        )
 
         val manager = OrchestratorModule.provideBaseStateManager(
             screenProjector = projector,

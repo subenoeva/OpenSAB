@@ -142,13 +142,16 @@ class GarageConfirmsWhatIsShownTest {
         val projector = HoldingProjector(recording)
         val input = FakeInputDispatcher()
         val controller = GaragePromptController(
-            webhookClient = { action, _ ->
-                sent += action.id
-                GarageTriggerResult.Success(200)
-            },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = NoCuePlayer,
-        ).apply { attach(scope.backgroundScope) }
+            garageGate(
+                webhookClient = { action, _ ->
+                    sent += action.id
+                    GarageTriggerResult.Success(200)
+                },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = NoCuePlayer,
+                scope = scope.backgroundScope,
+            )
+        )
 
         init {
             BaseStateManager(

@@ -204,7 +204,7 @@ class RidingModeViewModelTest {
         input.enterMode(DashboardMode.SAB_MODE)
         crash.startCountdown()
 
-        for (purpose in listOf(MirrorPurpose.TriggerGarage("a"), MirrorPurpose.CancelCrash)) {
+        for (purpose in listOf(MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()), MirrorPurpose.CancelCrash)) {
             viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose)), pressedAt = 7L))
         }
         runCurrent()

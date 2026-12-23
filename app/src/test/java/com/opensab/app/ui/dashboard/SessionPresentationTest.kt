@@ -64,6 +64,7 @@ class SessionPresentationTest {
     @Test
     fun aNewRequestTakesTheAdviceBack() {
         assertEquals(R.string.mirror_state_refused_body, MirrorState.ClusterOwnsScreen(refused = true).bodyRes())
+        assertEquals(R.string.mirror_state_unanswered_body, MirrorState.ClusterOwnsScreen(unanswered = true).bodyRes())
         val askedAgain = MirrorState.ClusterOwnsScreen(handoverPending = true, grantOverdue = true)
 
         assertEquals(R.string.riding_dash_screen_body, askedAgain.bodyRes())

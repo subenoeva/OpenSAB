@@ -515,6 +515,7 @@
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Le tableau de bord n\'a pas cédé son écran. Appuie sur la croix directionnelle au guidon : cela l\'a déjà débloqué, et cela efface l\'avertissement si le tableau de bord en affiche un. Redemande-le ensuite.</string>
     <string name="mirror_state_refused_body">Le tableau de bord n\'a pas accepté la demande et garde son écran. S\'il affiche un avertissement, appuie sur la croix directionnelle au guidon pour l\'effacer, puis redemande l\'écran.</string>
+    <string name="mirror_state_unanswered_body">Le tableau de bord n\'a pas répondu. Tu peux redemander l\'écran.</string>
     <string name="mirror_state_request_handover">Prendre l\'écran</string>
     <string name="mirror_state_handover_pending">En attente du tableau de bord…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>

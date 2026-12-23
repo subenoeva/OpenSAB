@@ -8,6 +8,7 @@ import com.opensab.sab.session.coroutines.runCatchingCancellable
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.SabModeWatchdog
 import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.projection.ProjectionRejectedException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import java.util.concurrent.atomic.AtomicReference
@@ -53,13 +54,13 @@ class DefaultClusterHandoverCoordinator(
                 if (liveLinkHolder.current === link) projectionMirror.clearPendingHandover()
             }
             var watching = false
-            var refused = false
+            var failure: Throwable? = null
             try {
                 val requested = runCatchingCancellable {
                     inputDispatcher.requestSabMode(transport, requestIdGenerator.nextId()).getOrThrow()
                 }.onFailure { Log.w(it, "REQUEST_SAB_MODE write did not succeed") }
                 ensureActive()
-                refused = requested.isFailure
+                failure = requested.exceptionOrNull()
                 if (requested.isSuccess && current()) {
                     val job = sabModeWatchdog.start(inputDispatcher.currentMode, session.scope) {
                         if (current()) projectionMirror.publishGrantOverdue()
@@ -70,7 +71,11 @@ class DefaultClusterHandoverCoordinator(
                 requested
             } finally {
                 if (!watching && current()) {
-                    if (refused) projectionMirror.publishHandoverDenied() else projectionMirror.clearPendingHandover()
+                    when (failure) {
+                        null -> projectionMirror.clearPendingHandover()
+                        is ProjectionRejectedException -> projectionMirror.publishHandoverDenied()
+                        else -> projectionMirror.publishHandoverUnanswered()
+                    }
                 }
             }
         }

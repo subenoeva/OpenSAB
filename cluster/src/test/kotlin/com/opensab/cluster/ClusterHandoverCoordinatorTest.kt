@@ -26,6 +26,7 @@ import com.opensab.sab.session.input.SabModeWatchdog
 import com.opensab.sab.session.markConnectedForTest
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.vehicle.KnownVehicle
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.async
@@ -265,22 +266,50 @@ class ClusterHandoverCoordinatorTest {
         assertEquals(MirrorState.Projecting(page = page, renderToken = 1L), rig.mirror.state.value)
     }
 
-    @Test
-    fun `anti-freeze recovery publishes handover denied on write failure`() = runTest {
+    /** Asks for the screen with a link that does [onWrite] with the request, and leaves the wait for the receipt behind. */
+    private suspend fun TestScope.screenAfterAsking(onWrite: suspend (MockGattTransport, ByteArray) -> Unit): MirrorState {
         val rig = createRig()
         rig.mirror.publishClusterOwnsScreen()
-        val transport = MockGattTransport() // not connected -> write fails
-        val session = createConnectedSession(transport)
-        val link = LiveSessionLink(session, transport)
-        rig.linkHolder.set(link)
+        val transport = MockGattTransport()
+        transport.connect()
+        transport.onCharacteristicWrite = { uuid, payload ->
+            if (uuid == SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT) onWrite(transport, payload)
+        }
+        rig.linkHolder.set(LiveSessionLink(createConnectedSession(transport), transport))
+        rig.gateway.start(transport, backgroundScope)
+        val asked = async { rig.coordinator.requestClusterHandover() }
+        advanceTimeBy(2_100.milliseconds)
+        runCurrent()
+        assertTrue("The request must have failed by now", asked.isCompleted && asked.getCompleted().isFailure)
+        val after = rig.mirror.state.value
+        rig.mirror.markHandoverRequested()
+        assertEquals("Asking again starts clean", MirrorState.ClusterOwnsScreen(handoverPending = true), rig.mirror.state.value)
+        return after
+    }
 
-        val result = rig.coordinator.requestClusterHandover()
-        assertTrue("Write failure must return failure result", result.isFailure)
+    @Test
+    fun `only the cluster turning the request down reads as refused`() = runTest {
+        val after = screenAfterAsking { transport, payload ->
+            transport.emitNotification(
+                SabGattUuids.SERVICE_DATA_COMM,
+                SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
+                byteArrayOf(payload[0], payload[1], 0x04)
+            )
+        }
+        assertEquals(MirrorState.ClusterOwnsScreen(refused = true), after)
+    }
+
+    @Test
+    fun `a request that could not be written reads as unanswered`() = runTest {
         assertEquals(
-            "Mirror must immediately publish handover denied on failure",
-            MirrorState.ClusterOwnsScreen(refused = true),
-            rig.mirror.state.value
+            MirrorState.ClusterOwnsScreen(unanswered = true),
+            screenAfterAsking { _, _ -> throw IOException("write failed") }
         )
+    }
+
+    @Test
+    fun `a request with no receipt reads as unanswered`() = runTest {
+        assertEquals(MirrorState.ClusterOwnsScreen(unanswered = true), screenAfterAsking { _, _ -> })
     }
 
     @Test

@@ -85,11 +85,16 @@ class ProjectionMirror {
     }
 
     /**
-     * The request failed: the button goes back to the rider, with [MirrorState.ClusterOwnsScreen.refused]
+     * The cluster turned the request down: the button goes back to the rider, with [MirrorState.ClusterOwnsScreen.refused]
      * to say so. Dropped anywhere else, for the same reason as [publishGrantOverdue].
      */
     fun publishHandoverDenied() {
         _state.update { if (it is MirrorState.ClusterOwnsScreen) MirrorState.ClusterOwnsScreen(refused = true) else it }
+    }
+
+    /** As [publishHandoverDenied], for a request nobody answered: what the cluster decided is not known. */
+    fun publishHandoverUnanswered() {
+        _state.update { if (it is MirrorState.ClusterOwnsScreen) MirrorState.ClusterOwnsScreen(unanswered = true) else it }
     }
 
     /**

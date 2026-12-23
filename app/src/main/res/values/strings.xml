@@ -517,6 +517,7 @@
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. Press the d-pad on the handlebar: that has released it before, and it dismisses a warning if the cluster is showing one. Then ask again.</string>
     <string name="mirror_state_refused_body">The dash did not accept the request and keeps its own screen. If it is showing a warning, press the d-pad on the handlebar to dismiss it, then ask again.</string>
+    <string name="mirror_state_unanswered_body">The dash has not answered. You can ask for the screen again.</string>
     <string name="mirror_state_request_handover">Take the screen</string>
     <string name="mirror_state_handover_pending">Waiting for the cluster…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>

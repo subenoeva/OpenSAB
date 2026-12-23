@@ -515,6 +515,7 @@
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Drück das Steuerkreuz am Lenker: Das hat es schon öfter freigegeben und blendet eine Warnung aus, falls das Cockpit gerade eine zeigt. Fordere das Display danach neu an.</string>
     <string name="mirror_state_refused_body">Das Cockpit hat die Anfrage nicht angenommen und behält seine Anzeige. Falls es eine Warnung zeigt, blende sie mit dem Steuerkreuz am Lenker aus und fordere das Display neu an.</string>
+    <string name="mirror_state_unanswered_body">Das Cockpit hat nicht geantwortet. Du kannst das Display neu anfordern.</string>
     <string name="mirror_state_request_handover">Display übernehmen</string>
     <string name="mirror_state_handover_pending">Warten auf das Cockpit…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>

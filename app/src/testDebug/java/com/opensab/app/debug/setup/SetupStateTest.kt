@@ -21,6 +21,7 @@ class SetupStateTest {
         keepScreenOnWhileRiding = false,
         voiceVerbosity = VoiceVerbosity.NONE,
         inboundCallMode = InboundCallMode.IGNORE,
+        favoriteMediaPackage = "com.example.player",
         autoResumeMusicOnConnect = true,
         safety = CrashAlertSettings(enabled = true, emergencyContactPhone = "600000000"),
     )
@@ -28,38 +29,35 @@ class SetupStateTest {
     private fun start(settings: AppSettings = AppSettings(), granted: Set<PermissionId> = emptySet()) =
         SetupState.start(settings, granted, sdk = 36)
 
+    private fun SetupState.toSummary() = generateSequence(this) { it.next() }.first { it.isSummary }
+
     @Test
-    fun `going through without touching anything changes nothing, by next or by skip`() {
-        for (settings in listOf(AppSettings(), customized)) {
-            for (move in listOf(SetupState::next, SetupState::skip)) {
-                val end = generateSequence(start(settings), move).first { it.isSummary }
-                assertEquals(settings, end.saved)
-            }
-        }
+    fun `going through without touching anything changes nothing`() {
+        for (settings in listOf(AppSettings(), customized)) assertEquals(settings, start(settings).toSummary().saved)
     }
 
     @Test
-    fun `skipping drops what was touched in the step`() {
+    fun `going back drops what was touched in the step`() {
         val touched = start().open(SetupStep.MUSIC).edit { it.copy(autoResumeMusicOnConnect = true) }
 
         assertTrue(touched.next().saved.autoResumeMusicOnConnect)
-        assertFalse(touched.skip().saved.autoResumeMusicOnConnect)
+        assertFalse(touched.back().toSummary().saved.autoResumeMusicOnConnect)
     }
 
     @Test
     fun `crash detection stays off unless its switch is turned on`() {
         val withContact = AppSettings(safety = CrashAlertSettings(emergencyContactPhone = "600000000"))
-        val end = generateSequence(start(withContact)) { it.next() }.first { it.isSummary }
+        val end = start(withContact).toSummary()
 
         assertFalse(end.saved.safety.enabled)
         assertEquals(emptyList<SosProblem>(), end.sosProblems)
     }
 
     @Test
-    fun `what is already granted is not asked for, and bluetooth has no page then`() {
+    fun `what is already granted is not asked for, and what only asks has no page then`() {
         val state = start(granted = everything)
 
-        assertFalse(SetupStep.CONNECTION in state.steps)
+        assertEquals(listOf(SetupStep.PHONE, SetupStep.MUSIC, SetupStep.CALLS, SetupStep.CRASH), state.steps)
         assertEquals(emptyList<SetupAsk>(), state.steps.flatMap { state.asks(it) })
         assertEquals(SetupStep.CONNECTION, start().steps.first())
     }
@@ -72,14 +70,30 @@ class SetupStateTest {
     }
 
     @Test
-    fun `a refused permission lets the step go on and the summary says so once`() {
-        var state = start().open(SetupStep.MUSIC).answer(SetupAsk.MUSIC_ACCESS, isGranted = false).next()
-        assertEquals(SetupStep.CALLS, state.step)
-        assertFalse(SetupAsk.CALLS_ACCESS in state.asks(SetupStep.CALLS))
+    fun `a refused permission lets the step go on, and the next one that needs it knows`() {
+        val state = start().open(SetupStep.MUSIC).answer(SetupAsk.MUSIC_ACCESS, isGranted = false).next()
 
-        state = state.next().next()
-        assertTrue(state.isSummary)
-        assertEquals(1, state.pending.count { PermissionId.NOTIFICATION_ACCESS in it.permissions })
+        assertEquals(SetupStep.CALLS, state.step)
+        assertTrue(state.isRefused(SetupAsk.CALLS_ACCESS))
+    }
+
+    @Test
+    fun `what was granted in a step stays there as granted and is not asked for again`() {
+        val state = start().open(SetupStep.RIDES).answer(SetupAsk.RIDES, isGranted = true)
+        assertEquals(listOf(SetupAsk.RIDES), state.asks(SetupStep.RIDES))
+
+        val crash = state.next().edit { it.copy(safety = it.safety.copy(enabled = true)) }
+        assertEquals(listOf(SetupAsk.SOS), crash.asks(SetupStep.CRASH))
+    }
+
+    @Test
+    fun `the summary only misses what something in force needs, the worst first`() {
+        assertEquals(listOf(SetupAsk.BLUETOOTH, SetupAsk.MUSIC_ACCESS), start().toSummary().pending)
+        assertEquals(
+            listOf(SetupAsk.BLUETOOTH, SetupAsk.SOS, SetupAsk.SOS_PLACE, SetupAsk.MUSIC_ACCESS, SetupAsk.MUSIC_START),
+            start(customized).toSummary().pending,
+        )
+        assertEquals(emptyList<SetupAsk>(), start(customized, everything).toSummary().pending)
     }
 
     @Test

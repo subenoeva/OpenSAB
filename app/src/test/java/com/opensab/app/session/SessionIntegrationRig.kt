@@ -193,6 +193,7 @@ internal fun TestScope.sessionIntegrationRig(
         rideRecorder = IdleRideRecorder.create(),
         rideSink = IdleRideRecorder.sink,
         localBackup = idleLocalBackup(),
+        notificationListenerLink = com.opensab.app.source.music.NotificationListenerLink({ false }, {}, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { 0L },
         crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
             controller = com.opensab.cluster.safety.CrashAlertController(
                 alertScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),

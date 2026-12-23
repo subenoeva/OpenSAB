@@ -29,13 +29,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.PermissionNotice
+import com.opensab.app.ui.permissions.PermissionId
+import com.opensab.app.ui.permissions.resolveSystemScreen
+import com.opensab.app.ui.rides.PreciseLocationNeed
+import com.opensab.app.ui.rides.rememberPreciseLocationPrompt
 import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.safety.CrashSensitivity
+import com.opensab.domain.safety.SosLocationGap
 import com.opensab.domain.safety.SosProblem
 
 @Composable
@@ -66,6 +73,18 @@ internal fun SafetySection(
             Spacer(Modifier.height(12.dp))
             SosProblemsCard(state.sosProblems, onAllowSms = requestSms)
         }
+    }
+
+    if (safety.enabled && state.sosLocationGaps.isNotEmpty()) {
+        val context = LocalContext.current
+        // Coming back from either one resumes the screen, which reads the permissions again.
+        val location = rememberPreciseLocationPrompt(rideLogOn = true)
+        SosLocationNotices(
+            gaps = state.sosLocationGaps,
+            isBlocked = location.need == PreciseLocationNeed.OPEN_SETTINGS,
+            onAllow = location.act,
+            onTurnOn = { context.resolveSystemScreen(PermissionId.LOCATION_SERVICES)?.let(context::startActivity) },
+        )
     }
 
     Spacer(Modifier.height(12.dp))
@@ -236,6 +255,34 @@ private fun SosProblemsCard(problems: List<SosProblem>, onAllowSms: () -> Unit) 
                 }
             }
         }
+    }
+}
+
+/**
+ * One notice for each thing that costs the place, with the way to fix it. Not in the colours of
+ * [SosProblemsCard], which are for what keeps the SMS from being sent: both can be on screen, and these say
+ * nothing about that.
+ *
+ * @param isBlocked Android no longer shows its dialog, and only the app's own settings page is left.
+ */
+@Composable
+internal fun SosLocationNotices(gaps: List<SosLocationGap>, isBlocked: Boolean, onAllow: () -> Unit, onTurnOn: () -> Unit) {
+    for (gap in gaps) {
+        val isSwitch = gap == SosLocationGap.TURNED_OFF
+        val description = stringResource(gap.descriptionRes())
+        Spacer(Modifier.height(12.dp))
+        PermissionNotice(
+            title = stringResource(gap.titleRes()),
+            body = if (isBlocked && !isSwitch) description + "\n\n" + stringResource(R.string.rides_precise_settings) else description,
+            action = stringResource(
+                when {
+                    isSwitch -> R.string.settings_safety_turn_on_location
+                    isBlocked -> R.string.rides_precise_open_settings
+                    else -> R.string.rides_precise_allow
+                }
+            ),
+            onAction = if (isSwitch) onTurnOn else onAllow,
+        )
     }
 }
 

@@ -1173,9 +1173,17 @@
     <string name="settings_hub_safety_off">Disattivato</string>
     <string name="settings_hub_safety_no_contact">Non protetto · Nessun contatto di emergenza</string>
     <string name="settings_hub_safety_no_sms">Non protetto · SMS non consentiti</string>
+    <string name="settings_hub_safety_no_place">Attivo · L\'SMS non direbbe dove sei</string>
+    <string name="settings_hub_safety_rough_place">Attivo · Luogo approssimativo nell\'SMS</string>
     <string name="settings_safety_problem_contact">Manca il telefono del contatto di emergenza. Non verrebbe avvisato nessuno.</string>
     <string name="settings_safety_problem_sms">OpenSAB non può inviare SMS. Non verrebbe avvisato nessuno.</string>
     <string name="settings_safety_allow_sms">Consenti SMS</string>
+    <string name="settings_safety_no_place_title">L\'SMS non direbbe dove sei</string>
+    <string name="settings_safety_rough_place_title">L\'SMS darebbe solo un luogo approssimativo</string>
+    <string name="settings_safety_location_denied">OpenSAB non ha il permesso di posizione. L\'SMS non includerebbe il luogo della caduta.</string>
+    <string name="settings_safety_location_off">La posizione del telefono è disattivata. L\'SMS non includerebbe il luogo della caduta.</string>
+    <string name="settings_safety_location_approximate">Con la posizione approssimativa, il punto può essere a più di un chilometro dalla caduta.</string>
+    <string name="settings_safety_turn_on_location">Attiva la posizione</string>
     <string name="settings_safety_test_no_contact">Prova non avviata: aggiungi prima il telefono del contatto di emergenza.</string>
     <string name="settings_safety_test_no_sms">Prova non avviata: consenti prima a OpenSAB di inviare SMS.</string>
     <string name="settings_safety_cancel_retry">SMS non riuscito. Non riprovare più</string>

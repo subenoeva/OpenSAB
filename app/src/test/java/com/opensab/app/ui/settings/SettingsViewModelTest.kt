@@ -20,6 +20,7 @@ import com.opensab.domain.music.MediaControllerAdapter
 import com.opensab.domain.music.MediaLibraryBrowser
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.music.MockMediaControllerAdapter
+import com.opensab.domain.safety.SosLocationGap
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.MuteAction
@@ -958,7 +959,7 @@ class SettingsViewModelTest {
         runCurrent()
         assertEquals(
             R.string.settings_hub_safety_no_contact,
-            with(viewModel.uiState.value) { safetySummary(this.settings.safety.enabled, sosProblems) },
+            with(viewModel.uiState.value) { safetySummary(this.settings.safety.enabled, sosProblems, sosLocationGaps) },
         )
         viewModel.sendIntent(SettingsUiIntent.SimulateCrashAlert)
         runCurrent()
@@ -993,6 +994,43 @@ class SettingsViewModelTest {
         viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
         runCurrent()
         assertFalse(viewModel.uiState.value.smsAllowed)
+    }
+
+    @Test
+    fun whatTheSosWouldNotSayIsReadAgainOnTheWayBackAndNeverStopsTheTest() = runTest {
+        val controller = com.opensab.cluster.safety.CrashAlertController(
+            alertScope = backgroundScope,
+            smsSender = com.opensab.domain.message.MockSmsSender(),
+            cuePlayer = com.opensab.domain.audio.NoCuePlayer,
+            clockMillis = { testScheduler.currentTime },
+            currentSettings = { settingsWithContact.safety },
+        )
+        val permissions = FakePermissionStatusReader(statuses = mapOf(PermissionId.SEND_SMS to PermissionStatus.GRANTED))
+        val viewModel = createViewModel(
+            crashAlertController = controller,
+            settingsRepository = FakeSettingsRepository(settingsWithContact),
+            permissionStatusReader = permissions,
+        )
+        runCurrent()
+        assertEquals(listOf(SosLocationGap.NOT_ALLOWED, SosLocationGap.TURNED_OFF), viewModel.uiState.value.sosLocationGaps)
+        assertEquals(emptyList<com.opensab.domain.safety.SosProblem>(), viewModel.uiState.value.sosProblems)
+
+        permissions.statuses += mapOf(
+            PermissionId.LOCATION_WEATHER to PermissionStatus.GRANTED,
+            PermissionId.LOCATION_SERVICES to PermissionStatus.GRANTED,
+        )
+        viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
+        runCurrent()
+        assertEquals(listOf(SosLocationGap.APPROXIMATE), viewModel.uiState.value.sosLocationGaps)
+
+        viewModel.sendIntent(SettingsUiIntent.SimulateCrashAlert)
+        runCurrent()
+        assertTrue(controller.state.value is com.opensab.cluster.safety.CrashAlertState.Countdown)
+
+        permissions.statuses += mapOf(PermissionId.LOCATION_RIDES to PermissionStatus.GRANTED)
+        viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
+        runCurrent()
+        assertEquals(emptyList<SosLocationGap>(), viewModel.uiState.value.sosLocationGaps)
     }
 
     @Test

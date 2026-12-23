@@ -547,7 +547,7 @@ private fun SettingsHubContent(
                 )
                 SettingsHubDivider()
                 val safetySummary = stringResource(
-                    safetySummary(settings.safety.enabled, state.sosProblems),
+                    safetySummary(settings.safety.enabled, state.sosProblems, state.sosLocationGaps),
                     settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone },
                 )
                 SettingsHubRow(

@@ -35,10 +35,10 @@ class PreciseLocationPromptTest {
 
     @Test
     fun aDenialIsFinalOnlyWhenAskedBeforeAndAndroidWouldShowNoRationale() {
-        assertTrue(PreciseLocationPrompt.blocked(askedBefore = true, fine = false, rationale = false))
-        assertFalse(PreciseLocationPrompt.blocked(askedBefore = false, fine = false, rationale = false))
-        assertFalse(PreciseLocationPrompt.blocked(askedBefore = true, fine = false, rationale = true))
-        assertFalse(PreciseLocationPrompt.blocked(askedBefore = true, fine = true, rationale = false))
+        assertTrue(PreciseLocationPrompt.blocked(asked = true, upgradeAsked = false, fine = false, coarse = false, rationale = false))
+        assertFalse(PreciseLocationPrompt.blocked(asked = false, upgradeAsked = false, fine = false, coarse = false, rationale = false))
+        assertFalse(PreciseLocationPrompt.blocked(asked = true, upgradeAsked = false, fine = false, coarse = false, rationale = true))
+        assertFalse(PreciseLocationPrompt.blocked(asked = true, upgradeAsked = false, fine = true, coarse = false, rationale = false))
     }
 
     @Test
@@ -47,5 +47,13 @@ class PreciseLocationPromptTest {
         assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, introSeen = true, noticeShown = true))
         assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, introSeen = false, noticeShown = false))
         assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.NONE, introSeen = true, noticeShown = false))
+    }
+
+    /** Android 12 and later still offer to go from approximate to precise, and show no rationale before the first offer. */
+    @Test
+    fun choosingApproximateIsNotRefusingPrecise() {
+        assertFalse(PreciseLocationPrompt.blocked(asked = true, upgradeAsked = false, fine = false, coarse = true, rationale = false))
+        assertFalse(PreciseLocationPrompt.blocked(asked = true, upgradeAsked = true, fine = false, coarse = true, rationale = true))
+        assertTrue(PreciseLocationPrompt.blocked(asked = true, upgradeAsked = true, fine = false, coarse = true, rationale = false))
     }
 }

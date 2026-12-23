@@ -201,7 +201,7 @@
     <string name="riding_profile_question_desc">Propõe algumas definições. Podes ignorar e escolher mais tarde em Definições › Mota e ligação.</string>
     <string name="riding_profile_apply">Aplicar</string>
     <string name="riding_profile_changes">Isto vai mudar:</string>
-    <string name="riding_profile_kept">Isto fica como está, porque o escolheste ou silenciaste tu:</string>
+    <string name="riding_profile_silence_kept">Silenciaste a voz, e nenhum perfil a volta a ativar.</string>
     <string name="riding_profile_no_change">Nada vai mudar.</string>
     <string name="riding_auto_open_title">Abrir o modo de condução automaticamente</string>
     <string name="riding_auto_open_desc">Uma vez por ligação, quando a mota mostra o OpenSAB e tens a app aberta no separador Mota</string>

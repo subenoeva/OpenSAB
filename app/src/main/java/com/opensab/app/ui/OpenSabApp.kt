@@ -198,8 +198,8 @@ private fun OpenSabNavigation(
                 RidingProfileDialog(
                     settings = settings,
                     isQuestion = true,
-                    onApply = tabsViewModel::answerProfileQuestion,
-                    onDismiss = { tabsViewModel.answerProfileQuestion(null) },
+                    onApply = { tabsViewModel.acceptProfile(it, settings) },
+                    onDismiss = tabsViewModel::skipProfileQuestion,
                 )
             }
             return@OutsideRequests

@@ -50,7 +50,7 @@ internal fun RidingProfileItems(
             title = stringResource(R.string.riding_auto_open_title),
             subtitle = stringResource(R.string.riding_auto_open_desc),
             checked = settings.autoOpenRiding,
-            onCheckedChange = { checked -> onIntent(SettingsUiIntent.UpdateSettings { it.copy(autoOpenRiding = checked) }) },
+            onCheckedChange = { checked -> onIntent(SettingsUiIntent.UpdateSettings { it.copy(autoOpenRiding = checked, autoOpenOffered = true) }) },
         )
     }
     if (choosing) {
@@ -59,7 +59,7 @@ internal fun RidingProfileItems(
             isQuestion = false,
             onApply = {
                 choosing = false
-                onIntent(SettingsUiIntent.ApplyRidingProfile(it))
+                onIntent(SettingsUiIntent.ApplyRidingProfile(it, settings))
             },
             onDismiss = { choosing = false },
             offered = offered,
@@ -130,19 +130,19 @@ private fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelect
 @Composable
 private fun Outcome(settings: AppSettings, profile: RidingProfile?, offered: List<RidingSetting>) {
     val changes = RidingProfilePolicy.changes(settings, profile, offered)
-    val kept = RidingProfilePolicy.kept(settings, profile, offered)
     if (changes.isEmpty()) {
         Text(stringResource(R.string.riding_profile_no_change))
     } else {
-        Lines(R.string.riding_profile_changes, changes, RidingProfilePolicy.apply(settings, profile, offered))
+        val after = RidingProfilePolicy.apply(settings, profile, offered, shown = settings)
+        Text(stringResource(R.string.riding_profile_changes), style = MaterialTheme.typography.labelLarge)
+        for (change in changes) {
+            Text(
+                text = "• ${change.label()}: ${change.valueIn(settings)} → ${change.valueIn(after)}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
-    if (kept.isNotEmpty()) Lines(R.string.riding_profile_kept, kept, settings)
-}
-
-@Composable
-private fun Lines(heading: Int, lines: List<RidingSetting>, values: AppSettings) {
-    Text(stringResource(heading), style = MaterialTheme.typography.labelLarge)
-    for (line in lines) Text("• " + line.label() + ": " + line.valueIn(values), style = MaterialTheme.typography.bodyMedium)
+    if (RidingProfilePolicy.keepsSilence(settings, profile, offered)) Text(stringResource(R.string.riding_profile_silence_kept))
 }
 
 @Composable

@@ -154,11 +154,9 @@ data class AppSettings(
     val ridingProfile: RidingProfile? = null,
     /** Whether riding mode opens by itself, once per session, when the motorcycle shows OpenSAB. */
     val autoOpenRiding: Boolean = false,
-    /** The [RidingSetting.key]s the rider set by hand, which no profile changes. */
-    val manualRidingSettings: Set<String> = emptySet(),
     /** Whether the first-run question about the profile has been answered or skipped. */
     val ridingProfileAsked: Boolean = false,
-    /** Whether a profile has been answered or skipped with [autoOpenRiding] among what it proposed. */
+    /** Whether the rider has had [autoOpenRiding] in front: among what a profile proposed, or by its switch. */
     val autoOpenOffered: Boolean = false,
 ) {
     override fun toString(): String =

@@ -202,7 +202,7 @@
     <string name="riding_profile_question_desc">It suggests a few settings. You can skip this and choose later in Settings › Bike &amp; connection.</string>
     <string name="riding_profile_apply">Apply</string>
     <string name="riding_profile_changes">This will change:</string>
-    <string name="riding_profile_kept">This stays as it is, because you set it or silenced it:</string>
+    <string name="riding_profile_silence_kept">You silenced the voice, and no profile turns it back on.</string>
     <string name="riding_profile_no_change">Nothing will change.</string>
     <string name="riding_auto_open_title">Open riding mode automatically</string>
     <string name="riding_auto_open_desc">Once per connection, when the motorcycle shows OpenSAB, if you have the app open on the Bike tab</string>

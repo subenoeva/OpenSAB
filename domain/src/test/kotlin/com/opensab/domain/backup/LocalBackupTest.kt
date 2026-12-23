@@ -30,6 +30,7 @@ import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RidingProfile
+import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.RidingSetting
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.ThemeMode
@@ -504,7 +505,6 @@ class LocalBackupTest {
             autoConnect = false,
             ridingProfile = RidingProfile.POCKET,
             autoOpenRiding = true,
-            manualRidingSettings = RidingSetting.entries.map { it.key }.toSet(),
             safety = protecting.copy(enabled = false),
             rides = RideSettings(retention = RideRetention.ONE_YEAR, exportTrimMeters = 300),
         )
@@ -541,36 +541,43 @@ class LocalBackupTest {
     }
 
     @Test
-    fun theRidingPreferencesComeBackAndOnlyTheyDecideWhatIsManual() = runTest {
-        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, autoOpenRiding = true, manualRidingSettings = setOf("keepScreenOnWhileRiding"), ridingProfileAsked = true)
+    fun theRidingPreferencesComeBack() = runTest {
+        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, autoOpenRiding = true, autoOpenOffered = true, ridingProfileAsked = true)
         Phone(this, "old", theirs).backup.write(file(), includeSensitive = false)
-        val phone = Phone(this, "new", AppSettings(manualRidingSettings = setOf("voiceVerbosityChoice")))
+        val phone = Phone(this, "new", AppSettings())
         phone.backup.apply(phone.backup.read(file()))
         assertEquals("whether it was asked is of each phone", theirs.copy(ridingProfileAsked = false), phone.settings.getSettings().copy(restoredBy = null))
     }
 
-    /** Its values were nobody's proposal: they are the rider's, and the profile here is not touched. */
     @Test
-    fun aBackupFromBeforeProfilesBringsNoneAndItsValuesAreTheRiders() = runTest {
+    fun aBackupFromBeforeProfilesLeavesTheOneHere() = runTest {
         Phone(this, "old", AppSettings(keepScreenOnWhileRiding = false)).backup.write(file(), includeSensitive = false)
         val good = entries(file())
         val settings = Json.parseToJsonElement(good.getValue("settings.json").decodeToString()).jsonObject
-        write(file("v1.zip"), good + ("settings.json" to JsonObject(settings - listOf("ridingProfile", "autoOpenRiding", "manualRidingSettings")).toString().toByteArray()))
+        write(file("v1.zip"), good + ("settings.json" to JsonObject(settings - listOf("ridingProfile", "autoOpenRiding", "autoOpenOffered")).toString().toByteArray()))
         for (mine in listOf(null, RidingProfile.MOUNT)) {
             val phone = Phone(this, "new$mine", AppSettings(ridingProfile = mine, autoOpenRiding = mine != null))
             phone.backup.apply(phone.backup.read(file("v1.zip")))
             val now = phone.settings.getSettings()
             assertEquals(mine to (mine != null), now.ridingProfile to now.autoOpenRiding)
             assertFalse(now.keepScreenOnWhileRiding)
-            assertEquals(setOf("keepScreenOnWhileRiding", "voiceVerbosityChoice"), now.manualRidingSettings)
         }
     }
 
+    /** The versions that let nothing change what was set by hand kept a list of it, also in their backups. */
     @Test
-    fun whatTheRiderChangedBeforeAnUndoIsStillTheirsAfterIt() = runTest {
-        Phone(this, "from", AppSettings(voiceVerbosity = VoiceVerbosity.STANDARD, manualRidingSettings = setOf("voiceVerbosityChoice"))).backup.write(file(), includeSensitive = false)
-        val now = cutWith("manual", file(), AppSettings(), Moment.UNDO_PENDING) { it.copy(voiceVerbosity = VoiceVerbosity.NONE) }
-        assertEquals(VoiceVerbosity.NONE to setOf("voiceVerbosityChoice"), now.voiceVerbosity to now.manualRidingSettings)
+    fun aBackupThatSaysWhatWasSetByHandComesInAndShieldsNothing() = runTest {
+        Phone(this, "old", AppSettings(keepScreenOnWhileRiding = false)).backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val settings = Json.parseToJsonElement(good.getValue("settings.json").decodeToString()).jsonObject
+        for ((name, manual) in mapOf("list" to """["keepScreenOnWhileRiding"]""", "damaged" to "5")) {
+            write(file("$name.zip"), good + ("settings.json" to JsonObject(settings + ("manualRidingSettings" to Json.parseToJsonElement(manual))).toString().toByteArray()))
+            val phone = Phone(this, name, AppSettings())
+            phone.backup.apply(phone.backup.read(file("$name.zip")))
+            val now = phone.settings.getSettings()
+            assertFalse(name, now.keepScreenOnWhileRiding)
+            assertTrue(name, RidingProfilePolicy.apply(now, RidingProfile.MOUNT, RidingSetting.entries, shown = now).keepScreenOnWhileRiding)
+        }
     }
 
     /** What this version cannot read is as good as absent. */

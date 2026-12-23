@@ -41,7 +41,7 @@ class RidingProfileSectionTest {
     private val answers = mutableListOf<RidingProfile?>()
 
     private fun text(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
-    private fun line(title: Int, value: String) = "• ${text(title)}: $value"
+    private fun line(title: Int, before: Int, after: Int) = "• ${text(title)}: ${text(before)} → ${text(after)}"
     private fun inDialog(id: Int) = composeTestRule.onNode(hasText(text(id)) and hasAnyAncestor(isDialog()))
 
     private fun question(offered: List<RidingSetting> = RidingSetting.entries) = composeTestRule.setContent {
@@ -52,8 +52,8 @@ class RidingProfileSectionTest {
         Column {
             RidingProfileItems(settings, offered = offered, onIntent = { intent ->
                 settings = when (intent) {
-                    is SettingsUiIntent.ApplyRidingProfile -> RidingProfilePolicy.apply(settings, intent.profile, offered)
-                    is SettingsUiIntent.UpdateSettings -> RidingProfilePolicy.edited(settings, intent.transform(settings))
+                    is SettingsUiIntent.ApplyRidingProfile -> RidingProfilePolicy.apply(settings, intent.profile, offered, intent.shown)
+                    is SettingsUiIntent.UpdateSettings -> intent.transform(settings)
                     else -> settings
                 }
             })
@@ -72,8 +72,8 @@ class RidingProfileSectionTest {
     fun choosingShowsWhatWouldChangeAndOnlyAcceptingDoesIt() {
         question()
         composeTestRule.onNodeWithText(text(R.string.riding_profile_mount)).performClick()
-        composeTestRule.onNodeWithText(line(R.string.settings_voice_verbosity_title, text(R.string.settings_voice_verbosity_standard_label))).performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText(line(R.string.riding_auto_open_title, text(R.string.settings_mode_on))).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(line(R.string.settings_voice_verbosity_title, R.string.settings_voice_verbosity_advanced_label, R.string.settings_voice_verbosity_standard_label)).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(line(R.string.riding_auto_open_title, R.string.settings_mode_off, R.string.settings_mode_on)).performScrollTo().assertIsDisplayed()
         assertEquals(emptyList<RidingProfile?>(), answers)
         composeTestRule.onNodeWithText(text(R.string.riding_profile_apply)).assertIsEnabled().performClick()
         assertEquals(listOf<RidingProfile?>(RidingProfile.MOUNT), answers)
@@ -89,6 +89,20 @@ class RidingProfileSectionTest {
     }
 
     @Test
+    fun whatWasChangedByHandIsShownAndChangedToo() {
+        items(RidingSetting.entries)
+        composeTestRule.onNodeWithText(text(R.string.riding_auto_open_title)).performClick()
+        composeTestRule.runOnIdle { assertEquals(true, settings.autoOpenRiding) }
+        composeTestRule.onNodeWithText(text(R.string.riding_profile_title)).performClick()
+        inDialog(R.string.riding_profile_pocket).performClick()
+        composeTestRule.onNodeWithText(line(R.string.riding_auto_open_title, R.string.settings_mode_on, R.string.settings_mode_off)).performScrollTo().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(text(R.string.riding_profile_silence_kept)).assertCountEquals(0)
+        composeTestRule.runOnIdle { assertEquals("not yet", true, settings.autoOpenRiding) }
+        inDialog(R.string.riding_profile_apply).performClick()
+        composeTestRule.runOnIdle { assertEquals(false, settings.autoOpenRiding) }
+    }
+
+    @Test
     fun aProfileIsAppliedEditedAndChangedKeepingWhatWasSilenced() {
         items(RidingSetting.entries)
         composeTestRule.onNodeWithText(text(R.string.riding_profile_title)).performClick()
@@ -97,11 +111,11 @@ class RidingProfileSectionTest {
         composeTestRule.runOnIdle {
             assertEquals(RidingProfile.MOUNT, settings.ridingProfile)
             assertEquals(true, settings.autoOpenRiding)
-            settings = RidingProfilePolicy.edited(settings, settings.copy(voiceVerbosity = VoiceVerbosity.NONE))
+            settings = settings.copy(voiceVerbosity = VoiceVerbosity.NONE)
         }
         composeTestRule.onNodeWithText(text(R.string.riding_profile_title)).performClick()
         inDialog(R.string.riding_profile_pocket).performClick()
-        inDialog(R.string.riding_profile_kept).performScrollTo().assertIsDisplayed()
+        inDialog(R.string.riding_profile_silence_kept).performScrollTo().assertIsDisplayed()
         inDialog(R.string.riding_profile_apply).performClick()
         composeTestRule.runOnIdle {
             assertEquals(RidingProfile.POCKET, settings.ridingProfile)

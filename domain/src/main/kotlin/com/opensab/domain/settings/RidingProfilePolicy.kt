@@ -5,38 +5,34 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class RidingProfile { MOUNT, POCKET }
 
-/** What a profile proposes a value for, and nothing else. [key] is its name in the stored settings. */
-enum class RidingSetting(val key: String) {
-    AUTO_OPEN("autoOpenRiding"),
-    SCREEN_ON("keepScreenOnWhileRiding"),
-    VOICE("voiceVerbosityChoice"),
-}
+/** What a profile proposes a value for, and nothing else. */
+enum class RidingSetting { AUTO_OPEN, SCREEN_ON, VOICE }
 
 /**
- * What choosing a profile does to the settings. A profile only proposes: it never changes what the
- * rider set by hand, never gives a silenced voice back, and touches nothing outside [RidingSetting].
+ * What choosing a profile does to the settings, whoever chose the values they had. A profile only
+ * proposes until it is accepted; it never gives a silenced voice back, and touches nothing outside
+ * [RidingSetting].
  */
 object RidingProfilePolicy {
 
-    /** Settings saved before there were profiles do not say who chose them, so all are the rider's. */
-    val BEFORE_PROFILES: Set<String> = setOf(RidingSetting.SCREEN_ON.key, RidingSetting.VOICE.key)
-
     /** What [apply] would change, of what is [offered]: what the rider is shown before accepting. */
     fun changes(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): List<RidingSetting> =
-        if (profile == null) emptyList() else offered.filter { !isRiders(settings, it) && differs(it, settings, settings.with(it, profile)) }
+        if (profile == null) emptyList() else offered.filter { !isSilence(settings, it) && differs(it, settings, settings.with(it, profile)) }
 
-    /** What [profile] proposes and [apply] leaves alone. */
-    fun kept(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): List<RidingSetting> =
-        if (profile == null) emptyList() else offered.filter { isRiders(settings, it) && differs(it, settings, settings.with(it, profile)) }
+    /** Whether [profile] would have the voice speak and [apply] leaves it silent, which the rider is told. */
+    fun keepsSilence(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): Boolean =
+        profile != null && offered.any { isSilence(settings, it) }
 
-    /** Null is no profile, and leaves every value as it is. */
-    fun apply(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): AppSettings =
-        changes(settings, profile, offered).fold(settings) { changed, setting -> changed.with(setting, profile!!) }
+    /**
+     * [shown] is what the rider had in front as they accepted, which [settings] may have moved on from.
+     * Only what was shown as a change is changed, and only from the value it was shown with: otherwise
+     * the last thing the rider chose stands. Null is no profile, and leaves every value as it is.
+     */
+    fun apply(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>, shown: AppSettings): AppSettings =
+        changes(shown, profile, offered)
+            .filter { !isSilence(settings, it) && !differs(it, settings, shown) }
+            .fold(settings) { changed, setting -> changed.with(setting, profile!!) }
             .copy(ridingProfile = profile).let { skip(it, offered) }
-
-    /** [after], an edit by the rider, with what it changed marked as theirs. */
-    fun edited(before: AppSettings, after: AppSettings): AppSettings =
-        after.copy(manualRidingSettings = after.manualRidingSettings + RidingSetting.entries.filter { differs(it, before, after) }.map { it.key })
 
     /** The question put aside: the profile and every value stay, and it is not asked again. */
     fun skip(settings: AppSettings, offered: Collection<RidingSetting>): AppSettings =
@@ -51,8 +47,8 @@ object RidingProfilePolicy {
         else -> !settings.autoOpenOffered && RidingSetting.AUTO_OPEN in changes(settings, settings.ridingProfile, offered)
     }
 
-    private fun isRiders(settings: AppSettings, setting: RidingSetting): Boolean =
-        setting.key in settings.manualRidingSettings || setting == RidingSetting.VOICE && settings.voiceVerbosity == VoiceVerbosity.NONE
+    private fun isSilence(settings: AppSettings, setting: RidingSetting): Boolean =
+        setting == RidingSetting.VOICE && settings.voiceVerbosity == VoiceVerbosity.NONE
 
     private fun AppSettings.with(setting: RidingSetting, profile: RidingProfile): AppSettings {
         val mounted = profile == RidingProfile.MOUNT

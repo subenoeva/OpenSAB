@@ -98,12 +98,16 @@ class MainTabsViewModel @Inject constructor(
     val profileQuestion: StateFlow<AppSettings?> = settingsRepository.settingsFlow.map { settings -> settings.takeIf { RidingProfilePolicy.asks(it, RidingModeAccess.settings) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Null skips it: it is not asked again and nothing changes. */
-    fun answerProfileQuestion(profile: RidingProfile?) {
+    fun skipProfileQuestion() {
+        viewModelScope.launch { settingsRepository.updateSettings { RidingProfilePolicy.skip(it, RidingModeAccess.settings) } }
+    }
+
+    /** [shown] is the settings whose changes were on screen as the rider accepted. */
+    fun acceptProfile(profile: RidingProfile?, shown: AppSettings) {
         val offered = RidingModeAccess.settings
         viewModelScope.launch {
             settingsRepository.updateSettings {
-                if (profile == null) RidingProfilePolicy.skip(it, offered) else RidingProfilePolicy.apply(it, profile, offered)
+                RidingProfilePolicy.apply(it, profile, offered, shown)
             }
         }
     }

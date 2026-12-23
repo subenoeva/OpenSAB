@@ -171,13 +171,13 @@ class SettingsViewModel @Inject constructor(
     override suspend fun handleIntent(intent: SettingsUiIntent) {
         when (intent) {
             is SettingsUiIntent.UpdateSettings -> {
-                settingsRepository.updateSettings { RidingProfilePolicy.edited(it, intent.transform(it)) }
+                settingsRepository.updateSettings(intent.transform)
                 if (!settingsRepository.getSettings().garage.enabled) {
                     garagePromptController.dismiss()
                 }
             }
             is SettingsUiIntent.ApplyRidingProfile ->
-                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, RidingModeAccess.settings) }
+                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, RidingModeAccess.settings, intent.shown) }
             is SettingsUiIntent.SetFavoriteMediaPackage -> {
                 setFavoriteMediaPackage(intent.packageName)
             }

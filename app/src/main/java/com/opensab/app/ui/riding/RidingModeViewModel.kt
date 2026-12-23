@@ -32,10 +32,7 @@ class RidingModeViewModel @Inject constructor(
     private val crashAlertController: CrashAlertController,
     private val handoverCoordinator: ClusterHandoverCoordinator
 ) : BaseViewModel<RidingModeUiState, RidingModeUiIntent, RidingModeUiEvent>(
-    RidingModeUiState(
-        stage = ridingStageOf(sabSessions.state.value, projectionMirror.state.value),
-        alert = crashAlertController.alert.value
-    )
+    RidingModeUiState(ridingStageOf(sabSessions.state.value, projectionMirror.state.value))
 ) {
 
     init {
@@ -44,21 +41,15 @@ class RidingModeViewModel @Inject constructor(
                 .whileSubscribed()
                 .collect { stage -> updateState { copy(stage = stage) } }
         }
-        viewModelScope.launch {
-            crashAlertController.alert.whileSubscribed().collect { alert -> updateState { copy(alert = alert) } }
-        }
     }
 
     /**
-     * A handover the motorcycle has not answered yet holds up neither the end of an alert nor the way
-     * out. An alert nobody has drawn yet does stop the way out, which was meant for what it covers.
+     * A handover the motorcycle has not answered yet does not hold up the way out. An alert nobody has
+     * drawn yet does stop it, because it was meant for what the alert covers.
      */
     override fun handleAtOnce(intent: RidingModeUiIntent): Boolean {
-        when (intent) {
-            is RidingModeUiIntent.CancelAlert -> crashAlertController.cancelIfCurrent(intent.runId)
-            RidingModeUiIntent.Close -> if (!isAlertUp()) sendEvent(RidingModeUiEvent.Close)
-            else -> return false
-        }
+        if (intent != RidingModeUiIntent.Close) return false
+        if (!isAlertUp()) sendEvent(RidingModeUiEvent.Close)
         return true
     }
 
@@ -73,8 +64,7 @@ class RidingModeViewModel @Inject constructor(
                 inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken, intent.pressedAt).logRefusal()
             }
 
-            // Done in handleAtOnce.
-            is RidingModeUiIntent.CancelAlert, RidingModeUiIntent.Close -> Unit
+            RidingModeUiIntent.Close -> Unit // Done in handleAtOnce.
 
             RidingModeUiIntent.RequestHandover ->
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

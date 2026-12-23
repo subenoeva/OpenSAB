@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -29,6 +28,7 @@ import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
 import androidx.compose.foundation.BorderStroke
+import com.opensab.app.ui.common.AlertDialog
 
 /** On the Rides tab: why nothing is recorded, and the one tap that fixes it. */
 @Composable

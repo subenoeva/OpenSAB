@@ -84,8 +84,11 @@ class DashboardViewModel @Inject constructor(
 
     /** Straight to the alert: a pending handover or a cluster that took its screen back cannot stop it. */
     override fun handleAtOnce(intent: DashboardUiIntent): Boolean {
-        if (intent !is DashboardUiIntent.CancelCrashAlert) return false
-        crashAlertController.cancelIfCurrent(intent.runId)
+        when (intent) {
+            is DashboardUiIntent.CancelCrashAlert -> crashAlertController.cancelIfCurrent(intent.runId)
+            is DashboardUiIntent.DismissCrashAlert -> crashAlertController.dismissIfCurrent(intent.runId)
+            else -> return false
+        }
         return true
     }
 
@@ -109,7 +112,8 @@ class DashboardViewModel @Inject constructor(
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
             }
-            is DashboardUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
+            is DashboardUiIntent.CancelCrashAlert,
+            is DashboardUiIntent.DismissCrashAlert -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> {
                 Timber.i("Rider asked the cluster to hand the screen over")
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

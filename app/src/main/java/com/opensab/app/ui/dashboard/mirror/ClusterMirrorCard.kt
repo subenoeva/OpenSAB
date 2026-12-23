@@ -69,6 +69,7 @@ fun ClusterMirrorCard(
     state: MirrorState,
     onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
     onCancelAlert: (AlertRunId) -> Unit,
+    onDismissAlert: (AlertRunId) -> Unit,
     onRequestHandover: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -98,7 +99,8 @@ fun ClusterMirrorCard(
                 ProjectingContent(
                     state = state,
                     onAction = onAction,
-                    onCancelAlert = onCancelAlert
+                    onCancelAlert = onCancelAlert,
+                    onDismissAlert = onDismissAlert
                 )
             }
         }
@@ -181,7 +183,8 @@ private fun ClusterOwnsScreenContent(
 private fun ProjectingContent(
     state: MirrorState.Projecting,
     onAction: (functionId: FunctionId, pressedAt: Long) -> Unit,
-    onCancelAlert: (AlertRunId) -> Unit
+    onCancelAlert: (AlertRunId) -> Unit,
+    onDismissAlert: (AlertRunId) -> Unit
 ) {
     // While a modal is up, PopupManager.onInput swallows the press before the page ever sees it,
     // so the page zones have to be inert here too.
@@ -222,14 +225,20 @@ private fun ProjectingContent(
 
             // The buttons belong to the crash alert they were drawn for: a finger that went down on
             // another page, or on another alert, lifts on nothing. The seconds passing keep them.
-            // They cancel that alert and press nothing on the cluster, so a modal does not stop them.
+            // They cancel that alert, or put away its outcome, and press nothing on the cluster, so a
+            // modal does not stop them. One that began as a Cancel does not end as a Dismiss.
             val alertRun = state.page.alertRun
-            key(alertRun) {
+            val isOver = state.page.actions.any { it.purpose == MirrorPurpose.DismissCrash }
+            key(alertRun, isOver) {
                 ZoneGrid(
                     actions = state.page.actions,
                     pageEnabled = pageEnabled || alertRun != null,
                     onAction = { functionId, pressedAt ->
-                        if (alertRun != null) onCancelAlert(alertRun) else onAction(functionId, pressedAt)
+                        when {
+                            alertRun == null -> onAction(functionId, pressedAt)
+                            isOver -> onDismissAlert(alertRun)
+                            else -> onCancelAlert(alertRun)
+                        }
                     }
                 )
             }

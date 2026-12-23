@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -67,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opensab.app.R
+import com.opensab.app.ui.common.ModalBottomSheet
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.rides.map.RideRamp
 import com.opensab.logging.Log
@@ -125,7 +125,8 @@ fun RidePostcardDialog(
                 Modifier
                     .fillMaxWidth()
                     .drawWithContent {
-                        graphicsLayer.record { this@drawWithContent.drawContent() }
+                        val postcard = this
+                        graphicsLayer.record { postcard.drawContent() }
                         drawLayer(graphicsLayer)
                     },
             ) {

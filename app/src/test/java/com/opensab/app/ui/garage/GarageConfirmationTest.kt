@@ -166,6 +166,17 @@ class GarageConfirmationTest {
     }
 
     @Test
+    fun `a prompt that comes as the hold ends stops it before the screen hears of it`() = runTest {
+        look()
+        val held = offer
+        gate.present(GarageRoute.PROMPT, street)
+        touch.confirm(held)
+        runCurrent()
+        assertTrue(sent.isEmpty())
+        assertEquals("Street", offer.name)
+    }
+
+    @Test
     fun `the cluster confirming at the same time sends one`() = runTest {
         for (clusterFirst in listOf(true, false)) {
             sent.clear()

@@ -52,11 +52,11 @@ enum class GarageAdmission {
  * one request in flight at most, whatever the route, and it holds its place until the client has
  * really let go of it: neither dismissing the prompt nor closing the session frees it any earlier.
  * A press refused meanwhile is lost, never queued or repeated. A route also keeps its result on
- * screen for [resultDisplayMillis] and takes nothing new until then.
+ * screen for [resultDisplayMillis] and takes nothing new until then, and meanwhile no other route can
+ * send that same action again.
  *
  * A hold on the phone lasts a second, long enough for the cluster to have sent the same thing and be
- * done. So a request from the cluster takes back what the phone had on offer, and while the phone
- * shows how its own went the cluster cannot send that action again.
+ * done. So a request from the cluster takes back what the phone had on offer, and so does a prompt.
  *
  * [isStillValid] has to read what is saved and not a copy that may lag behind it. It is asked before
  * reading the token and again right before sending; what is saved after that no longer stops it.
@@ -148,6 +148,7 @@ class GarageExecutionGate(
             val here = shown.getValue(route)
             if ((here.value?.status ?: GarageStatus.READY) != GarageStatus.READY) return null
             here.value = GaragePresentation(reference, action, GarageStatus.READY)
+            if (route == GarageRoute.PROMPT) takeBackFromPhone()
             if (lifetimeMillis != null) scope.launch { expire(reference, lifetimeMillis) }
         }
         return reference
@@ -181,13 +182,10 @@ class GarageExecutionGate(
                 ?: return GarageAdmission.INVALID
             val offered = here.value?.takeIf { it.status == GarageStatus.READY && inFlight == null }
                 ?: return GarageAdmission.BUSY
-            val onPhone = shown.getValue(GarageRoute.PHONE)
-            if (route != GarageRoute.PHONE) {
-                if (onPhone.value?.let { it.status != GarageStatus.READY && it.action.id == offered.action.id } == true) {
-                    return GarageAdmission.BUSY
-                }
-                onPhone.value = null
+            if (shown.values.any { it.value?.run { status != GarageStatus.READY && action.id == offered.action.id } == true }) {
+                return GarageAdmission.BUSY
             }
+            if (route != GarageRoute.PHONE) takeBackFromPhone()
             here.value = offered.copy(status = GarageStatus.SENDING)
             // Not a child of the session, which waits for its children to close: a client that is slow to
             // let go keeps its place here and holds up nobody else.
@@ -312,6 +310,12 @@ class GarageExecutionGate(
 
     private fun current(reference: GarageReference): MutableStateFlow<GaragePresentation?>? =
         shown.values.firstOrNull { it.value?.reference === reference }
+
+    /** What it is offering. A request of its own goes on. */
+    private fun takeBackFromPhone() {
+        val onPhone = shown.getValue(GarageRoute.PHONE)
+        if (onPhone.value?.status == GarageStatus.READY) onPhone.value = null
+    }
 
     private fun clear(reference: GarageReference) {
         current(reference)?.value = null

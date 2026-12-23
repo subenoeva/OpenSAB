@@ -129,15 +129,56 @@ class GarageExecutionGateTest {
             runCurrent()
             assertEquals(1, sent.size)
 
-            // Nothing was queued, and what is still on screen can be asked for again.
+            // Nothing was queued, and what is still on screen can be asked for again once the result is gone.
             pending.complete(GarageTriggerResult.Success(200))
             runCurrent()
             assertEquals(1, sent.size)
             assertEquals(GarageStatus.READY, gate.statusOn(second))
+            advanceTimeBy(1_999L)
+            assertEquals(GarageAdmission.BUSY, gate.submit(other))
+            runCurrent()
+            assertEquals(1, sent.size)
+            advanceTimeBy(2L)
             assertEquals(GarageAdmission.ACCEPTED, gate.submit(other))
             runCurrent()
             assertEquals(2, sent.size)
         }
+    }
+
+    /** Most garage doors toggle: a second request for the one that has just moved would close it. */
+    @Test
+    fun `no route sends an action again while another shows how it went`() = runTest {
+        for (first in GarageRoute.entries) for (second in GarageRoute.entries - first) {
+            for (result in listOf(GarageTriggerResult.Success(200), GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST))) {
+                sent.clear()
+                answer = { result }
+                val gate = openGate()
+                gate.submit(gate.offer(door, first))
+                runCurrent()
+                // Offered with the result already up, which is what a prompt that comes then does.
+                assertEquals("$first, $second", GarageAdmission.BUSY, gate.submit(gate.offer(door, second)))
+                runCurrent()
+                assertEquals(1, sent.size)
+
+                assertEquals("another door is another matter", GarageAdmission.ACCEPTED, gate.submit(gate.offer(street, second)))
+                runCurrent()
+                assertEquals(listOf(door, street), sent.map { it.first })
+            }
+        }
+    }
+
+    @Test
+    fun `a prompt takes back what the phone had on offer and not what it is sending`() = runTest {
+        val gate = openGate()
+        val held = gate.offer(street, GarageRoute.PHONE)
+        gate.offer(door, GarageRoute.PROMPT)
+        assertEquals(GarageAdmission.INVALID, gate.submit(held))
+        runCurrent()
+        assertTrue(sent.isEmpty())
+
+        gate.submit(gate.offer(street, GarageRoute.PHONE))
+        gate.offer(door, GarageRoute.PROMPT)
+        assertEquals(GarageStatus.SENDING, gate.statusOn(GarageRoute.PHONE))
     }
 
     /** The finger is still down when the cluster is done: that hold was for a door that has moved since. */

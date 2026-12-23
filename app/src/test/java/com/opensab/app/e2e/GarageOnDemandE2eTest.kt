@@ -115,10 +115,10 @@ class GarageOnDemandE2eTest {
         assertEquals(listOf("RootMenu", "NavMenu"), second)
     }
 
-    /** The dashboard has its own offer, whatever the cluster shows, and a plain press has none. */
+    /** With the garage left out of the menu of the cluster, which says nothing about the phone. */
     @Test
     fun `the phone opens the door once, and not with the next session`() = runTest(mainDispatcherRule.testDispatcher) {
-        val harness = connected(GarageSettings(actions = listOf(door)))
+        val harness = connected(GarageSettings(actions = listOf(door), inRootMenu = false))
         val dashboard = harness.dashboardViewModel()
         backgroundScope.launch { dashboard.uiState.collect {} }
         runCurrent()

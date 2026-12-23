@@ -113,6 +113,19 @@ class NotificationListenerLinkTest {
     }
 
     @Test
+    fun `a permission that cannot be read is no permission, and the next session asks`() = runTest {
+        var fails = true
+        val link = link(onIsGranted = { if (fails) throw SecurityException() })
+        link.ensureConnected()
+        pass(1.minutes)
+        assertEquals(0, asks.size)
+        fails = false
+        link.ensureConnected()
+        pass(1.minutes)
+        assertEquals(1, asks.size)
+    }
+
+    @Test
     fun `one that connects while the permission is being read is not asked for`() = runTest {
         var connecting: Thread? = null
         lateinit var link: NotificationListenerLink
@@ -124,20 +137,17 @@ class NotificationListenerLinkTest {
     }
 
     @Test
-    fun `a connection waits for the request to be over, and a session does not`() = runTest {
-        var connecting: Thread? = null
-        var connectedMeanwhile = true
+    fun `neither a connection nor a session waits for the request to be over`() = runTest {
+        var connectionWaited = true
         var sessionWaited = true
         lateinit var link: NotificationListenerLink
         link = link(onAsk = {
-            connecting = thread { link.onConnected(listener) }.apply { join(WAIT_MILLIS) }
-            connectedMeanwhile = connecting?.isAlive == false
+            connectionWaited = thread { link.onConnected(listener) }.apply { join(WAIT_MILLIS) }.isAlive
             sessionWaited = thread { link.ensureConnected() }.apply { join(WAIT_MILLIS) }.isAlive
         })
         link.ensureConnected()
         pass(1.minutes)
-        connecting!!.join()
-        assertFalse("connected in the middle of the request", connectedMeanwhile)
+        assertFalse("the main thread waited for the request", connectionWaited)
         assertFalse("the session waited for the request", sessionWaited)
         pass(1.hours)
         assertEquals(1, asks.size)

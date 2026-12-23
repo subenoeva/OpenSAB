@@ -28,49 +28,53 @@ class NotificationListenerLink(
     private val scope: CoroutineScope,
     private val nowMillis: () -> Long,
 ) {
-    /** Held for a whole request, so a listener never connects in the middle of one. Taken before [state]. */
-    private val asking = Any()
-
-    /** Held only to read and write what follows: a session that starts waits for nothing else. */
-    private val state = Any()
     private var connected: Any? = null
     private var pending: Job? = null
     private var lastAskMillis: Long? = null
 
+    // The lock is never held while the system is called: a connection arrives on the main thread. One that
+    // comes in the middle of a request is not disturbed by it.
+
     /** @param listener the service instance: an old one may say goodbye after the new one is in. */
-    fun onConnected(listener: Any) = synchronized(asking) {
-        synchronized(state) {
-            connected = listener
-            pending?.cancel()
-            pending = null
-        }
+    @Synchronized
+    fun onConnected(listener: Any) {
+        connected = listener
+        pending?.cancel()
+        pending = null
     }
 
-    fun onDisconnected(listener: Any) = synchronized(state) {
+    @Synchronized
+    fun onDisconnected(listener: Any) {
         if (connected !== listener) return
         connected = null
         ensureConnected()
     }
 
     /** A session is starting, and it needs the listener. */
-    fun ensureConnected() = synchronized(state) {
+    @Synchronized
+    fun ensureConnected() {
         if (connected != null || pending != null) return
         val sinceLast = lastAskMillis?.let { (nowMillis() - it).milliseconds } ?: Duration.INFINITE
         pending = scope.launch {
             delay(maxOf(SETTLE, MIN_GAP - sinceLast))
-            val granted = isGranted()
-            synchronized(asking) {
-                if (finish(coroutineContext.job, granted)) ask()
-            }
+            if (finish(coroutineContext.job, canAsk())) ask()
         }
     }
 
     /** Whether [wait] is still the one that counts, and ends in a request. */
-    private fun finish(wait: Job, granted: Boolean): Boolean = synchronized(state) {
+    @Synchronized
+    private fun finish(wait: Job, granted: Boolean): Boolean {
         if (pending !== wait) return false
         pending = null
         if (granted) lastAskMillis = nowMillis()
-        granted
+        return granted
+    }
+
+    private fun canAsk(): Boolean = try {
+        isGranted()
+    } catch (e: Exception) {
+        Log.w("Notification access could not be read (%s)", e.javaClass.simpleName)
+        false
     }
 
     private fun ask() {

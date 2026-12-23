@@ -35,6 +35,9 @@ internal interface SimQueries {
  *
  * With two SIMs and no choice made, Android asks on the screen. From the background it cannot ask, so
  * it rejects the message; and nobody answers a phone that is in a pocket.
+ *
+ * Once it is certain that none is fixed, another of the rider's own SIMs is better than an SOS that is
+ * not sent: that is why a preference for calls or data that cannot be read passes on to the next.
  */
 internal fun SimQueries.simToName(): Int? {
     fun <T> ask(query: () -> T): T? = try {

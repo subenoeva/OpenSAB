@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
+import com.opensab.app.ui.motion.isMotionReducedNow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -93,8 +94,8 @@ internal fun SafeHoldButton(
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(holding) {
-        // It measures the hold, so it takes as long even with the animations of the phone turned off.
-        if (holding) {
+        // It measures the hold, so whatever the speed of the animations it takes as long, or is not there.
+        if (holding && !isMotionReducedNow()) {
             withContext(RealTime) { progress.animateTo(1f, tween(holdMillis.toInt(), easing = LinearEasing)) }
         } else {
             progress.snapTo(0f)

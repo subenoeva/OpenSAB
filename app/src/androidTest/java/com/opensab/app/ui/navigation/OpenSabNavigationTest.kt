@@ -284,6 +284,23 @@ class OpenSabNavigationTest {
         alertOver("The permissions")
     }
 
+    /** Nothing that moves holds it back, and its button is heard from the first moment. */
+    @Test
+    fun anAlertInTheMiddleOfAChangeOfTabIsThereAtOnce() = run {
+        waitFor(scanning)
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.onNode(hasText(text(R.string.tab_rides)) and hasClickAction()).performClick()
+        composeTestRule.mainClock.advanceTimeBy(64)
+        activity.onActivity { it.scenario.perform(Step.SOS) }
+        val cancel = text(R.string.crash_alert_cancel_sos)
+        repeat(3) { composeTestRule.mainClock.advanceTimeByFrame() }
+        assertTrue(isShown(cancel))
+        composeTestRule.onNode(hasText(cancel) and hasClickAction()).performClick()
+        composeTestRule.mainClock.autoAdvance = true
+        waitFor("Every ride")
+        activity.onActivity { assertEquals(CrashAlertState.Idle, it.scenario.crash.state.value) }
+    }
+
     /** The motorcycle is lost in the fall, which is the usual thing, and riding mode was in front. */
     @Test
     fun losingTheMotorcycleUnderTheAlertKeepsRidingMode() = run {

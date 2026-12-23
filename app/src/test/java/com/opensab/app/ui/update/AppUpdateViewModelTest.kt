@@ -1,5 +1,6 @@
 package com.opensab.app.ui.update
 
+import androidx.lifecycle.SavedStateHandle
 import android.content.Intent
 import app.cash.turbine.test
 import com.opensab.app.source.update.ApkInstaller
@@ -235,6 +236,22 @@ class AppUpdateViewModelTest {
         assertEquals(AppUpdateState.Available(sampleRelease), vm.uiState.value.updateState)
     }
 
+    /** Android killed the process: only what was saved is left, and the controller knows of no release. */
+    @Test
+    fun `a sheet left open comes back with its release after the process dies, and a closed one does not`() = runTest {
+        val savedState = SavedStateHandle()
+        createViewModel(savedState = savedState).openSheet()
+
+        val repo = CountingUpdateRepo(Result.success(sampleRelease))
+        val restored = createViewModel(repository = repo, savedState = savedState)
+        runCurrent()
+        assertTrue(restored.uiState.value.isSheetOpen)
+        assertEquals(1, repo.calls)
+
+        restored.closeSheet()
+        assertFalse(createViewModel(savedState = savedState).uiState.value.isSheetOpen)
+    }
+
     private fun TestScope.createViewModel(
         repository: AppUpdateRepository = CountingUpdateRepo(Result.success(null)),
         downloader: AppUpdateDownloader = InstantDownloader(File("/tmp/test.apk")),
@@ -242,6 +259,7 @@ class AppUpdateViewModelTest {
         sessions: SabSessions = FakeSabSessions(),
         installer: FakeApkInstaller = FakeApkInstaller(canInstall = true),
         poster: RecordingUpdatePoster = RecordingUpdatePoster(),
+        savedState: SavedStateHandle = SavedStateHandle(),
     ): AppUpdateViewModel {
         val store = FakeAppUpdateStore()
         val controller = AppUpdateController(
@@ -268,6 +286,7 @@ class AppUpdateViewModelTest {
                 settingsRepository = settingsRepository,
                 sabSessions = sessions,
                 updateNotifier = notifier,
+                savedState = savedState,
             )
         ).also { vm ->
             backgroundScope.launch(mainDispatcherRule.testDispatcher) { vm.uiState.collect {} }

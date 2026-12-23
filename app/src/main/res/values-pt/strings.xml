@@ -514,6 +514,8 @@
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Carrega no botão direcional do guiador: já o libertou noutras vezes, e dispensa o aviso se o painel estiver a mostrar algum. Depois, pede-o de novo.</string>
+    <string name="mirror_state_refused_body">O painel não aceitou o pedido e mantém o seu ecrã. Se estiver a mostrar um aviso, carrega no botão direcional do guiador para o dispensar e pede o ecrã de novo.</string>
+    <string name="mirror_state_unanswered_body">O painel não respondeu. Podes pedir o ecrã de novo.</string>
     <string name="mirror_state_request_handover">Ficar com o ecrã</string>
     <string name="mirror_state_handover_pending">À espera do painel…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>
@@ -944,7 +946,7 @@
     <string name="backup_hub_desc">Definições e viagens num só ficheiro · GPX</string>
     <string name="backup_cd_back">Voltar</string>
     <string name="backup_export_title">Guardar uma cópia</string>
-    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, com os títulos e as notas e sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões, as motas emparelhadas e os dados de manutenção não são incluídos. Se não marcares a caixa abaixo, também não vão as respostas e as mensagens rápidas que escreveste nem a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
+    <string name="backup_export_desc">Um .zip com as tuas definições e todas as viagens, guardado onde escolheres. As viagens vão inteiras, com os títulos e as notas e sem o corte do início e do fim, e as zonas privadas estão incluídas: guarda o ficheiro num local seguro. Os registos de sessões, as motas emparelhadas, os dados de manutenção e o percurso GPX que estás a seguir não são incluídos. Se não marcares a caixa abaixo, também não vão as respostas e as mensagens rápidas que escreveste nem a mota de cada viagem: ao restaurar, as viagens ficam sem mota atribuída.</string>
     <string name="backup_sensitive">Incluir dados sensíveis</string>
     <string name="backup_sensitive_desc">Contacto de emergência, webhooks da garagem e os respetivos tokens, as respostas e as mensagens rápidas que escreveste, com que começa o teu leitor, e o nome e o endereço Bluetooth da mota de cada viagem. Vale para uma só cópia.</string>
     <string name="backup_sensitive_warning">O ficheiro não está cifrado. Quem o obtiver pode ler o número de telefone e as tuas frases, identificar a tua mota e usar os webhooks, que talvez abram a tua garagem.</string>

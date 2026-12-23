@@ -126,7 +126,12 @@ fun RidingModeScreen(
 
                             is RidingStage.DashKeepsScreen -> Notice(
                                 title = R.string.riding_dash_screen_title,
-                                body = if (stage.overdue) R.string.mirror_state_grant_overdue_body else R.string.riding_dash_screen_body,
+                                body = when {
+                                    stage.refused -> R.string.mirror_state_refused_body
+                                    stage.unanswered -> R.string.mirror_state_unanswered_body
+                                    stage.overdue -> R.string.mirror_state_grant_overdue_body
+                                    else -> R.string.riding_dash_screen_body
+                                },
                                 action = R.string.mirror_state_request_handover,
                                 onAction = { onIntent(RidingModeUiIntent.RequestHandover) }
                             )

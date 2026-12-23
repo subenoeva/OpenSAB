@@ -101,18 +101,20 @@ class OutsideInbox {
 
 /**
  * Moves what is in [inbox] to [navigator], so that a rotation keeps it, and shows it once nothing is in
- * the way. The update sheet is not a route: [showUpdate] opens it.
+ * the way. The update sheet is not a route: [showUpdate] opens it, and [hideUpdate]
+ * closes it when a screen is asked for later, which would open under it.
  *
  * [notice] is what the app says without being asked. It is drawn when nobody asked for anything else
  * and what they asked for is no longer in front.
  */
 @Composable
-fun OutsideRequests(navigator: AppNavigator, inbox: OutsideInbox, showUpdate: () -> Unit, notice: @Composable () -> Unit) {
+fun OutsideRequests(navigator: AppNavigator, inbox: OutsideInbox, showUpdate: () -> Unit, hideUpdate: () -> Unit = {}, notice: @Composable () -> Unit) {
     if (inbox.asked != null) SideEffect { inbox.take()?.let(navigator::request) }
     LaunchedEffect(navigator.due) {
         when (navigator.meetDue()) {
             OutsideRequest.Update -> showUpdate()
-            is OutsideRequest.Ride, OutsideRequest.Maintenance, null -> Unit
+            is OutsideRequest.Ride, OutsideRequest.Maintenance -> hideUpdate()
+            null -> Unit
         }
     }
     if (inbox.asked == null && navigator.hasRoomForNotice) notice()

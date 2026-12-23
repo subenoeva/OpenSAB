@@ -71,9 +71,8 @@ class ProjectionMirror {
     }
 
     /**
-     * The cluster did not grant the screen. This one **is** the verdict, so it always clears
-     * [MirrorState.ClusterOwnsScreen.handoverPending] and hands the handover button back to the
-     * rider.
+     * Nobody waits for the request any more, because it was cancelled or its session closed. The button
+     * goes back to the rider with nothing to explain.
      */
     fun clearPendingHandover() {
         _state.update { current ->
@@ -85,9 +84,17 @@ class ProjectionMirror {
         }
     }
 
+    /**
+     * The cluster turned the request down: the button goes back to the rider, with [MirrorState.ClusterOwnsScreen.refused]
+     * to say so. Dropped anywhere else, for the same reason as [publishGrantOverdue].
+     */
     fun publishHandoverDenied() {
-        drawings.value = emptyList()
-        _state.value = MirrorState.ClusterOwnsScreen(handoverPending = false)
+        _state.update { if (it is MirrorState.ClusterOwnsScreen) MirrorState.ClusterOwnsScreen(refused = true) else it }
+    }
+
+    /** As [publishHandoverDenied], for a request nobody answered: what the cluster decided is not known. */
+    fun publishHandoverUnanswered() {
+        _state.update { if (it is MirrorState.ClusterOwnsScreen) MirrorState.ClusterOwnsScreen(unanswered = true) else it }
     }
 
     /**

@@ -7,6 +7,15 @@ plugins {
   alias(libs.plugins.kover)
 }
 
+// Hilt 2.60.1 brings a metadata reader that rejects Kotlin 2.5 classes.
+// Align only the Hilt processors. This must not add a runtime dependency.
+val kotlinMetadata = "org.jetbrains.kotlin:kotlin-metadata-jvm:${libs.versions.kotlin.get()}"
+configurations.configureEach {
+    if (name.startsWith("hiltAnnotationProcessor")) {
+        resolutionStrategy.force(kotlinMetadata)
+    }
+}
+
 android {
     namespace = "com.opensab.app"
     defaultConfig {

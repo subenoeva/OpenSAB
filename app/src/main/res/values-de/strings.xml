@@ -1207,6 +1207,9 @@
     <string name="settings_safety_location_off">Der Standort des Handys ist ausgeschaltet. Die SMS würde den Unfallort nicht enthalten.</string>
     <string name="settings_safety_location_approximate">Mit dem ungefähren Standort kann der Punkt mehr als einen Kilometer vom Unfallort entfernt sein.</string>
     <string name="settings_safety_turn_on_location">Standort einschalten</string>
+    <string name="settings_safety_battery_title">Android könnte die Unfallerkennung beenden</string>
+    <string name="settings_safety_battery_desc">Die Akkunutzung von OpenSAB ist eingeschränkt. Android kann die App während der Fahrt schließen, und dann würde bei einem Unfall niemand benachrichtigt.</string>
+    <string name="settings_safety_battery_action">Einschränkung aufheben</string>
     <string name="settings_safety_test_no_contact">Test nicht gestartet: Trag zuerst das Telefon des Notfallkontakts ein.</string>
     <string name="settings_safety_test_no_sms">Test nicht gestartet: Erlaube OpenSAB zuerst, SMS zu senden.</string>
     <string name="settings_safety_cancel_retry">SMS fehlgeschlagen. Nicht mehr versuchen</string>

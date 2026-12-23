@@ -501,6 +501,7 @@ class SettingsViewModel @Inject constructor(
                 ),
                 smsAllowed = isGranted(PermissionId.SEND_SMS),
                 answeringBlocked = permissionStatusReader.isAnsweringBlocked(permissionEntries),
+                batteryRestricted = !isGranted(PermissionId.BATTERY_UNRESTRICTED),
                 sosLocationGaps = sosLocationGaps(
                     hasPrecise = isGranted(PermissionId.LOCATION_RIDES),
                     hasApproximate = isGranted(PermissionId.LOCATION_WEATHER),

@@ -151,6 +151,7 @@ class SessionParticipantsTest {
                 positionSource = { kotlinx.coroutines.flow.emptyFlow() },
             ),
             garageExecutionGate = com.opensab.cluster.garage.garageGate(),
+            notificationListenerLink = com.opensab.app.source.music.NotificationListenerLink({ false }, {}, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { 0L },
         )
 
         return Composition(participants, translators.map { it.name })
@@ -162,7 +163,7 @@ class SessionParticipantsTest {
         val participants = composition.participants
         assertEquals(
             listOf(
-                "garage-actions", "engine", "music", "auto-resume", "auto-pause", "navigation", "call", "weather", "message", "local-ai", "indicators",
+                "garage-actions", "engine", "notification-listener", "music", "auto-resume", "auto-pause", "navigation", "call", "weather", "message", "local-ai", "indicators",
                 "known-vehicle", "crash-detection", "garage", "ride"
             ),
             participants.map { it.name }

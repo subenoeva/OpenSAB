@@ -62,6 +62,9 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
     lateinit var phoneCalls: AndroidPhoneCalls
 
     @Inject
+    lateinit var link: NotificationListenerLink
+
+    @Inject
     @InterceptGpsNotifications
     lateinit var interceptGps: StateFlow<Boolean>
 
@@ -92,6 +95,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        link.onConnected(this)
         callBus.shade = shade
         try {
             val active = activeNotifications.orEmpty().associateBy { it.key }
@@ -106,6 +110,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
         Log.w("Notification listener disconnected: media, navigation, message and call access lost")
         if (callBus.shade === shade) callBus.shade = null
         dispatcher.onListenerDisconnected()
+        link.onDisconnected(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

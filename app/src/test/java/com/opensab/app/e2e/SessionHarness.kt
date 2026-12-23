@@ -461,6 +461,7 @@ class SessionHarness(
         rideRecorder = rideRecorder,
         rideSink = rideStore,
         localBackup = idleLocalBackup(),
+        notificationListenerLink = com.opensab.app.source.music.NotificationListenerLink({ false }, {}, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { 0L },
         crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
             controller = crashAlertController,
             settings = settings.settingsFlow.map { it.safety }.distinctUntilChanged(),

@@ -997,6 +997,23 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theBatteryLimitIsReadWithTheRestAndStopsNothing() = runTest {
+        val permissions = FakePermissionStatusReader(statuses = mapOf(PermissionId.SEND_SMS to PermissionStatus.GRANTED))
+        val viewModel = createViewModel(
+            settingsRepository = FakeSettingsRepository(settingsWithContact),
+            permissionStatusReader = permissions,
+        )
+        runCurrent()
+        assertTrue(viewModel.uiState.value.batteryRestricted)
+        assertEquals(emptyList<com.opensab.domain.safety.SosProblem>(), viewModel.uiState.value.sosProblems)
+
+        permissions.statuses += mapOf(PermissionId.BATTERY_UNRESTRICTED to PermissionStatus.GRANTED)
+        viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.batteryRestricted)
+    }
+
+    @Test
     fun answeringIsBlockedUntilTheRiderAllowsIt() = runTest {
         val permissions = FakePermissionStatusReader(
             statuses = mapOf(

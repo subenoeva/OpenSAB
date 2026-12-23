@@ -1225,6 +1225,9 @@
     <string name="settings_safety_location_off">The phone\'s location is off. The SMS would not include the place of the crash.</string>
     <string name="settings_safety_location_approximate">With approximate location, the point can be more than a kilometre away from the crash.</string>
     <string name="settings_safety_turn_on_location">Turn on location</string>
+    <string name="settings_safety_battery_title">Android could stop crash detection</string>
+    <string name="settings_safety_battery_desc">OpenSAB\'s battery use is restricted. Android can close the app during a ride, and then a crash would alert nobody.</string>
+    <string name="settings_safety_battery_action">Remove the restriction</string>
     <string name="settings_safety_test_no_contact">Test not started: add an emergency phone number first.</string>
     <string name="settings_safety_test_no_sms">Test not started: allow OpenSAB to send SMS first.</string>
     <string name="settings_safety_cancel_retry">The SMS failed. Stop trying</string>

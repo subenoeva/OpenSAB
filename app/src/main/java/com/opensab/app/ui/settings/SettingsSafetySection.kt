@@ -88,6 +88,17 @@ internal fun SafetySection(
         )
     }
 
+    // Last: what is above keeps the SOS from being sent or from saying where.
+    if (safety.enabled && state.batteryRestricted) {
+        Spacer(Modifier.height(12.dp))
+        PermissionNotice(
+            title = stringResource(R.string.settings_safety_battery_title),
+            body = stringResource(R.string.settings_safety_battery_desc),
+            action = stringResource(R.string.settings_safety_battery_action),
+            onAction = { ask(PermissionId.BATTERY_UNRESTRICTED) },
+        )
+    }
+
     Spacer(Modifier.height(12.dp))
 
     SettingsCategory(

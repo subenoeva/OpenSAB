@@ -94,6 +94,14 @@ Tried it on your bike? A quick [compatibility report](../../issues/new/choose) h
 2. Tap the downloaded `.apk` to install OpenSAB (Android will ask you to allow installing apps from your browser or file manager once).
 3. Open the app, grant only the permissions you want and pair your bike. Step-by-step guides with screenshots: [Installing](../../wiki/Installing) and [Pairing Your Bike](../../wiki/Pairing-Your-Bike).
 
+**Is a permission greyed out, or does Android say "App was denied access" or "Restricted setting"?** Android restricts some permissions in apps installed from an `.apk`: notification access since Android 13, and also SMS (used by the crash SOS) and display over other apps since Android 15. To unlock them:
+
+1. Try to turn the permission on once. The menu in the next step only appears after that.
+2. Open Android's **Settings › Apps › OpenSAB**, tap **⋮** at the top right and then **Allow restricted settings**.
+3. Go back to OpenSAB and grant the permission again.
+
+You only need to do this once: updates keep it unlocked. Uninstalling the app brings the restriction back.
+
 Once installed, OpenSAB checks for new official releases automatically when you open the app (never while connected to the motorcycle) and installs verified updates directly from **Settings › App updates**.
 
 ---

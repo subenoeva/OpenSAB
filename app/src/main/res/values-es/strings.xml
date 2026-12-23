@@ -66,6 +66,11 @@
     <string name="permission_send_sms_title">Enviar SMS</string>
     <string name="permission_send_sms_desc">Para redactar y enviar mensajes desde el manillar. Sin él, el menú de redacción de mensajes permanece cerrado.</string>
 
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Abrir información de la app</string>
+    <string name="permission_help_app_info">Sigue sin permitirse. Si Android ya no pregunta, abre la información de la app, entra en Permisos y permítelo ahí.</string>
+    <string name="permission_help_restricted">Si sale apagado o Android dice que se ha denegado el acceso, es porque OpenSAB se instaló desde un archivo. Para desbloquearlo:\n\n1. En la información de la app, pulsa ⋮ y luego «Permitir ajustes restringidos». Si no aparece ⋮, pulsa antes la opción apagada y vuelve atrás.\n\n2. Vuelve a OpenSAB e inténtalo de nuevo.</string>
+
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Permisos</string>
     <string name="settings_permissions_summary">%1$d de %2$d concedidos · toca para revisarlos</string>

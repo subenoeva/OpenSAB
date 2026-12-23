@@ -520,8 +520,6 @@
     <string name="riding_call_ringing">Incoming call</string>
     <string name="riding_call_active">On a call</string>
     <string name="riding_call_ended">Call ended</string>
-    <string name="riding_cancel_sos">Cancel SOS</string>
-    <string name="riding_cancel_test">Cancel test</string>
     <string name="riding_garage_handlebar">To open it, confirm on the handlebar</string>
     <string name="riding_back_to_phone">Back to phone</string>
     <string name="riding_hold_reject">Hold to reject</string>
@@ -1202,6 +1200,10 @@
     <string name="crash_alert_countdown">Emergency SMS in %ds. Cancel if you are OK.</string>
     <string name="crash_alert_countdown_test">Test: ends in %ds and sends no SMS.</string>
     <string name="crash_alert_cancel">Cancel</string>
+    <string name="crash_alert_cancel_sos">Cancel SOS</string>
+    <string name="crash_alert_cancel_test">Cancel test</string>
+    <string name="crash_alert_dismiss">Close</string>
+    <string name="crash_alert_handlebar">You can also cancel with any handlebar button.</string>
     <string name="crash_alert_sending">Sending the emergency SMS…</string>
     <string name="crash_alert_sent">Emergency SMS sent.</string>
     <string name="crash_alert_sent_test">Test finished. No SMS was sent.</string>

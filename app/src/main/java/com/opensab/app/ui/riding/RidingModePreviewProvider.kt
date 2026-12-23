@@ -10,9 +10,6 @@ import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
-import com.opensab.cluster.safety.AlertRunId
-import com.opensab.cluster.safety.AlertSnapshot
-import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.weather.WeatherConditionType
@@ -20,7 +17,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 
-/** Every state without a page, one page of each template, and the crash alert. */
+/** Every state without a page and one page of each template. */
 class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
 
     override val values: Sequence<RidingModeUiState> = sequenceOf(
@@ -75,13 +72,7 @@ class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
             MirrorContent.Volume(55, muted = false),
             back
         )
-    ).map { RidingModeUiState(it) } + sequenceOf(
-        CrashAlertState.Countdown(12),
-        CrashAlertState.Countdown(12, isSimulation = true),
-        CrashAlertState.SosSending,
-        CrashAlertState.SosRetryPending,
-        CrashAlertState.SosUnconfirmed
-    ).map { RidingModeUiState(RidingStage.Disconnected, AlertSnapshot(AlertRunId("preview"), it)) }
+    ).map { RidingModeUiState(it) }
 
     private companion object {
 

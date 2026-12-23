@@ -51,7 +51,6 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.opensab.app.BuildConfig
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.ClusterBadge
@@ -61,6 +60,7 @@ import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.signalGreen
 import com.opensab.app.ui.common.toCardUi
 import com.opensab.app.ui.dashboard.mirror.ClusterMirrorCard
+import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
@@ -74,8 +74,7 @@ fun DashboardLiveScreen(
     rideChip: @Composable () -> Unit = {},
     /** Self-updater banner, never shown while actively connected to the motorcycle. */
     updateBanner: @Composable () -> Unit = {},
-    /** Riding mode has not been tried on a motorcycle yet, so only debug builds lead to it. */
-    offersRidingMode: Boolean = BuildConfig.DEBUG,
+    offersRidingMode: Boolean = RidingModeAccess.isOffered,
 ) {
     val connectedVehicle = state.activeVehicle
     val unknownValue = stringResource(R.string.value_not_available)
@@ -145,9 +144,8 @@ fun DashboardLiveScreen(
                     }
                 }
 
-                // The rider is normally sent back to the scan screen the moment the link drops,
-                // but that navigation only lands while the screen is STARTED: coming back to a
-                // backgrounded app shows the dashboard mid-reconnect, and it has to say so.
+                // The scan takes this place the moment the link drops. On its way out this screen
+                // must not look connected.
                 SessionProgressBanner(state.sessionState)
 
                 if (state.sessionState !is SabSessionState.Connected) {
@@ -182,6 +180,7 @@ fun DashboardLiveScreen(
                         }
                     },
                     onCancelAlert = { runId -> onIntent(DashboardUiIntent.CancelCrashAlert(runId)) },
+                    onDismissAlert = { runId -> onIntent(DashboardUiIntent.DismissCrashAlert(runId)) },
                     onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) }
                 )
 

@@ -60,6 +60,9 @@ sealed interface MirrorPurpose {
     /** Stops a crash alert. The phone does it through the alert's own controller. */
     data object CancelCrash : MirrorPurpose
 
+    /** Puts away the outcome of a crash alert that is over. It cannot cancel one. */
+    data object DismissCrash : MirrorPurpose
+
     /** Opens a door or fires a webhook. [reference] is the offer on screen, null while there is none. */
     data class TriggerGarage(val reference: GarageReference?) : MirrorPurpose
 }

@@ -41,13 +41,8 @@ class DashboardViewModel @Inject constructor(
     init {
         refreshPermissions()
 
-        // Deliberately NOT whileSubscribed(): this observer navigates back to the scan screen when
-        // the link dies on its own. Stopping it while nothing is subscribed would strand the rider
-        // on a dashboard that is no longer talking to anything.
         viewModelScope.launch {
-            var wasConnected = false
             sabSessions.state.collect { session ->
-                val connected = session is SabSessionState.Connected
                 updateState {
                     copy(
                         sessionState = session,
@@ -57,12 +52,6 @@ class DashboardViewModel @Inject constructor(
                             ?: activeVehicle
                     )
                 }
-                // Covers the rider disconnecting and the link dying on its own alike, so the
-                // Disconnect intent does not have to emit the event itself.
-                if (wasConnected && !connected) {
-                    sendEvent(DashboardUiEvent.NavigateToScan)
-                }
-                wasConnected = connected
             }
         }
 
@@ -73,8 +62,6 @@ class DashboardViewModel @Inject constructor(
             }
         }
 
-        // Unlike the session observer, this one only paints and navigates nowhere, so there is no
-        // point in it running with the screen in the background.
         viewModelScope.launch {
             projectionMirror.state.whileSubscribed().collect { mirror ->
                 updateState { copy(mirrorState = mirror) }
@@ -84,8 +71,11 @@ class DashboardViewModel @Inject constructor(
 
     /** Straight to the alert: a pending handover or a cluster that took its screen back cannot stop it. */
     override fun handleAtOnce(intent: DashboardUiIntent): Boolean {
-        if (intent !is DashboardUiIntent.CancelCrashAlert) return false
-        crashAlertController.cancelIfCurrent(intent.runId)
+        when (intent) {
+            is DashboardUiIntent.CancelCrashAlert -> crashAlertController.cancelIfCurrent(intent.runId)
+            is DashboardUiIntent.DismissCrashAlert -> crashAlertController.dismissIfCurrent(intent.runId)
+            else -> return false
+        }
         return true
     }
 
@@ -109,7 +99,8 @@ class DashboardViewModel @Inject constructor(
                     Timber.w(error, "Mirror press %s was refused", intent.functionId)
                 }
             }
-            is DashboardUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
+            is DashboardUiIntent.CancelCrashAlert,
+            is DashboardUiIntent.DismissCrashAlert -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> {
                 Timber.i("Rider asked the cluster to hand the screen over")
                 handoverCoordinator.requestClusterHandover().onFailure { error ->

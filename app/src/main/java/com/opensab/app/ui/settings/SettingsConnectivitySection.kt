@@ -2,7 +2,6 @@ package com.opensab.app.ui.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.Tunable
 
@@ -51,6 +51,7 @@ internal fun ResetSessionKeysDialog(
 ) {
     AlertDialog(
         onDismissRequest = { onDismiss() },
+        destructive = true,
         title = { Text(stringResource(R.string.dialog_reset_keys_title)) },
         text = { Text(stringResource(R.string.dialog_reset_keys_desc)) },
         confirmButton = {

@@ -598,10 +598,12 @@ class BaseStateManager(
      * The handlebar is about the last one the cluster had accepted, even with another coming in.
      *
      * With no call on the cluster there is nothing to mix up, so the one coming in answers to the first
-     * press, whether or not the cluster has accepted its frame.
+     * press, whether or not the cluster has accepted its frame. If what the cluster showed is forgotten,
+     * there may have been one, and the press is for nobody.
      */
     private fun callShownFor(press: HandlebarEvent.ButtonPressed): CallInfo? {
         press.renderToken?.let { return callsDrawn.drawnAs(it) }
+        if (callsOnCluster.isForgotten(press.pressedAt)) return null
         return callsOnCluster.at(press.pressedAt) ?: callsDrawn.at(press.pressedAt)
     }
 

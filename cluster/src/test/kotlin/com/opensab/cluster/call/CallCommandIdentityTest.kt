@@ -111,7 +111,16 @@ class CallCommandIdentityTest {
             manager.start(test.backgroundScope)
             engine.start(input, test.backgroundScope)
             test.runCurrent()
+            hasTheScreen()
+        }
+
+        suspend fun hasTheScreen() {
             input.enterMode(DashboardMode.SAB_MODE)
+            test.runCurrent()
+        }
+
+        suspend fun losesTheScreen() {
+            input.enterMode(DashboardMode.HU_MODE)
             test.runCurrent()
         }
 
@@ -290,6 +299,46 @@ class CallCommandIdentityTest {
             Case("two come in", FunctionId.BACK, "hang up $ANA", "hang up $ANA", { rings(LUIS); pass(50); rings(MARTA); pass(50) }) { anaIsOnTheLine() },
             Case("Ana ends too", FunctionId.BACK, null, null, { rings(LUIS); pass(50); ends(ANA); pass(50) }) { anaIsOnTheLine() },
             Case("nobody was there", FunctionId.BACK, null, null, { rings(LUIS); pass(50) }) {}
+        )
+    }
+
+    /** The cluster takes Luis, and then his name [times] over, faster than the press is dealt with. */
+    private fun Rig.theClusterCatchesUpWithLuis(times: Int) {
+        cluster.answer()
+        pass(30)
+        for (change in 1..times) {
+            val label = if (change == times) LUIS else "$LUIS $change"
+            rings(label, key = LUIS)
+            pass(30)
+            assertEquals(label, cluster.reads)
+        }
+    }
+
+    /** What the cluster showed is forgotten by then, which is not the same as having shown no call. */
+    @Test
+    fun `a press older than what is remembered of the cluster is for nobody`() {
+        val onAnaWithLuisUnseen: suspend Rig.() -> Unit = { anaIsOnTheLine(); andLuisIsNotShown { goSilent() } }
+        check(
+            Case("remembered", FunctionId.BACK, "hang up $ANA", "reject $LUIS", { theClusterCatchesUpWithLuis(6) }, onAnaWithLuisUnseen),
+            Case("remembered", FunctionId.SELECT, null, "answer $LUIS", { theClusterCatchesUpWithLuis(6) }, onAnaWithLuisUnseen),
+            Case("forgotten", FunctionId.BACK, null, "reject $LUIS", { theClusterCatchesUpWithLuis(7) }, onAnaWithLuisUnseen),
+            Case("forgotten", FunctionId.SELECT, null, "answer $LUIS", { theClusterCatchesUpWithLuis(7) }, onAnaWithLuisUnseen)
+        )
+    }
+
+    @Test
+    fun `the one ringing answers to the first press after the screen was lost, whatever was forgotten before`() {
+        val backWithLuisUnseen: suspend Rig.() -> Unit = {
+            anaIsOnTheLine()
+            andLuisIsNotShown { goSilent() }
+            theClusterCatchesUpWithLuis(9)
+            losesTheScreen()
+            cluster.goSilent()
+            hasTheScreen()
+        }
+        check(
+            Case("back", FunctionId.BACK, "reject $LUIS", "reject $LUIS", before = backWithLuisUnseen),
+            Case("back", FunctionId.SELECT, "answer $LUIS", "answer $LUIS", before = backWithLuisUnseen)
         )
     }
 

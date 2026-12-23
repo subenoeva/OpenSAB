@@ -8,8 +8,10 @@ import com.opensab.domain.nav.ArrowBits
 import com.opensab.domain.nav.ArrowMatch
 import com.opensab.domain.nav.ArrowRecognition
 import com.opensab.domain.nav.DefaultNavigationManager
+import com.opensab.domain.nav.IconPixels
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.NavigationAppView
 import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.notifications.ListenedNotification.Companion.EXTRA_CALL_TYPE
 import com.opensab.domain.notifications.ListenedNotification.Companion.EXTRA_SUB_TEXT
@@ -441,6 +443,81 @@ class NotificationDispatcherTest {
         dispatcher.onPosted(osmAnd("Navigation"), drawing(null))
         dispatcher.onPosted(maps(title = "Gira"), drawing(departArrow))
         assertEquals("Gira", collected.instructions.last()?.title)
+    }
+
+    /** Only the notification that guides counts: dismissing another of the same app restarts nothing. */
+    @Test
+    fun removingOsmAndsCopyForWatchesDoesNotLetItTakeOverFromMaps() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head", postTimeMillis = 1000), drawing(null))
+        dispatcher.onPosted(maps().copy(postTimeMillis = 2000), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("190 m • Head", postTimeMillis = 3000), drawing(null))
+
+        dispatcher.onRemoved(osmAnd("190 m • Head", postTimeMillis = 3000, summary = false))
+        dispatcher.onPosted(osmAnd("170 m • Head", postTimeMillis = 4000), drawing(null))
+        assertEquals("com.google.android.apps.maps", collected.instructions.last()?.sourcePackage)
+
+        dispatcher.onRemoved(osmAnd("170 m • Head", postTimeMillis = 4000))
+        dispatcher.onPosted(osmAnd("900 m • Head", postTimeMillis = 5000), drawing(null))
+        assertEquals("a new route does take over", "900 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    private var osmAndTexts = emptyList<Map<String, String>>()
+
+    /** As the phone does it: the texts of the app arrive after its first notification was read. */
+    private fun turningRight(distance: String) = osmAnd("$distance • Turn right").copy(
+        navigationApp = object : NavigationAppView {
+            override val languages get() = osmAndTexts
+            override val offRoute = ""
+            override fun icon(): IconPixels? = null
+        }
+    )
+
+    @Test
+    fun textsThatArriveLateNameTheTurnOnTheCluster() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onPosted(turningRight("180 m"), drawing(null))
+        assertEquals(ManeuverType.UNKNOWN, collected.instructions.last()?.maneuver)
+
+        osmAndTexts = listOf(mapOf("route_tr" to "Turn right"))
+        dispatcher.readAgain("net.osmand.plus")
+
+        assertEquals(ManeuverType.TURN_RIGHT, collected.instructions.last()?.maneuver)
+        assertEquals("180 m", collected.instructions.last()?.distanceFormatted)
+        assertEquals("net.osmand.plus", collected.instructions.last()?.sourcePackage)
+    }
+
+    @Test
+    fun textsThatArriveLateBringBackNoGuidanceThatIsOverNorReplaceAnotherApps() = runTest {
+        val collected = collectAll()
+        osmAndTexts = listOf(mapOf("route_tr" to "Turn right"))
+        fun nothingChanges(why: String) {
+            val before = collected.instructions.toList()
+            dispatcher.readAgain("net.osmand.plus")
+            assertEquals(why, before, collected.instructions)
+        }
+
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onRemoved(turningRight("200 m"))
+        nothingChanges("removed")
+
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onPosted(osmAnd("Navigation"), drawing(null))
+        nothingChanges("paused")
+
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onPosted(maps(), drawing(departArrow))
+        nothingChanges("Maps started after it")
+
+        dispatcher.onRemoved(maps())
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        navigationBus.setAccepting(false)
+        navigationBus.setAccepting(true)
+        nothingChanges("the rider turned it off and on again")
+
+        dispatcher.onListenerDisconnected()
+        nothingChanges("the listener is gone")
     }
 
     @Test

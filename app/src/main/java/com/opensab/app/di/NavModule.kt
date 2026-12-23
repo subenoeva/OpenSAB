@@ -2,6 +2,7 @@ package com.opensab.app.di
 
 import android.content.Context
 import androidx.core.net.toUri
+import com.opensab.app.source.nav.AndroidAppTextSource
 import com.opensab.app.source.nav.AndroidDeviceUnlockSource
 import com.opensab.app.source.nav.AndroidNavigationLauncher
 import com.opensab.app.source.nav.MapsArrowCatalog
@@ -28,6 +29,8 @@ import java.io.IOException
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -61,7 +64,11 @@ object NavModule {
     @Provides
     @Singleton
     fun provideNavigationAppTexts(@ApplicationContext context: Context): NavigationAppTexts =
-        NavigationAppTexts(context)
+        NavigationAppTexts(
+            source = AndroidAppTextSource(context),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            readOn = Dispatchers.IO
+        )
 
     /** The GPX follower: it shares the ride log's receiver and its conditions, and asks for its own fixes. */
     @Provides

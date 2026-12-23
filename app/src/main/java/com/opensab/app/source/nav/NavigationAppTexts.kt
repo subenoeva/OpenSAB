@@ -1,73 +1,77 @@
 package com.opensab.app.source.nav
 
-import android.content.Context
-import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.content.res.Resources
-import android.os.LocaleList
-import androidx.core.content.pm.PackageInfoCompat
-import com.opensab.domain.nav.NavigationReaders
 import com.opensab.logging.Log
-import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Where the texts of an installed app come from: Android in production. */
+interface AppTextSource {
+
+    /** Changes when the texts have to be read again; `null` if the app is not there. */
+    fun edition(packageName: String): Any?
+
+    /** Every language of the app, the phone's first. Slow, and it may throw. */
+    fun read(packageName: String): List<Map<String, String>>
+}
 
 /**
  * The texts of each installed navigation app that its reader compares with, in every language the
  * app is translated to: the rider may have set it to another than the phone's.
  *
- * **Owner of the text tables**: a language is read the first time it is asked for, and all of them
- * again when the app's version or the phone's languages change. Called only from the notification
- * listener's main thread.
+ * They are read away from the main thread, so the first notification finds none: [languages] is empty
+ * until they are there, and stays so if they cannot be read.
+ *
+ * **Owner of [byPackage]**, touched only from the main thread, which is also where [scope] runs.
  */
-class NavigationAppTexts(private val context: Context) {
-
-    private class Texts(val version: Long, val phone: LocaleList, val languages: Sequence<Map<String, String>>)
+class NavigationAppTexts(
+    private val source: AppTextSource,
+    private val scope: CoroutineScope,
+    private val readOn: CoroutineDispatcher
+) {
+    private class Texts(val edition: Any) {
+        var languages: List<Map<String, String>> = emptyList()
+        var whenReady: (() -> Unit)? = null
+        var ready = false
+    }
 
     private val byPackage = mutableMapOf<String, Texts>()
 
-    fun languages(packageName: String): Sequence<Map<String, String>> {
-        val names = NavigationReaders.readerFor(packageName)?.stringNames.orEmpty()
-        if (names.isEmpty()) return emptySequence()
-        return try {
-            val version = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(packageName, 0))
-            val phone = Resources.getSystem().configuration.locales
-            val known = byPackage[packageName]?.takeIf { it.version == version && it.phone == phone }
-                ?: Texts(version, phone, read(packageName, names, phone)).also { byPackage[packageName] = it }
-            known.languages
-        } catch (_: PackageManager.NameNotFoundException) {
-            byPackage.remove(packageName)
-            emptySequence()
-        }
-    }
-
-    private fun read(packageName: String, names: Set<String>, phone: LocaleList): Sequence<Map<String, String>> {
-        val app = context.createPackageContext(packageName, 0)
-        val ids = names.mapNotNull { name ->
-            @Suppress("DiscouragedApi")
-            app.resources.getIdentifier(name, "string", packageName).takeIf { it != 0 }?.let { name to it }
-        }
-        if (ids.size < names.size) Log.w("%s texts: only %d of %d found", packageName, ids.size, names.size)
-        val translated = app.assets.locales.filter { it.isNotEmpty() }.map(Locale::forLanguageTag)
-        val locales = (List(phone.size()) { phone[it] } + translated).distinct()
-        return locales.asSequence().map { locale ->
-            val configuration = Configuration(app.resources.configuration).apply { setLocales(LocaleList(locale)) }
-            val resources = app.createConfigurationContext(configuration).resources
-            ids.associate { (name, id) -> name to resources.getString(id) }
-        }.remembered()
-    }
-}
-
-/** This sequence worked out once, as far as anyone has read it. Not thread-safe. */
-internal fun <T> Sequence<T>.remembered(): Sequence<T> {
-    val source = iterator()
-    val known = mutableListOf<T>()
-    return Sequence {
-        object : Iterator<T> {
-            private var next = 0
-            override fun hasNext(): Boolean = next < known.size || source.hasNext()
-            override fun next(): T {
-                if (next == known.size) known += source.next()
-                return known[next++]
+    /** @param whenReady called once if they are still being read; only the last one asking is told. */
+    fun languages(packageName: String, whenReady: () -> Unit): List<Map<String, String>> {
+        val edition = try {
+            source.edition(packageName)
+        } catch (e: Exception) {
+            Log.w(e, "%s texts: the app could not be asked for", packageName)
+            null
+        } ?: return emptyList()
+        val texts = byPackage[packageName]?.takeIf { it.edition == edition }
+            ?: Texts(edition).also {
+                byPackage[packageName] = it
+                read(packageName, it)
             }
+        if (!texts.ready) texts.whenReady = whenReady
+        return texts.languages
+    }
+
+    private fun read(packageName: String, texts: Texts) {
+        scope.launch {
+            val languages = try {
+                withContext(readOn) { source.read(packageName) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(e, "%s texts could not be read, its turns will not be named", packageName)
+                emptyList()
+            }
+            texts.languages = languages
+            texts.ready = true
+            val told = texts.whenReady
+            texts.whenReady = null
+            // Read again meanwhile, after an update of the app: that reading tells.
+            if (byPackage[packageName] === texts && languages.isNotEmpty()) told?.invoke()
         }
     }
 }

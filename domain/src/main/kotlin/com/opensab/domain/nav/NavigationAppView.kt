@@ -15,9 +15,10 @@ interface NavigationAppView {
 
     /**
      * The app's own texts named in [NavigationReader.stringNames], by name: one map for each
-     * language it is translated to, the phone's first.
+     * language it is translated to, the phone's first. Empty until they have been read, or if they
+     * cannot be; when they arrive, what the app is guiding is read again.
      */
-    val languages: Sequence<Map<String, String>>
+    val languages: List<Map<String, String>>
 
     /** "Off route", in the language of the cluster. */
     val offRoute: String
@@ -26,7 +27,7 @@ interface NavigationAppView {
     fun icon(): IconPixels?
 
     object None : NavigationAppView {
-        override val languages: Sequence<Map<String, String>> = emptySequence()
+        override val languages: List<Map<String, String>> = emptyList()
         override val offRoute: String = ""
         override fun icon(): IconPixels? = null
     }

@@ -42,7 +42,6 @@ class OsmAndReaderTest {
             "Turn slightly right and go" to ManeuverType.TURN_SLIGHT_RIGHT,
             "Turn right and go" to ManeuverType.TURN_RIGHT,
             "Turn sharply right and go" to ManeuverType.TURN_SHARP_RIGHT,
-            "Make U-turn and go" to ManeuverType.UTURN,
             "Keep left and go" to ManeuverType.FORK_LEFT,
             "Keep right and go" to ManeuverType.FORK_RIGHT
         ).forEach { (phrase, maneuver) ->
@@ -75,7 +74,7 @@ class OsmAndReaderTest {
     /** The cluster has no figure for "the second exit": OsmAnd's sentence carries the number. */
     @Test
     fun aRoundaboutKeepsItsExitNumberInFrontOfTheStreet() {
-        val read = read("200 m • Toma la 2ª salida y continúa", "Toma la 2ª salida y continúa Calle Mayor 80 m\n$SUMMARY")!!
+        val read = read("200 m • Toma la 2ª salida y continúa", "Toma la 2ª salida y continúa Calle Mayor 80 m\n$SUMMARY", longWayRound(YELLOW))!!
 
         assertEquals(ManeuverType.ROUNDABOUT, read.maneuver)
         assertEquals("Toma la 2ª salida y continúa Calle Mayor", read.streetName)
@@ -88,16 +87,16 @@ class OsmAndReaderTest {
         val read = read("200 m • 向左急轉後直行", "向左急轉後直行 中山路 80 m\n$SUMMARY")!!
 
         assertEquals(ManeuverType.UNKNOWN, read.maneuver)
-        assertEquals("中山路", read.streetName)
+        assertEquals("向左急轉後直行 中山路", read.streetName)
     }
 
     @Test
-    fun anUnknownTurnStillShowsDistanceAndStreet() {
+    fun anUnknownTurnShowsDistanceAndItsWholeSentence() {
         val read = read("200 m • Fly over", "Fly over Main Street 80 m\n$SUMMARY")!!
 
         assertEquals(ManeuverType.UNKNOWN, read.maneuver)
         assertEquals("200 m", read.distanceFormatted)
-        assertEquals("Main Street", read.streetName)
+        assertEquals("Fly over Main Street", read.streetName)
         assertEquals("Fly over", read.title)
     }
 
@@ -174,23 +173,31 @@ class OsmAndReaderTest {
         assertEquals(NavigationPresence.NOTHING_NEW, OsmAndReader.presence(notification("200 m • Head", SUMMARY, summary = false)))
     }
 
-    /**
-     * Drawings captured from OsmAnd 5.5.4, in Andorra and in Malta, a character for every third
-     * pixel: `A` is the arrow, `o` the rest of the ring and `x` their black outline.
-     */
     @Test
     fun theDrawingTellsTheSideTheTextDoesNot() {
-        fun drawn(phrase: String, drawing: String?) =
-            read("200 m • $phrase", SUMMARY, icon = drawing?.let(::capture))!!.maneuver
+        for (road in listOf(YELLOW, GREEN, GREY)) {
+            assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 1 exit and go", shortWayRound(road)))
+            assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 1 exit and go", shortWayRound(road).mirrored()))
+            assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 3 exit and go", longWayRound(road)))
+            assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 3 exit and go", longWayRound(road).mirrored()))
+            assertEquals(ManeuverType.UTURN, drawn("Make U-turn and go", backToTheLeft(road)))
+            assertEquals(ManeuverType.UTURN_RIGHT, drawn("Make U-turn and go", backToTheLeft(road).mirrored()))
+        }
+    }
 
-        assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 1 exit and go", "roundabout-exit-1-right-hand"))
-        assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 3 exit and go", "roundabout-exit-3-right-hand"))
-        assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 2 exit and go", "roundabout-exit-2-left-hand"))
-        assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 3 exit and go", "roundabout-exit-3-left-hand"))
-        assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 2 exit and go", null))
-        assertEquals(ManeuverType.UTURN, drawn("Make U-turn and go", "u-turn-right-hand"))
-        assertEquals(ManeuverType.UTURN_RIGHT, drawn("Make U-turn and go", "u-turn-left-hand"))
-        assertEquals(ManeuverType.UTURN, drawn("Make U-turn and go", null))
+    /** A side made up would send the rider the wrong way round: the sentence is what is left. */
+    @Test
+    fun withNoSideInTheDrawingNoTurnIsNamedAndTheSentenceStays() {
+        val unknownColor = 0xFF3366CC.toInt()
+        for (icon in listOf(null, IconPixels(8, 8, IntArray(64)), longWayRound(unknownColor), backToTheLeft(unknownColor))) {
+            val exit = read("200 m • Take 2 exit and go", "Take 2 exit and go Main Street 80 m\n$SUMMARY", icon)!!
+            assertEquals(ManeuverType.UNKNOWN, exit.maneuver)
+            assertEquals("Take 2 exit and go Main Street", exit.streetName)
+
+            val back = read("200 m • Make U-turn and go", "Make U-turn and go Main Street 80 m\n$SUMMARY", icon)!!
+            assertEquals(ManeuverType.UNKNOWN, back.maneuver)
+            assertEquals("Make U-turn and go Main Street", back.streetName)
+        }
     }
 
     @Test
@@ -200,11 +207,48 @@ class OsmAndReaderTest {
         }
     }
 
-    private fun capture(name: String): IconPixels {
-        val rows = javaClass.getResource("/osmand/$name.txt")!!.readText().lines().filter { it.isNotEmpty() }
-        val colors = mapOf('.' to 0, 'A' to 0xFFFADE23.toInt(), 'o' to 0xFFD9D9D9.toInt(), 'x' to 0xFF000000.toInt())
-        return IconPixels(rows[0].length, rows.size, rows.joinToString("").map(colors::getValue).toIntArray())
+    private fun drawn(phrase: String, icon: IconPixels) = read("200 m • $phrase", SUMMARY, icon)!!.maneuver
+
+    /** A square ring with the road in from below, out by the right without going round. */
+    private fun shortWayRound(road: Int) = figure {
+        ring()
+        fill(18..21, 28..39, road)
+        fill(18..29, 26..29, road)
+        fill(26..37, 18..21, road)
+        fill(26..29, 18..29, road)
     }
+
+    /** The same ring, up the right side, over the top and out by the left. */
+    private fun longWayRound(road: Int) = figure {
+        ring()
+        fill(18..21, 28..39, road)
+        fill(18..29, 26..29, road)
+        fill(26..29, 10..29, road)
+        fill(10..29, 10..13, road)
+        fill(2..13, 10..13, road)
+    }
+
+    /** Up the right, across, and down the left into a block wider than the road. */
+    private fun backToTheLeft(road: Int) = figure {
+        fill(28..31, 4..35, road)
+        fill(8..31, 4..7, road)
+        fill(8..11, 4..25, road)
+        fill(3..16, 25..32, road)
+    }
+
+    private class Figure {
+        val argb = IntArray(SIDE * SIDE)
+        fun fill(xs: IntRange, ys: IntRange, color: Int) = ys.forEach { y -> xs.forEach { x -> argb[y * SIDE + x] = color } }
+        fun ring() {
+            fill(10..29, 10..29, RING)
+            fill(14..25, 14..25, 0)
+        }
+    }
+
+    private fun figure(draw: Figure.() -> Unit) = IconPixels(SIDE, SIDE, Figure().apply(draw).argb)
+
+    private fun IconPixels.mirrored() =
+        IconPixels(width, height, IntArray(argb.size) { argb[it / width * width + width - 1 - it % width] })
 
     private fun read(title: String, text: String, icon: IconPixels? = null) =
         OsmAndReader.read(notification(title, text, icon = icon))
@@ -224,7 +268,7 @@ class OsmAndReaderTest {
             bigText = bigText,
             isGroupSummary = summary,
             app = object : NavigationAppView {
-                override val languages = sequenceOf(english, spanish, arabic, taiwanese)
+                override val languages = listOf(english, spanish, arabic, taiwanese)
                 override val offRoute = "Off route"
                 override fun icon() = icon
             }
@@ -234,6 +278,11 @@ class OsmAndReaderTest {
         mapOf("m" to "m", "km" to "km", "mile" to "mi", "foot" to "ft", "yard" to "yd", "nm" to "nmi") + texts
 
     private companion object {
+        const val SIDE = 40
+        const val RING = 0xFFD9D9D9.toInt()
+        const val YELLOW = 0xFFFADE23.toInt()
+        const val GREEN = 0xFF2EFF00.toInt()
+        const val GREY = 0xFFC0C0C0.toInt()
         const val SUMMARY = "12 km • 15 min • 14:32 • 42 km/h"
     }
 }

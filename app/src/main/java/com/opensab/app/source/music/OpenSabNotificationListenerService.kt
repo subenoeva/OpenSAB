@@ -250,7 +250,8 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     /** Asked only by the readers that need it, so a notification of any other app costs nothing here. */
     private inner class ViewOf(private val posted: StatusBarNotification) : NavigationAppView {
-        override val languages: Sequence<Map<String, String>> get() = navigationTexts.languages(posted.packageName)
+        override val languages: List<Map<String, String>>
+            get() = navigationTexts.languages(posted.packageName) { dispatcher.readAgain(posted.packageName) }
         override val offRoute: String get() = getString(R.string.gpx_route_off)
         override fun icon(): IconPixels? = posted.drawIcon(arrowCatalog::pixelsOf)
     }

@@ -20,6 +20,7 @@ object OsmAndReader : NavigationReader {
     override val arrowDrawables: Set<String> = emptySet()
 
     private const val ROUNDABOUT_STRING = "route_roundabout_short"
+    private const val U_TURN_STRING = "route_tu"
 
     private val byString: Map<String, ManeuverType> = mapOf(
         "route_head" to STRAIGHT,
@@ -29,7 +30,6 @@ object OsmAndReader : NavigationReader {
         "route_tslr" to TURN_SLIGHT_RIGHT,
         "route_tr" to TURN_RIGHT,
         "route_tshr" to TURN_SHARP_RIGHT,
-        "route_tu" to UTURN,
         "route_kl" to FORK_LEFT,
         "route_kr" to FORK_RIGHT
     )
@@ -43,7 +43,7 @@ object OsmAndReader : NavigationReader {
 
     private val unitStrings = setOf("m", "km", "mile", "foot", "yard", "nm")
 
-    override val stringNames: Set<String> = byString.keys + ROUNDABOUT_STRING + unitStrings
+    override val stringNames: Set<String> = byString.keys + U_TURN_STRING + ROUNDABOUT_STRING + unitStrings
 
     private const val SEPARATOR = " • "
     private const val EXIT = "%1\$d"
@@ -88,22 +88,25 @@ object OsmAndReader : NavigationReader {
         val sentence = lines.first().takeIf { !isLastLeg && SEPARATOR !in it }.orEmpty().withoutNextDistance(language)
         val street = sentence.removePrefix(turn).trim()
 
+        val maneuver = when (name) {
+            ROUNDABOUT_STRING -> notification.bySide({ roundaboutSide() }, left = ROUNDABOUT_CW, right = ROUNDABOUT)
+            U_TURN_STRING -> notification.bySide({ uTurnSide() }, left = UTURN, right = UTURN_RIGHT)
+            else -> (if (isLastLeg) toDestination[name] else null) ?: byString[name] ?: UNKNOWN
+        }
+
         return NavInstruction(
             title = turn,
-            streetName = if (name == ROUNDABOUT_STRING) "$turn $street".trim() else street,
+            // With no figure, or one that lacks the exit number, OsmAnd's own words say the turn.
+            streetName = if (name == ROUNDABOUT_STRING || maneuver == UNKNOWN) "$turn $street".trim() else street,
             distanceFormatted = distance,
-            maneuver = when (name) {
-                ROUNDABOUT_STRING -> if (notification.side { roundaboutSide() } == OsmAndDrawing.Side.LEFT) ROUNDABOUT_CW else ROUNDABOUT
-                "route_tu" -> if (notification.side { uTurnSide() } == OsmAndDrawing.Side.RIGHT) UTURN_RIGHT else UTURN
-                else -> (if (isLastLeg) toDestination[name] else null) ?: byString[name] ?: UNKNOWN
-            },
+            maneuver = maneuver,
             etaFormatted = arrival
         )
     }
 
     /** The turns [turn] is the text of in one [language]: two when its translation tells them apart badly. */
     private fun namesOf(turn: String, language: Map<String, String>): List<String> =
-        byString.keys.filter { language[it]?.trim() == turn } +
+        (byString.keys + U_TURN_STRING).filter { language[it]?.trim() == turn } +
             listOf(ROUNDABOUT_STRING).filter { language[it]?.let { text -> isExit(turn, text.trim()) } == true }
 
     private fun isExit(turn: String, text: String): Boolean {
@@ -120,8 +123,16 @@ object OsmAndReader : NavigationReader {
         return replace(Regex("""(?:^|\s)(?:$NUMBER$GAP(?:$units)|(?:$units)$GAP$NUMBER)\s*$"""), "").trim()
     }
 
-    private fun NavigationNotification.side(read: OsmAndDrawing.() -> OsmAndDrawing.Side?): OsmAndDrawing.Side? =
-        app.icon()?.let { OsmAndDrawing(it).read() }
+    /** [UNKNOWN] when the drawing is missing or does not tell: the other side would be the wrong way round. */
+    private fun NavigationNotification.bySide(
+        sideOf: OsmAndDrawing.() -> OsmAndDrawing.Side?,
+        left: ManeuverType,
+        right: ManeuverType
+    ): ManeuverType = when (app.icon()?.let { OsmAndDrawing(it).sideOf() }) {
+        OsmAndDrawing.Side.LEFT -> left
+        OsmAndDrawing.Side.RIGHT -> right
+        null -> UNKNOWN
+    }
 
     private fun String.unmarked(): String = replace(DIRECTION_MARKS, "")
 }

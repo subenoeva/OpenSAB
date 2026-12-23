@@ -128,10 +128,68 @@ class TranslationsTest {
         val sanitizer = AsciiFoldingTextSanitizer()
         val breaches = problems { name, entry ->
             if (!name.startsWith("cluster_") && name !in setOf(QUICK_REPLIES, QUICK_MESSAGES)) return@problems null
-            entry.texts.values.firstOrNull { '?' !in it && '?' in sanitizer.toAscii(unescape(it)) }
+            entry.texts.values.firstOrNull { text -> sanitizer.toAscii(unescape(text)).count { it == '?' } != text.count { it == '?' } }
         }
         assertEquals(emptyList<String>(), breaches)
     }
+
+    /**
+     * Read at a glance after a fall, in all six languages. The dash photographed cuts a line, with an
+     * ellipsis, after the width of some eleven digits.
+     */
+    @Test
+    fun theCrashAlertFitsAndIsTranslatedInEveryLanguage() {
+        val names = base.keys.filter { it.startsWith("cluster_crash_") }
+        assertEquals(8, names.size)
+
+        val problems = inEveryLanguage { dir, line ->
+            names.mapNotNull { name ->
+                val text = line(name)
+                when {
+                    text.length > 11 -> "$dir/$name has ${text.length} characters"
+                    text != text.trim() || '\u00A0' in text -> "$dir/$name has a space the panel may not have"
+                    dir != "values" && name in setOf("cluster_crash_title", "cluster_crash_cancel") &&
+                        text == unescape(base.getValue(name).texts.values.single()) -> "$dir/$name is in English"
+                    else -> null
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), problems)
+        assertEquals(5, translations.size)
+    }
+
+    /** Whether the SOS left is told by the first letters, so a panel that cuts sooner than that one still tells it. */
+    @Test
+    fun howTheSosEndedIsNeverMistakenEvenCutShort() {
+        val problems = inEveryLanguage { dir, line ->
+            val outcomes = listOf("sending", "sent", "failed", "unconfirmed").map { line("cluster_crash_$it") }
+            listOfNotNull(
+                "$dir: $outcomes".takeIf { outcomes.map { it.take(6) }.toSet().size < outcomes.size },
+                "$dir: a test reads as a real one".takeIf { line("cluster_crash_test") == "OK" },
+            )
+        }
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    /** The lines of the garage prompt. "Door" goes last in most languages and is what must not be cut. */
+    @Test
+    fun theGaragePromptFitsInEveryLanguage() {
+        val limits = mapOf(
+            "cluster_garage_open" to 11,
+            "cluster_garage_done" to 11,
+            "cluster_garage_failed" to 11,
+            "cluster_garage_uncertain" to 13,
+        )
+        val problems = inEveryLanguage { dir, line ->
+            limits.mapNotNull { (name, limit) -> "$dir/$name: ${line(name)}".takeIf { line(name).length > limit } }
+        }
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    private fun inEveryLanguage(check: (dir: String, line: (String) -> String) -> List<String>): List<String> =
+        (translations + ("values" to base)).flatMap { (dir, table) ->
+            check(dir) { name -> unescape(table.getValue(name).texts.values.single()) }
+        }.sorted()
 
     private class Entry(val kind: String, val texts: Map<String, String>)
 

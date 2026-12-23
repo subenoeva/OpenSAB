@@ -22,9 +22,11 @@ object PreciseLocationPrompt {
 
     /**
      * Android shows no rationale both before the first request and after a final denial; only
-     * having asked tells them apart.
+     * having asked tells them apart. With approximate already held it is another question, the one to
+     * go up to precise, so only having asked that one counts.
      */
-    fun blocked(askedBefore: Boolean, fine: Boolean, rationale: Boolean): Boolean = askedBefore && !fine && !rationale
+    fun blocked(asked: Boolean, upgradeAsked: Boolean, fine: Boolean, coarse: Boolean, rationale: Boolean): Boolean =
+        (if (coarse) upgradeAsked else asked) && !fine && !rationale
 
     /** Once, to a rider who updated past the intro that now asks for it. */
     fun showUpdateNotice(need: PreciseLocationNeed, introSeen: Boolean, noticeShown: Boolean): Boolean =

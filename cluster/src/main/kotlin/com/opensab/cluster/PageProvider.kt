@@ -66,4 +66,11 @@ interface PageProvider {
     fun mirror(): MirrorPage
 
     val invalidations: Flow<Unit>
+
+    /**
+     * Whether what the page was about is finished and only its withdrawal is left. The engine draws
+     * nothing for it any more: the page that comes next would follow within milliseconds, and the dash
+     * may not paint it.
+     */
+    val isOver: Boolean get() = false
 }

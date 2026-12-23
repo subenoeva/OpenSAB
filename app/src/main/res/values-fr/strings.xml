@@ -335,7 +335,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Seulement l\'essentiel (appels, messages, météo)</string>
     <string name="settings_voice_verbosity_advanced_label">Détaillé</string>
-    <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran. C\'est le mode par défaut</string>
+    <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran</string>
 
     <string name="settings_category_time">Serveur de temps (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Synchronisation de l\'horloge de la moto</string>
@@ -611,6 +611,18 @@
     <string name="speech_music_loading">Ouverture de la musique</string>
     <string name="speech_music_error">L\'appli de musique ne répond pas</string>
     <string name="speech_music_error_help">Appuie sur %2$s pour revenir.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Accident détecté. Appuie sur n\'importe quel bouton du guidon pour annuler.</string>
+    <string name="speech_crash_started_phone">Accident détecté. Annule depuis le téléphone.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">Il reste %1$d secondes.</string>
+    <string name="speech_crash_cancelled">Alerte annulée.</string>
+    <string name="speech_crash_test_over">C\'était un test. Rien n\'a été envoyé.</string>
+    <string name="speech_crash_sent">SOS envoyé.</string>
+    <string name="speech_crash_not_sent">SOS non envoyé. Appelle à l\'aide.</string>
+    <string name="speech_crash_retrying">SOS non envoyé. Un nouvel essai va suivre.</string>
+    <string name="speech_crash_unconfirmed">On ne sait pas si le SOS a été envoyé. Appelle à l\'aide.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">%5$s pour monter, %6$s pour baisser. Appuie sur %1$s pour couper le son, ou sur %2$s pour revenir.</string>
     <string name="speech_volume_muted">Volume, muet</string>
@@ -1173,9 +1185,17 @@
     <string name="settings_hub_safety_off">Désactivée</string>
     <string name="settings_hub_safety_no_contact">Non protégé · Aucun contact d\'urgence</string>
     <string name="settings_hub_safety_no_sms">Non protégé · SMS non autorisés</string>
+    <string name="settings_hub_safety_no_place">Activée · Le SMS ne dirait pas où tu es</string>
+    <string name="settings_hub_safety_rough_place">Activée · Lieu approximatif dans le SMS</string>
     <string name="settings_safety_problem_contact">Il manque le téléphone du contact d\'urgence. Personne ne serait prévenu.</string>
     <string name="settings_safety_problem_sms">OpenSAB n\'est pas autorisé à envoyer des SMS. Personne ne serait prévenu.</string>
     <string name="settings_safety_allow_sms">Autoriser les SMS</string>
+    <string name="settings_safety_no_place_title">Le SMS ne dirait pas où tu es</string>
+    <string name="settings_safety_rough_place_title">Le SMS ne donnerait qu\'un lieu approximatif</string>
+    <string name="settings_safety_location_denied">OpenSAB n\'a pas l\'autorisation de position. Le SMS n\'indiquerait pas le lieu de la chute.</string>
+    <string name="settings_safety_location_off">La localisation du téléphone est désactivée. Le SMS n\'indiquerait pas le lieu de la chute.</string>
+    <string name="settings_safety_location_approximate">Avec la position approximative, le point peut se trouver à plus d\'un kilomètre de la chute.</string>
+    <string name="settings_safety_turn_on_location">Activer la localisation</string>
     <string name="settings_safety_test_no_contact">Test non lancé : ajoute d\'abord le téléphone du contact d\'urgence.</string>
     <string name="settings_safety_test_no_sms">Test non lancé : autorise d\'abord OpenSAB à envoyer des SMS.</string>
     <string name="settings_safety_cancel_retry">Échec du SMS. Ne plus réessayer</string>
@@ -1308,6 +1328,15 @@
     <string name="cluster_garage_done">Terminé</string>
     <string name="cluster_garage_failed">Échec</string>
     <string name="cluster_garage_uncertain">Voir la porte</string>
+    <string name="cluster_garage_open">Ouvrir ?</string>
+    <string name="cluster_crash_title">Accident</string>
+    <string name="cluster_crash_cancel">Annuler ?</string>
+    <string name="cluster_crash_sending">En cours</string>
+    <string name="cluster_crash_sent">Envoyé</string>
+    <string name="cluster_crash_failed">Non envoyé</string>
+    <string name="cluster_crash_retrying">Réessai</string>
+    <string name="cluster_crash_unconfirmed">Incertain</string>
+    <string name="cluster_crash_test">Test</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Appuie sur %1$s pour choisir une action.</string>
     <string name="speech_garage_action">%1$s</string>

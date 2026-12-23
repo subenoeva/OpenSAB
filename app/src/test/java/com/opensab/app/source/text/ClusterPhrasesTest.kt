@@ -72,8 +72,8 @@ class ClusterPhrasesTest {
 
     /** The catalogue is closed; the count lives here because it was once miscounted in prose. */
     @Test
-    fun `the catalogue is the sixty-one lines and the seventeen captions`() {
-        assertEquals(61, ClusterToken.entries.size)
+    fun `the catalogue is the seventy lines and the seventeen captions`() {
+        assertEquals(70, ClusterToken.entries.size)
         assertEquals(17, WmoCaption.entries.size)
     }
 
@@ -85,13 +85,13 @@ class ClusterPhrasesTest {
      * arrives folded: «Meteorología» reaches a segment cluster as «Meteorologia».
      *
      * What the folder cannot do is guess: a character with no Latin base becomes `'?'`. `¿` and `¡`
-     * are exactly that, and they are the punctuation a Spanish translation reaches for first.
+     * are left out, since the closing one says it all: «¿Caída?» is read as «Caida?».
      */
     @Test
     fun `every translation survives the segment fold`() {
         val sanitizer = AsciiFoldingTextSanitizer()
         val breaches = clusterStringsOfBothLanguages()
-            .filter { (_, text) -> sanitizer.toAscii(text).contains('?') && !text.contains('?') }
+            .filter { (_, text) -> sanitizer.toAscii(text).count { it == '?' } != text.count { it == '?' } }
             .map { (name, _) -> name }
             .sorted()
 

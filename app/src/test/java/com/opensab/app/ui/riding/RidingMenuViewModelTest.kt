@@ -21,6 +21,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -223,7 +224,7 @@ class RidingMenuViewModelTest {
         observe()
         input.enterMode(DashboardMode.SAB_MODE)
         crash.startCountdown()
-        val token = mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
+        val token = mirror.publishPage(CrashCountdownPageProvider(crash, englishReadyText).mirror(), emptyList())
 
         viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         runCurrent()

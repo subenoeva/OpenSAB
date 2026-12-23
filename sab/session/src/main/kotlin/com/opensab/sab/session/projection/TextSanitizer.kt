@@ -75,6 +75,9 @@ class AsciiFoldingTextSanitizer : TextSanitizer {
             // A temperature reads `24C` on a segment cluster, never `24?C`: the degree sign is not
             // a diacritic, so without this it would fall through to the fallback character.
             '°' to "",
+            // The closing mark already asks: `¿Caída?` reads `Caida?`, never `?Caida?`.
+            '¿' to "",
+            '¡' to "",
             'º' to "o",
             'ª' to "a",
             '№' to "No",

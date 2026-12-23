@@ -1,7 +1,6 @@
 package com.opensab.app.ui.safety
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -125,7 +124,7 @@ internal fun SosEmergencyOverlay(
         color = SosBackground,
         contentColor = Color.White,
     ) {
-        BoxWithConstraints(Modifier.border(4.dp, SosFrame).safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.sosFrame().safeDrawingPadding()) {
             val wide = maxWidth > maxHeight
             val short = maxHeight < if (wide) 300.dp else 480.dp
             val buttonHeight = when {
@@ -316,7 +315,6 @@ private fun KeepScreenOn() {
 }
 
 internal val SosBackground = Color(0xFF1C0608)
-private val SosFrame = Color(0xFFDC2626)
 private val MaxDrift = 48.dp
 
 @Preview(name = "Portrait", widthDp = 412, heightDp = 892)

@@ -1,6 +1,8 @@
 package com.opensab.cluster.text
 
 import com.opensab.domain.weather.WmoCaption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 /**
  * Stable English stand-ins for tests that assert on real words — one of them as **bytes**, because
@@ -14,6 +16,9 @@ import com.opensab.domain.weather.WmoCaption
  * the engine must not compile here either.
  */
 val englishClusterText = ClusterTextResolver { it.inEnglish() }
+
+/** The words kept ready, with nobody reading them: they stay in English. */
+val englishReadyText = ReadyClusterText(englishClusterText, CoroutineScope(Job().apply { cancel() }))
 
 /** The caption half of the same stand-in, for the one page that paints a forecast. */
 val englishWeatherCaptions = WeatherCaptionResolver { it.inEnglish() }
@@ -60,7 +65,16 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.GARAGE_SENDING -> "Sending..."
     ClusterToken.GARAGE_DONE -> "Done"
     ClusterToken.GARAGE_FAILED -> "Failed"
-    ClusterToken.GARAGE_UNCERTAIN -> "Check the door"
+    ClusterToken.GARAGE_UNCERTAIN -> "Check door"
+    ClusterToken.GARAGE_OPEN -> "Open?"
+    ClusterToken.CRASH_TITLE -> "Crash"
+    ClusterToken.CRASH_CANCEL -> "Cancel?"
+    ClusterToken.CRASH_SENDING -> "Sending"
+    ClusterToken.CRASH_SENT -> "Sent"
+    ClusterToken.CRASH_FAILED -> "Not sent"
+    ClusterToken.CRASH_RETRYING -> "Retrying"
+    ClusterToken.CRASH_UNCONFIRMED -> "Uncertain"
+    ClusterToken.CRASH_TEST -> "Test"
     ClusterToken.NAV_MENU_VOICE_SEARCH -> "Voice Search"
     ClusterToken.NAV_VOICE_LISTENING -> "Listening..."
     ClusterToken.NAV_LAUNCHING -> "Starting route..."

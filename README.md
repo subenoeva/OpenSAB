@@ -42,7 +42,7 @@ https://github.com/user-attachments/assets/05c0f760-1647-4e0a-9d28-3db2125d65d1
 
 ## What you get on the dash
 
-Controlled from your left handlebar switch, with voice and sound cues through your helmet headset so you do not have to look down. By default the voice also tells you what the buttons do on each screen; you can shorten it or turn it off in Settings:
+Controlled from your left handlebar switch, with voice and sound cues through your helmet headset so you do not have to look down. On a new installation the voice also tells you what the buttons do on each screen; you can shorten it or turn it off in Settings, and an update keeps the level you had:
 
 | Feature | What it does |
 |---|---|
@@ -60,7 +60,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 - **Local backup and GPX import** — save your settings and rides to a `.zip` wherever you choose, restore it on another phone, and add GPX rides recorded by other apps. The emergency contact, garage webhooks, the phrases you have written and the motorcycle of each ride stay out unless you tick a box. Maintenance data is not in it yet, and restored or imported rides do not add distance to it.
 - **Maintenance reminders (opt-in)** — chain, oil, tyres and vehicle inspection for each bike, by distance and/or date. Distance comes from the ride log plus your own odometer reading, and the notice only appears on your phone, hours after your last ride.
 - **Optional offline AI (OpenSAB Assist)** — a compact 0.5B model that runs 100% locally on supported `arm64` phones to summarize long incoming messages in your helmet, suggest contextual quick replies on the dash and write ride summaries. Unloads from RAM when the bike disconnects.
-- **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts an SOS countdown after a heavy impact, which you can cancel from the handlebar or the phone and which keeps running if the motorcycle link drops, and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
+- **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts an SOS countdown after a heavy impact, which you can cancel from the handlebar or the phone and which keeps running if the motorcycle link drops, says it aloud in your headset or as an alarm on the phone even in silent mode, and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
 - **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore. They can also be picked and triggered on demand from the cluster menu, or opened by holding ▼ (both off by default). While the motorcycle is connected, your phone can trigger them too, by holding a button for one second: in the options of the Bike tab, or in the menu itself when the cluster is showing one.
 - **Built-in app updater** — checks official GitHub Releases inside the app (never while riding), verifies the downloaded APK against SHA-256 and launches the Android installer directly.
 

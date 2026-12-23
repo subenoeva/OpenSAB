@@ -26,6 +26,13 @@ class AsciiFoldingTextSanitizerTest {
     }
 
     @Test
+    fun `leaves out the opening marks of Spanish instead of turning them into another question`() {
+        assertEquals("Caida? Cancela", sanitizer.toAscii("¿Caída? Cancela"))
+        assertEquals("Cuidado!", sanitizer.toAscii("¡Cuidado!"))
+        assertEquals("?", sanitizer.toAscii("¿"))
+    }
+
+    @Test
     fun `never emits an empty string for non-empty input`() {
         val thai = "เพลงไทย"
         val sanitized = sanitizer.sanitize(thai, segmentDisplay = true)

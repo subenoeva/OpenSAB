@@ -335,7 +335,7 @@
     <string name="settings_voice_verbosity_standard_label">Normal</string>
     <string name="settings_voice_verbosity_standard_desc">Só o essencial (chamadas, mensagens, meteorologia)</string>
     <string name="settings_voice_verbosity_advanced_label">Detalhado</string>
-    <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã. É o modo predefinido</string>
+    <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã</string>
 
     <string name="settings_category_time">Servidor de hora (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronização do relógio da mota</string>
@@ -611,6 +611,18 @@
     <string name="speech_music_loading">A abrir a música</string>
     <string name="speech_music_error">A app de música não responde</string>
     <string name="speech_music_error_help">Carrega %2$s para voltar.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Acidente detetado. Carrega em qualquer botão do guiador para cancelar.</string>
+    <string name="speech_crash_started_phone">Acidente detetado. Cancela no telemóvel.</string>
+    <string name="speech_crash_test">Teste.</string>
+    <string name="speech_crash_seconds">Faltam %1$d segundos.</string>
+    <string name="speech_crash_cancelled">Alerta cancelado.</string>
+    <string name="speech_crash_test_over">Era um teste. Não foi enviado nada.</string>
+    <string name="speech_crash_sent">SOS enviado.</string>
+    <string name="speech_crash_not_sent">SOS não enviado. Pede ajuda.</string>
+    <string name="speech_crash_retrying">SOS não enviado. Vai ser tentado de novo.</string>
+    <string name="speech_crash_unconfirmed">Não se sabe se o SOS foi enviado. Pede ajuda.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">Com %5$s aumentas, com %6$s diminuis. Carrega %1$s para tirar o som, ou %2$s para voltar.</string>
     <string name="speech_volume_muted">Volume, sem som</string>
@@ -1173,9 +1185,17 @@
     <string name="settings_hub_safety_off">Desligada</string>
     <string name="settings_hub_safety_no_contact">Sem proteção · Sem contacto de emergência</string>
     <string name="settings_hub_safety_no_sms">Sem proteção · SMS não permitidos</string>
+    <string name="settings_hub_safety_no_place">Ligada · O SMS não diria onde estás</string>
+    <string name="settings_hub_safety_rough_place">Ligada · Local aproximado no SMS</string>
     <string name="settings_safety_problem_contact">Falta o telefone do contacto de emergência. Ninguém seria avisado.</string>
     <string name="settings_safety_problem_sms">O OpenSAB não tem permissão para enviar SMS. Ninguém seria avisado.</string>
     <string name="settings_safety_allow_sms">Permitir SMS</string>
+    <string name="settings_safety_no_place_title">O SMS não diria onde estás</string>
+    <string name="settings_safety_rough_place_title">O SMS só daria um local aproximado</string>
+    <string name="settings_safety_location_denied">O OpenSAB não tem permissão de localização. O SMS não incluiria o local da queda.</string>
+    <string name="settings_safety_location_off">A localização do telemóvel está desligada. O SMS não incluiria o local da queda.</string>
+    <string name="settings_safety_location_approximate">Com a localização aproximada, o ponto pode ficar a mais de um quilómetro da queda.</string>
+    <string name="settings_safety_turn_on_location">Ligar a localização</string>
     <string name="settings_safety_test_no_contact">Teste não iniciado: adiciona primeiro o telefone do contacto de emergência.</string>
     <string name="settings_safety_test_no_sms">Teste não iniciado: permite primeiro que o OpenSAB envie SMS.</string>
     <string name="settings_safety_cancel_retry">O SMS falhou. Parar de tentar</string>
@@ -1308,6 +1328,15 @@
     <string name="cluster_garage_done">Feito</string>
     <string name="cluster_garage_failed">Erro</string>
     <string name="cluster_garage_uncertain">Veja a porta</string>
+    <string name="cluster_garage_open">Abrir?</string>
+    <string name="cluster_crash_title">Acidente</string>
+    <string name="cluster_crash_cancel">Cancelar?</string>
+    <string name="cluster_crash_sending">A enviar</string>
+    <string name="cluster_crash_sent">Enviado</string>
+    <string name="cluster_crash_failed">Não enviado</string>
+    <string name="cluster_crash_retrying">A repetir</string>
+    <string name="cluster_crash_unconfirmed">Incerto</string>
+    <string name="cluster_crash_test">Teste</string>
     <string name="speech_root_garage">Garagem</string>
     <string name="speech_root_garage_help">Carrega %1$s para escolher uma ação.</string>
     <string name="speech_garage_action">%1$s</string>

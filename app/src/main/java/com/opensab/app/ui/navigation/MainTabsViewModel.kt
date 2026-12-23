@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
+import com.opensab.app.ui.rides.LastRide
+import com.opensab.app.ui.rides.LastRidePresentation
 import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RideDistanceUnit
@@ -72,6 +74,11 @@ class MainTabsViewModel @Inject constructor(
     val rideChip: StateFlow<RideChipInput> = combine(rideRecorder.live, settingsRepository.settingsFlow) { live, settings ->
         RideChipInput(live, settings.rides.enabled, settings.rides.distanceUnit, settings.permissionsIntroSeen)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RideChipInput(null, true, RideDistanceUnit.KILOMETERS))
+
+    /** Null while the log has no rides. */
+    val lastRide: StateFlow<LastRide?> = combine(rideLibrary.rides, settingsRepository.settingsFlow) { rides, settings ->
+        LastRidePresentation.of(rides, settings.rides.distanceUnit)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The chip's switch: the same setting as in Settings › Ride log. */
     fun setRideLog(enabled: Boolean) {

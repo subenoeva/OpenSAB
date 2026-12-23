@@ -1,5 +1,6 @@
 package com.opensab.cluster.nav
 
+import com.opensab.domain.nav.GuidanceBlock
 import com.opensab.domain.speech.RecognitionFailure
 
 internal sealed interface NavVoiceState {
@@ -19,4 +20,5 @@ internal sealed interface NavVoiceState {
     data class UnlockPhone(val query: String) : NavVoiceState {
         override fun toString(): String = "UnlockPhone(queryChars=${query.length})"
     }
+    data class GuidanceBlocked(val block: GuidanceBlock) : NavVoiceState
 }

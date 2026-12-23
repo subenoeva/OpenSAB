@@ -151,7 +151,9 @@ enum class SpeechToken(val arity: Int) {
     REPLY_NOT_SENT(0),
     NAV_NO_APP_AVAILABLE(0),
     NAV_AMBIGUOUS_QUERY(0),
-    NAV_UNLOCK_PHONE(0)
+    NAV_UNLOCK_PHONE(0),
+    NAV_NO_NOTIFICATION_ACCESS(0),
+    NAV_APP_NOTIFICATIONS_OFF(0)
 }
 
 /**

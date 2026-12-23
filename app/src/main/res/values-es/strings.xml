@@ -652,6 +652,10 @@
     <string name="speech_nav_ambiguous_query_help">Pulsa %2$s para salir.</string>
     <string name="speech_nav_unlock_phone">Desbloquea el móvil para empezar la ruta</string>
     <string name="speech_nav_unlock_phone_help">Pulsa %2$s para salir.</string>
+    <string name="speech_nav_no_notification_access">OpenSAB necesita acceso a las notificaciones para mostrar la ruta. Actívalo en los ajustes del móvil</string>
+    <string name="speech_nav_no_notification_access_help">Pulsa %2$s para salir.</string>
+    <string name="speech_nav_app_notifications_off">Google Maps no puede enviar notificaciones y la ruta no llega a la moto. Actívalas en los ajustes del móvil</string>
+    <string name="speech_nav_app_notifications_off_help">Pulsa %2$s para salir.</string>
 
     <!-- Ayuda de botones. %1$s seleccionar, %2$s atrás, %3$s cómo ir al menú, %4$s los botones en conjunto -->
     <string name="speech_music_loading_help">Pulsa %2$s para cancelar.</string>
@@ -784,6 +788,8 @@
     <string name="cluster_nav_voice_no_app">Sin navegador</string>
     <string name="cluster_nav_voice_ambiguous">Selección en móvil</string>
     <string name="cluster_nav_voice_unlock_phone">Desbloquea el móvil</string>
+    <string name="cluster_nav_voice_no_notification_access">Da acceso a notificaciones</string>
+    <string name="cluster_nav_voice_app_notifications_off">Activa avisos de Maps</string>
     <string name="cluster_listen_nothing_understood">No te he entendido</string>
     <string name="cluster_listen_no_permission">Micrófono denegado</string>
     <string name="cluster_listen_no_recognizer">Sin entrada de voz</string>

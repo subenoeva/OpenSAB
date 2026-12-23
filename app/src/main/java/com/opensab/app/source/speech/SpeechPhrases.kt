@@ -255,6 +255,14 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_nav_unlock_phone,
         help = R.string.speech_nav_unlock_phone_help
     )
+    SpeechToken.NAV_NO_NOTIFICATION_ACCESS -> SpeechPhrases(
+        both = R.string.speech_nav_no_notification_access,
+        help = R.string.speech_nav_no_notification_access_help
+    )
+    SpeechToken.NAV_APP_NOTIFICATIONS_OFF -> SpeechPhrases(
+        both = R.string.speech_nav_app_notifications_off,
+        help = R.string.speech_nav_app_notifications_off_help
+    )
 }
 
 /** Exhaustive over [SpeechHelp] and deliberately without an `else` branch, like the phrase table. */

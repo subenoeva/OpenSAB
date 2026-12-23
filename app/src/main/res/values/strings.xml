@@ -651,6 +651,10 @@
     <string name="speech_nav_ambiguous_query_help">Press %2$s to exit.</string>
     <string name="speech_nav_unlock_phone">Unlock your phone to start the route</string>
     <string name="speech_nav_unlock_phone_help">Press %2$s to exit.</string>
+    <string name="speech_nav_no_notification_access">OpenSAB needs notification access to show the route. Turn it on in the phone settings</string>
+    <string name="speech_nav_no_notification_access_help">Press %2$s to exit.</string>
+    <string name="speech_nav_app_notifications_off">Google Maps can\'t send notifications, so the route doesn\'t reach the motorcycle. Turn them on in the phone settings</string>
+    <string name="speech_nav_app_notifications_off_help">Press %2$s to exit.</string>
 
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Press %2$s to cancel.</string>
@@ -783,6 +787,8 @@
     <string name="cluster_nav_voice_no_app">No navigation app</string>
     <string name="cluster_nav_voice_ambiguous">Select on phone</string>
     <string name="cluster_nav_voice_unlock_phone">Unlock your phone</string>
+    <string name="cluster_nav_voice_no_notification_access">Allow notification access</string>
+    <string name="cluster_nav_voice_app_notifications_off">Turn on Maps notifications</string>
     <string name="cluster_listen_nothing_understood">I didn\'t catch that</string>
     <string name="cluster_listen_no_permission">Microphone denied</string>
     <string name="cluster_listen_no_recognizer">No voice input</string>

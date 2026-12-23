@@ -55,7 +55,9 @@ data class NavInstruction(
     val etaFormatted: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
     /** Written by OpenSAB's own route follower, not read from a navigation app. */
-    val fromOwnRoute: Boolean = false
+    val fromOwnRoute: Boolean = false,
+    /** Package of the app whose notification it was read from; null if it was read from none. */
+    val sourcePackage: String? = null
 ) {
     override fun toString(): String = "NavInstruction(maneuver=$maneuver, distance=$distanceFormatted)"
 }

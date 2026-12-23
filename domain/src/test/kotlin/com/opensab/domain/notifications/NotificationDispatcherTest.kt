@@ -253,6 +253,7 @@ class NotificationDispatcherTest {
         val collected = collectAll()
 
         val outcome = dispatcher.onPosted(maps(), drawing(unknownArrow)) as PostedOutcome.Navigation
+        assertEquals("com.google.android.apps.maps", outcome.instruction.sourcePackage)
 
         assertEquals(ManeuverType.UNKNOWN, collected.instructions.single()!!.maneuver)
         assertTrue(outcome.arrow is ArrowRecognition.Unknown)
@@ -377,6 +378,7 @@ class NotificationDispatcherTest {
         assertEquals("Calle Mayor", outcome.instruction.streetName)
         dispatcher.onRemoved(maps())
         assertEquals(outcome.instruction, collected.instructions.last())
+        assertEquals("app.organicmaps", outcome.instruction.sourcePackage)
         dispatcher.onRemoved(organic)
         assertNull(collected.instructions.last())
     }

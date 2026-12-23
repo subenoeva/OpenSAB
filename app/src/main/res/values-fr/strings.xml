@@ -649,6 +649,10 @@
     <string name="speech_nav_ambiguous_query_help">Appuie sur %2$s pour sortir.</string>
     <string name="speech_nav_unlock_phone">Déverrouille ton téléphone pour lancer l\'itinéraire</string>
     <string name="speech_nav_unlock_phone_help">Appuie sur %2$s pour sortir.</string>
+    <string name="speech_nav_no_notification_access">OpenSAB a besoin de l\'accès aux notifications pour afficher l\'itinéraire. Active-le dans les réglages du téléphone</string>
+    <string name="speech_nav_no_notification_access_help">Appuie sur %2$s pour sortir.</string>
+    <string name="speech_nav_app_notifications_off">Google Maps ne peut pas envoyer de notifications, donc l\'itinéraire n\'arrive pas à la moto. Active-les dans les réglages du téléphone</string>
+    <string name="speech_nav_app_notifications_off_help">Appuie sur %2$s pour sortir.</string>
 
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Appuie sur %2$s pour annuler.</string>
@@ -773,6 +777,8 @@
     <string name="cluster_nav_voice_no_app">Aucune appli GPS</string>
     <string name="cluster_nav_voice_ambiguous">Choisis sur le téléphone</string>
     <string name="cluster_nav_voice_unlock_phone">Déverrouille ton téléphone</string>
+    <string name="cluster_nav_voice_no_notification_access">Autorise les notifications</string>
+    <string name="cluster_nav_voice_app_notifications_off">Active les notifs de Maps</string>
     <string name="cluster_listen_nothing_understood">Je n\'ai pas compris</string>
     <string name="cluster_listen_no_permission">Micro non autorisé</string>
     <string name="cluster_listen_no_recognizer">Pas de saisie vocale</string>

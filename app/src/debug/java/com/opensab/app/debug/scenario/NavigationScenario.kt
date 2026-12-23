@@ -22,12 +22,16 @@ import com.opensab.app.ui.dashboard.DashboardUiIntent
 import com.opensab.app.ui.dashboard.DashboardUiState
 import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.AppRoute
+import com.opensab.app.ui.navigation.OutsideInbox
+import com.opensab.app.ui.navigation.OutsideRequest
 import com.opensab.app.ui.navigation.OutsideRequests
 import com.opensab.app.ui.navigation.TabAction
 import com.opensab.app.ui.navigation.TabBadges
 import com.opensab.app.ui.navigation.TabsDisplay
 import com.opensab.app.ui.navigation.rememberAppNavigator
 import com.opensab.app.ui.preview.PreviewMockData
+import com.opensab.app.ui.rides.PreciseLocationNeed
+import com.opensab.app.ui.rides.PreciseLocationNotice
 import com.opensab.app.ui.riding.RidingModeScreen
 import com.opensab.app.ui.riding.RidingModeUiEvent
 import com.opensab.app.ui.riding.RidingModeViewModel
@@ -65,7 +69,13 @@ class NavigationScenario : ViewModel() {
     private val mirror = ProjectionMirror()
 
     val connected = session.map { it is SabSessionState.Connected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val rideToOpen = MutableStateFlow<String?>(null)
+    val inbox = OutsideInbox()
+
+    /** Whether the rider still has to be told about precise location, which the app remembers for good. */
+    val preciseNoticeDue = MutableStateFlow(false)
+
+    /** What the notice of each of [requests] does, one after the other. */
+    fun ask(vararg requests: OutsideRequest) = requests.forEach(inbox::ask)
 
     /** The real controller. The message goes nowhere. */
     val crash = CrashAlertController(
@@ -132,17 +142,14 @@ fun NavigationScenarioHost(scenario: NavigationScenario, exit: () -> Unit) {
         onDismiss = { runId -> scenario.crash.dismissIfCurrent(runId) },
     ) {
         val navigator = rememberAppNavigator(AppRoute.Scan, scenario.connected.collectAsState(), exit)
-        val ride by scenario.rideToOpen.collectAsState()
-        OutsideRequests(
-            navigator = navigator,
-            openRideId = ride,
-            onRideOpened = { scenario.rideToOpen.value = null },
-            openUpdateSheet = false,
-            onUpdateSheetOpened = {},
-            openMaintenance = false,
-            onMaintenanceOpened = {},
-            showUpdate = {},
-        )
+        val noticeDue by scenario.preciseNoticeDue.collectAsState()
+        OutsideRequests(navigator, scenario.inbox, showUpdate = {}) {
+            if (!noticeDue) return@OutsideRequests
+            fun done() {
+                scenario.preciseNoticeDue.value = false
+            }
+            PreciseLocationNotice(PreciseLocationNeed.UPGRADE, onAct = ::done, onDismiss = ::done)
+        }
         TabsDisplay(navigator, TabBadges(linked = false, recording = false), screens(scenario, navigator), Modifier.fillMaxSize())
     }
 }
@@ -173,6 +180,7 @@ private fun screens(scenario: NavigationScenario, navigator: AppNavigator): (App
         Named("Ride ${route.rideId}", "Leave ${route.rideId}") { navigator.dispatch(TabAction.Close(route)) }
     }
     entry<AppRoute.Settings> { Named("Every setting", "Permissions") { navigator.dispatch(TabAction.Push(AppRoute.Permissions())) } }
+    entry<AppRoute.Maintenance> { route -> Named("The maintenance", "Leave it") { navigator.dispatch(TabAction.Close(route)) } }
     entry<AppRoute.Permissions> { route -> Named("The permissions", "Leave them") { navigator.dispatch(TabAction.Close(route)) } }
 }
 

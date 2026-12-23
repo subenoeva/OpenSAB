@@ -75,7 +75,10 @@ class GarageExecutionGate(
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : SessionParticipant {
 
-    private class InFlight(val reference: GarageReference, val job: Job)
+    private class InFlight(val offered: GaragePresentation, val session: GarageSession?, val job: Job) {
+        val reference get() = offered.reference
+        var told = false
+    }
 
     override val name: String = "garage-actions"
 
@@ -83,12 +86,19 @@ class GarageExecutionGate(
     private val shown = GarageRoute.entries.associateWith { MutableStateFlow<GaragePresentation?>(null) }
     private var sessionScope: CoroutineScope? = null
     private var inFlight: InFlight? = null
-    private var unsent: GarageReference? = null
 
-    private val _isOpen = MutableStateFlow(false)
+    private val _session = MutableStateFlow<GarageSession?>(null)
 
-    /** Whether there is a session to offer anything in. */
-    val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()
+    /** The session there is to offer anything in. Another one each time, even for the same motorcycle. */
+    val session: StateFlow<GarageSession?> = _session.asStateFlow()
+
+    private val _result = MutableStateFlow<GarageResult?>(null)
+
+    /**
+     * How the last request of this session ended, for whoever was not looking when it was shown. One
+     * the rider dismissed counts as [GarageStatus.UNCERTAIN] until the client lets go of it.
+     */
+    val result: StateFlow<GarageResult?> = _result.asStateFlow()
 
     /** The request that is going, or showing how it went, whatever route it left by. */
     val running: Flow<GarageView?> = combine(shown.values) { all ->
@@ -100,6 +110,9 @@ class GarageExecutionGate(
         combine(shownOn(GarageRoute.PROMPT), shownOn(GarageRoute.MENU)) { prompt, menu -> (prompt ?: menu)?.view }
             .distinctUntilChanged()
 
+    /** The clock of [GarageResult.atMillis]. */
+    fun now(): Long = clockMillis()
+
     fun shownOn(route: GarageRoute): StateFlow<GaragePresentation?> = shown.getValue(route)
 
     override fun onSessionStarted(session: SabSession) = open(session.scope)
@@ -110,14 +123,15 @@ class GarageExecutionGate(
         close()
         synchronized(lock) {
             sessionScope = scope
-            _isOpen.value = true
+            _session.value = GarageSession()
         }
     }
 
     fun close() {
         synchronized(lock) {
             sessionScope = null
-            _isOpen.value = false
+            _session.value = null
+            _result.value = null
             shown.values.forEach { it.value = null }
             inFlight?.job
         }?.cancel()
@@ -148,14 +162,12 @@ class GarageExecutionGate(
     fun dismiss(route: GarageRoute) {
         synchronized(lock) {
             val here = shown.getValue(route)
-            val job = inFlight?.takeIf { it.reference === here.value?.reference }?.job
+            val going = inFlight?.takeIf { it.reference === here.value?.reference }
+            if (going != null) tell(going, GarageStatus.UNCERTAIN)
             here.value = null
-            job
+            going?.job
         }?.cancel()
     }
-
-    /** Whether [reference] was accepted last and went away without a word because nothing was sent. */
-    fun wentUnsent(reference: GarageReference): Boolean = synchronized(lock) { unsent === reference }
 
     fun submit(reference: GarageReference): GarageAdmission {
         val session: Job
@@ -181,7 +193,7 @@ class GarageExecutionGate(
             // let go keeps its place here and holds up nobody else.
             CoroutineScope(scope.coroutineContext + Job()).launch(start = CoroutineStart.LAZY) { run(route, offered, scope) }
                 .also {
-                    inFlight = InFlight(reference, it)
+                    inFlight = InFlight(offered, _session.value, it)
                     session = scope.coroutineContext.job
                 }
         }
@@ -194,6 +206,8 @@ class GarageExecutionGate(
         job.invokeOnCompletion {
             withSession.dispose()
             synchronized(lock) {
+                // Cancelled before it could even start.
+                inFlight?.takeIf { it.reference === reference && !it.told }?.let { tell(it, GarageStatus.NOT_SENT) }
                 release(reference)
                 clear(reference)
             }
@@ -207,10 +221,11 @@ class GarageExecutionGate(
         val status = send(route, offered, session)
         // A prompt for something that is no longer so just goes away. On the page the rider asked for it.
         if (status == null || (status == GarageStatus.INVALID && route == GarageRoute.PROMPT)) {
-            synchronized(lock) { unsent = offered.reference }
+            conclude(offered.reference, GarageStatus.NOT_SENT)
             return
         }
         val stillShown = synchronized(lock) {
+            conclude(offered.reference, status)
             release(offered.reference)
             current(offered.reference)?.let { it.value = offered.copy(status = status) } != null
         }
@@ -240,12 +255,20 @@ class GarageExecutionGate(
                 is GarageTriggerResult.Failure -> statusOf(result.reason)
             }
         } catch (e: CancellationException) {
+            conclude(offered.reference, if (asked) GarageStatus.UNCERTAIN else GarageStatus.NOT_SENT)
             throw e
         } catch (e: Exception) {
             // The type only: a message could carry the webhook URL.
             Log.w("Garage action id=%s failed: %s", action.id, e.javaClass.simpleName)
             // Nobody knows how far a client that breaks had got.
             if (asked) GarageStatus.UNCERTAIN else GarageStatus.NOT_SENT
+        }
+    }
+
+    private fun conclude(reference: GarageReference, status: GarageStatus) = synchronized(lock) {
+        inFlight?.takeIf { it.reference === reference }?.let {
+            tell(it, status)
+            it.told = true
         }
     }
 
@@ -292,6 +315,12 @@ class GarageExecutionGate(
 
     private fun clear(reference: GarageReference) {
         current(reference)?.value = null
+    }
+
+    /** Nothing for a session that is over: whoever is there now did not ask for it. */
+    private fun tell(request: InFlight, status: GarageStatus) {
+        val session = request.session?.takeIf { it === _session.value } ?: return
+        _result.value = GarageResult(request.offered.copy(status = status).view, session, clockMillis())
     }
 
     private fun release(reference: GarageReference) {

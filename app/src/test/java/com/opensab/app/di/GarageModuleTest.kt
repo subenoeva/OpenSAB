@@ -40,14 +40,15 @@ class GarageModuleTest {
                 flowOf(AppSettings(garage = GarageSettings(actions = listOf(door, gate))))
         }
         val sent = mutableListOf<GarageAction>()
-        val gate = GarageModule.provideGarageExecutionGate(
+        val gate = GarageModule.garageExecutionGate(
             { action, _ ->
                 sent += action
                 GarageTriggerResult.Success(200)
             },
             InMemoryGarageSecretStore(),
             NoCuePlayer,
-            lagging
+            lagging,
+            clockMillis = { testScheduler.currentTime }
         )
         runCurrent()
         gate.onSessionStarted(

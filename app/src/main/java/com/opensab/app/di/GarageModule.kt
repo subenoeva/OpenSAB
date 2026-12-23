@@ -69,10 +69,6 @@ object GarageModule {
         .map { it.garage.actions }
         .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
 
-    /**
-     * Asks the repository and not [GarageActions], whose copy can still hold an action already edited
-     * or deleted. `garage.enabled` governs only the proximity prompts.
-     */
     @Provides
     @Singleton
     fun provideGarageExecutionGate(
@@ -80,6 +76,19 @@ object GarageModule {
         secretStore: GarageSecretStore,
         cuePlayer: CuePlayer,
         settingsRepository: SettingsRepository,
+    ): GarageExecutionGate =
+        garageExecutionGate(webhookClient, secretStore, cuePlayer, settingsRepository, SystemClock::elapsedRealtime)
+
+    /**
+     * Asks the repository and not [GarageActions], whose copy can still hold an action already edited
+     * or deleted. `garage.enabled` governs only the proximity prompts.
+     */
+    internal fun garageExecutionGate(
+        webhookClient: GarageWebhookClient,
+        secretStore: GarageSecretStore,
+        cuePlayer: CuePlayer,
+        settingsRepository: SettingsRepository,
+        clockMillis: () -> Long,
     ): GarageExecutionGate = GarageExecutionGate(
         webhookClient = webhookClient,
         secretStore = secretStore,
@@ -88,7 +97,7 @@ object GarageModule {
             val garage = settingsRepository.getSettings().garage
             action in garage.actions && (route != GarageRoute.PROMPT || garage.enabled)
         },
-        clockMillis = SystemClock::elapsedRealtime,
+        clockMillis = clockMillis,
     )
 
     /** Not shared: each screen has its own choice and its own result to tell. */

@@ -62,9 +62,21 @@ class GarageConfirmationTest {
 
     private fun TestScope.look() {
         gate.open(newSession())
-        looking = backgroundScope.launch { touch.panel.collect { panel = it } }
+        watch()
         backgroundScope.launch { touch.riding(onPage = flowOf(true)).collect { riding = it } }
         runCurrent()
+    }
+
+    private fun TestScope.watch() {
+        looking = backgroundScope.launch { touch.panel.collect { panel = it } }
+        runCurrent()
+    }
+
+    /** The phone in a pocket: nobody collects, and nothing on the screen moves. */
+    private fun TestScope.lookAway() {
+        looking.cancel()
+        runCurrent()
+        panel = null
     }
 
     private fun TestScope.newSession() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
@@ -98,7 +110,7 @@ class GarageConfirmationTest {
 
         advanceTimeBy(3_000L)
         assertNotSame("another hold is another offer", held.reference, offer.reference)
-        assertEquals("the result stays until there is another", GarageOutcome.SENT, outcome)
+        assertEquals("the result outlives the moment the cluster shows it", GarageOutcome.SENT, outcome)
         assertEquals(1, sent.size)
     }
 
@@ -221,6 +233,74 @@ class GarageConfirmationTest {
         assertTrue(sent.isEmpty())
         assertNull("the choice was for the other one", panel?.offer)
         assertTrue(requireNotNull(panel).choices.none { it.chosen })
+    }
+
+    @Test
+    fun `neither the result nor the choice reaches a motorcycle that connected while nobody looked`() = runTest {
+        actions.value = listOf(door, street)
+        gate.open(newSession())
+        watch()
+        touch.choose("street")
+        runCurrent()
+        touch.confirm(offer)
+        runCurrent()
+        assertEquals(GarageOutcome.SENT, outcome)
+
+        lookAway()
+        gate.close()
+        gate.open(newSession())
+        watch()
+
+        assertNull(panel?.feedback)
+        assertNull(panel?.offer)
+        assertTrue(requireNotNull(panel).choices.none { it.chosen })
+    }
+
+    @Test
+    fun `what the server answered while nobody looked is what is told`() = runTest {
+        gate.open(newSession())
+        for ((result, expected) in listOf(
+            GarageTriggerResult.Success(200) to GarageOutcome.SENT,
+            GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS) to GarageOutcome.REFUSED,
+            GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST) to GarageOutcome.UNCERTAIN,
+        )) {
+            val pending = CompletableDeferred<GarageTriggerResult>()
+            answer = { pending.await() }
+            watch()
+            touch.confirm(offer)
+            runCurrent()
+            assertEquals(GarageOutcome.SENDING, outcome)
+
+            lookAway()
+            pending.complete(result)
+            advanceTimeBy(3_000L)
+            watch()
+            assertEquals(GarageFeedback("Door", expected), panel?.feedback)
+            lookAway()
+        }
+    }
+
+    @Test
+    fun `what is told goes away after a minute, looked at or not`() = runTest {
+        gate.open(newSession())
+        watch()
+        for (result in listOf(GarageTriggerResult.Success(200), GarageTriggerResult.Failure(GarageFailureReason.ANSWER_LOST))) {
+            for (away in listOf(false, true)) {
+                answer = { result }
+                touch.confirm(offer)
+                advanceTimeBy(3_000L)
+                if (away) lookAway()
+                now += 59_999L
+                if (away) watch() else advanceTimeBy(6_000L)
+                assertNotNull(panel?.feedback)
+
+                if (away) lookAway()
+                now += 1L
+                if (away) watch() else advanceTimeBy(6_000L)
+                assertNull(panel?.feedback)
+                assertNotNull("the button stays", panel?.offer)
+            }
+        }
     }
 
     @Test

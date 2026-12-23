@@ -33,6 +33,7 @@ class SafeHoldButtonTest {
     private var held = 0
     private var interrupted by mutableStateOf(false)
     private var present by mutableStateOf(true)
+    private var about by mutableStateOf("Ana")
 
     private val button get() = composeTestRule.onNodeWithContentDescription(HOLD)
 
@@ -46,8 +47,9 @@ class SafeHoldButtonTest {
                         confirmLabel = CONFIRM,
                         icon = Icons.Filled.CallEnd,
                         color = Color.Red,
-                        onHeld = { held++ },
+                        onHeld = { _, _ -> held++ },
                         modifier = Modifier.size(240.dp, 96.dp),
+                        about = about,
                         interrupted = { interrupted },
                         clock = { composeTestRule.mainClock.currentTime }
                     )
@@ -137,6 +139,18 @@ class SafeHoldButtonTest {
         composeTestRule.onNodeWithContentDescription(CONFIRM).performSemanticsAction(SemanticsActions.OnClick)
         elapse(100)
         assertEquals(1, held)
+    }
+
+    /** Another call came in between: the second step would confirm something nobody asked about. */
+    @Test
+    fun theSecondStepHasToBeForTheSameThingAsTheFirst() {
+        button.performSemanticsAction(SemanticsActions.OnClick)
+        elapse(100)
+        about = "Luis"
+        elapse(100)
+        button.performSemanticsAction(SemanticsActions.OnClick)
+        elapse(100)
+        assertEquals(0, held)
     }
 
     @Test

@@ -51,6 +51,9 @@ class CallPageProvider(
     internal val shouldPopWhenStale: Boolean
         get() = seenLive && !isLive
 
+    /** The call this page draws right now. */
+    internal val drawnCall: CallInfo? get() = activeCall.value
+
     override val name: String = "CallPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
@@ -114,14 +117,14 @@ class CallPageProvider(
                     token = backToken,
                     functionId = FunctionId.BACK,
                     slot = MirrorSlot.LEFT,
-                    subject = call?.timestamp
+                    subject = call?.identity
                 ),
                 MirrorAction(
                     token = MirrorActionToken.ACCEPT_CALL,
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
                     enabled = status == CallStatus.RINGING,
-                    subject = call?.timestamp
+                    subject = call?.identity
                 ),
                 MirrorAction(
                     token = MirrorActionToken.VOLUME_UP,
@@ -199,13 +202,15 @@ class CallPageProvider(
         return NavigationAction.Pop
     }
 
-    override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
+    override fun onInput(functionId: FunctionId): NavigationAction = onInput(functionId, drawnCall)
+
+    /** [shown] is the call the rider was looking at when they pressed, as it was then. It may be over by now. */
+    internal fun onInput(functionId: FunctionId, shown: CallInfo?): NavigationAction = when (functionId) {
         FunctionId.BACK -> {
-            val call = activeCall.value
-            if (call != null && call.status == CallStatus.ACTIVE) {
-                telecomAdapter?.endCall()
-            } else if (call != null && call.status == CallStatus.RINGING) {
-                telecomAdapter?.rejectCall()
+            when (shown?.status) {
+                CallStatus.ACTIVE -> telecomAdapter?.endCall(shown)
+                CallStatus.RINGING -> telecomAdapter?.rejectCall(shown)
+                else -> Unit
             }
             if (isLive) NavigationAction.None else NavigationAction.Pop
         }
@@ -213,10 +218,7 @@ class CallPageProvider(
         FunctionId.MENU -> NavigationAction.Reset
 
         FunctionId.SELECT -> {
-            val call = activeCall.value
-            if (call != null && call.status == CallStatus.RINGING) {
-                telecomAdapter?.acceptCall()
-            }
+            if (shown?.status == CallStatus.RINGING) telecomAdapter?.acceptCall(shown)
             NavigationAction.None
         }
 

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** The words of the prototype, in Spanish only: they become resources if the assistant goes ahead. */
@@ -17,91 +18,111 @@ internal val SetupStep.icon: ImageVector
         SetupStep.MUSIC -> Icons.Default.MusicNote
         SetupStep.NAVIGATION -> Icons.Default.Directions
         SetupStep.CALLS -> Icons.Default.Call
+        SetupStep.RIDES -> Icons.Default.Route
         SetupStep.CRASH -> Icons.Default.HealthAndSafety
     }
 
 internal val SetupStep.shortName: String
     get() = when (this) {
         SetupStep.CONNECTION -> "Conexión"
-        SetupStep.PHONE -> "Cómo llevas el móvil"
+        SetupStep.PHONE -> "El móvil"
         SetupStep.MUSIC -> "Música"
         SetupStep.NAVIGATION -> "Navegación"
-        SetupStep.CALLS -> "Llamadas, mensajes y voz"
-        SetupStep.CRASH -> "Detección de caídas"
+        SetupStep.CALLS -> "Llamadas y mensajes"
+        SetupStep.RIDES -> "Rutas y tiempo"
+        SetupStep.CRASH -> "Caídas"
     }
 
 internal val SetupStep.question: String
     get() = when (this) {
-        SetupStep.CONNECTION -> "Primero, la moto"
-        SetupStep.PHONE -> "¿Cómo llevas el móvil?"
-        SetupStep.MUSIC -> "¿Qué música suena en la moto?"
+        SetupStep.CONNECTION -> "Del móvil al cuadro"
+        SetupStep.PHONE -> "¿Dónde llevas el móvil?"
+        SetupStep.MUSIC -> "¿Qué suena en la moto?"
         SetupStep.NAVIGATION -> "¿Con qué app te guías?"
-        SetupStep.CALLS -> "¿Qué te llega al cuadro?"
+        SetupStep.CALLS -> "¿Qué te interrumpe en marcha?"
+        SetupStep.RIDES -> "Tus rutas y el tiempo"
         SetupStep.CRASH -> "¿Avisamos a alguien si te caes?"
     }
 
-internal val SetupStep.explanation: String
+internal val SetupStep.explanation: String?
     get() = when (this) {
-        SetupStep.CONNECTION -> "OpenSAB habla con el cuadro por Bluetooth. Sin él no hay conexión, y el resto no tiene dónde verse."
-        SetupStep.PHONE -> "Según lo lleves, OpenSAB propone si la pantalla se queda encendida y cuánto habla."
-        SetupStep.MUSIC -> "Se maneja desde el manillar y se ve en el cuadro."
-        SetupStep.NAVIGATION -> "Es la app que se abre cuando pides una ruta por voz desde el manillar."
-        SetupStep.CALLS -> "Elige qué te interrumpe en marcha y cuánto te habla OpenSAB."
-        SetupStep.CRASH -> "Tras un impacto fuerte empieza una cuenta atrás que puedes cancelar. Si no la cancelas, " +
-            "OpenSAB manda un SMS a tu contacto. Solo funciona si tú la enciendes."
+        SetupStep.CONNECTION -> "OpenSAB llega a la moto por Bluetooth"
+        SetupStep.PHONE -> "Cambia la pantalla del móvil y cuánto te habla"
+        SetupStep.MUSIC -> null
+        SetupStep.NAVIGATION -> "La que se abre al pedir una ruta por voz"
+        SetupStep.CALLS -> null
+        SetupStep.RIDES -> "Con la ubicación, cada salida queda en tu diario y la previsión llega al cuadro"
+        SetupStep.CRASH -> "Tras un golpe fuerte empieza una cuenta atrás. Si no la paras, sale un SMS a tu contacto."
     }
 
 internal val SetupAsk.title: String
     get() = when (this) {
-        SetupAsk.BLUETOOTH -> "Permitir y encender el Bluetooth"
-        SetupAsk.STATUS -> "Mostrar el aviso de conexión"
-        SetupAsk.BATTERY -> "Seguir conectado en segundo plano"
-        SetupAsk.MUSIC_ACCESS -> "Ver qué está sonando"
-        SetupAsk.MUSIC_START -> "Arrancar el reproductor con el móvil bloqueado"
-        SetupAsk.CALLS_ACCESS -> "Llevar llamadas y mensajes al cuadro"
+        SetupAsk.BLUETOOTH -> "Bluetooth"
+        SetupAsk.STATUS -> "Aviso de conexión"
+        SetupAsk.BATTERY -> "Seguir conectado"
+        SetupAsk.MUSIC_ACCESS, SetupAsk.CALLS_ACCESS -> "Leer notificaciones"
+        SetupAsk.MUSIC_START -> "Abrir el reproductor"
         SetupAsk.CALLING -> "Llamar por el nombre"
-        SetupAsk.DICTATION -> "Dictar desde el manillar"
-        SetupAsk.SOS -> "Enviar el SMS de aviso"
-        SetupAsk.SOS_PLACE -> "Decir dónde estás en el SMS"
+        SetupAsk.DICTATION -> "Dictar"
+        SetupAsk.RIDES -> "Ubicación precisa"
+        SetupAsk.SOS -> "Mandar el SMS"
+        SetupAsk.SOS_PLACE -> "Decir dónde estás"
     }
 
 internal val SetupAsk.reason: String
     get() = when (this) {
-        SetupAsk.BLUETOOTH -> "Para encontrar la moto y conectarse a ella."
-        SetupAsk.STATUS -> "Para ver en la barra de estado que la moto sigue conectada y volver a la app."
-        SetupAsk.BATTERY -> "Para que Android no corte la conexión ni la autoconexión con la pantalla apagada."
-        SetupAsk.MUSIC_ACCESS -> "Android lo llama «acceso a notificaciones». Sirve también para las llamadas, los mensajes y las indicaciones de ruta."
-        SetupAsk.MUSIC_START -> "Android lo llama «mostrar sobre otras apps»."
-        SetupAsk.CALLS_ACCESS -> "Android lo llama «acceso a notificaciones»."
-        SetupAsk.CALLING -> "Contactos y teléfono: para buscar a quien nombras y marcar."
-        SetupAsk.DICTATION -> "Micrófono: para responder mensajes y pedir rutas por voz."
-        SetupAsk.SOS -> "Sin este permiso no se avisaría a nadie."
-        SetupAsk.SOS_PLACE -> "Ubicación precisa: para que el SMS lleve el sitio de la caída."
+        SetupAsk.BLUETOOTH -> "Para encontrar la moto y conectarse"
+        SetupAsk.STATUS -> "Te dice en el móvil que la moto sigue conectada"
+        SetupAsk.BATTERY -> "Que Android no corte la conexión con la pantalla apagada"
+        SetupAsk.MUSIC_ACCESS -> "De ahí salen la canción, las llamadas, los mensajes y las rutas"
+        SetupAsk.CALLS_ACCESS -> "De ahí salen las llamadas y los mensajes"
+        SetupAsk.MUSIC_START -> "También con el móvil bloqueado"
+        SetupAsk.CALLING -> "Busca en tus contactos y marca"
+        SetupAsk.DICTATION -> "Mensajes y destinos, sin tocar el móvil"
+        SetupAsk.RIDES -> "El recorrido se graba en este móvil"
+        SetupAsk.SOS -> "Sin esto no se avisa a nadie"
+        SetupAsk.SOS_PLACE -> "Pone tu ubicación en el SMS"
+    }
+
+/** What the button does, said by itself: a screen reader may land on it without the row. */
+internal val SetupAsk.action: String
+    get() = when (this) {
+        SetupAsk.BLUETOOTH -> "Permitir Bluetooth"
+        SetupAsk.STATUS -> "Permitir avisos"
+        SetupAsk.BATTERY -> "Quitar límite"
+        SetupAsk.MUSIC_ACCESS, SetupAsk.CALLS_ACCESS -> "Permitir lectura"
+        SetupAsk.MUSIC_START -> "Permitir abrirlo"
+        SetupAsk.CALLING -> "Permitir contactos"
+        SetupAsk.DICTATION -> "Permitir micrófono"
+        SetupAsk.RIDES, SetupAsk.SOS_PLACE -> "Permitir ubicación"
+        SetupAsk.SOS -> "Permitir SMS"
     }
 
 /** What is lost while it stays refused: the line of the step and of the summary. */
 internal val SetupAsk.cost: String
     get() = when (this) {
-        SetupAsk.BLUETOOTH -> "No se puede conectar con la moto."
-        SetupAsk.STATUS -> "La conexión funciona, pero sin aviso en la barra de estado."
-        SetupAsk.BATTERY -> "Android puede cortar la conexión con la pantalla apagada."
-        SetupAsk.MUSIC_ACCESS, SetupAsk.CALLS_ACCESS -> "No llegan al cuadro la música, las llamadas, los mensajes ni las rutas."
-        SetupAsk.MUSIC_START -> "La música puede no arrancar con el móvil bloqueado."
-        SetupAsk.CALLING -> "No puedes llamar a un contacto desde el manillar."
-        SetupAsk.DICTATION -> "No puedes dictar mensajes ni destinos."
-        SetupAsk.SOS -> "La detección de caídas no avisaría a nadie."
-        SetupAsk.SOS_PLACE -> "El SMS de caída saldría sin decir dónde estás."
+        SetupAsk.BLUETOOTH -> "Sin Bluetooth no hay conexión con la moto"
+        SetupAsk.STATUS -> "Conecta igual, pero sin aviso en el móvil"
+        SetupAsk.BATTERY -> "Android puede cortar la conexión en el bolsillo"
+        SetupAsk.MUSIC_ACCESS, SetupAsk.CALLS_ACCESS -> "No llegan la canción, las llamadas ni los mensajes"
+        SetupAsk.MUSIC_START -> "La música puede no arrancar con el móvil bloqueado"
+        SetupAsk.CALLING -> "No podrás llamar por el nombre"
+        SetupAsk.DICTATION -> "No podrás dictar mensajes ni destinos"
+        SetupAsk.RIDES -> "Sin diario ni previsión"
+        SetupAsk.SOS -> "Si te caes, no se avisa a nadie"
+        SetupAsk.SOS_PLACE -> "El SMS saldría sin decir dónde estás"
     }
 
-internal val SetupAsk.shortName: String
+/** What Android calls it, for the stand-in of its dialog. */
+internal val SetupAsk.systemName: String
     get() = when (this) {
         SetupAsk.BLUETOOTH -> "Bluetooth"
-        SetupAsk.STATUS -> "Notificaciones"
-        SetupAsk.BATTERY -> "Batería sin restricciones"
-        SetupAsk.MUSIC_ACCESS, SetupAsk.CALLS_ACCESS -> "Acceso a notificaciones"
-        SetupAsk.MUSIC_START -> "Mostrar sobre otras apps"
-        SetupAsk.CALLING -> "Contactos y llamadas"
-        SetupAsk.DICTATION -> "Micrófono"
-        SetupAsk.SOS -> "Enviar SMS"
-        SetupAsk.SOS_PLACE -> "Ubicación precisa"
+        SetupAsk.STATUS -> "notificaciones"
+        SetupAsk.BATTERY -> "batería sin restricciones"
+        SetupAsk.MUSIC_ACCESS, SetupAsk.CALLS_ACCESS -> "acceso a notificaciones"
+        SetupAsk.MUSIC_START -> "mostrar sobre otras apps"
+        SetupAsk.CALLING -> "contactos y teléfono"
+        SetupAsk.DICTATION -> "micrófono"
+        SetupAsk.RIDES, SetupAsk.SOS_PLACE -> "ubicación precisa"
+        SetupAsk.SOS -> "enviar SMS"
     }

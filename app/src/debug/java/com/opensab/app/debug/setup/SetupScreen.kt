@@ -1,8 +1,11 @@
 package com.opensab.app.debug.setup
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +16,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,11 +31,13 @@ import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,234 +48,261 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.opensab.app.R
-import com.opensab.app.ui.common.OpenSabCard
-import com.opensab.app.ui.common.PermissionNotice
 import com.opensab.app.ui.common.signalGreen
 import com.opensab.app.ui.permissions.PermissionId
-import com.opensab.app.ui.settings.Outcome
-import com.opensab.app.ui.settings.ProfileOption
 import com.opensab.app.ui.settings.SelectionDialog
-import com.opensab.app.ui.settings.SettingsHubDivider
-import com.opensab.app.ui.settings.SettingsHubRow
 import com.opensab.app.ui.settings.SettingsSegmentedTabSelector
 import com.opensab.app.ui.settings.SettingsSwitchItem
 import com.opensab.app.ui.settings.SettingsValueSelectorItem
 import com.opensab.app.ui.settings.appNameFor
-import com.opensab.app.ui.settings.descriptionRes
-import com.opensab.app.ui.settings.localizedDescription
-import com.opensab.app.ui.settings.localizedLabel
-import com.opensab.app.ui.settings.safetySummary
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.nav.NavigationApp
-import com.opensab.domain.safety.SosProblem
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.RidingProfile
+import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.VoiceVerbosity
 
 /** What the person can do in the assistant; the host decides what each one does. */
 internal class SetupActions(
     val onEdit: ((AppSettings) -> AppSettings) -> Unit,
     val onNext: () -> Unit,
-    val onSkip: () -> Unit,
     val onBack: () -> Unit,
     val onOpen: (SetupStep) -> Unit,
     val onAsk: (SetupAsk) -> Unit,
-    val onLeave: () -> Unit,
+    /** Put aside until later, where it was. */
+    val onPause: () -> Unit,
+    /** Done with it, to the end or without starting. */
+    val onDone: () -> Unit,
     val onAllPermissions: () -> Unit,
 )
 
 @Composable
 internal fun SetupScreen(state: SetupState, isUpdate: Boolean, players: List<MediaAppInfo>, actions: SetupActions) {
     val window = LocalWindowInfo.current.containerSize
-    val isWide = with(LocalDensity.current) { window.width.toDp() >= 600.dp } && window.width > window.height
+    val density = LocalDensity.current
+    val isWide = with(density) { window.width.toDp() >= 600.dp } && window.width > window.height
+    val hasLargeText = density.fontScale > 1.3f
+    // The picture of the dash is the first thing to go when the controls need its room.
+    val hasRoom = !hasLargeText && (isWide || with(density) { window.height.toDp() } >= 700.dp)
+    var interruption by rememberSaveable { mutableStateOf(Interruption.MESSAGE) }
+    val scene = state.scene(interruption)
     val step = state.step
+    val isSplit = isWide && scene != null && !hasLargeText
+
+    val dash: @Composable () -> Unit = {
+        if (scene != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasRoom) DashView(scene, state.draft.safety.normalizedCountdownSeconds())
+                CaptionLine(scene)
+            }
+        }
+    }
+    val heading: @Composable () -> Unit = {
+        when {
+            step != null -> Heading(step.question, step.explanation)
+            state.isSummary -> SummaryHeading(state)
+            else -> Heading(
+                if (isUpdate) "Así llega hoy tu móvil al cuadro" else "Tu móvil en el cuadro, a mano desde el manillar",
+                if (isUpdate) "Repasa lo que más se nota en marcha. Lo que no toques se queda como lo tienes."
+                else "Elige qué te llega en marcha. Todo se cambia luego en Ajustes.",
+                MaterialTheme.typography.headlineMedium,
+            )
+        }
+    }
+    val body: @Composable ColumnScope.() -> Unit = {
+        when {
+            step != null -> StepContent(step, scene, state, players, actions) { interruption = it }
+            state.isSummary -> Summary(state, players, actions)
+        }
+    }
+
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (state.page > 0) TopLine(state, actions)
-        val heading: @Composable () -> Unit = {
-            when {
-                step != null -> Heading(step.question, step.explanation, hint(isUpdate))
-                state.isSummary -> Heading("Listo", "Así queda OpenSAB. Toca una fila para cambiarla.")
-                isUpdate -> Heading(
-                    "¿Revisamos tu configuración?",
-                    "Estos son los ajustes que más se notan en marcha, como los tienes ahora. Lo que no toques se queda igual.",
-                )
-                else -> Heading(
-                    "Deja OpenSAB a tu gusto",
-                    "Son ${state.steps.size} pasos cortos. Puedes saltar cualquiera y cambiarlo todo después en Ajustes.",
-                )
-            }
-        }
-        val body: @Composable ColumnScope.() -> Unit = {
-            when {
-                step != null -> StepContent(step, state, players, actions)
-                state.isSummary -> Summary(state, players, actions)
-                else -> Contents(state.steps)
-            }
-        }
         // Keyed by page: each one starts at its top.
         key(state.page) {
-            if (isWide) {
-                Row(Modifier.weight(1f).padding(horizontal = 16.dp), Arrangement.spacedBy(24.dp)) {
-                    Column(Modifier.weight(0.4f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) { heading() }
-                    Column(
-                        Modifier.weight(0.6f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                        Arrangement.spacedBy(12.dp),
-                        content = body,
-                    )
+            when {
+                isSplit -> Row(Modifier.weight(1f).padding(horizontal = 24.dp), Arrangement.spacedBy(24.dp)) {
+                    Scrolling(Modifier.weight(1f)) { dash() }
+                    // The button goes under what it accepts, and leaves the dash the whole height.
+                    Column(Modifier.weight(1f)) {
+                        Scrolling(Modifier.weight(1f)) {
+                            heading()
+                            body()
+                        }
+                        Footer(state, actions)
+                    }
                 }
-            } else {
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                    Arrangement.spacedBy(12.dp),
-                ) {
+                state.page == 0 -> Scrolling(Modifier.weight(1f).padding(horizontal = 24.dp), 32) {
                     heading()
-                    body()
+                    dash()
+                }
+                else -> {
+                    if (hasRoom && scene != null) Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) { dash() }
+                    Scrolling(Modifier.weight(1f).padding(horizontal = 24.dp)) {
+                        heading()
+                        if (!hasRoom) dash()
+                        body()
+                    }
                 }
             }
         }
-        Footer(state, actions)
+        if (!isSplit) Footer(state, actions, Modifier.padding(horizontal = 24.dp))
     }
 }
 
-private fun hint(isUpdate: Boolean): String? = "Así lo tienes ahora. Si no tocas nada, se queda igual.".takeIf { isUpdate }
+/** Fills its place when what it holds is shorter, and scrolls when it is longer. */
+@Composable
+private fun Scrolling(modifier: Modifier, gap: Int? = null, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(modifier) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(vertical = 8.dp),
+            verticalArrangement = if (gap == null) Arrangement.spacedBy(8.dp) else Arrangement.spacedBy(gap.dp, Alignment.CenterVertically),
+            content = content,
+        )
+    }
+}
 
 @Composable
 private fun TopLine(state: SetupState, actions: SetupActions) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") }
         Text(
             text = if (state.isSummary) "Resumen" else "Paso ${state.page} de ${state.steps.size}",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        if (!state.isSummary) TextButton(onClick = actions.onLeave) { Text("Seguir luego") }
+        if (!state.isSummary) TextButton(onClick = actions.onPause, Modifier.heightIn(min = 48.dp)) { Text("Seguir luego") }
     }
     LinearProgressIndicator(
         progress = { state.page.toFloat() / (state.steps.size + 1) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        gapSize = 0.dp,
+        drawStopIndicator = {},
     )
 }
 
 @Composable
-private fun Heading(title: String, text: String, hint: String? = null) {
+private fun Heading(title: String, text: String?, style: TextStyle = MaterialTheme.typography.headlineSmall) {
     Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (hint != null) Text(hint, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.semantics { heading() }, style = style, fontWeight = FontWeight.Medium)
+        if (text != null) Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One thing to press on every page, and it always goes on. */
+@Composable
+private fun Footer(state: SetupState, actions: SetupActions, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
+        val next = when {
+            state.page == 0 -> "Empezar"
+            state.isSummary -> "Terminar"
+            else -> "Siguiente"
+        }
+        Button(if (state.isSummary) actions.onDone else actions.onNext, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(next) }
+        if (state.page == 0) TextButton(actions.onDone, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ahora no") }
     }
 }
 
 @Composable
-private fun Footer(state: SetupState, actions: SetupActions) {
-    val next = when {
-        state.page == 0 -> "Empezar"
-        state.isSummary -> "Terminar"
-        state.hasChanges -> "Guardar y seguir"
-        else -> "Siguiente"
-    }
-    val skip = when {
-        state.page == 0 -> "Ahora no"
-        state.isSummary -> null
-        else -> "Saltar"
-    }
-    val onSkip = if (state.page == 0) actions.onLeave else actions.onSkip
-    val onNext = if (state.isSummary) actions.onLeave else actions.onNext
-    val area = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-    if (LocalDensity.current.fontScale > 1.3f && LocalWindowInfo.current.containerSize.run { height > width }) {
-        Column(area) {
-            Button(onNext, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(next) }
-            if (skip != null) TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(skip) }
-        }
-    } else {
-        Row(area, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            if (skip != null) TextButton(onSkip, Modifier.heightIn(min = 48.dp)) { Text(skip) }
-            Button(onNext, Modifier.weight(1f).heightIn(min = 52.dp)) { Text(next) }
-        }
-    }
-}
-
-@Composable
-private fun Contents(steps: List<SetupStep>) {
-    OpenSabCard {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp)) {
-            for (step in steps) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(step.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(step.shortName, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.StepContent(step: SetupStep, state: SetupState, players: List<MediaAppInfo>, actions: SetupActions) {
-    val draft = state.draft
+private fun ColumnScope.StepContent(
+    step: SetupStep,
+    scene: DashScene?,
+    state: SetupState,
+    players: List<MediaAppInfo>,
+    actions: SetupActions,
+    onInterruption: (Interruption) -> Unit,
+) {
     when (step) {
-        SetupStep.CONNECTION -> Unit
-        SetupStep.PHONE -> Card { PhoneChoice(state, actions) }
-        SetupStep.MUSIC -> Card { MusicChoice(draft, players, actions) }
-        SetupStep.NAVIGATION -> Card { NavigationChoice() }
-        SetupStep.CALLS -> {
-            Card { CallsChoice(draft, actions) }
-            if (SetupAsk.MUSIC_ACCESS in state.refused) Notice(SetupAsk.CALLS_ACCESS.cost + " Falta el acceso a notificaciones.")
-        }
-        SetupStep.CRASH -> Card { CrashChoice(state, actions) }
+        SetupStep.CONNECTION, SetupStep.RIDES -> Unit
+        SetupStep.PHONE -> PhoneChoice(state, actions)
+        SetupStep.MUSIC -> MusicChoice(state.draft, players, actions)
+        SetupStep.NAVIGATION -> NavigationChoice()
+        SetupStep.CALLS -> CallsChoice(state.draft, actions, onInterruption)
+        SetupStep.CRASH -> CrashChoice(state, actions)
     }
-    for (ask in state.asks(step)) Ask(ask, state, actions)
+    scene?.spoken?.let { SpokenLine(it, state.accepted.voiceVerbosity) }
+    if (step == SetupStep.PHONE && RidingProfilePolicy.keepsSilence(state.saved, state.draft.ridingProfile)) {
+        Text("Tenías la voz apagada, y así sigue", style = MaterialTheme.typography.bodyMedium)
+    }
+    val asks = state.asks(step)
+    if (asks.isEmpty()) return
+    Column {
+        for (ask in asks) {
+            Hairline()
+            Ask(ask, state, actions)
+        }
+    }
 }
 
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
-    OpenSabCard { Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), content = content) }
-}
+private fun Hairline() = HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
 
 @Composable
 private fun PhoneChoice(state: SetupState, actions: SetupActions) {
     Column(Modifier.selectableGroup()) {
         for (profile in RidingProfile.entries) {
-            ProfileOption(profile, state.draft.ridingProfile == profile) { actions.onEdit { it.copy(ridingProfile = profile) } }
+            val isSelected = state.draft.ridingProfile == profile
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(isSelected, role = Role.RadioButton) { actions.onEdit { it.copy(ridingProfile = profile) } }
+                    .heightIn(min = 64.dp)
+                    .padding(vertical = 8.dp),
+                Arrangement.spacedBy(16.dp),
+                Alignment.CenterVertically,
+            ) {
+                RadioButton(isSelected, onClick = null)
+                Words(profile.title, if (profile == RidingProfile.MOUNT) "A la vista, en el manillar" else "Guardado, te guías por el cuadro y la voz", Modifier.weight(1f))
+            }
         }
     }
-    if (state.hasChanges) {
-        Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
-            Outcome(state.saved, state.draft.ridingProfile, SetupState.PROFILE_OFFERS)
-        }
+}
+
+private val RidingProfile.title: String get() = if (this == RidingProfile.MOUNT) "En un soporte" else "En el bolsillo"
+
+@Composable
+private fun Words(title: String, text: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun MusicChoice(settings: AppSettings, players: List<MediaAppInfo>, actions: SetupActions) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
-    val systemPlayer = stringResource(R.string.media_player_system_default)
     SettingsValueSelectorItem(
-        title = stringResource(R.string.settings_fav_music_player_title),
-        value = players.appNameFor(settings.favoriteMediaPackage) ?: systemPlayer,
-        subtitle = stringResource(R.string.settings_fav_music_player_desc),
+        title = "Tu app de música",
+        value = players.appNameFor(settings.favoriteMediaPackage) ?: ANY_PLAYER,
+        subtitle = "La que se abre desde el manillar",
         onClick = { isChoosing = true },
     )
     SettingsSwitchItem(
-        title = stringResource(R.string.settings_auto_resume_title),
-        subtitle = stringResource(R.string.settings_auto_resume_desc),
+        title = "Que empiece sola",
+        subtitle = if (settings.favoriteMediaPackage == null) "Para eso, elige antes tu app" else "En cuanto el móvil conecta con la moto",
         checked = settings.autoResumeMusicOnConnect,
         onCheckedChange = { on -> actions.onEdit { it.copy(autoResumeMusicOnConnect = on) } },
     )
     if (isChoosing) {
         SelectionDialog(
-            title = stringResource(R.string.settings_fav_music_player_title),
+            title = "Tu app de música",
             options = listOf(null) + players.map { it.packageName },
             selected = settings.favoriteMediaPackage,
-            optionLabel = { players.appNameFor(it) ?: systemPlayer },
+            optionLabel = { players.appNameFor(it) ?: ANY_PLAYER },
             onSelect = { app ->
                 isChoosing = false
                 actions.onEdit { it.copy(favoriteMediaPackage = app) }
@@ -278,6 +312,8 @@ private fun MusicChoice(settings: AppSettings, players: List<MediaAppInfo>, acti
     }
 }
 
+private const val ANY_PLAYER = "La que esté activa"
+
 /** Waits for a second app that can take a route: there is no setting behind it yet, and today it never shows. */
 @Composable
 private fun NavigationChoice() {
@@ -285,33 +321,17 @@ private fun NavigationChoice() {
 }
 
 @Composable
-private fun CallsChoice(settings: AppSettings, actions: SetupActions) {
+private fun CallsChoice(settings: AppSettings, actions: SetupActions, onInterruption: (Interruption) -> Unit) {
     SettingsSegmentedTabSelector(
-        title = stringResource(R.string.settings_inbound_calls_title),
-        subtitle = stringResource(
-            when (settings.inboundCallMode) {
-                InboundCallMode.ALERT -> R.string.settings_inbound_calls_alert_desc
-                InboundCallMode.IGNORE -> R.string.settings_inbound_calls_ignore_desc
-            }
-        ),
-        options = InboundCallMode.entries,
-        selected = settings.inboundCallMode,
-        optionLabel = { stringResource(if (it == InboundCallMode.ALERT) R.string.settings_inbound_calls_alert else R.string.settings_inbound_calls_ignore) },
-        optionIcon = { if (it == InboundCallMode.ALERT) Icons.Default.Call else Icons.Default.NotificationsOff },
-        onSelect = { mode -> actions.onEdit { it.copy(inboundCallMode = mode) } },
-    )
-    SettingsSegmentedTabSelector(
-        title = stringResource(R.string.settings_inbound_messages_title),
-        subtitle = stringResource(
-            when (settings.inboundMessageMode) {
-                InboundMessageMode.PROMPT -> R.string.settings_inbound_messages_prompt_desc
-                InboundMessageMode.READ_DIRECTLY -> R.string.settings_inbound_messages_read_desc
-                InboundMessageMode.IGNORE -> R.string.settings_inbound_messages_ignore_desc
-            }
-        ),
+        title = "Si te escriben",
+        subtitle = when (settings.inboundMessageMode) {
+            InboundMessageMode.PROMPT -> "Te dice quién es y tú decides"
+            InboundMessageMode.READ_DIRECTLY -> "Sale el texto y lo lee en voz alta"
+            InboundMessageMode.IGNORE -> "Queda en el menú, para cuando quieras"
+        },
         options = InboundMessageMode.entries,
         selected = settings.inboundMessageMode,
-        optionLabel = { it.label() },
+        optionLabel = { it.label },
         optionIcon = {
             when (it) {
                 InboundMessageMode.PROMPT -> Icons.AutoMirrored.Filled.Chat
@@ -319,14 +339,33 @@ private fun CallsChoice(settings: AppSettings, actions: SetupActions) {
                 InboundMessageMode.IGNORE -> Icons.Default.NotificationsOff
             }
         },
-        onSelect = { mode -> actions.onEdit { it.copy(inboundMessageMode = mode) } },
+        onSelect = { mode ->
+            onInterruption(Interruption.MESSAGE)
+            actions.onEdit { it.copy(inboundMessageMode = mode) }
+        },
     )
     SettingsSegmentedTabSelector(
-        title = stringResource(R.string.settings_voice_verbosity_title),
-        subtitle = settings.voiceVerbosity.localizedDescription(),
+        title = "Si te llaman",
+        subtitle = if (settings.inboundCallMode == InboundCallMode.ALERT) "Ves quién es y contestas desde el manillar" else "Queda en el menú mientras suena",
+        options = InboundCallMode.entries,
+        selected = settings.inboundCallMode,
+        optionLabel = { it.label },
+        optionIcon = { if (it == InboundCallMode.ALERT) Icons.Default.Call else Icons.Default.NotificationsOff },
+        onSelect = { mode ->
+            onInterruption(Interruption.CALL)
+            actions.onEdit { it.copy(inboundCallMode = mode) }
+        },
+    )
+    SettingsSegmentedTabSelector(
+        title = "Cuánto te habla",
+        subtitle = when (settings.voiceVerbosity) {
+            VoiceVerbosity.NONE -> "Todo se queda en el cuadro"
+            VoiceVerbosity.STANDARD -> "Quién llama, quién escribe y el tiempo"
+            VoiceVerbosity.ADVANCED -> "Y además, qué hace cada botón"
+        },
         options = VoiceVerbosity.entries,
         selected = settings.voiceVerbosity,
-        optionLabel = { it.localizedLabel() },
+        optionLabel = { it.label },
         optionIcon = {
             when (it) {
                 VoiceVerbosity.NONE -> Icons.Default.VoiceOverOff
@@ -338,21 +377,28 @@ private fun CallsChoice(settings: AppSettings, actions: SetupActions) {
     )
 }
 
-@Composable
-private fun InboundMessageMode.label(): String = stringResource(
-    when (this) {
-        InboundMessageMode.PROMPT -> R.string.settings_inbound_messages_prompt
-        InboundMessageMode.READ_DIRECTLY -> R.string.settings_inbound_messages_read
-        InboundMessageMode.IGNORE -> R.string.settings_inbound_messages_ignore
+private val InboundMessageMode.label: String
+    get() = when (this) {
+        InboundMessageMode.PROMPT -> "Pregunta"
+        InboundMessageMode.READ_DIRECTLY -> "Lo lee"
+        InboundMessageMode.IGNORE -> "No sale"
     }
-)
+
+private val InboundCallMode.label: String get() = if (this == InboundCallMode.ALERT) "Sale" else "No sale"
+
+private val VoiceVerbosity.label: String
+    get() = when (this) {
+        VoiceVerbosity.NONE -> "Nada"
+        VoiceVerbosity.STANDARD -> "Lo justo"
+        VoiceVerbosity.ADVANCED -> "Con ayuda"
+    }
 
 @Composable
 private fun CrashChoice(state: SetupState, actions: SetupActions) {
     val safety = state.draft.safety
     SettingsSwitchItem(
-        title = stringResource(R.string.settings_safety_enable_title),
-        subtitle = "Cuenta atrás de ${safety.normalizedCountdownSeconds()} segundos antes de avisar",
+        title = "Detectar caídas",
+        subtitle = "Tienes ${safety.normalizedCountdownSeconds()} segundos para parar el aviso",
         checked = safety.enabled,
         onCheckedChange = { on -> actions.onEdit { it.copy(safety = it.safety.copy(enabled = on)) } },
     )
@@ -360,115 +406,119 @@ private fun CrashChoice(state: SetupState, actions: SetupActions) {
     OutlinedTextField(
         value = safety.emergencyContactName,
         onValueChange = { name -> actions.onEdit { it.copy(safety = it.safety.copy(emergencyContactName = name)) } },
-        label = { Text(stringResource(R.string.settings_safety_contact_name_label)) },
+        label = { Text("A quién avisar") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     OutlinedTextField(
         value = safety.emergencyContactPhone,
         onValueChange = { phone -> actions.onEdit { it.copy(safety = it.safety.copy(emergencyContactPhone = phone)) } },
-        label = { Text(stringResource(R.string.settings_safety_contact_phone_label)) },
+        label = { Text("Su teléfono") },
         supportingText = if (safety.dialablePhone() == null) {
-            { Text("Sin un teléfono no se avisaría a nadie.") }
+            { Text("Sin teléfono no se avisa a nadie") }
         } else {
             null
         },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
+/** A permission as a quiet row: what for, and a button that says what it allows. */
 @Composable
 private fun Ask(ask: SetupAsk, state: SetupState, actions: SetupActions) {
+    val row = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 8.dp)
     if (state.isGranted(ask)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Icon(Icons.Default.CheckCircle, contentDescription = "Concedido", tint = MaterialTheme.colorScheme.signalGreen)
-            Text(ask.title)
+        Row(row, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text(ask.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Default.CheckCircle, contentDescription = "Permitido", Modifier.size(24.dp), MaterialTheme.colorScheme.signalGreen)
         }
         return
     }
-    val isRefused = ask in state.refused
-    PermissionNotice(
-        title = ask.title,
-        body = if (isRefused) "Sin conceder. ${ask.cost} Puedes seguir igualmente." else ask.reason,
-        action = if (isRefused) "Volver a pedirlo" else stringResource(R.string.permission_grant_button),
-        onAction = { actions.onAsk(ask) },
-    )
+    val text = if (state.isRefused(ask)) ask.cost else ask.reason
+    val hasLargeText = LocalDensity.current.fontScale > 1.3f
+    val button: @Composable () -> Unit = {
+        // Its words line up with the edge they are against.
+        val padding = if (hasLargeText) PaddingValues(end = 12.dp) else PaddingValues(start = 12.dp)
+        TextButton({ actions.onAsk(ask) }, Modifier.heightIn(min = 48.dp), contentPadding = padding) { Text(ask.action) }
+    }
+    if (hasLargeText) {
+        Column(row) {
+            Words(ask.title, text)
+            button()
+        }
+    } else {
+        Row(row, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Words(ask.title, text, Modifier.weight(1f))
+            button()
+        }
+    }
 }
 
 @Composable
-private fun Notice(text: String) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+private fun SummaryHeading(state: SetupState) {
+    val missing = state.pending.size + if (state.lacksContact) 1 else 0
+    when (missing) {
+        0 -> Heading("Todo listo para salir", "Toca una línea para cambiarla")
+        1 -> Heading("Falta una cosa", "Sin ella, parte de esto no funciona")
+        else -> Heading("Faltan $missing cosas", "Sin ellas, parte de esto no funciona")
     }
 }
 
 @Composable
 private fun ColumnScope.Summary(state: SetupState, players: List<MediaAppInfo>, actions: SetupActions) {
-    val chosen = state.steps - SetupStep.CONNECTION
-    OpenSabCard {
-        Column {
-            chosen.forEachIndexed { index, step ->
-                if (index > 0) SettingsHubDivider()
-                SettingsHubRow(
-                    icon = step.icon,
-                    title = step.shortName,
-                    subtitle = step.summary(state.saved, players, state),
-                    onClick = { actions.onOpen(step) },
-                )
-            }
-        }
-    }
+    val amber = MaterialTheme.colorScheme.tertiary
     val pending = state.pending
-    val problems = state.sosProblems
-    if (pending.isNotEmpty() || problems.isNotEmpty()) {
-        Text("Lo que falta", Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OpenSabCard {
-            Column {
-                val rows = problems.filter { problem -> pending.none { it == SetupAsk.SOS } || problem != SosProblem.SMS_NOT_ALLOWED }
-                for (problem in rows) {
-                    SettingsHubRow(Icons.Default.Warning, "Contacto de emergencia", stringResource(problem.descriptionRes()), { actions.onOpen(SetupStep.CRASH) })
-                    SettingsHubDivider()
-                }
-                pending.forEachIndexed { index, ask ->
-                    if (index > 0) SettingsHubDivider()
-                    SettingsHubRow(ask.step.icon, ask.shortName, ask.cost, { actions.onOpen(ask.step) })
-                }
-            }
+    if (pending.isNotEmpty() || state.lacksContact) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            for (ask in pending.filter { it == SetupAsk.BLUETOOTH }) SummaryRow(Icons.Default.Warning, amber, ask.title, ask.cost) { actions.onOpen(ask.step) }
+            if (state.lacksContact) SummaryRow(Icons.Default.Warning, amber, "Contacto de emergencia", "Sin teléfono no se avisa a nadie") { actions.onOpen(SetupStep.CRASH) }
+            for (ask in pending - SetupAsk.BLUETOOTH) SummaryRow(Icons.Default.Warning, amber, ask.title, ask.cost) { actions.onOpen(ask.step) }
+        }
+        Text("Así queda", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+    }
+    Column {
+        for (step in state.steps - SetupStep.CONNECTION) {
+            SummaryRow(step.icon, MaterialTheme.colorScheme.onSurfaceVariant, step.shortName, step.summary(state, players)) { actions.onOpen(step) }
         }
     }
-    if (PermissionId.LOCATION_RIDES !in state.granted) {
-        Text(
-            "El tiempo y el diario de rutas necesitan la ubicación. Está en Ajustes › Permisos, con el resto.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    TextButton(onClick = actions.onAllPermissions) { Text("Ver todos los permisos") }
+    TextButton(onClick = actions.onAllPermissions, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(end = 12.dp)) { Text("Ver todos los permisos") }
 }
 
 @Composable
-private fun SetupStep.summary(settings: AppSettings, players: List<MediaAppInfo>, state: SetupState): String {
-    val now = when (this) {
-        SetupStep.CONNECTION, SetupStep.NAVIGATION -> ""
-        SetupStep.PHONE -> stringResource(
-            when (settings.ridingProfile) {
-                RidingProfile.MOUNT -> R.string.riding_profile_mount
-                RidingProfile.POCKET -> R.string.riding_profile_pocket
-                null -> R.string.riding_profile_none
-            }
-        )
-        SetupStep.MUSIC -> (players.appNameFor(settings.favoriteMediaPackage) ?: "El reproductor activo") +
-            if (settings.autoResumeMusicOnConnect) " · arranca al conectar" else " · no arranca sola"
-        SetupStep.CALLS -> {
-            val calls = stringResource(if (settings.inboundCallMode == InboundCallMode.ALERT) R.string.settings_inbound_calls_alert else R.string.settings_inbound_calls_ignore)
-            "Llamadas: ${calls.lowercase()} · Mensajes: ${settings.inboundMessageMode.label().lowercase()} · Voz: ${settings.voiceVerbosity.localizedLabel().lowercase()}"
-        }
-        SetupStep.CRASH -> stringResource(
-            safetySummary(settings.safety.enabled, state.sosProblems),
-            settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone },
-        )
+private fun SummaryRow(icon: ImageVector, tint: Color, title: String, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(vertical = 8.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, Modifier.size(24.dp), tint)
+        Words(title, text, Modifier.weight(1f))
     }
-    return if (this in state.skipped) "$now\nSaltado: sin cambios" else now
+    Hairline()
+}
+
+private fun SetupStep.summary(state: SetupState, players: List<MediaAppInfo>): String {
+    val settings = state.saved
+    return when (this) {
+        SetupStep.CONNECTION, SetupStep.NAVIGATION -> ""
+        SetupStep.PHONE -> settings.ridingProfile?.title ?: "Sin elegir"
+        SetupStep.MUSIC -> (players.appNameFor(settings.favoriteMediaPackage) ?: ANY_PLAYER) +
+            if (settings.startsMusic) ", empieza sola" else ", no empieza sola"
+        SetupStep.CALLS -> {
+            val messages = when (settings.inboundMessageMode) {
+                InboundMessageMode.PROMPT -> "Pregunta antes de leer"
+                InboundMessageMode.READ_DIRECTLY -> "Lee los mensajes"
+                InboundMessageMode.IGNORE -> "Los mensajes no salen"
+            }
+            "$messages, ${if (settings.inboundCallMode == InboundCallMode.ALERT) "avisa de llamadas" else "las llamadas no salen"}"
+        }
+        SetupStep.RIDES -> if (PermissionId.LOCATION_RIDES in state.granted) "Diario y previsión" else "Sin ubicación"
+        SetupStep.CRASH -> when {
+            !settings.safety.enabled -> "Apagada"
+            state.sosProblems.isNotEmpty() -> "Encendida, pero no avisaría a nadie"
+            else -> "Avisa a ${settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone }}"
+        }
+    }
 }

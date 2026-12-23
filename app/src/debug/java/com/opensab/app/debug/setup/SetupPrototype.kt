@@ -56,6 +56,7 @@ internal fun SetupPrototypeHost(prototype: SetupPrototype, isUpdate: Boolean, on
     fun move(change: SetupState.() -> SetupState) {
         prototype.state = prototype.state?.change()
     }
+    fun say(what: String) = Toast.makeText(context, "Prototipo: $what", Toast.LENGTH_SHORT).show()
     BackHandler(enabled = state.page > 0) { move { back() } }
     SetupScreen(
         state = state,
@@ -64,12 +65,18 @@ internal fun SetupPrototypeHost(prototype: SetupPrototype, isUpdate: Boolean, on
         actions = SetupActions(
             onEdit = { change -> move { edit(change) } },
             onNext = { move { next() } },
-            onSkip = { move { skip() } },
             onBack = { move { back() } },
             onOpen = { step -> move { open(step) } },
             onAsk = { prototype.asking = it },
-            onLeave = onClose,
-            onAllPermissions = { Toast.makeText(context, "Prototipo: abriría la pantalla de permisos", Toast.LENGTH_SHORT).show() },
+            onPause = {
+                say("al volver seguiría en este paso")
+                onClose()
+            },
+            onDone = {
+                say("no volvería a salir solo; se abre desde Ajustes")
+                onClose()
+            },
+            onAllPermissions = { say("abriría la pantalla de permisos") },
         ),
     )
     prototype.asking?.let { ask ->
@@ -80,7 +87,7 @@ internal fun SetupPrototypeHost(prototype: SetupPrototype, isUpdate: Boolean, on
         AlertDialog(
             onDismissRequest = { answer(false) },
             title = { Text("Prototipo") },
-            text = { Text("Aquí Android pediría: ${ask.shortName}.") },
+            text = { Text("Aquí Android pediría: ${ask.systemName}.") },
             confirmButton = { Button(onClick = { answer(true) }) { Text("Conceder") } },
             dismissButton = { TextButton(onClick = { answer(false) }) { Text("Negar") } },
         )

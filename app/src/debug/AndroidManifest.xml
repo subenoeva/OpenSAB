@@ -65,7 +65,7 @@
         </receiver>
 
         <!-- adb shell am start -n com.opensab.debug/com.opensab.app.debug.DebugGalleryActivity, with the
-             string extra "screen" set to icons, cluster_question, profile_dialog,
+             string extra "screen" set to icons, cluster_question, profile_dialog, setup, setup_update,
              scan_no_permission, scan_test_device, dashboard_no_notification_access, sos_sent,
              sos_retrying, sos_unconfirmed or moto_journey, which then moves with activity-single-top
              and the string extra "step" -->

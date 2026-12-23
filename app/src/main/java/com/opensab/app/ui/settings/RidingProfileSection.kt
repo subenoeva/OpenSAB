@@ -105,7 +105,7 @@ internal fun RidingProfileDialog(
 }
 
 @Composable
-private fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelect: () -> Unit) {
+internal fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -128,7 +128,7 @@ private fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelect
 }
 
 @Composable
-private fun Outcome(settings: AppSettings, profile: RidingProfile?, offered: List<RidingSetting>) {
+internal fun Outcome(settings: AppSettings, profile: RidingProfile?, offered: List<RidingSetting>) {
     val changes = RidingProfilePolicy.changes(settings, profile, offered)
     if (changes.isEmpty()) {
         Text(stringResource(R.string.riding_profile_no_change))

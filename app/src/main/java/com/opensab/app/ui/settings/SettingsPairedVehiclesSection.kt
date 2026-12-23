@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,14 +30,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.AlertDialog
@@ -68,11 +79,15 @@ internal fun PairedVehiclesSection(
             )
         } else {
             knownVehicles.forEach { vehicle ->
-                PairedVehicleItem(
-                    vehicle = vehicle,
-                    onEdit = { onEdit(vehicle) },
-                    onDelete = { onDelete(vehicle) }
-                )
+                // The list is reordered when one of them connects, and what is open has to follow.
+                key(vehicle.macAddress) {
+                    PairedVehicleItem(
+                        vehicle = vehicle,
+                        onEdit = { onEdit(vehicle) },
+                        onDelete = { onDelete(vehicle) }
+                    )
+                    VehicleTelemetryDisclosure(vehicle)
+                }
             }
         }
     }
@@ -167,6 +182,92 @@ private fun PairedVehicleItem(
     }
 }
 
+/** Folded until asked for: it is there for a fault report, not for every visit to Settings. */
+@Composable
+private fun VehicleTelemetryDisclosure(vehicle: KnownVehicle) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(if (open) R.string.vehicle_telemetry_open else R.string.vehicle_telemetry_closed)
+    val description = stringResource(
+        R.string.cd_vehicle_telemetry,
+        vehicle.displayName.ifBlank { stringResource(R.string.device_honda_motorcycle) }
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) { open = !open }
+            .semantics {
+                contentDescription = description
+                stateDescription = state
+            }
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.vehicle_telemetry_title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            // The row already says it, along with whose it is.
+            modifier = Modifier.weight(1f).clearAndSetSemantics {}
+        )
+        Icon(
+            imageVector = if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+    }
+    if (open) VehicleTelemetryRows(vehicle.telemetry())
+}
+
+@Composable
+private fun VehicleTelemetryRows(telemetry: VehicleTelemetry) {
+    val missing = stringResource(R.string.vehicle_telemetry_missing)
+    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+        TelemetryRow(stringResource(R.string.vehicle_profile_cluster), stringResource(telemetry.clusterRes))
+        TelemetryRow(stringResource(R.string.vehicle_telemetry_firmware), telemetry.firmware ?: missing)
+        TelemetryRow(
+            stringResource(R.string.vehicle_telemetry_switch_type),
+            telemetry.switchType?.let { stringResource(R.string.vehicle_telemetry_type, it) } ?: missing
+        )
+        TelemetryRow(stringResource(R.string.vehicle_telemetry_market), telemetry.market?.label() ?: missing)
+    }
+}
+
+@Composable
+private fun VehicleMarket.label(): String {
+    val name = when (this) {
+        is VehicleMarket.Country -> name(LocalLocale.current.platformLocale)
+        is VehicleMarket.Region -> stringResource(nameRes)
+    }
+    return if (revised) stringResource(R.string.vehicle_market_type_two, name) else name
+}
+
+/** One stop for a screen reader. Each half wraps in its own width, however large the font. */
+@Composable
+private fun TelemetryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 /**
  * Edits the rider's half of a paired vehicle. The draft stays local until Save; a blank name is
  * sent as typed and falls back to the series default when it becomes a profile.
@@ -244,14 +345,7 @@ internal fun VehicleProfileDialog(
                     ) {
                         RadioButton(selected = draft.clusterDisplay == display, onClick = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            stringResource(
-                                when (display) {
-                                    ClusterDisplay.COLOR -> R.string.vehicle_profile_cluster_color
-                                    ClusterDisplay.SEGMENT -> R.string.vehicle_profile_cluster_segment
-                                }
-                            )
-                        )
+                        Text(stringResource(display.labelRes()))
                     }
                 }
                 Text(

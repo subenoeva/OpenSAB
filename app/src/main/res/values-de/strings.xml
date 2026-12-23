@@ -71,6 +71,7 @@
     <string name="scan_permissions_banner_desc">Nur die Suche braucht sie, sonst nichts in der App. Mehr steht also nicht im Weg</string>
     <string name="scan_error_permissions_missing">Die Bluetooth-Berechtigung wurde während der Suche entzogen. Erteile sie auf der Seite Berechtigungen neu.</string>
     <string name="dashboard_open_permissions">Berechtigungen öffnen</string>
+    <string name="dashboard_notification_access_missing">Zugriff auf Benachrichtigungen fehlt</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Motorradsuche</string>
@@ -96,10 +97,6 @@
     <!-- Dashboard Screen -->
     <string name="dashboard_title">Motorrad-Dashboard</string>
     <string name="dashboard_model_connected">Baureihe: %1$s • SAB verbunden</string>
-    <string name="dashboard_telemetry_title">Status der Cockpit-Anzeige</string>
-    <string name="dashboard_firmware_version">Firmware-Version</string>
-    <string name="dashboard_switch_type">Schaltertyp am Lenker</string>
-    <string name="dashboard_destination_id">Zielmarkt</string>
     <string name="dashboard_no_media_playing">Keine Wiedergabe</string>
     <string name="dashboard_ready_to_project_audio">Bereit, Musik anzuzeigen</string>
     <string name="dashboard_disconnect_button">Vom Motorrad trennen</string>
@@ -404,6 +401,21 @@
     <string name="vehicle_profile_cluster_color">Farbe</string>
     <string name="vehicle_profile_cluster_segment">Segmente</string>
     <string name="vehicle_profile_cluster_help">Zeigt das Cockpit keine Farben, wähle Segmente. Gilt ab der nächsten Verbindung.</string>
+    <string name="vehicle_telemetry_title">Motorraddaten</string>
+    <string name="cd_vehicle_telemetry">Daten von %1$s</string>
+    <string name="vehicle_telemetry_open">Aufgeklappt</string>
+    <string name="vehicle_telemetry_closed">Zugeklappt</string>
+    <string name="vehicle_telemetry_firmware">Firmware</string>
+    <string name="vehicle_telemetry_switch_type">Schaltertyp am Lenker</string>
+    <string name="vehicle_telemetry_type">Typ %1$s</string>
+    <string name="vehicle_telemetry_market">Zielmarkt</string>
+    <string name="vehicle_telemetry_missing">Nicht verfügbar</string>
+    <string name="vehicle_market_default">Standard</string>
+    <string name="vehicle_market_europe">Europa</string>
+    <string name="vehicle_market_california">Kalifornien</string>
+    <string name="vehicle_market_latin_america">Lateinamerika</string>
+    <string name="vehicle_market_gulf">Golfstaaten</string>
+    <string name="vehicle_market_type_two">%1$s (Typ 2)</string>
     <string name="body_style_generic">Allgemein</string>
     <string name="body_style_naked">Naked Bike</string>
     <string name="body_style_sport">Sportler</string>
@@ -443,7 +455,6 @@
     <string name="cd_sab_compatible">SAB-kompatibel</string>
     <string name="cd_cancel_pairing">Kopplung abbrechen</string>
     <string name="cd_forget_motorcycle">Motorrad entfernen</string>
-    <string name="dashboard_cluster">Cockpit</string>
 
     <!-- Dashboard mirror: action labels, one per MirrorActionToken -->
     <string name="mirror_action_carousel_previous">Zurück</string>
@@ -485,6 +496,12 @@
     <string name="mirror_state_handover_pending">Warten auf das Cockpit…</string>
     <string name="mirror_state_modal_active">Ein Hinweis hat die Eingabe; die Tasten der Seite sind inaktiv.</string>
     <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_indicator_phone">Telefon</string>
+    <string name="mirror_indicator_navigation">Navigation</string>
+    <string name="mirror_indicator_music">Musik</string>
+    <string name="mirror_indicator_message">Nachricht</string>
+    <string name="mirror_indicator_mute">Stumm</string>
+    <string name="mirror_indicator_no_network">Kein Netz</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
     <string name="mirror_delivery_in_flight">Senden…</string>

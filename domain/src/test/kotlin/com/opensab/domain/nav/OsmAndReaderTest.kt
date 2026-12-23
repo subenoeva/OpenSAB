@@ -114,11 +114,16 @@ class OsmAndReaderTest {
         assertEquals("", read("200 m • Turn left and go", "Turn left and go 80 m\n$SUMMARY")!!.streetName)
     }
 
-    /** The last leg is a "Head" as long as what is left of the route. */
+    /**
+     * The last leg is the only one OsmAnd leaves without its sentence. What is left of the route does
+     * not tell it: 5.5.4 wrote 150 m in the title and 100 m below.
+     */
     @Test
-    fun headingForTheEndOfTheRouteIsTheDestination() {
-        assertEquals(ManeuverType.DESTINATION, read("850 m • Head", "850 m • 2 min • 14:32 • 42 km/h")!!.maneuver)
-        assertEquals(ManeuverType.STRAIGHT, read("85 m • Head", "850 m • 2 min • 14:32")!!.maneuver)
+    fun theLegWithoutASentenceIsTheOneToTheDestination() {
+        assertEquals(ManeuverType.DESTINATION, read("150 m • Head", "100 m • <1 min • 12:23 • 0 km/h")!!.maneuver)
+        assertEquals(ManeuverType.DESTINATION_RIGHT, read("150 m • Keep right and go", "150 m • <1 min • 12:23")!!.maneuver)
+        assertEquals(ManeuverType.DESTINATION_LEFT, read("150 m • Keep left and go", "150 m • <1 min • 12:23")!!.maneuver)
+        assertEquals(ManeuverType.STRAIGHT, read("150 m • Head", "Head 100 m\n250 m • <1 min • 12:23")!!.maneuver)
     }
 
     @Test
@@ -138,6 +143,16 @@ class OsmAndReaderTest {
         assertEquals("Off route", read.title)
     }
 
+    /** Seen on OsmAnd 5.5.4 on leaving the route. */
+    @Test
+    fun offRouteWithTheDistanceStillAtZeroShowsOnlyTheWords() {
+        val read = read("0 m • ", SUMMARY)!!
+
+        assertEquals("Off route", read.title)
+        assertEquals("", read.distanceFormatted)
+        assertEquals("", read.streetName)
+    }
+
     @Test
     fun pausedOrStillCalculatingIsNotGuiding() {
         assertEquals(NavigationPresence.NOT_GUIDING, presence("Navigation", "Paused"))
@@ -153,23 +168,29 @@ class OsmAndReaderTest {
         assertEquals(NavigationPresence.NOTHING_NEW, presence("0 m", SUMMARY))
     }
 
-    /** The copy for watches can outlive the guidance: OsmAnd does not cancel it when it stops. */
+    /** OsmAnd posts everything twice, the second time for watches and under another key. */
     @Test
     fun theCopyForWatchesSaysNothingNew() {
         assertEquals(NavigationPresence.NOTHING_NEW, OsmAndReader.presence(notification("200 m • Head", SUMMARY, summary = false)))
     }
 
+    /**
+     * Drawings captured from OsmAnd 5.5.4, in Andorra and in Malta, a character for every third
+     * pixel: `A` is the arrow, `o` the rest of the ring and `x` their black outline.
+     */
     @Test
     fun theDrawingTellsTheSideTheTextDoesNot() {
-        fun drawn(phrase: String, icon: IconPixels?) = read("200 m • $phrase", SUMMARY, icon = icon)!!.maneuver
+        fun drawn(phrase: String, drawing: String?) =
+            read("200 m • $phrase", SUMMARY, icon = drawing?.let(::capture))!!.maneuver
 
-        assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 2 exit and go", arcTo(DrawnSide.RIGHT)))
-        assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 2 exit and go", arcTo(DrawnSide.LEFT)))
+        assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 1 exit and go", "roundabout-exit-1-right-hand"))
+        assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 3 exit and go", "roundabout-exit-3-right-hand"))
+        assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 2 exit and go", "roundabout-exit-2-left-hand"))
+        assertEquals(ManeuverType.ROUNDABOUT_CW, drawn("Take 3 exit and go", "roundabout-exit-3-left-hand"))
         assertEquals(ManeuverType.ROUNDABOUT, drawn("Take 2 exit and go", null))
-        assertEquals(ManeuverType.UTURN, drawn("Make U-turn and go", uTurnTo(DrawnSide.LEFT)))
-        assertEquals(ManeuverType.UTURN_RIGHT, drawn("Make U-turn and go", uTurnTo(DrawnSide.RIGHT)))
+        assertEquals(ManeuverType.UTURN, drawn("Make U-turn and go", "u-turn-right-hand"))
+        assertEquals(ManeuverType.UTURN_RIGHT, drawn("Make U-turn and go", "u-turn-left-hand"))
         assertEquals(ManeuverType.UTURN, drawn("Make U-turn and go", null))
-        assertEquals(ManeuverType.TURN_RIGHT, drawn("Turn right and go", arcTo(DrawnSide.LEFT)))
     }
 
     @Test
@@ -179,33 +200,10 @@ class OsmAndReaderTest {
         }
     }
 
-    private enum class DrawnSide { LEFT, RIGHT }
-
-    /** The part of the ring to follow leaves the stem to one side; the rest of the ring is grey. */
-    private fun arcTo(side: DrawnSide): IconPixels = drawing { fill ->
-        fill(16..55, 25..55, RING)
-        fill(32..39, 20..65, ARROW)
-        if (side == DrawnSide.RIGHT) fill(40..55, 40..55, ARROW) else fill(16..31, 40..55, ARROW)
-    }
-
-    /** Up one side, over, and an arrowhead wider than the stem coming down the other. */
-    private fun uTurnTo(side: DrawnSide): IconPixels = drawing { fill ->
-        val (stem, down, head) = if (side == DrawnSide.RIGHT) {
-            Triple(16..23, 48..55, 36..67)
-        } else {
-            Triple(48..55, 16..23, 4..35)
-        }
-        fill(16..55, 8..15, ARROW)
-        fill(stem, 8..61, ARROW)
-        fill(down, 8..45, ARROW)
-        fill(head, 45..60, ARROW)
-    }
-
-    private fun drawing(draw: ((IntRange, IntRange, Int) -> Unit) -> Unit): IconPixels {
-        val size = 72
-        val argb = IntArray(size * size)
-        draw { xs, ys, color -> ys.forEach { y -> xs.forEach { x -> argb[y * size + x] = color } } }
-        return IconPixels(size, size, argb)
+    private fun capture(name: String): IconPixels {
+        val rows = javaClass.getResource("/osmand/$name.txt")!!.readText().lines().filter { it.isNotEmpty() }
+        val colors = mapOf('.' to 0, 'A' to 0xFFFADE23.toInt(), 'o' to 0xFFD9D9D9.toInt(), 'x' to 0xFF000000.toInt())
+        return IconPixels(rows[0].length, rows.size, rows.joinToString("").map(colors::getValue).toIntArray())
     }
 
     private fun read(title: String, text: String, icon: IconPixels? = null) =
@@ -237,7 +235,5 @@ class OsmAndReaderTest {
 
     private companion object {
         const val SUMMARY = "12 km • 15 min • 14:32 • 42 km/h"
-        const val ARROW = 0xFFFADE23.toInt()
-        const val RING = 0xFFD9D9D9.toInt()
     }
 }

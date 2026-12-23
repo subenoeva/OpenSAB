@@ -34,6 +34,13 @@ object OsmAndReader : NavigationReader {
         "route_kr" to FORK_RIGHT
     )
 
+    /** The leg to the destination is the one with no sentence; keeping to a side, that is where it is. */
+    private val toDestination: Map<String, ManeuverType> = mapOf(
+        "route_head" to DESTINATION,
+        "route_kl" to DESTINATION_LEFT,
+        "route_kr" to DESTINATION_RIGHT
+    )
+
     private val unitStrings = setOf("m", "km", "mile", "foot", "yard", "nm")
 
     override val stringNames: Set<String> = byString.keys + ROUNDABOUT_STRING + unitStrings
@@ -62,18 +69,23 @@ object OsmAndReader : NavigationReader {
         val distance = title.substringBefore(SEPARATOR).trim()
         val turn = title.substringAfter(SEPARATOR).trim()
         val lines = notification.bigText?.unmarked().orEmpty().split("\n")
-        val left = lines.last().split(SEPARATOR)
-        val arrival = left.getOrNull(2)?.trim()
+        val arrival = lines.last().split(SEPARATOR).getOrNull(2)?.trim()
 
         if (turn.isEmpty()) {
             val offRoute = notification.app.offRoute
-            return NavInstruction(offRoute, offRoute, distance, UNKNOWN, etaFormatted = arrival)
+            // Before it has measured how far the route is, OsmAnd writes 0: then the words go alone.
+            return if (DIGIT.findAll(distance).all { it.value.single().digitToInt() == 0 }) {
+                NavInstruction(offRoute, "", "", UNKNOWN, etaFormatted = arrival)
+            } else {
+                NavInstruction(offRoute, offRoute, distance, UNKNOWN, etaFormatted = arrival)
+            }
         }
 
         val languages = notification.app.languages
         val language = (languages.firstOrNull { namesOf(turn, it).isNotEmpty() } ?: languages.firstOrNull()).orEmpty()
         val name = namesOf(turn, language).singleOrNull()
-        val sentence = lines.first().takeIf { lines.size > 1 && SEPARATOR !in it }.orEmpty().withoutNextDistance(language)
+        val isLastLeg = lines.size == 1
+        val sentence = lines.first().takeIf { !isLastLeg && SEPARATOR !in it }.orEmpty().withoutNextDistance(language)
         val street = sentence.removePrefix(turn).trim()
 
         return NavInstruction(
@@ -83,8 +95,7 @@ object OsmAndReader : NavigationReader {
             maneuver = when (name) {
                 ROUNDABOUT_STRING -> if (notification.side { roundaboutSide() } == OsmAndDrawing.Side.LEFT) ROUNDABOUT_CW else ROUNDABOUT
                 "route_tu" -> if (notification.side { uTurnSide() } == OsmAndDrawing.Side.RIGHT) UTURN_RIGHT else UTURN
-                "route_head" -> if (distance == left.first().trim()) DESTINATION else STRAIGHT
-                else -> byString[name] ?: UNKNOWN
+                else -> (if (isLastLeg) toDestination[name] else null) ?: byString[name] ?: UNKNOWN
             },
             etaFormatted = arrival
         )

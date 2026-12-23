@@ -1,6 +1,7 @@
 package com.opensab.app.ui.setup
 
 import com.opensab.app.ui.permissions.PermissionId
+import com.opensab.app.ui.permissions.isAnsweringBlocked
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.shouldAutoResume
 import com.opensab.domain.safety.SosProblem
@@ -82,8 +83,7 @@ internal data class SetupState(
     /** An approximate place is enough for the weather, and not for the ride log. */
     val hasForecast: Boolean get() = PermissionId.LOCATION_WEATHER !in missing && PermissionId.LOCATION_SERVICES !in missing
 
-    /** Either of the two is enough: OpenSAB answers by itself, or lets the phone app open its screen for it. */
-    val isAnsweringBlocked: Boolean get() = PermissionId.ANSWER_CALLS in missing && PermissionId.DRAW_OVERLAYS in missing
+    val isAnsweringBlocked: Boolean get() = isAnsweringBlocked(missing)
 
     /**
      * What the summary lists as missing, the worst first: only what stops something that is in force. The

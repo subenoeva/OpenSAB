@@ -3,6 +3,7 @@ package com.opensab.app.ui.dashboard
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.app.ui.garage.GarageTouch
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
@@ -32,7 +33,8 @@ class DashboardViewModel @Inject constructor(
     private val projectionMirror: ProjectionMirror,
     private val crashAlertController: CrashAlertController,
     private val permissionEntries: List<PermissionEntry>,
-    private val permissionStatusReader: PermissionStatusReader
+    private val permissionStatusReader: PermissionStatusReader,
+    private val garage: GarageTouch
 ) : BaseViewModel<DashboardUiState, DashboardUiIntent, DashboardUiEvent>(DashboardUiState()) {
 
     /** The connection [DashboardUiState.sessionGeneration] counts, told apart by identity. */
@@ -70,6 +72,10 @@ class DashboardViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            garage.panel.whileSubscribed().collect { panel -> updateState { copy(garage = panel) } }
+        }
+
+        viewModelScope.launch {
             crashAlertController.state.collect { alert ->
                 // The controller of the session drops a disconnect that an alert overtook, and then the
                 // rider has to be able to ask again.
@@ -78,9 +84,18 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /** A door must not wait behind anything: it would open once the rider has given up on it. */
+    override fun handleAtOnce(intent: DashboardUiIntent): Boolean {
+        if (intent !is DashboardUiIntent.ConfirmGarage) return false
+        garage.confirm(intent.offer)
+        return true
+    }
+
     override suspend fun handleIntent(intent: DashboardUiIntent) {
         when (intent) {
             is DashboardUiIntent.Disconnect -> disconnect(intent.sessionGeneration)
+            is DashboardUiIntent.ChooseGarage -> garage.choose(intent.id)
+            is DashboardUiIntent.ConfirmGarage -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> requestHandover()
             is DashboardUiIntent.RefreshPermissions -> {
                 refreshPermissions()

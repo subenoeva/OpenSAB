@@ -72,13 +72,15 @@ import com.opensab.app.ui.dashboard.mirror.answersCall
 import com.opensab.app.ui.dashboard.mirror.drawingFor
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.app.ui.dashboard.mirror.ui
+import com.opensab.app.ui.garage.GarageFeedbackText
+import com.opensab.app.ui.garage.GarageHoldButton
+import com.opensab.app.ui.garage.RidingGarage
 import com.opensab.app.ui.motion.RidingPageMotion
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPopUp
-import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.protocol.assignment.ColorId
@@ -112,7 +114,7 @@ fun RidingModeScreen(
             BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val live = (state.stage as? RidingStage.Live)?.mirror
                 if (live != null && live.page.alertRun == null) {
-                    LivePage(live, maxWidth, maxHeight, severalFingers = { fingers.intValue > 1 }, onIntent)
+                    LivePage(live, state.garage, maxWidth, maxHeight, severalFingers = { fingers.intValue > 1 }, onIntent)
                 } else {
                     Column {
                         Header(menu = null, exit = Exit.Close, onIntent = onIntent)
@@ -149,11 +151,15 @@ fun RidingModeScreen(
     }
 }
 
-/** How many fingers are on the glass, wherever they are: a held button gives up at the second. */
-private fun Modifier.countingFingers(fingers: MutableIntState): Modifier = pointerInput(Unit) {
+/**
+ * How many fingers have come down on the glass, wherever they are, since there was none. A held button
+ * gives up at the second, and looks now and then: a finger that has already gone still has to count.
+ */
+internal fun Modifier.countingFingers(fingers: MutableIntState): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            fingers.intValue = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
+            val pressed = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
+            fingers.intValue = if (pressed == 0) 0 else maxOf(pressed, fingers.intValue)
         }
     }
 }
@@ -236,6 +242,7 @@ private fun Header(
 @Composable
 private fun LivePage(
     mirror: MirrorState.Projecting,
+    garage: RidingGarage,
     width: Dp,
     height: Dp,
     severalFingers: () -> Boolean,
@@ -255,7 +262,8 @@ private fun LivePage(
     val short = wide && height < ShortHeight
     val belowHeader = height - HeaderHeight - HeaderGap
     val padWidth = if (wide) (width - PaneGap) * 0.52f else width
-    val padHeight = if (short) height else if (wide) belowHeader else belowHeader - PadGap - LeastContent
+    val leastContent = if (RidingStage.Live(mirror).garagePurpose == null) LeastContent else LeastContent + PadGap + DoorHeight
+    val padHeight = if (short) height else if (wide) belowHeader else belowHeader - PadGap - leastContent
     val layout = ridingPadLayoutOf(pad, padWidth, padHeight, LocalDensity.current.fontScale)
 
     val header = @Composable {
@@ -270,7 +278,7 @@ private fun LivePage(
         }
         Spacer(Modifier.height(HeaderGap))
     }
-    val content = @Composable { modifier: Modifier -> LiveContent(mirror, turned, onTurn = { turned = it }, onIntent, modifier) }
+    val content = @Composable { modifier: Modifier -> LiveContent(mirror, garage, short, severalFingers, turned, onTurn = { turned = it }, onIntent, modifier) }
     val controls = @Composable {
         Pad(layout, padWidth, mirror, severalFingers) { functionId, renderToken, pressedAt ->
             onIntent(RidingModeUiIntent.Press(functionId, renderToken, pressedAt))
@@ -308,6 +316,9 @@ private fun LivePage(
 @Composable
 private fun LiveContent(
     mirror: MirrorState.Projecting,
+    garage: RidingGarage,
+    short: Boolean,
+    severalFingers: () -> Boolean,
     turned: IntRange?,
     onTurn: (IntRange?) -> Unit,
     onIntent: (RidingModeUiIntent) -> Unit,
@@ -335,8 +346,19 @@ private fun LiveContent(
                     modifier = Modifier.weight(1f)
                 )
             }
-            if (mirror.page.actions.any { it.purpose is MirrorPurpose.TriggerGarage }) {
-                Text(stringResource(R.string.riding_garage_handlebar), style = MaterialTheme.typography.titleLarge)
+            RidingStage.Live(mirror).garagePurpose?.let { door ->
+                val offer = garage.offer?.takeIf { it.reference === door.reference }
+                garage.feedback?.let { GarageFeedbackText(it, MaterialTheme.typography.titleLarge) }
+                if (offer != null) {
+                    GarageHoldButton(
+                        offer = offer,
+                        onConfirm = { onIntent(RidingModeUiIntent.ConfirmGarage(it)) },
+                        height = if (short) CompactDoorHeight else DoorHeight,
+                        severalFingers = severalFingers
+                    )
+                } else if (garage.feedback == null) {
+                    Text(stringResource(R.string.riding_garage_handlebar), style = MaterialTheme.typography.titleLarge)
+                }
             }
         }
     }
@@ -630,6 +652,10 @@ private val ShortHeight = 276.dp
 
 /** What the page keeps when the pad would take everything. */
 private val LeastContent = 96.dp
+
+/** The button that opens a door, and what it comes down to where the page has little height. */
+private val DoorHeight = 96.dp
+private val CompactDoorHeight = 64.dp
 
 /** From this font scale on, what has a fixed height drops what it can do without. */
 private const val LargeFont = 1.3f

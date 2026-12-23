@@ -37,6 +37,16 @@ data class GaragePresentation(val reference: GarageReference, val action: Garage
     val view: GarageView get() = GarageView(reference, action.name, action.geofence?.radiusMeters, status)
 }
 
+/** One session, and nothing about it: only good for telling whether two things belong to the same one. */
+class GarageSession {
+    override fun toString(): String = "GarageSession"
+}
+
+/** How the last request ended, in which session and when by [GarageExecutionGate.now]. */
+class GarageResult(val view: GarageView, val session: GarageSession, val atMillis: Long) {
+    override fun toString(): String = "GarageResult($view)"
+}
+
 /** All a screen may know about an action. [radiusMeters] is null when it has no proximity zone. */
 data class GarageView(
     val reference: GarageReference,

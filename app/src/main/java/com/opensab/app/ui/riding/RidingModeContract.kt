@@ -1,9 +1,12 @@
 package com.opensab.app.ui.riding
 
+import com.opensab.app.ui.garage.RidingGarage
+import com.opensab.cluster.garage.GarageView
 import com.opensab.sab.protocol.assignment.FunctionId
 
 data class RidingModeUiState(
-    val stage: RidingStage = RidingStage.Connecting
+    val stage: RidingStage = RidingStage.Connecting,
+    val garage: RidingGarage = RidingGarage()
 )
 
 sealed interface RidingModeUiIntent {
@@ -16,6 +19,9 @@ sealed interface RidingModeUiIntent {
     data class Press(val functionId: FunctionId, val renderToken: Long, val pressedAt: Long) : RidingModeUiIntent
 
     data class Select(val index: Int, val renderToken: Long, val pressedAt: Long) : RidingModeUiIntent
+
+    /** The rider held [offer] for as long as it takes. It is the one drawn when the finger went down. */
+    data class ConfirmGarage(val offer: GarageView) : RidingModeUiIntent
 
     /** Leaves the screen without pressing anything on the motorcycle. */
     data object Close : RidingModeUiIntent

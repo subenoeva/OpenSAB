@@ -191,7 +191,7 @@ private fun OpenSabNavigation(
     }
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }
-    OutsideRequests(navigator, inbox, showUpdate = updateViewModel::openSheetFromNotification) {
+    OutsideRequests(navigator, inbox, updateViewModel::openSheetFromNotification, updateViewModel::closeSheet) {
         if (updateState.isSheetOpen) return@OutsideRequests
         if (!PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
             profileQuestion?.takeIf { navigator.hasRoomForQuestion }?.let { settings ->

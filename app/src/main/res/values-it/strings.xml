@@ -514,6 +514,8 @@
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Premi la croce direzionale sul manubrio: altre volte lo ha sbloccato, e chiude l\'avviso se il cruscotto ne sta mostrando uno. Poi richiedilo di nuovo.</string>
+    <string name="mirror_state_refused_body">Il cruscotto non ha accettato la richiesta e mantiene la sua schermata. Se sta mostrando un avviso, premi la croce direzionale sul manubrio per chiuderlo, poi richiedi di nuovo lo schermo.</string>
+    <string name="mirror_state_unanswered_body">Il cruscotto non ha risposto. Puoi richiedere di nuovo lo schermo.</string>
     <string name="mirror_state_request_handover">Prendi lo schermo</string>
     <string name="mirror_state_handover_pending">In attesa del cruscotto…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>
@@ -944,7 +946,7 @@
     <string name="backup_hub_desc">Impostazioni e giri in un solo file · GPX</string>
     <string name="backup_cd_back">Indietro</string>
     <string name="backup_export_title">Salva un backup</string>
-    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, con titoli e note e senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni, le moto associate e i dati di manutenzione non sono inclusi. Se non spunti la casella qui sotto, non lo sono nemmeno le risposte e i messaggi rapidi che hai scritto, né la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
+    <string name="backup_export_desc">Un .zip con le tue impostazioni e tutti i giri, salvato dove vuoi. I giri sono interi, con titoli e note e senza il taglio di inizio e fine, e le zone private sono incluse: conserva il file in un posto sicuro. I registri delle sessioni, le moto associate, i dati di manutenzione e il percorso GPX che stai seguendo non sono inclusi. Se non spunti la casella qui sotto, non lo sono nemmeno le risposte e i messaggi rapidi che hai scritto, né la moto di ogni giro: una volta ripristinati, i giri restano senza moto assegnata.</string>
     <string name="backup_sensitive">Includi i dati sensibili</string>
     <string name="backup_sensitive_desc">Contatto di emergenza, webhook del garage e relativi token, le risposte e i messaggi rapidi che hai scritto, con cosa parte il tuo lettore, oltre al nome e all\'indirizzo Bluetooth della moto di ogni giro. Vale per un solo backup.</string>
     <string name="backup_sensitive_warning">Il file non è cifrato. Chi lo ottiene può leggere il numero di telefono e le tue frasi, identificare la tua moto e usare i webhook, che forse aprono il tuo garage.</string>

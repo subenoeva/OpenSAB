@@ -1,8 +1,8 @@
 package com.opensab.app.ui.settings
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -107,7 +107,7 @@ internal fun SafetySection(
                 text = stringResource(R.string.settings_safety_sensitivity_title),
                 style = MaterialTheme.typography.labelLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CrashSensitivity.entries.forEach { level ->
                     FilterChip(
                         selected = safety.sensitivity == level,
@@ -126,7 +126,7 @@ internal fun SafetySection(
                 text = stringResource(R.string.settings_safety_countdown_title),
                 style = MaterialTheme.typography.labelLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(15, 30, 45, 60).forEach { seconds ->
                     FilterChip(
                         selected = safety.normalizedCountdownSeconds() == seconds,

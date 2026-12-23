@@ -14,7 +14,9 @@ data class CallNotification(
     val personName: String?,
     val personUri: String?,
     /** When this very post was made. A repost has another, and so has the next call under the same key. */
-    val postTimeMillis: Long = 0L
+    val postTimeMillis: Long = 0L,
+    /** Posted by the phone app or by the call screen of the system, and not by an app that makes its own calls. */
+    val isOfThePhone: Boolean = false
 ) {
     override fun toString(): String = "CallNotification(packageName=$packageName, callType=$callType)"
 }

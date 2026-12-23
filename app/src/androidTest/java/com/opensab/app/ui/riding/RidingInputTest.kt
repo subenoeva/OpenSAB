@@ -165,6 +165,26 @@ class RidingInputTest {
         assertEquals(emptyList<RidingModeUiIntent>(), intents)
     }
 
+    /** The engine tells whether that call is still on. */
+    @Test
+    fun aHoldThatBeganOnACallIsForThatOneWhenAnotherComesIn() {
+        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT, subject = "Ana")
+        val luis = arrayOf(
+            hangUp.copy(token = MirrorActionToken.REJECT_CALL, subject = "Luis"),
+            MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Luis")
+        )
+        show(live(hangUp, content = MirrorContent.Call("Ana", "1", CallStatus.ACTIVE)))
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.riding_hold_hang_up)).performTouchInput { down(center) }
+
+        state = live(*luis, content = MirrorContent.Call("Luis", "2", CallStatus.RINGING), renderToken = 2)
+        composeTestRule.waitForIdle()
+        Thread.sleep(HOLD_MILLIS + 200)
+        composeTestRule.mainClock.advanceTimeBy(HOLD_MILLIS + 200)
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
+    }
+
     /** What was on the dash when the finger lifted is not what the rider had read. */
     @Test
     fun everyButtonIsDatedByTheFingerGoingDown() {

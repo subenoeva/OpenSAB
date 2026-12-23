@@ -172,7 +172,7 @@ class TouchActsOnWhatWasDrawnTest {
     @Test
     fun `Open does not open something the entry did not lead to when it was drawn`() {
         val guiding = NavInstruction("Turn right", "Main Street", "300 m", ManeuverType.TURN_RIGHT)
-        val ana = CallInfo("Ana", "01", CallStatus.RINGING, timestamp = 1L)
+        val ana = CallInfo("Ana", "01", CallStatus.RINGING, id = 1L)
         val changes = listOf<Triple<RootMenuItem, suspend TouchActsOnWhatWasDrawnTest.() -> Unit, suspend TouchActsOnWhatWasDrawnTest.() -> Unit>>(
             Triple(RootMenuItem.MESSAGE, {}, { messages.setMessage(message("Hello")) }),
             Triple(RootMenuItem.MESSAGE, { messages.setMessage(message("Hello")) }, { messages.setMessage(message("Another")) }),
@@ -180,7 +180,7 @@ class TouchActsOnWhatWasDrawnTest {
             Triple(RootMenuItem.NAVIGATION, {}, { guidance.state.value = guiding }),
             Triple(RootMenuItem.NAVIGATION, { guidance.state.value = guiding }, { guidance.state.value = null }),
             Triple(RootMenuItem.CALL, {}, { call.value = ana }),
-            Triple(RootMenuItem.CALL, { call.value = ana }, { call.value = ana.copy(timestamp = 2L) })
+            Triple(RootMenuItem.CALL, { call.value = ana }, { call.value = ana.copy(id = 2L) })
         )
         for ((index, change) in changes.withIndex()) for (redrawnFirst in listOf(false, true)) runTest {
             val (item, before, meanwhile) = change
@@ -457,8 +457,9 @@ class TouchActsOnWhatWasDrawnTest {
 
     // --- Calls ------------------------------------------------------------------------------
 
+    /** Which call a touch is for comes before what is drawn by then, and the rider wants that one over. */
     @Test
-    fun `Reject does not hang up the call answered meanwhile`() = runTest {
+    fun `Reject ends the call it was drawn for although it was answered meanwhile`() = runTest {
         val telecom = RecordingTelecomAdapter()
         telecom.setIncomingCall(CallInfo("Ana", "01", CallStatus.RINGING))
         start(claim = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null))
@@ -467,22 +468,23 @@ class TouchActsOnWhatWasDrawnTest {
         telecom.resetCounts()
         runCurrent()
 
-        assertEquals(0, telecom.totalCalls)
+        assertEquals(1, telecom.rejectCalls)
+        assertEquals(CallStatus.DISCONNECTED, telecom.currentCall.value?.status)
     }
 
     @Test
     fun `neither Reject nor Answer reaches the call that came after the one drawn`() {
         for (key in listOf(FunctionId.BACK, FunctionId.SELECT)) runTest {
             val telecom = RecordingTelecomAdapter()
-            telecom.setIncomingCall(CallInfo("Ana", "01", CallStatus.RINGING, timestamp = 1L))
+            telecom.setIncomingCall(CallInfo("Ana", "01", CallStatus.RINGING, id = 1L))
             with(TouchActsOnWhatWasDrawnTest()) {
                 start(claim = CallPageProvider(telecom.currentCall, englishClusterText, telecom, null))
                 touch(key)
-                telecom.setIncomingCall(CallInfo("Ana", "01", CallStatus.RINGING, timestamp = 2L))
-                telecom.resetCounts()
+                val next = CallInfo("Ana", "01", CallStatus.RINGING, id = 2L)
+                telecom.setIncomingCall(next)
                 runCurrent()
 
-                assertEquals("$key", 0, telecom.totalCalls)
+                assertEquals("$key", next, telecom.currentCall.value)
             }
         }
     }

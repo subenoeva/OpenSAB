@@ -101,6 +101,9 @@ sealed interface MirrorPurpose {
  * object: cursors, volume, going back; but a key whose way back depends on the step of the page names
  * what the step is about.
  *
+ * Answering, rejecting and hanging up are the exception: they reach the call they were drawn for, if it
+ * is still on, although the page is about another by then.
+ *
  * A subject is compared with `equals` and never shown or sent to the cluster. Build it from ids, not
  * from names, phone numbers or URLs, and return an equal one for as long as the object is the same: a
  * new instance without `equals` on every [PageProvider.mirror][com.opensab.cluster.PageProvider.mirror]

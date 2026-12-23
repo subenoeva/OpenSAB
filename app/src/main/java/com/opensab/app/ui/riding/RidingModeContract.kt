@@ -9,7 +9,8 @@ data class RidingModeUiState(
 sealed interface RidingModeUiIntent {
 
     /**
-     * [renderToken] names the frame the button was painted from; a later one makes it void.
+     * [renderToken] names the frame the button was painted from, and for a call the one that was there
+     * when the finger went down. The engine tells whether it is still about the same thing.
      * [pressedAt] is when the finger went down, on the clock of [System.nanoTime].
      */
     data class Press(val functionId: FunctionId, val renderToken: Long, val pressedAt: Long) : RidingModeUiIntent

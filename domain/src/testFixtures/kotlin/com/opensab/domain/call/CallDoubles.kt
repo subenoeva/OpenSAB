@@ -65,18 +65,23 @@ class MockTelecomAdapter : TelecomAdapter {
         _currentCall.value = null
     }
 
-    override fun acceptCall() {
-        val call = _currentCall.value ?: return
+    /** For a test that only wants the call answered, rejected or over. */
+    fun acceptCall() = currentCall.value?.let(::acceptCall) ?: Unit
+    fun rejectCall() = currentCall.value?.let(::rejectCall) ?: Unit
+    fun endCall() = currentCall.value?.let(::endCall) ?: Unit
+
+    override fun acceptCall(shown: CallInfo) {
+        val call = _currentCall.value?.takeIf { it.isSameCallAs(shown) } ?: return
         _currentCall.value = call.copy(status = CallStatus.ACTIVE)
     }
 
-    override fun rejectCall() {
-        val call = _currentCall.value ?: return
+    override fun rejectCall(shown: CallInfo) {
+        val call = _currentCall.value?.takeIf { it.isSameCallAs(shown) } ?: return
         _currentCall.value = call.copy(status = CallStatus.DISCONNECTED)
     }
 
-    override fun endCall() {
-        val call = _currentCall.value ?: return
+    override fun endCall(shown: CallInfo) {
+        val call = _currentCall.value?.takeIf { it.isSameCallAs(shown) } ?: return
         _currentCall.value = call.copy(status = CallStatus.DISCONNECTED)
     }
 }
@@ -115,18 +120,21 @@ class RecordingTelecomAdapter : TelecomAdapter {
         endCalls = 0
     }
 
-    override fun acceptCall() {
+    /** Answers the call in the test's own setup. */
+    fun acceptCall() = currentCall.value?.let(::acceptCall) ?: Unit
+
+    override fun acceptCall(shown: CallInfo) {
         acceptCalls++
-        delegate.acceptCall()
+        delegate.acceptCall(shown)
     }
 
-    override fun rejectCall() {
+    override fun rejectCall(shown: CallInfo) {
         rejectCalls++
-        delegate.rejectCall()
+        delegate.rejectCall(shown)
     }
 
-    override fun endCall() {
+    override fun endCall(shown: CallInfo) {
         endCalls++
-        delegate.endCall()
+        delegate.endCall(shown)
     }
 }

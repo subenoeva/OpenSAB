@@ -824,6 +824,7 @@
     <string name="cluster_weather_thunderstorm">Trovoada</string>
     <string name="cluster_weather_thunderstorm_with_hail">Trovoada com granizo</string>
     <string name="cluster_weather_unknown">Desconhecido</string>
+    <string name="last_ride_title">Última viagem</string>
     <string name="rides_title">Viagens</string>
     <string name="rides_cd_stats">Estatísticas</string>
     <string name="rides_search_hint">Procurar em títulos e notas</string>

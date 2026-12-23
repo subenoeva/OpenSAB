@@ -2,6 +2,9 @@ package com.opensab.app.ui.riding
 
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,9 +61,10 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
-import com.opensab.app.ui.common.openSabBorder
 import com.opensab.app.ui.common.touchInstant
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
+import com.opensab.app.ui.motion.isMotionReduced
+import com.opensab.app.ui.motion.motionOf
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorForecastHour
 import com.opensab.cluster.mirror.MirrorItem
@@ -171,11 +176,14 @@ private fun EntryList(
                 for (index in window) {
                     val entry = items.entries[index]
                     val active = index == items.selectedIndex
+                    // Out of what is thrown away with the focus, so that the colour can go from one to the other.
+                    val border = key(index, entry.subject) { entryBorder(active) }
                     // A touch that began on this entry dies with it instead of acting on what replaced it.
                     key(index, entry.subject, active) {
                         Entry(
                             entry = entry,
                             active = active,
+                            border = border,
                             enabled = canTap(index),
                             height = if (active) rows.focused else rows.folded,
                             maxLines = if (compact) 1 else 2,
@@ -211,10 +219,23 @@ private fun TurnList(icon: ImageVector, @StringRes label: Int, enabled: Boolean,
     }
 }
 
+/** The focus is seen at once, by its width. Only the colour takes its time. */
+@Composable
+private fun entryBorder(active: Boolean): BorderStroke {
+    val colors = MaterialTheme.colorScheme
+    val color by animateColorAsState(
+        targetValue = if (active) colors.primary else colors.outlineVariant.copy(alpha = 0.30f),
+        animationSpec = motionOf(isMotionReduced(), tween(120, easing = FastOutSlowInEasing)),
+        label = "entry border",
+    )
+    return BorderStroke(if (active) 3.dp else 1.dp, color)
+}
+
 @Composable
 private fun Entry(
     entry: MirrorItem,
     active: Boolean,
+    border: BorderStroke,
     enabled: Boolean,
     height: Dp,
     maxLines: Int,
@@ -228,7 +249,7 @@ private fun Entry(
         shape = OpenSabShapes.Card,
         color = if (active) accent.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (active) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else openSabBorder(),
+        border = border,
         modifier = Modifier.fillMaxWidth().height(height).touchInstant(touch).semantics { selected = active }
     ) {
         Row(

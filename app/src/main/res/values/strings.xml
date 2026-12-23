@@ -841,6 +841,7 @@
     <string name="cluster_weather_thunderstorm">Thunderstorm</string>
     <string name="cluster_weather_thunderstorm_with_hail">Thunderstorm with hail</string>
     <string name="cluster_weather_unknown">Unknown</string>
+    <string name="last_ride_title">Last ride</string>
     <string name="rides_title">Rides</string>
     <string name="rides_cd_stats">Statistics</string>
     <string name="rides_search_hint">Search titles and notes</string>

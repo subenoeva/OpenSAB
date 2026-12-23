@@ -44,6 +44,7 @@ import com.opensab.app.ui.dashboard.DashboardViewModel
 import com.opensab.app.ui.navigation.AppRoute
 import com.opensab.app.ui.permissions.PermissionsRoute
 import com.opensab.app.ui.backup.BackupRoute
+import com.opensab.app.ui.rides.LastRideCard
 import com.opensab.app.ui.rides.RideChip
 import com.opensab.app.ui.rides.RideChipState
 import com.opensab.app.ui.rides.RideDetailScreen
@@ -153,6 +154,7 @@ private fun OpenSabNavigation(
     RidingPresence(tabsViewModel.ridingCoordinator, navigator, inbox)
     val badges by tabsViewModel.badges.collectAsStateWithLifecycle()
     val chip by tabsViewModel.rideChip.collectAsStateWithLifecycle()
+    val lastRide by tabsViewModel.lastRide.collectAsStateWithLifecycle()
     val profileQuestion by tabsViewModel.profileQuestion.collectAsStateWithLifecycle()
     val updateViewModel: AppUpdateViewModel = hiltViewModel()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
@@ -217,6 +219,7 @@ private fun OpenSabNavigation(
     }
 
     val dispatch = navigator::dispatch
+    val lastRideCard: (@Composable () -> Unit)? = lastRide?.let { last -> { LastRideCard(last, onOpen = navigator::openLastRide) } }
 
     // Owned here, set by the ride detail while it is open: the tab bar steps aside for its map.
     // Held by the entry that asked, so one detail leaving never clears what another one set.
@@ -254,6 +257,7 @@ private fun OpenSabNavigation(
                         )
                     }
                 },
+                lastRide = lastRideCard,
             )
         }
         entry<AppRoute.Dashboard> {
@@ -295,6 +299,7 @@ private fun OpenSabNavigation(
                         )
                     }
                 },
+                lastRide = lastRideCard ?: {},
             )
         }
         entry<AppRoute.RidingMode> {

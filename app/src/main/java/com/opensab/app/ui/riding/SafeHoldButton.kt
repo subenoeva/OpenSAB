@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
+import com.opensab.app.ui.motion.isMotionReducedNow
 import kotlinx.coroutines.delay
 
 internal const val HOLD_MILLIS = 600L
@@ -89,7 +90,7 @@ internal fun SafeHoldButton(
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(holding) {
-        if (holding) progress.animateTo(1f, tween(HOLD_MILLIS.toInt(), easing = LinearEasing)) else progress.snapTo(0f)
+        if (holding && !isMotionReducedNow()) progress.animateTo(1f, tween(HOLD_MILLIS.toInt(), easing = LinearEasing)) else progress.snapTo(0f)
     }
     LaunchedEffect(asked) {
         if (asked) {

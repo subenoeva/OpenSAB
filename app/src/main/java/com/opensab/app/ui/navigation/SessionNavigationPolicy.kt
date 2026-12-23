@@ -49,6 +49,12 @@ object SessionNavigationPolicy {
     fun hasRoomForQuestion(tabs: TabsState, sosShown: Boolean): Boolean =
         hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Scan
 
+    /** The ride of the card on the bike tab, only from there: the rest of a double tap finds it open already. */
+    fun openLastRide(tabs: TabsState, rideId: String): TabsState = when (tabs.current.last()) {
+        AppRoute.Scan, AppRoute.Dashboard -> openRide(tabs, rideId)
+        else -> tabs
+    }
+
     /** Whether riding mode may open by itself: where a notice may, and only over a dashboard with nothing on top. */
     fun hasRoomForRiding(tabs: TabsState, sosShown: Boolean): Boolean =
         hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Dashboard

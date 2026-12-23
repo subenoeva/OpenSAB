@@ -53,6 +53,10 @@ class AppNavigator internal constructor(
         kept.value = SessionNavigationPolicy.openRiding(tabs)
     }
 
+    fun openLastRide(rideId: String) {
+        kept.value = SessionNavigationPolicy.openLastRide(tabs, rideId)
+    }
+
     /** Riding mode without the rider asking for it, which gives way to anything else. */
     fun openRidingByItself() {
         if (SessionNavigationPolicy.hasRoomForRiding(tabs, sosShown.value)) openRiding()

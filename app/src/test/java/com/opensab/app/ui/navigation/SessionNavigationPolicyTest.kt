@@ -135,6 +135,20 @@ class SessionNavigationPolicyTest {
     }
 
     @Test
+    fun theLastRideOpensOnceFromTheBikeAndBackLeadsToTheLog() {
+        for (root in listOf(Scan, Dashboard)) {
+            val shown = SessionNavigationPolicy.openLastRide(moto(root), "a")
+
+            assertEquals(RIDES, shown.active)
+            assertEquals(listOf(Rides, RideDetail("a")), shown.current)
+            assertEquals(shown, SessionNavigationPolicy.openLastRide(shown, "a"))
+            assertEquals(listOf(Rides), shown.then(TabAction.Pop).current)
+        }
+        val elsewhere = moto(Dashboard, RidingMode)
+        assertEquals("a late tap", elsewhere, SessionNavigationPolicy.openLastRide(elsewhere, "a"))
+    }
+
+    @Test
     fun aRideIsNeverOpenTwice() {
         val onTop = rides(Rides, RideDetail("a"))
         assertEquals(onTop, SessionNavigationPolicy.openRide(onTop, "a"))

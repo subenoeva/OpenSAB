@@ -824,6 +824,7 @@
     <string name="cluster_weather_thunderstorm">Orage</string>
     <string name="cluster_weather_thunderstorm_with_hail">Orage avec grêle</string>
     <string name="cluster_weather_unknown">Inconnu</string>
+    <string name="last_ride_title">Dernier trajet</string>
     <string name="rides_title">Trajets</string>
     <string name="rides_cd_stats">Statistiques</string>
     <string name="rides_search_hint">Rechercher dans les titres et les notes</string>

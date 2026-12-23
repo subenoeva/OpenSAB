@@ -65,6 +65,11 @@
     <string name="permission_send_sms_title">Send SMS</string>
     <string name="permission_send_sms_desc">To send the crash SOS and to compose text messages from the handlebar. Without it nobody is alerted after a crash and the compose menu stays closed.</string>
 
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Open app info</string>
+    <string name="permission_help_app_info">Still not allowed. If Android no longer asks, open the app info, tap Permissions and allow it there.</string>
+    <string name="permission_help_restricted">If Android shows it greyed out or says that access was denied, it is because OpenSAB was installed from a file. To unlock it:\n\n1. In the app info, tap ⋮ and then \"Allow restricted settings\". If ⋮ is not there, tap the greyed out option first and go back.\n\n2. Come back to OpenSAB and try again.</string>
+
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Permissions</string>
     <string name="settings_permissions_summary">%1$d of %2$d granted · tap to review them</string>

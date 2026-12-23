@@ -22,6 +22,9 @@ interface PermissionProbe {
     fun areLocationServicesEnabled(): Boolean
 
     fun canDrawOverlays(): Boolean
+
+    /** From an APK file, and not from a store: what Android restricts. Always false before Android 13. */
+    fun isInstalledFromFile(): Boolean
 }
 
 /**

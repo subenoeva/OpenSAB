@@ -64,6 +64,11 @@
     <string name="permission_send_sms_title">SMS senden</string>
     <string name="permission_send_sms_desc">Zum Senden des SOS nach einem Unfall und zum Verfassen von SMS vom Lenker aus. Ohne das wird nach einem Unfall niemand benachrichtigt und das Menü zum Schreiben bleibt geschlossen.</string>
 
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">App-Info öffnen</string>
+    <string name="permission_help_app_info">Noch nicht erlaubt. Wenn Android nicht mehr fragt, öffne die App-Info, tippe auf Berechtigungen und erlaube es dort.</string>
+    <string name="permission_help_restricted">Wenn die Option ausgegraut ist oder Android meldet, dass der Zugriff verweigert wurde, liegt es daran, dass OpenSAB aus einer Datei installiert wurde. So entsperrst du sie:\n\n1. Tippe in der App-Info auf ⋮ und dann auf „Eingeschränkte Einstellungen zulassen“. Fehlt ⋮, tippe zuerst auf die ausgegraute Option und geh zurück.\n\n2. Kehre zu OpenSAB zurück und versuche es erneut.</string>
+
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Berechtigungen</string>
     <string name="settings_permissions_summary">%1$d von %2$d erteilt · zum Prüfen tippen</string>

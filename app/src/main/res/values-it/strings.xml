@@ -64,6 +64,11 @@
     <string name="permission_send_sms_title">Inviare SMS</string>
     <string name="permission_send_sms_desc">Per inviare l\'SOS in caso di incidente e per scrivere SMS dal manubrio. Senza, dopo un incidente non viene avvisato nessuno e il menu per scrivere messaggi resta chiuso.</string>
 
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Apri informazioni app</string>
+    <string name="permission_help_app_info">Ancora non consentito. Se Android non lo chiede più, apri le informazioni dell\'app, tocca Autorizzazioni e consentilo lì.</string>
+    <string name="permission_help_restricted">Se l\'opzione è disattivata o Android dice che l\'accesso è stato negato, è perché OpenSAB è stata installata da un file. Per sbloccarla:\n\n1. Nelle informazioni dell\'app tocca ⋮ e poi «Consenti impostazioni con limitazioni». Se ⋮ non c\'è, tocca prima l\'opzione disattivata e torna indietro.\n\n2. Torna in OpenSAB e riprova.</string>
+
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Autorizzazioni</string>
     <string name="settings_permissions_summary">%1$d su %2$d concesse · tocca per rivederle</string>

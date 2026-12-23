@@ -1,6 +1,5 @@
 package com.opensab.app.ui.settings
 
-import android.Manifest
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
@@ -12,6 +11,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.PermissionNotice
+import com.opensab.app.ui.permissions.PermissionId
+import com.opensab.app.ui.permissions.rememberPermissionRequest
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 
@@ -54,13 +55,12 @@ internal fun CallsSection(
     }
     if (answeringBlocked) {
         Spacer(Modifier.height(12.dp))
+        val ask = rememberPermissionRequest { onIntent(SettingsUiIntent.RefreshPermissions) }
         PermissionNotice(
             title = stringResource(R.string.call_answer_blocked_title),
             body = stringResource(R.string.permission_answer_calls_desc),
             action = stringResource(R.string.permission_grant_button),
-            onAction = rememberPermissionRequest(Manifest.permission.ANSWER_PHONE_CALLS) {
-                onIntent(SettingsUiIntent.RefreshPermissions)
-            }
+            onAction = { ask(PermissionId.ANSWER_CALLS) }
         )
     }
 }

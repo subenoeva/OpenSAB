@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -58,6 +60,11 @@ class GarageHoldCardTest {
     private var panel by mutableStateOf(GaragePanel(offer()))
     private var sos by mutableStateOf(false)
     private var turned by mutableStateOf(false)
+
+    /** Not the real one, which a notice of the system can take at any moment. */
+    private val window = object : WindowInfo {
+        override var isWindowFocused by mutableStateOf(true)
+    }
     private val fingers = mutableIntStateOf(0)
     private var now = 5_000L
     private val confirmed = mutableListOf<GarageView>()
@@ -72,7 +79,7 @@ class GarageHoldCardTest {
             val configuration = android.content.res.Configuration(LocalConfiguration.current).apply {
                 if (turned) orientation = 3 - orientation
             }
-            CompositionLocalProvider(LocalSosShown provides sos, LocalConfiguration provides configuration) {
+            CompositionLocalProvider(LocalSosShown provides sos, LocalConfiguration provides configuration, LocalWindowInfo provides window) {
                 Column(Modifier.fillMaxSize().countingFingers(fingers).verticalScroll(rememberScrollState())) {
                     GarageHoldCard(panel, onChoose = { chosen += it }, onConfirm = { confirmed += it }, severalFingers = { fingers.intValue > 1 }, clock = { now })
                     Spacer(Modifier.fillMaxWidth().height(3_000.dp).testTag("below"))
@@ -144,6 +151,10 @@ class GarageHoldCardTest {
 
     @Test
     fun anAlertCancels() = cancelledBy { sos = true; pass(1); sos = false }
+
+    @Test
+    fun anotherWindowOnTopCancels() =
+        cancelledBy { window.isWindowFocused = false; pass(1); window.isWindowFocused = true }
 
     @Test
     fun turningThePhoneCancels() = cancelledBy { turned = true }

@@ -1213,6 +1213,8 @@
     <string name="settings_safety_cancel_real_countdown">Annulla SOS di emergenza (%d s)</string>
     <string name="crash_alert_channel_name">Allarmi incidente</string>
     <string name="crash_alert_channel_desc">Il conto alla rovescia prima dell\'SMS di emergenza, con un tasto per annullarlo</string>
+    <string name="crash_alert_again_channel_name">Allarmi incidente già annunciati</string>
+    <string name="crash_alert_again_channel_desc">Lo stesso conto alla rovescia quando ricompare in alto, senza ripetere il suono</string>
     <string name="crash_alert_title">Incidente rilevato</string>
     <string name="crash_alert_title_test">Prova dell\'allarme incidente</string>
     <string name="crash_alert_countdown">SMS di emergenza tra %d s. Annulla se stai bene.</string>

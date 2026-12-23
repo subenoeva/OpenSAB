@@ -2,6 +2,8 @@ package com.opensab.app.ui.safety
 
 import android.Manifest
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -60,17 +62,24 @@ class CrashAlertActivityTest {
         }
     }
 
+    /** The one it had before the window opened may take a moment to go. */
+    private fun noNoticeIsDrawnOverIt() = composeTestRule.waitUntil(10_000) {
+        context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.notification.category == Notification.CATEGORY_ALARM }
+    }
+
     private fun <A : Activity> aRotationKeepsTheAlertAndItsButtonEndsIt(window: Class<A>) {
         controller.startCountdown(isSimulation = true)
         val run = controller.alert.value.runId
         val cancel = context.getString(R.string.crash_alert_cancel_test)
         ActivityScenario.launch<A>(Intent(context, window)).use { scenario ->
             composeTestRule.waitUntil(10_000) { composeTestRule.onAllNodesWithText(cancel).fetchSemanticsNodes().isNotEmpty() }
+            noNoticeIsDrawnOverIt()
             val before = (controller.state.value as CrashAlertState.Countdown).secondsRemaining
 
             scenario.recreate()
 
             composeTestRule.waitUntil(10_000) { composeTestRule.onAllNodesWithText(cancel).fetchSemanticsNodes().isNotEmpty() }
+            noNoticeIsDrawnOverIt()
             assertEquals("The same alert", run, controller.alert.value.runId)
             assertTrue((controller.state.value as CrashAlertState.Countdown).secondsRemaining <= before)
 

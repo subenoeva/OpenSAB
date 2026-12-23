@@ -5,6 +5,7 @@ import com.opensab.app.source.ride.AndroidDeviceState
 import com.opensab.app.ui.rides.CachedRideExports
 import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
+import com.opensab.app.source.safety.CrashAlertScreens
 import com.opensab.app.source.update.AppUpdateNotifier
 import androidx.compose.runtime.getValue
 import android.content.Intent
@@ -32,6 +33,7 @@ import com.opensab.app.ui.ScreenOnPolicy
 import com.opensab.app.ui.navigation.OutsideInbox
 import com.opensab.app.ui.navigation.OutsideRequest
 import com.opensab.app.ui.safety.SosHost
+import com.opensab.app.ui.safety.TellAlertIsInFront
 import com.opensab.app.ui.safety.isHandlebarHeard
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
@@ -57,6 +59,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var crashAlertController: CrashAlertController
+
+    @Inject
+    lateinit var crashAlertScreens: CrashAlertScreens
 
     @Inject
     lateinit var projectionMirror: ProjectionMirror
@@ -159,6 +164,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val alert by crashAlertController.alert.collectAsStateWithLifecycle()
             val handlebarHeard by handlebar.collectAsStateWithLifecycle(initialValue = false)
+            TellAlertIsInFront(crashAlertScreens, alert)
             OpenSABTheme {
                 SosHost(
                     alert = alert,

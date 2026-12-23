@@ -40,6 +40,10 @@ import kotlinx.coroutines.flow.onSubscription
  */
 class CallNotificationBus {
 
+    /** Lent by the listener for as long as it is connected. */
+    @Volatile
+    var shade: CallShade? = null
+
     private class Stamped(val sequence: Long, val event: CallNotificationEvent)
 
     private val lock = Any()
@@ -62,6 +66,7 @@ class CallNotificationBus {
     private val stream = MutableSharedFlow<Stamped>(extraBufferCapacity = Int.MAX_VALUE)
 
     val events: Flow<CallNotificationEvent> = flow {
+        val collector = this
         var fence = Long.MAX_VALUE
         stream
             .onSubscription {
@@ -71,10 +76,13 @@ class CallNotificationBus {
                     fence = sequence
                     live.values.toList()
                 }
-                snapshot.forEach { this@flow.emit(it) }
+                snapshot.forEach { collector.emit(it) }
             }
             .collect { if (it.sequence > fence) emit(it.event) }
     }
+
+    /** What is up right now, ahead of any event still on its way here. `null` if it cannot be read. */
+    fun readShade(): List<CallNotificationEvent.Posted>? = shade?.read()
 
     fun post(event: CallNotificationEvent) {
         synchronized(lock) {
@@ -96,4 +104,9 @@ class CallNotificationBus {
             stream.tryEmit(Stamped(sequence, update))
         }
     }
+}
+
+/** The calls in the notification shade, and whatever else in it may be one. `null` if it cannot be read. */
+fun interface CallShade {
+    fun read(): List<CallNotificationEvent.Posted>?
 }

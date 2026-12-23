@@ -89,12 +89,12 @@ class DefaultCallManager(
     private class LiveCall(
         val call: CallInfo,
         val commands: CallCommands,
-        val packageName: String,
+        val notification: CallNotification,
         val keyIsShared: Boolean = false,
         val covered: LiveCall? = null
     ) {
         fun withAnswerFailed(failed: Boolean) =
-            LiveCall(call.copy(answerFailed = failed), commands, packageName, keyIsShared, covered)
+            LiveCall(call.copy(answerFailed = failed), commands, notification, keyIsShared, covered)
     }
 
     /**
@@ -103,7 +103,8 @@ class DefaultCallManager(
      * number is another call, whatever its handles, and the same ones prove nothing: hidden callers
      * all look alike.
      */
-    private fun LiveCall.reposted(parsed: CallInfo, commands: CallCommands): LiveCall {
+    private fun LiveCall.reposted(parsed: CallInfo, event: CallNotificationEvent.Posted): LiveCall {
+        val commands = event.commands
         val comesInOverIt = call.status == CallStatus.ACTIVE && parsed.status == CallStatus.RINGING
         val sameCaller = call.callerName == parsed.callerName && call.callerNumber == parsed.callerNumber
         val same = when {
@@ -122,7 +123,7 @@ class DefaultCallManager(
                 answerFailed = same.call.answerFailed && parsed.status == CallStatus.RINGING
             ) ?: parsed.asNewCall(),
             commands = commands,
-            packageName = packageName,
+            notification = event.notification,
             keyIsShared = keyIsShared || comesInOverIt,
             covered = when {
                 comesInOverIt -> this
@@ -214,35 +215,58 @@ class DefaultCallManager(
     /** Each way of answering once, and only for as long as that call rings. */
     private suspend fun answer(shown: CallInfo) {
         markAnswerFailed(shown, false)
+        val pressed = ringing(shown)?.commands ?: return
         val tried = mutableSetOf<AnswerRoute>()
         while (true) {
-            val live = ringing(shown) ?: return
-            val route = routesFor(live).firstOrNull { it !in tried } ?: break
+            val route = routesFor(shown, pressed).firstOrNull { it !in tried } ?: break
             tried += route
             val sent = when (route) {
-                AnswerRoute.NOTIFICATION -> live.commands.answer()
+                AnswerRoute.NOTIFICATION -> pressed.answer()
                 AnswerRoute.PHONE -> phone.answerRingingCall()
             }
             Log.i("Answer through %s sent=%s", route, sent)
             if (sent) delay(ANSWER_GRACE)
         }
+        if (ringing(shown) == null) return
         Log.w("The call still rings after answering it")
         markAnswerFailed(shown, true)
     }
 
     /**
-     * The notification's own button names its call, so it goes first, unless it has to open a screen:
-     * Android refuses that to an app in the background and says nothing. The phone answers whatever
-     * rings, so it is out when a second call does.
+     * The ways of answering [shown] right now, best first, or none if it cannot be told to be the call that
+     * was pressed. The notification's own button goes first, unless it has to open a screen: Android refuses
+     * that to an app in the background and says nothing. The phone is out when another call may ring.
+     *
+     * **Neither way names a call.** The phone answers whatever rings, and so does the button of Google Dialer,
+     * which is the same one for every call. So the notifications are read again, because the event that
+     * ends this call may still be on its way here, and only the very post this call was last seen in will
+     * do. A newer one is waited for: its event says whether it is this call or the next.
+     *
+     * What is left is the instant between that reading and the order. Android has no way to answer one
+     * given call, so a call that ends and another that rings within it cannot be told apart.
      */
-    private fun routesFor(live: LiveCall): List<AnswerRoute> {
-        val isOnlyOneRinging = allLive().count { it.call.status == CallStatus.RINGING } == 1
-        return when {
-            !isOnlyOneRinging || !phone.canAnswerCallsOf(live.packageName) -> listOf(AnswerRoute.NOTIFICATION)
-            live.commands.answerOpensScreen -> listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
-            else -> listOf(AnswerRoute.NOTIFICATION, AnswerRoute.PHONE)
+    private suspend fun routesFor(shown: CallInfo, pressed: CallCommands): List<AnswerRoute> {
+        repeat(SHADE_READS) {
+            val live = ringing(shown) ?: return emptyList()
+            if (live.commands !== pressed && !live.commands.hasSameHandlesAs(pressed)) return emptyList()
+            val up = notifications.readShade() ?: return listOf(AnswerRoute.NOTIFICATION)
+            if (up.any { it.notification == live.notification && it.commands.hasSameHandlesAs(pressed) }) {
+                return routesFor(live, isAlone = up.none { it.notification.key != live.notification.key && it.mayRing })
+            }
+            delay(SHADE_CATCH_UP)
         }
+        return emptyList()
     }
+
+    private fun routesFor(live: LiveCall, isAlone: Boolean): List<AnswerRoute> = when {
+        !isAlone || !phone.canAnswerCallsOf(live.notification.packageName) -> listOf(AnswerRoute.NOTIFICATION)
+        live.commands.answerOpensScreen -> listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
+        else -> listOf(AnswerRoute.NOTIFICATION, AnswerRoute.PHONE)
+    }
+
+    /** Whatever does not say it is up already: a call without `CallStyle` does not say which it is. */
+    private val CallNotificationEvent.Posted.mayRing: Boolean
+        get() = CallNotificationParser.liveStatus(notification) != CallStatus.ACTIVE
 
     private enum class AnswerRoute { NOTIFICATION, PHONE }
 
@@ -301,7 +325,7 @@ class DefaultCallManager(
         val key = event.notification.key
 
         heldCalls[key]?.let { held ->
-            heldCalls[key] = held.reposted(parsed, event.commands)
+            heldCalls[key] = held.reposted(parsed, event)
             return
         }
 
@@ -311,11 +335,11 @@ class DefaultCallManager(
         val previousKey = currentKey
         val previous = current
         if (key == previousKey && previous != null) {
-            show(key, previous.reposted(parsed, event.commands))
+            show(key, previous.reposted(parsed, event))
         } else {
             Log.d("Call from [redacted] (%s)", parsed.status)
             if (previousKey != null && previous != null) heldCalls[previousKey] = previous
-            show(key, LiveCall(parsed.asNewCall(), event.commands, event.notification.packageName))
+            show(key, LiveCall(parsed.asNewCall(), event.commands, event.notification))
         }
     }
 
@@ -345,5 +369,9 @@ class DefaultCallManager(
     private companion object {
         /** Google Dialer takes up to a second and a half to say it was answered. */
         val ANSWER_GRACE = 2500.milliseconds
+
+        /** Half a second in all for an event already on its way to arrive. */
+        const val SHADE_READS = 10
+        val SHADE_CATCH_UP = 50.milliseconds
     }
 }

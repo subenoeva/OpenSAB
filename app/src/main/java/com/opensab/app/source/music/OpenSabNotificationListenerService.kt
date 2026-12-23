@@ -16,6 +16,7 @@ import com.opensab.app.di.InterceptGpsNotifications
 import com.opensab.app.source.backgroundActivityStartOptions
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.CallShade
 import com.opensab.domain.message.HistoricMessage
 import com.opensab.domain.message.MessageNotificationBus
 import com.opensab.domain.nav.ArrowBits
@@ -74,7 +75,18 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
         )
     }
 
+    /** Read again from the system at each press; anything that goes wrong is a shade that cannot be read. */
+    private val shade = CallShade {
+        try {
+            activeNotifications?.let { active -> dispatcher.callsIn(active.asSequence().mapNotNull { it.toListened() }) }
+        } catch (e: Exception) {
+            Log.w("The calls that are up cannot be read (%s)", e.javaClass.simpleName)
+            null
+        }
+    }
+
     override fun onListenerConnected() {
+        callBus.shade = shade
         try {
             val active = activeNotifications.orEmpty().associateBy { it.key }
             dispatcher.onListenerConnected(active.values.asSequence().mapNotNull { it.toListened() }) { active[it.key]?.drawArrow() }
@@ -86,6 +98,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         Log.w("Notification listener disconnected: media, navigation, message and call access lost")
+        if (callBus.shade === shade) callBus.shade = null
         dispatcher.onListenerDisconnected()
     }
 

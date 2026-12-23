@@ -18,7 +18,38 @@ import org.junit.Test
 class AnswerCallTest {
 
     private val bus = CallNotificationBus()
-    private val phone = CallNotificationDriver(bus)
+    private val phone = Phone()
+
+    /** The notifications of the phone. What is up can be ahead of what the bus has been told. */
+    private inner class Phone {
+        val up = LinkedHashMap<String, CallNotificationEvent.Posted>()
+        var readable = true
+        private var clock = 100L
+
+        init {
+            bus.shade = CallShade { up.values.toList().takeIf { readable } }
+        }
+
+        fun show(
+            name: String,
+            callType: Int? = 1,
+            key: String = "dialer",
+            packageName: String = "com.google.android.dialer",
+            template: String? = "android.app.Notification\$CallStyle",
+            commands: CallCommands = Buttons(answerOpensScreen = true)
+        ): CallNotificationEvent.Posted = CallNotificationEvent.Posted(
+            CallNotification(key, packageName, "call", template, callType, name, name, null, postTimeMillis = clock++),
+            commands
+        ).also { up[key] = it }
+
+        fun post(name: String, callType: Int = 1, key: String = "dialer", commands: CallCommands) =
+            bus.post(show(name, callType, key, commands = commands))
+
+        fun remove(key: String = "dialer") {
+            up.remove(key)
+            bus.post(CallNotificationEvent.Removed(key))
+        }
+    }
 
     /** Every way tried, in order. */
     private val tried = mutableListOf<String>()
@@ -40,6 +71,7 @@ class AnswerCallTest {
             tried += name
             return takes
         }
+        override fun hasSameHandlesAs(other: CallCommands) = other is Buttons && other.name == name
         override fun reject() = tried.add("reject")
         override fun disconnect() = tried.add("hang up")
     }
@@ -220,7 +252,7 @@ class AnswerCallTest {
 
     @Test
     fun aCallThatIsUpDoesNotKeepThePhoneFromAnsweringTheOneThatRings() = session {
-        phone.post("Marta", key = "up", callType = 2)
+        phone.post("Marta", key = "up", callType = 2, commands = Buttons(answerOpensScreen = false))
         phone.post("Laura", commands = Buttons(answerOpensScreen = true))
 
         manager.acceptCall(live)
@@ -230,12 +262,7 @@ class AnswerCallTest {
 
     @Test
     fun anotherAppsCallIsOnlyForItsOwnButton() = session {
-        bus.post(
-            CallNotificationEvent.Posted(
-                CallNotification("w", "com.whatsapp", "call", "android.app.Notification\$CallStyle", 1, "Laura", "Laura", null),
-                Buttons(answerOpensScreen = true)
-            )
-        )
+        bus.post(phone.show("Laura", key = "w", packageName = "com.whatsapp"))
         runCurrent()
 
         manager.acceptCall(live)
@@ -254,5 +281,116 @@ class AnswerCallTest {
         pass()
 
         assertEquals(listOf("phone"), tried)
+    }
+
+    /** No name, no number, the same key and no word of the first one being over. */
+    @Test
+    fun theButtonOfTheCallThatTookItsPlaceIsNotPressed() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        manager.acceptCall(live)
+        pass(2_499)
+
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "B"))
+        pass()
+
+        assertEquals(listOf("phone"), tried)
+        assertTrue(live.answerFailed)
+    }
+
+    @Test
+    fun aRepostOfTheSameCallKeepsTheSecondWay() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        manager.acceptCall(live)
+
+        phone.post("Private", commands = Buttons(answerOpensScreen = true, name = "A"))
+        pass()
+
+        assertEquals(listOf("phone", "A"), tried)
+    }
+
+    /** Google Dialer gives every call the same buttons, and they answer whatever rings. */
+    @Test
+    fun aCallAlreadyReplacedIsNotAnsweredThoughNobodyHasSaidSoYet() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = true))
+        val first = live
+        phone.up.clear()
+        val next = phone.show("Private")
+
+        manager.acceptCall(first)
+        assertEquals(emptyList<String>(), tried)
+
+        bus.post(CallNotificationEvent.Removed("dialer"))
+        bus.post(next)
+        pass()
+        assertEquals(emptyList<String>(), tried)
+        assertFalse(live.isSameCallAs(first))
+        assertFalse(live.answerFailed)
+    }
+
+    @Test
+    fun theSecondWayIsNotTakenForACallAlreadyReplacedEither() = session {
+        phone.post("Private", commands = Buttons(answerOpensScreen = false))
+        manager.acceptCall(live)
+
+        phone.up.clear()
+        phone.show("Private", commands = Buttons(answerOpensScreen = false))
+        pass()
+
+        assertEquals(listOf("button"), tried)
+    }
+
+    @Test
+    fun aRepostStillOnItsWayIsWaitedFor() = session {
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true))
+        val repost = phone.show("Laura")
+
+        manager.acceptCall(live)
+        assertEquals(emptyList<String>(), tried)
+
+        bus.post(repost)
+        pass(200)
+        assertEquals(listOf("phone"), tried)
+    }
+
+    @Test
+    fun aCallNoLongerUpIsNotAnswered() = session {
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true))
+        phone.up.clear()
+
+        manager.acceptCall(live)
+        pass()
+
+        assertEquals(emptyList<String>(), tried)
+    }
+
+    @Test
+    fun anotherOneThatRingsOrMayRingKeepsThePhoneOutBeforeAnybodySaysSo() {
+        for ((callType, template) in listOf(1 to CALL_STYLE, 3 to CALL_STYLE, null to CALL_STYLE, null to null)) {
+            session {
+                tried.clear()
+                phone.post("Laura", commands = Buttons(answerOpensScreen = true))
+                phone.show("Marta", callType, key = "other", packageName = "org.example", template = template)
+
+                manager.acceptCall(live)
+
+                assertEquals("$callType $template", listOf("button"), tried)
+            }
+        }
+    }
+
+    @Test
+    fun whenNothingCanBeReadOnlyTheButtonIsLeft() = session {
+        phone.readable = false
+        phone.post("Laura", commands = Buttons(answerOpensScreen = true))
+
+        manager.acceptCall(live)
+        pass()
+
+        assertEquals(listOf("button"), tried)
+        assertTrue(live.answerFailed)
+    }
+
+    private companion object {
+        const val CALL_STYLE = "android.app.Notification\$CallStyle"
     }
 }

@@ -40,6 +40,7 @@ internal fun ConnectivitySection(
                 onIntent(SettingsUiIntent.UpdateSettings { it.copy(autoDisconnect = checked) })
             }
         )
+        RidingProfileItems(settings, onIntent)
         SettingsTunableItem(Tunable.SAB_MODE_WAIT, settings, onEditTunable)
     }
 }

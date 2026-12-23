@@ -20,6 +20,8 @@ import com.opensab.domain.music.MediaLibraryBrowser
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.music.MockMediaControllerAdapter
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.VoiceVerbosity
+import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.MuteAction
 import com.opensab.domain.settings.SettingsRepository
@@ -1330,6 +1332,20 @@ class SettingsViewModelTest {
         runCurrent()
 
         assertEquals(com.opensab.cluster.safety.CrashAlertState.Idle, controller.state.value)
+    }
+
+    @Test
+    fun aSettingChangedByHandIsNotChangedByTheNextProfile() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = createViewModel(settingsRepository = repository)
+        viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.MOUNT))
+        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it.copy(voiceVerbosity = VoiceVerbosity.NONE) })
+        viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.POCKET))
+        runCurrent()
+        val settings = repository.getSettings()
+        assertEquals(RidingProfile.POCKET, settings.ridingProfile)
+        assertFalse(settings.keepScreenOnWhileRiding)
+        assertEquals(VoiceVerbosity.NONE, settings.voiceVerbosity)
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.safety.SosProblem
 import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.update.AppUpdateState
 import com.opensab.sab.session.vehicle.KnownVehicle
 
@@ -92,6 +93,7 @@ data class SettingsUiState(
 
 sealed interface SettingsUiIntent {
     data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : SettingsUiIntent
+    data class ApplyRidingProfile(val profile: RidingProfile?) : SettingsUiIntent
     data class SetFavoriteMediaPackage(val packageName: String?) : SettingsUiIntent
     data class ForgetVehicle(val macAddress: String) : SettingsUiIntent
     data class SaveVehicleProfile(val macAddress: String, val draft: VehicleProfileDraft) : SettingsUiIntent

@@ -10,6 +10,9 @@ import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.MuteAction
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.TemperatureUnit
+import com.opensab.domain.settings.RidingProfile
+import com.opensab.domain.settings.RidingProfilePolicy
+import com.opensab.domain.settings.RidingSetting
 import com.opensab.domain.settings.ThemeMode
 import com.opensab.domain.settings.Tunable
 import com.opensab.domain.settings.VoiceVerbosity
@@ -465,6 +468,30 @@ class DataStoreSettingsRepositoryTest {
         assertFalse(settings.autoConnect)
         assertEquals(listOf("RADIO", "MUSIC"), settings.rootMenuOrder)
         assertEquals(setOf("RADIO"), settings.rootMenuHidden)
+    }
+
+    @Test
+    fun whatWasSavedBeforeProfilesIsTheRidersAndBringsNoProfile() = runBlocking {
+        val repo = repositoryHolding("""{"autoConnect":false}""")
+        for (when_ in listOf("read", "saved")) {
+            val settings = repo.getSettings()
+            assertEquals(when_, null, settings.ridingProfile)
+            assertFalse(when_, settings.autoOpenRiding)
+            assertEquals(when_, setOf("keepScreenOnWhileRiding", "voiceVerbosityChoice"), settings.manualRidingSettings)
+            assertFalse("$when_: not a newcomer", RidingProfilePolicy.asks(settings.copy(permissionsIntroSeen = true)))
+            repo.updateSettings { it.copy(autoDisconnect = false) }
+        }
+    }
+
+    @Test
+    fun aProfileAcceptedOnANewPhoneSurvivesARestart() = runBlocking {
+        val store = FakePreferencesDataStore()
+        assertEquals(emptySet<String>(), DataStoreSettingsRepository(store).getSettings().manualRidingSettings)
+        DataStoreSettingsRepository(store).updateSettings { RidingProfilePolicy.apply(it, RidingProfile.POCKET, RidingSetting.entries) }
+        val settings = DataStoreSettingsRepository(store).getSettings()
+        assertEquals(RidingProfile.POCKET, settings.ridingProfile)
+        assertFalse(settings.keepScreenOnWhileRiding)
+        assertEquals("still nothing by hand", emptySet<String>(), settings.manualRidingSettings)
     }
 
     @Test

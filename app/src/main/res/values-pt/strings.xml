@@ -1180,8 +1180,8 @@
     <string name="settings_safety_allow_sms">Permitir SMS</string>
     <string name="settings_safety_no_place_title">O SMS não diria onde estás</string>
     <string name="settings_safety_rough_place_title">O SMS só daria um local aproximado</string>
-    <string name="settings_safety_location_denied">O OpenSAB não tem permissão de localização. O aviso seria enviado na mesma, mas sem o local da queda.</string>
-    <string name="settings_safety_location_off">A localização do telemóvel está desligada. O aviso seria enviado na mesma, mas sem o local da queda.</string>
+    <string name="settings_safety_location_denied">O OpenSAB não tem permissão de localização. O SMS não incluiria o local da queda.</string>
+    <string name="settings_safety_location_off">A localização do telemóvel está desligada. O SMS não incluiria o local da queda.</string>
     <string name="settings_safety_location_approximate">Com a localização aproximada, o ponto pode ficar a mais de um quilómetro da queda.</string>
     <string name="settings_safety_turn_on_location">Ligar a localização</string>
     <string name="settings_safety_test_no_contact">Teste não iniciado: adiciona primeiro o telefone do contacto de emergência.</string>

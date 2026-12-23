@@ -1,6 +1,7 @@
 package com.opensab.app.ui.settings
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -21,10 +22,12 @@ import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.SosLocationGap
 import com.opensab.domain.settings.AppSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 class SettingsSafetySectionTest {
@@ -80,6 +83,36 @@ class SettingsSafetySectionTest {
             composeTestRule.onNodeWithText(context.getString(text)).performScrollTo().assertIsDisplayed()
         }
         composeTestRule.onNodeWithText(context.getString(R.string.settings_safety_simulate_button)).performScrollTo().assertIsEnabled()
+    }
+
+    /** With nobody to alert, a notice about the place that said the SMS is sent would deny the one above it. */
+    @Test
+    fun aMissingContactAndAMissingPlaceAreSaidTogetherAndAgree() {
+        composeTestRule.setContent {
+            SettingsScreen(
+                state = SettingsUiState(
+                    settings = AppSettings(safety = CrashAlertSettings(enabled = true)),
+                    smsAllowed = true,
+                    sosLocationGaps = listOf(SosLocationGap.TURNED_OFF),
+                ),
+                onIntent = {},
+            )
+        }
+
+        val hubLine = context.getString(R.string.settings_hub_safety_no_contact)
+        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText(hubLine))
+        composeTestRule.onNodeWithText(hubLine).performClick()
+
+        for (text in listOf(R.string.settings_safety_problem_contact, R.string.settings_safety_no_place_title, R.string.settings_safety_location_off)) {
+            composeTestRule.onNodeWithText(context.getString(text), substring = true).performScrollTo().assertIsDisplayed()
+        }
+        val promises = mapOf("en" to "still", "es" to "igual", "fr" to "quand même", "de" to "trotzdem", "it" to "comunque", "pt" to "na mesma")
+        for ((language, promise) in promises) {
+            val translated = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) })
+            for (text in listOf(R.string.settings_safety_location_off, R.string.settings_safety_location_denied)) {
+                assertFalse(translated.getString(text), promise in translated.getString(text))
+            }
+        }
     }
 
     @Test

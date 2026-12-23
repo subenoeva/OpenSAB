@@ -1198,8 +1198,8 @@
     <string name="settings_safety_allow_sms">Allow SMS</string>
     <string name="settings_safety_no_place_title">The SMS wouldn\'t say where you are</string>
     <string name="settings_safety_rough_place_title">The SMS would only give a rough location</string>
-    <string name="settings_safety_location_denied">OpenSAB has no location permission. The alert would still be sent, but without the place of the crash.</string>
-    <string name="settings_safety_location_off">The phone\'s location is off. The alert would still be sent, but without the place of the crash.</string>
+    <string name="settings_safety_location_denied">OpenSAB has no location permission. The SMS would not include the place of the crash.</string>
+    <string name="settings_safety_location_off">The phone\'s location is off. The SMS would not include the place of the crash.</string>
     <string name="settings_safety_location_approximate">With approximate location, the point can be more than a kilometre away from the crash.</string>
     <string name="settings_safety_turn_on_location">Turn on location</string>
     <string name="settings_safety_test_no_contact">Test not started: add an emergency phone number first.</string>

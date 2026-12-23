@@ -1,6 +1,6 @@
 package com.opensab.domain.safety
 
-/** What leaves an SOS without the place of the crash, or with a poor one. The SMS is sent all the same: see [SosProblem]. */
+/** What leaves an SOS without the place of the crash, or with a poor one. Whether it is sent at all is up to [SosProblem]. */
 enum class SosLocationGap { NOT_ALLOWED, TURNED_OFF, APPROXIMATE }
 
 /**

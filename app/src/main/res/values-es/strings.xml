@@ -1207,8 +1207,8 @@
     <string name="settings_safety_allow_sms">Permitir SMS</string>
     <string name="settings_safety_no_place_title">El SMS no diría dónde estás</string>
     <string name="settings_safety_rough_place_title">El SMS solo daría un lugar aproximado</string>
-    <string name="settings_safety_location_denied">OpenSAB no tiene permiso de ubicación. El aviso se enviaría igual, pero sin el lugar de la caída.</string>
-    <string name="settings_safety_location_off">La ubicación del móvil está apagada. El aviso se enviaría igual, pero sin el lugar de la caída.</string>
+    <string name="settings_safety_location_denied">OpenSAB no tiene permiso de ubicación. El SMS no incluiría el lugar de la caída.</string>
+    <string name="settings_safety_location_off">La ubicación del móvil está apagada. El SMS no incluiría el lugar de la caída.</string>
     <string name="settings_safety_location_approximate">Con la ubicación aproximada, el punto puede quedar a más de un kilómetro de la caída.</string>
     <string name="settings_safety_turn_on_location">Encender la ubicación</string>
     <string name="settings_safety_test_no_contact">Prueba no iniciada: añade antes un teléfono de emergencia.</string>

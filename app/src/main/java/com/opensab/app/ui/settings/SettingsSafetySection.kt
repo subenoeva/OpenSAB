@@ -260,7 +260,8 @@ private fun SosProblemsCard(problems: List<SosProblem>, onAllowSms: () -> Unit) 
 
 /**
  * One notice for each thing that costs the place, with the way to fix it. Not in the colours of
- * [SosProblemsCard]: the SMS is sent all the same.
+ * [SosProblemsCard], which are for what keeps the SMS from being sent: both can be on screen, and these say
+ * nothing about that.
  *
  * @param isBlocked Android no longer shows its dialog, and only the app's own settings page is left.
  */

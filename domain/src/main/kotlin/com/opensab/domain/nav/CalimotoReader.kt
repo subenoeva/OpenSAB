@@ -5,8 +5,9 @@ package com.opensab.domain.nav
  * and the instruction, "in 700 meters At the roundabout, take exit 2"; the text is the instruction
  * again with its street, "At the roundabout, take exit 2 onto Stationslaan".
  *
- * A title of exactly that form, with its words repeated in the text, is what counts as guidance; a
- * number and some words are not enough, since a paused route or a recording could have them too.
+ * Only notifications of exactly that form count as guidance: the text ends with the instruction or
+ * goes on with "onto" and the street. Another sentence in the same form cannot be told from a turn
+ * not seen yet, and whatever follows "onto" is taken for the street.
  * Only the two turns seen are named. Any other keeps its whole sentence in place of the street, so
  * the rider reads it instead of a guess. There is no arrow and no category.
  */
@@ -28,12 +29,11 @@ object CalimotoReader : NavigationReader {
     override fun read(notification: NavigationNotification): NavInstruction? {
         val (distance, instruction, rest) = partsOf(notification) ?: return null
         val exit = EXIT.matchEntire(instruction)?.groupValues?.get(1)
-        val known = rest.isEmpty() || rest.startsWith(ONTO)
         return NavInstruction(
             title = instruction,
             streetName = when {
-                exit != null && known -> exit + rest
-                instruction == RIGHT && known -> rest.removePrefix(ONTO)
+                exit != null -> exit + rest
+                instruction == RIGHT -> rest.removePrefix(ONTO)
                 else -> instruction + rest
             },
             distanceFormatted = distance,
@@ -47,7 +47,7 @@ object CalimotoReader : NavigationReader {
 
     private data class Parts(val distance: String, val instruction: String, val rest: String)
 
-    /** `null` unless the title is a distance followed by the words the text begins with. */
+    /** `null` unless the title is a distance followed by the words of the text, which ends there or names the street. */
     private fun partsOf(notification: NavigationNotification): Parts? {
         val title = notification.title?.trim().orEmpty()
         val text = notification.text?.trim().orEmpty()
@@ -55,6 +55,6 @@ object CalimotoReader : NavigationReader {
         val (distance, instruction) = TITLE.matchEntire(title)?.destructured ?: return null
         val rest = text.removePrefix(instruction)
         return Parts(distance, instruction, rest)
-            .takeIf { text.startsWith(instruction) && (rest.isEmpty() || !rest[0].isLetterOrDigit()) }
+            .takeIf { text.startsWith(instruction) && (rest.isEmpty() || rest.startsWith(ONTO)) }
     }
 }

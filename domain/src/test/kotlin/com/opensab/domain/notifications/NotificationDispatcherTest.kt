@@ -414,13 +414,15 @@ class NotificationDispatcherTest {
     }
 
     @Test
-    fun aNumberInFrontIsNotEnoughToTakeOverFromMapsNorToKeepCalimotosTurn() = runTest {
+    fun whatStraysFromTheFormSeenIsNotEnoughToTakeOverFromMapsNorToKeepCalimotosTurn() = runTest {
         val collected = collectAll()
         for ((title, text) in listOf(
             "2 min Turn right" to "Turn right onto Kerkstraat",
             "Navigation paused in 2 kilometers Turn right" to "Turn right onto Kerkstraat",
             "12 km Recording ride" to "Recording ride",
-            "15 minutes Paused" to "Paused"
+            "15 minutes Paused" to "Paused",
+            "in 2 kilometers Turn right" to "Turn right — Navigation paused",
+            "in 700 meters At the roundabout, take exit 2" to "At the roundabout, take exit 2. Navigation paused"
         )) {
             dispatcher.onPosted(maps(), drawing(departArrow))
             dispatcher.onPosted(calimoto(title, text), drawing(null))

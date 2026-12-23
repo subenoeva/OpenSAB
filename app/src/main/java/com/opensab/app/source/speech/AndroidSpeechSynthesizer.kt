@@ -20,8 +20,14 @@ import kotlin.coroutines.resume
  *
  * The engine is created on the first [speak] and never released: re-initializing costs seconds and
  * the rider is already moving. Nothing is bound until somebody speaks.
+ *
+ * The crash alert has one of its own, which it does release. [attributes] is read before each phrase,
+ * because where the alert is heard depends on what is connected by then.
  */
-class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
+class AndroidSpeechSynthesizer(
+    context: Context,
+    private val attributes: () -> AudioAttributes = { GUIDANCE }
+) : SpeechSynthesizer {
 
     private val appContext = context.applicationContext
 
@@ -69,6 +75,12 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
         bound?.tts?.stop()
     }
 
+    /** Unbinds the engine. The next [speak] brings it up again. */
+    fun release() {
+        bound?.tts?.shutdown()
+        bound = null
+    }
+
     /**
      * The lock covers the creation and not the wait: `onInit` can take a second or two, and holding
      * it across that would queue every later utterance behind the first one.
@@ -81,14 +93,6 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
         val initStatus = CompletableDeferred<Int>()
         // `onInit` lands on whichever thread the engine connected on; completing is safe from all.
         val tts = TextToSpeech(appContext) { status -> initStatus.complete(status) }
-        // Same usage as the TRANSIENT_MAY_DUCK focus PageVoice holds while it speaks: guidance, which
-        // media ducks for. The attributes are stored by the engine and apply once it binds.
-        tts.setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-        )
         return BoundEngine(tts, initStatus)
     }
 
@@ -112,6 +116,7 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
                 tts.stop()
             }
 
+            tts.setAudioAttributes(attributes())
             val queued = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (queued != TextToSpeech.SUCCESS) {
                 // Nothing queued means no callback: resume, or the caller waits forever.
@@ -151,4 +156,15 @@ class AndroidSpeechSynthesizer(context: Context) : SpeechSynthesizer {
         val initStatus: CompletableDeferred<Int>,
         @Volatile var currentLanguage: Locale? = null
     )
+
+    private companion object {
+        /**
+         * Same usage as the TRANSIENT_MAY_DUCK focus PageVoice holds while it speaks: guidance, which
+         * media ducks for.
+         */
+        val GUIDANCE: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    }
 }

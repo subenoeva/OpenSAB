@@ -614,6 +614,18 @@
     <string name="speech_music_loading">Abriendo la música</string>
     <string name="speech_music_error">La app de música no responde</string>
     <string name="speech_music_error_help">Pulsa %2$s para volver.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Accidente detectado. Pulsa cualquier botón del manillar para cancelar.</string>
+    <string name="speech_crash_started_phone">Accidente detectado. Cancela desde el móvil.</string>
+    <string name="speech_crash_test">Prueba.</string>
+    <string name="speech_crash_seconds">Quedan %1$d segundos.</string>
+    <string name="speech_crash_cancelled">Alerta cancelada.</string>
+    <string name="speech_crash_test_over">Era una prueba. No se ha enviado nada.</string>
+    <string name="speech_crash_sent">SOS enviado.</string>
+    <string name="speech_crash_not_sent">SOS no enviado. Pide ayuda.</string>
+    <string name="speech_crash_retrying">SOS no enviado. Se va a reintentar.</string>
+    <string name="speech_crash_unconfirmed">No se sabe si el SOS se ha enviado. Pide ayuda.</string>
     <string name="speech_volume_level">Volumen, %1$s</string>
     <string name="speech_volume_level_help">%5$s sube, %6$s baja. Pulsa %1$s para silenciar, o %2$s para volver.</string>
     <string name="speech_volume_muted">Volumen, silenciado</string>

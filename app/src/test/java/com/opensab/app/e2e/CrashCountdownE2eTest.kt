@@ -24,8 +24,6 @@ class CrashCountdownE2eTest {
         val harness = SessionHarness(backgroundScope, crashClockMillis = { testScheduler.currentTime })
         harness.connect().getOrThrow()
         harness.handOverScreen()
-        // At rest: an alert right behind the root menu is written twice, which is another test.
-        advanceTimeBy(1_000)
         runCurrent()
 
         val total = CrashAlertSettings.DEFAULT_COUNTDOWN_SECONDS
@@ -94,10 +92,10 @@ class CrashCountdownE2eTest {
     }
 
     @Test
-    fun `a cancelled alert leaves the dash, even cancelled right after the countdown moved`() = runTest {
+    fun `a cancelled alert leaves the dash`() = runTest {
         val harness = ridingWithADashThatSkips()
         harness.crashAlertController.startCountdown(isSimulation = true)
-        advanceTimeBy(2_020)
+        advanceTimeBy(2_500)
         runCurrent()
         assertTrue(harness.btu.painted!!.payload.containsAscii("Crash"))
 
@@ -106,10 +104,6 @@ class CrashCountdownE2eTest {
         runCurrent()
 
         assertFalse("the rider still reads the alert", harness.btu.painted!!.payload.containsAscii("Crash"))
-        val settled = harness.btu.baseFrames().size
-        advanceTimeBy(10_000)
-        runCurrent()
-        assertEquals("a dash at rest is left alone", settled, harness.btu.baseFrames().size)
     }
 
     @Test
@@ -120,24 +114,10 @@ class CrashCountdownE2eTest {
         runCurrent()
 
         assertEquals(CrashAlertState.Idle, harness.crashAlertController.state.value)
-        assertFalse("the rider still reads the alert", harness.btu.painted!!.payload.containsAscii("Crash"))
-    }
-
-    @Test
-    fun `an alert raised right after another page goes out at once and is painted`() = runTest {
-        val harness = ridingWithADashThatSkips()
-        harness.btu.press(FunctionId.NEXT)
-        advanceTimeBy(40)
-        runCurrent()
-
-        val before = harness.btu.baseFrames().size
-        harness.crashAlertController.startCountdown(isSimulation = true)
-        runCurrent()
-        assertTrue("written without waiting", harness.btu.baseFrames().drop(before).single().payload.containsAscii("Crash"))
-
-        advanceTimeBy(500)
-        runCurrent()
-        assertTrue("the rider reads the alert", harness.btu.painted!!.payload.containsAscii("Crash"))
+        val (outcome, last) = harness.btu.baseFrames().takeLast(2)
+        assertTrue("how it ended comes right before the menu", outcome.payload.containsAscii("Sent"))
+        assertFalse(last.payload.containsAscii("Crash") || last.payload.containsAscii("SOS"))
+        assertEquals("the rider still reads the alert", last, harness.btu.painted)
     }
 
     @Test

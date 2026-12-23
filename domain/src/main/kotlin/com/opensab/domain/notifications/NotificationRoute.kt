@@ -12,7 +12,7 @@ enum class NotificationRoute { CALL, NAVIGATION, MESSAGE, IGNORE }
  * `OpenSabNotificationListenerService` (`:app`) extends a platform service, so nothing in it is
  * covered by the suite. Pulling the decision out here keeps the service down to translation and
  * lets the tests pin the ordering that matters: a notification is navigation only if it is
- * `category=navigation` and `NavigationReaders` has a reader for its package.
+ * `category=navigation`, or its app never says so, and `NavigationReaders` has a reader for its package.
  */
 object NotificationRouter {
 
@@ -25,7 +25,7 @@ object NotificationRouter {
      */
     fun route(packageName: String, category: String?, template: String?): NotificationRoute = when {
         template == CALL_STYLE_TEMPLATE && CallNotificationParser.isCallCategory(category) -> NotificationRoute.CALL
-        category == CATEGORY_NAVIGATION && NavigationReaders.readerFor(packageName) != null ->
+        NavigationReaders.readerFor(packageName)?.let { category == CATEGORY_NAVIGATION || !it.postsCategory } == true ->
             NotificationRoute.NAVIGATION
         MessagingPackages.isMessaging(packageName) -> NotificationRoute.MESSAGE
         else -> NotificationRoute.IGNORE

@@ -13,8 +13,7 @@ class NavigationReadersTest {
 
     /** No dump of their notification yet: an app without a reader is not guessed. */
     @Test
-    fun wazeAndCalimotoHaveNoReader() {
+    fun wazeHasNoReader() {
         assertNull(NavigationReaders.readerFor("com.waze"))
-        assertNull(NavigationReaders.readerFor("com.calimoto.calimoto"))
     }
 }

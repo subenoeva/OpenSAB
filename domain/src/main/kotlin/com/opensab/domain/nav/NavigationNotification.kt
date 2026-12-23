@@ -17,7 +17,8 @@ data class NavigationNotification(
     val shortCriticalText: String?,
     val bigText: String? = null,
     val isGroupSummary: Boolean = false,
-    val app: NavigationAppView = NavigationAppView.None
+    val app: NavigationAppView = NavigationAppView.None,
+    val isForegroundService: Boolean = false
 ) {
     override fun toString(): String = "NavigationNotification(packageName=$packageName, arrow=$arrow)"
 
@@ -37,7 +38,8 @@ data class NavigationNotification(
             text: (String) -> CharSequence?,
             int: (String) -> Int?,
             isGroupSummary: Boolean = false,
-            app: NavigationAppView = NavigationAppView.None
+            app: NavigationAppView = NavigationAppView.None,
+            isForegroundService: Boolean = false
         ): NavigationNotification = NavigationNotification(
             packageName = packageName,
             arrow = arrow,
@@ -49,7 +51,8 @@ data class NavigationNotification(
             shortCriticalText = text(EXTRA_SHORT_CRITICAL_TEXT)?.toString(),
             bigText = text(EXTRA_BIG_TEXT)?.toString(),
             isGroupSummary = isGroupSummary,
-            app = app
+            app = app,
+            isForegroundService = isForegroundService
         )
     }
 }

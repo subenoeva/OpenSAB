@@ -110,7 +110,8 @@ data class ListenedNotification<out I : Any, out A : Any>(
         text = texts::get,
         int = ints::get,
         isGroupSummary = isGroupSummary,
-        app = navigationApp
+        app = navigationApp,
+        isForegroundService = isForegroundService
     )
 
     companion object {

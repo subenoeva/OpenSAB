@@ -4,7 +4,7 @@ package com.opensab.domain.nav
 enum class NavigationPresence {
     GUIDING,
 
-    /** Paused, or not started: the maneuver it gave before no longer counts. */
+    /** Paused, or not started: the maneuver it gave before, if it did, no longer counts. */
     NOT_GUIDING,
 
     /** Not about the guidance, or a repeat: what is on the cluster stays. */
@@ -25,6 +25,9 @@ interface NavigationReader {
 
     /** The app's own strings the reader compares with, found in [NavigationAppView.languages]. */
     val stringNames: Set<String> get() = emptySet()
+
+    /** `false` when the app does not mark its guidance as `category=navigation`: [presence] tells it apart. */
+    val postsCategory: Boolean get() = true
 
     /** Asked before [read], which sees only what is [NavigationPresence.GUIDING]. */
     fun presence(notification: NavigationNotification): NavigationPresence = NavigationPresence.GUIDING

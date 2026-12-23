@@ -103,10 +103,10 @@ class NotificationRouterTest {
     }
 
     @Test
-    fun calimotoIsIgnored() {
+    fun calimotoIsNavigationWithoutSayingSo() {
         assertEquals(
-            NotificationRoute.IGNORE,
-            NotificationRouter.route(packageName = "com.calimoto.calimoto", category = "navigation", template = null)
+            NotificationRoute.NAVIGATION,
+            NotificationRouter.route(packageName = "com.calimoto.calimoto", category = null, template = null)
         )
     }
 

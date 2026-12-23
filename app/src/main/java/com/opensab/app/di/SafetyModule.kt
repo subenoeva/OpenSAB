@@ -12,6 +12,7 @@ import com.opensab.app.source.music.AndroidWakeLockSeam
 import com.opensab.app.source.safety.AndroidAccelerometerSource
 import com.opensab.app.source.safety.AndroidCrashAlertPoster
 import com.opensab.app.source.safety.CrashAlertNotifier
+import com.opensab.app.source.safety.CrashAlertScreens
 import com.opensab.app.source.weather.AndroidLocationSource
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashDetectionParticipant
@@ -192,9 +193,15 @@ object SafetyModule {
 
     @Provides
     @Singleton
+    fun provideCrashAlertScreens(applicationScope: CoroutineScope): CrashAlertScreens = CrashAlertScreens(applicationScope)
+
+    @Provides
+    @Singleton
     fun provideCrashAlertNotifier(
         @ApplicationContext context: Context,
         controller: CrashAlertController,
+        screens: CrashAlertScreens,
         applicationScope: CoroutineScope,
-    ): CrashAlertNotifier = CrashAlertNotifier(controller.alert, AndroidCrashAlertPoster(context), applicationScope)
+    ): CrashAlertNotifier =
+        CrashAlertNotifier(controller.alert, screens.inFront, AndroidCrashAlertPoster(context), applicationScope)
 }

@@ -38,12 +38,12 @@ class CrashAlertNotifierTest {
         override fun createChannel() = Unit
         override fun canPost() = allowed
         val calls = mutableListOf<String>()
-        override fun showAlert(alert: AlertSnapshot) {
+        override fun showAlert(alert: AlertSnapshot, again: Boolean) {
             if (failures > 0) {
                 failures--
                 error("The system refused the notification")
             }
-            calls += "show ${alert.runId?.value}"
+            calls += "show ${alert.runId?.value}" + if (again) " again" else ""
             this.alert = alert.state
         }
 
@@ -52,8 +52,9 @@ class CrashAlertNotifierTest {
             alert = null
         }
 
-        override fun showResult(state: CrashAlertState) {
-            results += state
+        val quietResults = mutableListOf<CrashAlertState>()
+        override fun showResult(state: CrashAlertState, quietly: Boolean) {
+            if (quietly) quietResults += state else results += state
         }
 
         override fun openAlertScreen() {
@@ -61,7 +62,128 @@ class CrashAlertNotifierTest {
         }
     }
 
-    private fun TestScope.start() = CrashAlertNotifier(alert, poster, backgroundScope).start()
+    private fun TestScope.start() {
+        screens = CrashAlertScreens(backgroundScope)
+        CrashAlertNotifier(alert, screens.inFront, poster, backgroundScope).start()
+        poster.calls.clear()
+    }
+
+    private lateinit var screens: CrashAlertScreens
+    private val app = "The app"
+
+    @Test
+    fun withTheAlertInFrontNothingIsDrawnOverIt() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, null)
+        state.value = CrashAlertState.Countdown(30)
+        assertEquals("A moment for the screen to draw it", emptyList<String>(), poster.calls)
+
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(29)
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        assertEquals(emptyList<String>(), poster.calls)
+    }
+
+    @Test
+    fun aScreenInFrontThatDoesNotDrawTheAlertDoesNotHideIt() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, null)
+        state.value = CrashAlertState.Countdown(30)
+        state.value = CrashAlertState.Countdown(29)
+        assertEquals(listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun aScreenThatDrawsAnotherAlertDoesNotHideThisOne() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, AlertRunId("another"))
+        state.value = CrashAlertState.Countdown(30)
+        state.value = CrashAlertState.Countdown(29)
+        assertEquals(listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun leavingTheScreenBringsItUpAtOnceWithItsSound() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, null)
+        state.value = CrashAlertState.Countdown(30)
+        screens.show(app, run)
+        screens.leave(app)
+        assertEquals("Without waiting for the next second", listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun leavingBeforeTheScreenHasDrawnItBringsItUpAtOnce() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, null)
+        state.value = CrashAlertState.Countdown(30)
+        screens.leave(app)
+        assertEquals(listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun itSoundsOnceHoweverOftenTheScreenComesAndGoes() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        state.value = CrashAlertState.Countdown(30)
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(29)
+        screens.leave(app)
+        state.value = CrashAlertState.Countdown(28)
+        screens.show(app, run)
+        screens.leave(app)
+
+        assertEquals(
+            listOf("show first", "clear", "show first again", "show first again", "clear", "show first again"),
+            poster.calls,
+        )
+    }
+
+    @Test
+    fun aScreenThatOpensWithoutTheAlertDoesNotTakeItsNoticeAway() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        state.value = CrashAlertState.Countdown(30)
+        screens.show(app, null)
+        assertEquals(CrashAlertState.Countdown(30), poster.alert)
+    }
+
+    @Test
+    fun theNextAlertSoundsAgain() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        state.value = CrashAlertState.Countdown(30)
+        state.value = CrashAlertState.Idle
+        run = AlertRunId("second")
+        state.value = CrashAlertState.Countdown(30)
+        assertEquals(listOf("show first", "clear", "show second"), poster.calls)
+    }
+
+    @Test
+    fun withoutNotificationsAndWithTheAlertInFrontNoOtherScreenIsOpened() = runTest(UnconfinedTestDispatcher()) {
+        poster.allowed = false
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(30)
+        state.value = CrashAlertState.Countdown(29)
+        assertEquals(0, poster.screensOpened)
+        screens.leave(app)
+        assertEquals(1, poster.screensOpened)
+    }
+
+    @Test
+    fun aResultInFrontIsLeftQuietlyAndSaidAloudOnLeaving() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosFailed
+        assertEquals(listOf<CrashAlertState>(CrashAlertState.SosFailed), poster.quietResults)
+        assertEquals(emptyList<CrashAlertState>(), poster.results)
+
+        screens.leave(app)
+        screens.show(app, run)
+        screens.leave(app)
+        assertEquals("Once", listOf<CrashAlertState>(CrashAlertState.SosFailed), poster.results)
+        assertEquals(1, poster.quietResults.size)
+    }
 
     @Test
     fun aNoticeLeftByAnEarlierProcessIsRemoved() = runTest(UnconfinedTestDispatcher()) {

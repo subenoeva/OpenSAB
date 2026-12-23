@@ -7,6 +7,7 @@ import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -16,9 +17,15 @@ import kotlinx.coroutines.launch
  *
  * It decides nothing about the alert. Dismissing the notification does not cancel it, and the next
  * tick shows it again. Every Android call goes through [poster], so these rules run in JVM tests.
+ *
+ * **The alert is either in front of the rider or in a notification.** Android draws an urgent one over
+ * the screen that already shows the alert, its Cancel included, and has no way to post it undrawn. So
+ * there is none while one of [screens] says that it is in front with this alert drawn, and there is one
+ * as soon as none does. Whatever is not known for certain has its notification.
  */
 class CrashAlertNotifier(
     private val alert: StateFlow<AlertSnapshot>,
+    private val screens: StateFlow<Map<Any, AlertRunId?>>,
     private val poster: Poster,
     private val scope: CoroutineScope,
 ) {
@@ -29,38 +36,47 @@ class CrashAlertNotifier(
         /** Whether the rider would see a notification of this channel. */
         fun canPost(): Boolean
 
-        /** Shows or updates the live alert, with Cancel while it can be cancelled. */
-        fun showAlert(alert: AlertSnapshot)
+        /**
+         * Shows or updates the live alert, with Cancel while it can be cancelled. [again] is for an alert
+         * that was already announced and comes back: as urgent as the first time, and without a sound.
+         */
+        fun showAlert(alert: AlertSnapshot, again: Boolean)
         fun clearAlert()
 
-        /** Leaves the outcome of a real alert, which outlives it. */
-        fun showResult(state: CrashAlertState)
+        /** Leaves the outcome of a real alert, which outlives it. [quietly] is for one the rider is seeing. */
+        fun showResult(state: CrashAlertState, quietly: Boolean)
 
         /** The way to Cancel when notifications are blocked. The system may refuse it. */
         fun openAlertScreen()
     }
 
     private var shownRun: AlertRunId? = null
+    private var firstOfRun: AlertSnapshot? = null
     private var screenTried = false
+
+    /** An earlier process may have left one. */
+    private var maybeUp = true
+    private var announced = false
+    private var again = false
+    private var resultLeft: CrashAlertState? = null
+    private var resultSaid: CrashAlertState? = null
 
     fun start() {
         scope.launch {
             contained { poster.createChannel() }
-            alert.collect { contained { show(it) } }
+            combine(alert, screens, ::Pair).collect { (alert, screens) -> contained { show(alert, screens.values) } }
         }
     }
 
-    private fun show(alert: AlertSnapshot) {
-        if (alert.runId != shownRun) startOver(alert.runId)
+    private fun show(alert: AlertSnapshot, drawn: Collection<AlertRunId?>) {
+        if (alert.runId != shownRun) startOver(alert)
+        val inFront = alert.runId != null && alert.runId in drawn
         when (val state = alert.state) {
-            CrashAlertState.Idle -> poster.clearAlert()
-            is CrashAlertState.Countdown -> {
-                openScreenIfNotificationsAreBlocked()
-                poster.showAlert(alert)
-            }
-            CrashAlertState.SosSending, CrashAlertState.SosRetryPending -> poster.showAlert(alert)
-            is CrashAlertState.SosSent -> if (state.isSimulation) poster.showAlert(alert) else finish(state)
-            CrashAlertState.SosFailed, CrashAlertState.SosUnconfirmed -> finish(state)
+            CrashAlertState.Idle -> clear()
+            is CrashAlertState.Countdown, CrashAlertState.SosSending, CrashAlertState.SosRetryPending ->
+                follow(alert, inFront, drawn)
+            is CrashAlertState.SosSent -> if (state.isSimulation) follow(alert, inFront, drawn) else finish(state, inFront)
+            CrashAlertState.SosFailed, CrashAlertState.SosUnconfirmed -> finish(state, inFront)
         }
     }
 
@@ -68,16 +84,43 @@ class CrashAlertNotifier(
      * One alert can follow another without an Idle in between. Updating the notification of the
      * first would make no sound and open no screen, so the next one starts from a clean slate.
      */
-    private fun startOver(runId: AlertRunId?) {
-        val replacesAnother = shownRun != null && runId != null
-        shownRun = runId
+    private fun startOver(alert: AlertSnapshot) {
+        val replacesAnother = shownRun != null && alert.runId != null
+        shownRun = alert.runId
+        firstOfRun = alert
         screenTried = false
-        if (replacesAnother) poster.clearAlert()
+        announced = false
+        resultLeft = null
+        resultSaid = null
+        if (replacesAnother) clear()
     }
 
-    private fun finish(state: CrashAlertState) {
-        poster.showResult(state)
+    private fun follow(alert: AlertSnapshot, inFront: Boolean, drawn: Collection<AlertRunId?>) {
+        if (inFront) return clear()
+        // The alert has just begun and a window is about to draw it. The next second does not wait.
+        if (!announced && alert == firstOfRun && drawn.isNotEmpty()) return
+        if (alert.state is CrashAlertState.Countdown) openScreenIfNotificationsAreBlocked()
+        if (!maybeUp) again = announced
+        maybeUp = true
+        poster.showAlert(alert, again)
+        announced = true
+    }
+
+    private fun finish(state: CrashAlertState, inFront: Boolean) {
+        if (inFront) {
+            if (resultLeft != state && resultSaid != state) poster.showResult(state, quietly = true)
+            resultLeft = state
+        } else if (resultSaid != state) {
+            poster.showResult(state, quietly = false)
+            resultSaid = state
+        }
+        clear()
+    }
+
+    private fun clear() {
+        if (!maybeUp) return
         poster.clearAlert()
+        maybeUp = false
     }
 
     private fun openScreenIfNotificationsAreBlocked() {

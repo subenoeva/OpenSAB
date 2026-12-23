@@ -1195,6 +1195,8 @@
     <string name="settings_safety_cancel_real_countdown">Cancel emergency SOS (%ds)</string>
     <string name="crash_alert_channel_name">Crash alerts</string>
     <string name="crash_alert_channel_desc">The countdown before the emergency SMS, with a button to cancel it</string>
+    <string name="crash_alert_again_channel_name">Crash alerts, already announced</string>
+    <string name="crash_alert_again_channel_desc">The same countdown when it comes back to the top of the screen, without repeating its sound</string>
     <string name="crash_alert_title">Crash detected</string>
     <string name="crash_alert_title_test">Crash alert test</string>
     <string name="crash_alert_countdown">Emergency SMS in %ds. Cancel if you are OK.</string>

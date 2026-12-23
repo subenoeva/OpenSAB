@@ -1177,6 +1177,8 @@
     <string name="settings_safety_cancel_real_countdown">Annuler le SOS d\'urgence (%d s)</string>
     <string name="crash_alert_channel_name">Alertes d\'accident</string>
     <string name="crash_alert_channel_desc">Le compte à rebours avant le SMS d\'urgence, avec un bouton pour l\'annuler</string>
+    <string name="crash_alert_again_channel_name">Alertes d\'accident déjà annoncées</string>
+    <string name="crash_alert_again_channel_desc">Le même compte à rebours lorsqu\'il réapparaît en haut de l\'écran, sans répéter le son</string>
     <string name="crash_alert_title">Accident détecté</string>
     <string name="crash_alert_title_test">Test de l\'alerte d\'accident</string>
     <string name="crash_alert_countdown">SMS d\'urgence dans %d s. Annule si tu vas bien.</string>

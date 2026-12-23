@@ -65,8 +65,7 @@ class DashboardLiveScreenPreviewProvider : PreviewParameterProvider<DashboardUiS
                 )
             )
         ),
-        // Scenario 4: The link went down and the pipeline is rebuilding it. Reachable whenever the
-        // rider returns to a backgrounded app, where the NavigateToScan event has not landed yet.
+        // Scenario 4: The link went down and the pipeline is rebuilding it, as this screen leaves.
         DashboardUiState(
             sessionState = SabSessionState.Connecting(ConnectionStep.ESTABLISHING_SECURITY),
             activeVehicle = PreviewMockData.sampleVehicle1,

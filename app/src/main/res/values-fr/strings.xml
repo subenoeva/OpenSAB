@@ -535,8 +535,6 @@
     <string name="riding_call_ringing">Appel entrant</string>
     <string name="riding_call_active">En communication</string>
     <string name="riding_call_ended">Appel terminé</string>
-    <string name="riding_cancel_sos">Annuler le SOS</string>
-    <string name="riding_cancel_test">Annuler le test</string>
     <string name="riding_garage_handlebar">Pour l\'ouvrir, confirme au guidon</string>
     <string name="riding_back_to_phone">Retour au téléphone</string>
     <string name="riding_hold_reject">Maintiens pour refuser</string>
@@ -1201,6 +1199,10 @@
     <string name="crash_alert_countdown">SMS d\'urgence dans %d s. Annule si tu vas bien.</string>
     <string name="crash_alert_countdown_test">Test : se termine dans %d s et n\'envoie aucun SMS.</string>
     <string name="crash_alert_cancel">Annuler</string>
+    <string name="crash_alert_cancel_sos">Annuler le SOS</string>
+    <string name="crash_alert_cancel_test">Annuler le test</string>
+    <string name="crash_alert_dismiss">Fermer</string>
+    <string name="crash_alert_handlebar">Tu peux aussi annuler avec n\'importe quel bouton du guidon.</string>
     <string name="crash_alert_sending">Envoi du SMS d\'urgence…</string>
     <string name="crash_alert_sent">SMS d\'urgence envoyé.</string>
     <string name="crash_alert_sent_test">Test terminé. Aucun SMS n\'a été envoyé.</string>

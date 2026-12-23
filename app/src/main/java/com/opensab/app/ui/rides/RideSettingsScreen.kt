@@ -17,7 +17,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,6 +54,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.ride.RideGnssMode
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.settings.PrivateZone
@@ -264,6 +264,7 @@ fun RideSettingsScreen(
     pendingRetention?.let { chosen ->
         AlertDialog(
             onDismissRequest = { pendingRetention = null },
+            destructive = true,
             title = { Text(stringResource(R.string.settings_rides_retention_confirm_title)) },
             text = { Text(stringResource(R.string.settings_rides_retention_confirm_body)) },
             confirmButton = {
@@ -283,6 +284,7 @@ fun RideSettingsScreen(
         var typed by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
+            destructive = true,
             title = { Text(stringResource(R.string.settings_rides_delete_all_confirm_title)) },
             text = {
                 Column {

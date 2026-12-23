@@ -538,8 +538,6 @@
     <string name="riding_call_ringing">Llamada entrante</string>
     <string name="riding_call_active">En llamada</string>
     <string name="riding_call_ended">Llamada finalizada</string>
-    <string name="riding_cancel_sos">Cancelar SOS</string>
-    <string name="riding_cancel_test">Cancelar prueba</string>
     <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
     <string name="riding_back_to_phone">Volver al móvil</string>
     <string name="riding_hold_reject">Mantén para rechazar</string>
@@ -1228,6 +1226,10 @@
     <string name="crash_alert_countdown">SMS de emergencia en %ds. Cancela si estás bien.</string>
     <string name="crash_alert_countdown_test">Prueba: termina en %ds y no envía ningún SMS.</string>
     <string name="crash_alert_cancel">Cancelar</string>
+    <string name="crash_alert_cancel_sos">Cancelar SOS</string>
+    <string name="crash_alert_cancel_test">Cancelar prueba</string>
+    <string name="crash_alert_dismiss">Cerrar</string>
+    <string name="crash_alert_handlebar">También puedes cancelar con cualquier botón del manillar.</string>
     <string name="crash_alert_sending">Enviando el SMS de emergencia…</string>
     <string name="crash_alert_sent">SMS de emergencia enviado.</string>
     <string name="crash_alert_sent_test">Prueba terminada. No se ha enviado ningún SMS.</string>

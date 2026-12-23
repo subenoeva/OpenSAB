@@ -535,8 +535,6 @@
     <string name="riding_call_ringing">Eingehender Anruf</string>
     <string name="riding_call_active">Im Gespräch</string>
     <string name="riding_call_ended">Anruf beendet</string>
-    <string name="riding_cancel_sos">SOS abbrechen</string>
-    <string name="riding_cancel_test">Test abbrechen</string>
     <string name="riding_garage_handlebar">Zum Öffnen am Lenker bestätigen</string>
     <string name="riding_back_to_phone">Zurück zum Handy</string>
     <string name="riding_hold_reject">Zum Ablehnen halten</string>
@@ -1201,6 +1199,10 @@
     <string name="crash_alert_countdown">Notfall-SMS in %d s. Brich ab, wenn es dir gut geht.</string>
     <string name="crash_alert_countdown_test">Test: endet in %d s und sendet keine SMS.</string>
     <string name="crash_alert_cancel">Abbrechen</string>
+    <string name="crash_alert_cancel_sos">SOS abbrechen</string>
+    <string name="crash_alert_cancel_test">Test abbrechen</string>
+    <string name="crash_alert_dismiss">Schließen</string>
+    <string name="crash_alert_handlebar">Du kannst auch mit jeder Taste am Lenker abbrechen.</string>
     <string name="crash_alert_sending">Notfall-SMS wird gesendet…</string>
     <string name="crash_alert_sent">Notfall-SMS gesendet.</string>
     <string name="crash_alert_sent_test">Test beendet. Es wurde keine SMS gesendet.</string>

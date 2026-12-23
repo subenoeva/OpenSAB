@@ -535,8 +535,6 @@
     <string name="riding_call_ringing">Chamada recebida</string>
     <string name="riding_call_active">Em chamada</string>
     <string name="riding_call_ended">Chamada terminada</string>
-    <string name="riding_cancel_sos">Cancelar SOS</string>
-    <string name="riding_cancel_test">Cancelar teste</string>
     <string name="riding_garage_handlebar">Para abrir, confirma no guiador</string>
     <string name="riding_back_to_phone">Voltar ao telemóvel</string>
     <string name="riding_hold_reject">Mantém premido para recusar</string>
@@ -1201,6 +1199,10 @@
     <string name="crash_alert_countdown">SMS de emergência em %d s. Cancela se estiveres bem.</string>
     <string name="crash_alert_countdown_test">Teste: termina em %d s e não envia nenhum SMS.</string>
     <string name="crash_alert_cancel">Cancelar</string>
+    <string name="crash_alert_cancel_sos">Cancelar SOS</string>
+    <string name="crash_alert_cancel_test">Cancelar teste</string>
+    <string name="crash_alert_dismiss">Fechar</string>
+    <string name="crash_alert_handlebar">Também podes cancelar com qualquer botão do guiador.</string>
     <string name="crash_alert_sending">A enviar o SMS de emergência…</string>
     <string name="crash_alert_sent">SMS de emergência enviado.</string>
     <string name="crash_alert_sent_test">Teste terminado. Não foi enviado nenhum SMS.</string>

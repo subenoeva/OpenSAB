@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.BuildConfig
 import com.opensab.app.R
 import com.opensab.app.source.music.exposesBrowseTree
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.MusicAutoReturn

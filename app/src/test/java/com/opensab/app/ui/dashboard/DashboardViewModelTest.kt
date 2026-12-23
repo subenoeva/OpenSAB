@@ -109,41 +109,27 @@ class DashboardViewModelTest {
 
     @Test
     fun `disconnect asks the service`() = runTest {
-        val sessions = FakeSabSessions()
         val launcher = RecordingSessionLauncher()
+        val sessions = FakeSabSessions()
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(DashboardUiIntent.Disconnect)
-            // The fake launcher only records the ask; a real one's SabSessionController is what
-            // actually closes the session and moves the state — reproduced here by hand, since
-            // NavigateToScan reacts to that state, not to the intent itself.
-            sessions.emit(SabSessionState.Disconnected)
-
-            assertTrue(awaitItem() is DashboardUiEvent.NavigateToScan)
-            cancelAndIgnoreRemainingEvents()
-        }
+        viewModel.sendIntent(DashboardUiIntent.Disconnect)
 
         assertEquals(listOf(SessionOrigin.DASHBOARD), launcher.stops)
-        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
     }
 
     @Test
-    fun emitsNavigateToScanWhenTheLinkDiesOnItsOwn() = runTest {
-        val sessions = FakeSabSessions()
+    fun aLinkThatDiesOnItsOwnAsksTheServiceForNothing() = runTest {
         val launcher = RecordingSessionLauncher()
+        val sessions = FakeSabSessions()
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.uiEvents.test {
-            sessions.emit(SabSessionState.Disconnected)
+        sessions.emit(SabSessionState.Disconnected)
 
-            assertTrue(awaitItem() is DashboardUiEvent.NavigateToScan)
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        assertEquals("Nothing asked the service to disconnect", emptyList<SessionOrigin>(), launcher.stops)
+        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
     }
 
     @Test
@@ -560,6 +546,26 @@ class DashboardViewModelTest {
         runCurrent()
 
         assertEquals(0, sms.sendCount)
+    }
+
+    /** "Dismiss" on the mirror was sent as a Cancel, which an alert that is over refuses. */
+    @Test
+    fun dismissingFromTheMirrorPutsTheOutcomeAway() = runTest {
+        val sms = MockSmsSender()
+        val crash = crashController(sms)
+        val viewModel = createViewModel(crashAlertController = crash)
+        crash.startCountdown()
+        val drawn = crash.alert.value.runId!!
+        viewModel.sendIntent(DashboardUiIntent.DismissCrashAlert(drawn))
+        assertTrue("Not while it can be cancelled", crash.state.value is CrashAlertState.Countdown)
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertEquals(CrashAlertState.SosSent(), crash.state.value)
+
+        viewModel.sendIntent(DashboardUiIntent.DismissCrashAlert(drawn))
+
+        assertEquals(CrashAlertState.Idle, crash.state.value)
+        assertEquals(1, sms.sendCount)
     }
 
     @Test

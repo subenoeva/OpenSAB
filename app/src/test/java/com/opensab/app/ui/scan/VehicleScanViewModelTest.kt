@@ -325,36 +325,13 @@ class VehicleScanViewModelTest {
         val sessions = FakeSabSessions()
         val viewModel = createViewModel(vehicleRepository = vehicleRepo, sabSessions = sessions)
 
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(
-                VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-BTU-RH10", mac, -60))
-            )
-            sessions.emitConnected(mac)
-
-            assertTrue(awaitItem() is VehicleScanUiEvent.NavigateToDashboard)
-            cancelAndIgnoreRemainingEvents()
-        }
+        viewModel.sendIntent(
+            VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-BTU-RH10", mac, -60))
+        )
+        sessions.emitConnected(mac)
 
         assertNull("The screen must not save the vehicle itself", vehicleRepo.getVehicle(mac))
         assertNull(viewModel.uiState.value.pairingAddress)
-    }
-
-    /**
-     * Whoever opened the session — this screen, or the foreground service auto-connecting in the
-     * background — the very same collector navigates. Only one observer, so it can never fire twice
-     * for the same connection.
-     */
-    @Test
-    fun emitsNavigateToDashboardWhenSomethingElseOpensTheSession() = runTest {
-        val sessions = FakeSabSessions()
-        val viewModel = createViewModel(sabSessions = sessions)
-
-        viewModel.uiEvents.test {
-            sessions.emitConnected(mac)
-
-            assertTrue(awaitItem() is VehicleScanUiEvent.NavigateToDashboard)
-            cancelAndIgnoreRemainingEvents()
-        }
     }
 
     @Test

@@ -101,6 +101,8 @@ enum class ClusterToken(val budget: TextBudget) {
     NAV_VOICE_NO_APP(TextBudget.LINE),
     NAV_VOICE_AMBIGUOUS(TextBudget.LINE),
     NAV_VOICE_UNLOCK_PHONE(TextBudget.LINE),
+    NAV_VOICE_NO_NOTIFICATION_ACCESS(TextBudget.LINE),
+    NAV_VOICE_APP_NOTIFICATIONS_OFF(TextBudget.LINE),
 
     // ── Listening ───────────────────────────────────────────────────────────
     /**

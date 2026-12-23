@@ -70,7 +70,7 @@ class DebugNavLaunchReceiver : BroadcastReceiver() {
             val awaiter = GuidanceAwaiter(launcher, unlockSource, instructions)
             val guidance = async { awaiter.await(query, NavRelaunchPolicy(baseline = instructions.value)) }
             if (withTimeoutOrNull(PAGE_WATCHDOG) { guidance.await() } == null) {
-                Log.i("DebugNavLaunch: watchdog, face=%s", if (launch.deviceLocked) "UnlockPhone" else "AmbiguousQuery")
+                Log.i("DebugNavLaunch: watchdog, face=%s", launcher.guidanceBlock() ?: if (launch.deviceLocked) "UnlockPhone" else "AmbiguousQuery")
             }
             Log.i("DebugNavLaunch: guidance started: %s", guidance.await().title)
             coroutineContext.cancelChildren()

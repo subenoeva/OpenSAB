@@ -671,6 +671,10 @@
     <string name="speech_nav_ambiguous_query_help">Carrega %2$s para sair.</string>
     <string name="speech_nav_unlock_phone">Desbloqueia o telemóvel para iniciar o percurso</string>
     <string name="speech_nav_unlock_phone_help">Carrega %2$s para sair.</string>
+    <string name="speech_nav_no_notification_access">O OpenSAB precisa de acesso às notificações para mostrar o percurso. Ativa-o nas definições do telemóvel</string>
+    <string name="speech_nav_no_notification_access_help">Carrega %2$s para sair.</string>
+    <string name="speech_nav_app_notifications_off">O Google Maps não pode enviar notificações e o percurso não chega à mota. Ativa-as nas definições do telemóvel</string>
+    <string name="speech_nav_app_notifications_off_help">Carrega %2$s para sair.</string>
 
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Carrega %2$s para cancelar.</string>
@@ -795,6 +799,8 @@
     <string name="cluster_nav_voice_no_app">Sem app de navegação</string>
     <string name="cluster_nav_voice_ambiguous">Escolhe no telemóvel</string>
     <string name="cluster_nav_voice_unlock_phone">Desbloqueia o telemóvel</string>
+    <string name="cluster_nav_voice_no_notification_access">Dá acesso às notificações</string>
+    <string name="cluster_nav_voice_app_notifications_off">Ativa avisos do Maps</string>
     <string name="cluster_listen_nothing_understood">Não percebi</string>
     <string name="cluster_listen_no_permission">Microfone recusado</string>
     <string name="cluster_listen_no_recognizer">Sem entrada de voz</string>

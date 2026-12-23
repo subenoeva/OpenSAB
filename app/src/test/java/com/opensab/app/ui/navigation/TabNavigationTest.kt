@@ -104,4 +104,34 @@ class TabNavigationTest {
         assertEquals(true, TabNavigation.backAtTabRoot(start.then(TabAction.Select(TopLevelTab.RIDES))!!))
         assertEquals(false, TabNavigation.backAtTabRoot(start.then(TabAction.Select(TopLevelTab.RIDES)).then(TabAction.Push(AppRoute.RideDetail("a")))!!))
     }
+
+    /** Two quick taps on the way out of a screen: the second one finds another screen, or the app itself. */
+    @Test
+    fun aRouteThatIsNoLongerOnTopClosesNothing() {
+        val riding = TabNavigation.initial(AppRoute.Dashboard).then(Push(AppRoute.RidingMode))
+        val closed = riding.then(TabAction.Close(AppRoute.RidingMode))!!
+
+        assertEquals(listOf<AppRoute>(AppRoute.Dashboard), closed.current)
+        assertEquals("It must not leave the app", closed, closed.then(TabAction.Close(AppRoute.RidingMode)))
+    }
+
+    @Test
+    fun aLateCloseDoesNotTakeTheScreenThatCameAfter() {
+        val state = start.then(Select(TopLevelTab.RIDES)).then(Push(AppRoute.RideDetail("b")))!!
+
+        assertEquals(state, state.then(TabAction.Close(AppRoute.RideDetail("a"))))
+    }
+
+    @Test
+    fun replacingARootKeepsWhatIsOpenOverIt() {
+        val state = start.then(Push(AppRoute.Permissions())).then(ReplaceRoot(TopLevelTab.MOTO, AppRoute.Dashboard))!!
+
+        assertEquals(listOf(AppRoute.Dashboard, AppRoute.Permissions()), state.current)
+    }
+
+    @Test
+    fun aStateNobodyCanReadIsNotRestored() {
+        assertNull(TabNavigation.decode("""{"active":"MOTO","stacks":{"MOTO":[{"type":"a.route.of.another.version"}]}}"""))
+        assertNull(TabNavigation.decode("""{"active":"MOTO","stacks":{"MOTO":[]}}"""))
+    }
 }

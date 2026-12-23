@@ -72,6 +72,16 @@
             android:permission="android.permission.DUMP"
             android:theme="@style/Theme.OpenSAB" />
 
+        <!-- The navigation of the app with a scripted motorcycle; see DebugNavigationActivity:
+             adb shell am start -n com.opensab.debug/com.opensab.app.debug.DebugNavigationActivity, with
+             the string extra "step" set to link, lose, sos or sos_test, or "ride" to the id of a ride -->
+        <activity
+            android:name="com.opensab.app.debug.DebugNavigationActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:permission="android.permission.DUMP"
+            android:theme="@style/Theme.OpenSAB" />
+
         <!-- Display probe runner that records the cluster with the rear camera; launched only from
              inside the app, so it is not exported -->
         <activity

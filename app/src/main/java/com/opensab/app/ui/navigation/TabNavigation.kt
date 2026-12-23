@@ -1,5 +1,6 @@
 package com.opensab.app.ui.navigation
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -15,6 +16,8 @@ enum class TopLevelTab(val root: AppRoute) {
 data class TabsState(
     val active: TopLevelTab,
     val stacks: Map<TopLevelTab, List<AppRoute>>,
+    /** The last place a notification asked for, until it can be shown. */
+    val waiting: OutsideRequest? = null,
 ) {
     fun stack(tab: TopLevelTab): List<AppRoute> = stacks[tab] ?: listOf(tab.root)
 
@@ -22,6 +25,19 @@ data class TabsState(
 
     /** Hidden only while the first-run permissions intro is on screen. */
     val barVisible: Boolean get() = current.lastOrNull() != AppRoute.Permissions(isIntro = true)
+}
+
+/** Somewhere the rider asked to go from outside the app. */
+@Serializable
+sealed interface OutsideRequest {
+    @Serializable
+    data class Ride(val rideId: String) : OutsideRequest
+
+    @Serializable
+    data object Maintenance : OutsideRequest
+
+    @Serializable
+    data object Update : OutsideRequest
 }
 
 sealed interface TabAction {
@@ -34,12 +50,18 @@ sealed interface TabAction {
     /** System back. */
     data object Pop : TabAction
 
-    /** [route] becomes the whole stack of [tab], without switching to it. */
+    /**
+     * [route] asks to leave, by its arrow or because it is done. Nothing happens unless it is still
+     * on top: the second of two quick taps must not close the screen behind it, nor the app.
+     */
+    data class Close(val route: AppRoute) : TabAction
+
+    /** [route] becomes the root of [tab], under whatever is open there and without switching to it. */
     data class ReplaceRoot(val tab: TopLevelTab, val route: AppRoute) : TabAction
 }
 
 /**
- * What back and the tabs do, as a pure function. **Owned by `OpenSabNavigation`**, the only holder
+ * What back and the tabs do, as a pure function. **Owned by [AppNavigator]**, the only holder
  * of a [TabsState]; screens move by events, never by touching a stack.
  */
 object TabNavigation {
@@ -61,12 +83,13 @@ object TabNavigation {
             }
         is TabAction.Push ->
             if (state.current.lastOrNull() == action.route) state else state.withStack(state.active, state.current + action.route)
+        is TabAction.Close -> if (state.current.last() == action.route) reduce(state, TabAction.Pop) else state
         TabAction.Pop -> when {
             state.current.size > 1 -> state.withStack(state.active, state.current.dropLast(1))
             state.active != TopLevelTab.MOTO -> state.copy(active = TopLevelTab.MOTO)
             else -> null
         }
-        is TabAction.ReplaceRoot -> state.withStack(action.tab, listOf(action.route))
+        is TabAction.ReplaceRoot -> state.withRoot(action.tab, action.route)
     }
 
     /**
@@ -77,7 +100,15 @@ object TabNavigation {
 
     fun encode(state: TabsState): String = json.encodeToString(TabsState.serializer(), state)
 
-    fun decode(text: String): TabsState = json.decodeFromString(TabsState.serializer(), text)
+    /** Null for a state this version cannot read, or one it could not show. */
+    fun decode(text: String): TabsState? = try {
+        json.decodeFromString(TabsState.serializer(), text).takeIf { state -> state.stacks.values.none { it.isEmpty() } }
+    } catch (_: SerializationException) {
+        null
+    }
 
     private fun TabsState.withStack(tab: TopLevelTab, stack: List<AppRoute>) = copy(stacks = stacks + (tab to stack))
 }
+
+internal fun TabsState.withRoot(tab: TopLevelTab, root: AppRoute): TabsState =
+    copy(stacks = stacks + (tab to listOf(root) + stack(tab).drop(1)))

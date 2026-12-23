@@ -1,6 +1,7 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.call.CallPageProvider
+import com.opensab.cluster.call.CallsShown
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -15,6 +16,7 @@ import com.opensab.cluster.mirror.mirrorDeliveryOf
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.call.CallInfo
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.logging.Log
@@ -180,6 +182,7 @@ class BaseStateManager(
     /** A frame of [page] on its way out, written in [hold] and known to the mirror as [token]. */
     private class Render(
         val page: PageProvider,
+        val call: CallInfo?,
         val frame: ProjectionFrame,
         val subjects: Map<FunctionId, Any>,
         val token: Long,
@@ -218,6 +221,10 @@ class BaseStateManager(
         accepted = null
         lastRender = 0L
     }
+
+    /** The calls drawn on the phone and handed to [writerJob], and the ones the cluster took. */
+    private val callsDrawn = CallsShown()
+    private val callsOnCluster = CallsShown()
 
     private var suspended = false
     private var onPriorityInterrupt: (() -> Unit)? = null
@@ -436,6 +443,8 @@ class BaseStateManager(
         renderedPage = null
         nextRender = null
         forgetAccepted()
+        callsDrawn.clear()
+        callsOnCluster.clear()
     }
 
     /** Re-projects the active page without touching the stack. */
@@ -505,6 +514,10 @@ class BaseStateManager(
      * Whether what [touch] acts on is still what was drawn under the finger. The drawing says what that
      * was, and not whether it holds: the same thing may have been drawn again since, and a page that
      * changed may still have to be. The object is told by [MirrorAction.subject].
+     *
+     * An answer to a call is about the one it was drawn for, wherever that one is by now, so it goes
+     * through whatever is drawn since: another one coming in must not be what stops the rider from
+     * hanging up. See [callShownFor].
      */
     private fun isStillDrawn(touch: HandlebarEvent.ButtonPressed): Boolean {
         val drawing = drawingTouched(touch.renderToken) ?: return false
@@ -515,6 +528,7 @@ class BaseStateManager(
             Log.w("Touch %s refused on page %s", touch.functionId, drawing.page.pageName)
             return false
         }
+        if (renderedPage is CallPageProvider && drawn.subject != null) return true
         return drawn == stack.peek()?.let(::mirrorOf)?.actionOn(touch.functionId) || redrawInstead(drawing)
     }
 
@@ -569,7 +583,28 @@ class BaseStateManager(
             if (!isWaitingForReceipt) projectActivePage()
             return
         }
-        apply(page.onInput(functionId))
+        if (page is CallPageProvider) {
+            val shown = callShownFor(press)
+            // A lost frame would leave the call it was about out of reach of the handlebar.
+            if (page.isLive && callsOnCluster.current != callsDrawn.current && !isWaitingForReceipt) projectActivePage()
+            apply(page.onInput(functionId, shown))
+        } else {
+            apply(page.onInput(functionId))
+        }
+    }
+
+    /**
+     * The call [press] is about, which may be over by now. A tap is about the one drawn under the finger.
+     * The handlebar is about the last one the cluster had accepted, even with another coming in.
+     *
+     * With no call on the cluster there is nothing to mix up, so the one coming in answers to the first
+     * press, whether or not the cluster has accepted its frame. If what the cluster showed is forgotten,
+     * there may have been one, and the press is for nobody.
+     */
+    private fun callShownFor(press: HandlebarEvent.ButtonPressed): CallInfo? {
+        press.renderToken?.let { return callsDrawn.drawnAs(it) }
+        if (callsOnCluster.isForgotten(press.pressedAt)) return null
+        return callsOnCluster.at(press.pressedAt) ?: callsDrawn.at(press.pressedAt)
     }
 
     /**
@@ -754,7 +789,9 @@ class BaseStateManager(
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
         val twin = mirrorOf(page)
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
-        nextRender = Render(page, frame, twin.subjects(), token, hold)
+        val call = (page as? CallPageProvider)?.drawnCall
+        callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
+        nextRender = Render(page, call, frame, twin.subjects(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                 while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -773,6 +810,9 @@ class BaseStateManager(
         val underPopUp = popupManager.activePopUp != null
         val result = screenProjector.updateBaseScreen(render.frame)
             .onFailure { Log.w(it, "Could not project page %s", render.page.name) }
+        if (result.isSuccess && render.hold == currentHold?.value) {
+            callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token)
+        }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()
             // The same content about the same objects, painted again, has been readable all along.

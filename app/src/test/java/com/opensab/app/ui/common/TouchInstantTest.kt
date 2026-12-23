@@ -46,4 +46,28 @@ class TouchInstantTest {
         instant.ofThisClick()
         assertEquals(9_000_000L, instant.ofThisClick())
     }
+
+    @Test
+    fun `a click is about what the button drew when the finger went down`() {
+        instant.drawing = 1L
+        instant.fingerDown()
+        instant.drawing = 2L
+        instant.fingerEvent(downUptimeMillis = 5)
+        assertEquals(1L, instant.drawingOfThisClick())
+
+        instant.fingerEventHandled()
+        assertEquals("One of TalkBack's meanwhile is about what is there now", 2L, instant.drawingOfThisClick())
+    }
+
+    @Test
+    fun `a click from a key is about what the button drew when the key went down`() {
+        instant.drawing = 1L
+        instant.keyPressed()
+        instant.drawing = 2L
+        instant.keyReleased(downUptimeMillis = 7)
+
+        assertEquals(1L, instant.drawingOfThisClick())
+        assertEquals(7_000_000L, instant.ofThisClick())
+        assertEquals("And the next one is not", 2L, instant.drawingOfThisClick())
+    }
 }

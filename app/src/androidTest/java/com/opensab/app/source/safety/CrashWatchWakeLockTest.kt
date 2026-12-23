@@ -104,7 +104,6 @@ class CrashWatchWakeLockTest {
 
         disconnect(session)
         await("disconnected") { !isHeld() }
-        await("nothing awaited") { !participant.catchingUp.value }
     }
 
     private fun connect() = SabSession(

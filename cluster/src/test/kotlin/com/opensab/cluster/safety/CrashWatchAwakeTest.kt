@@ -32,7 +32,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -148,7 +147,6 @@ class CrashWatchAwakeTest {
             assertEquals("$why: watch lock", 0, watch.unreleased)
             assertEquals("$why: impact lock", 0, impact.unreleased)
             assertEquals("$why: sensor", 0, collectors)
-            assertFalse("$why: waiting", participant.catchingUp.value)
         }
     }
 
@@ -166,7 +164,6 @@ class CrashWatchAwakeTest {
 
         assertEquals(setOf(CrashDetectionParticipant.AWAKE_SLICE_MILLIS), rig.watch.timeouts.toSet())
         rig.close(session)
-        rig.ride(1_000)
         rig.assertNothingHeld("closed")
     }
 
@@ -179,25 +176,9 @@ class CrashWatchAwakeTest {
             assertEquals(1, rig.watch.held)
 
             rig.close(session, reason)
-            advanceTimeBy(20)
-            rig.feel(1.0)
 
             rig.assertNothingHeld("$reason")
         }
-    }
-
-    @Test
-    fun aSensorThatGoesSilentWithTheSessionIsNotAwaitedForLong() = runTest {
-        val rig = Rig(this)
-        val session = rig.open()
-        rig.ride(2_000)
-        rig.close(session)
-        assertTrue(rig.participant.catchingUp.value)
-
-        advanceTimeBy(CrashDetectionParticipant.LATE_SAMPLES_MILLIS)
-        runCurrent()
-
-        rig.assertNothingHeld("silent")
     }
 
     @Test
@@ -258,15 +239,30 @@ class CrashWatchAwakeTest {
     }
 
     @Test
-    fun aSessionThatDiedWithoutSayingSoIsNoticedAtTheNextRenewal() = runTest {
+    fun aSessionFoundClosedStopsRenewingTheLockAndNotTheWatch() = runTest {
         val rig = Rig(this)
         val session = rig.open()
         session.closeForTest(CloseReason.LINK_LOST)
 
-        advanceTimeBy(CrashDetectionParticipant.AWAKE_RENEWAL_MILLIS)
+        advanceTimeBy(CrashDetectionParticipant.AWAKE_SLICE_MILLIS)
         runCurrent()
 
-        rig.assertNothingHeld("dead session")
+        assertEquals("the lock ran out by itself", 0, rig.watch.held)
+        assertEquals(1, rig.watch.timeouts.size)
+        assertEquals("the watch goes on as it always did", 1, rig.collectors)
+        assertEquals(1, lines.count { "Not renewing" in it })
+    }
+
+    @Test
+    fun comingBackWithAnImpactPendingRenewsTheLock() = runTest {
+        val rig = Rig(this)
+        val session = rig.open()
+        rig.feel(8.0)
+        rig.close(session)
+        rig.open()
+
+        assertEquals(2, rig.watch.timeouts.size)
+        assertEquals(1, rig.watch.unreleased)
     }
 
     @Test
@@ -308,107 +304,17 @@ class CrashWatchAwakeTest {
     }
 
     @Test
-    fun anImpactThatArrivesAfterTheSessionButHappenedBeforeItIsConfirmed() = runTest {
-        val rig = Rig(this)
-        val session = rig.open()
-        rig.ride(5_000)
-        val impactAt = rig.now + 100
-        advanceTimeBy(1_000)
-        rig.close(session)
-        assertFalse(rig.participant.confirmingImpact.value)
-
-        advanceTimeBy(1_000)
-        rig.feel(8.0, takenAt = impactAt)
-        assertTrue(rig.participant.confirmingImpact.value)
-        rig.ride(6_000)
-
-        assertTrue(rig.controller.state.value is CrashAlertState.Countdown)
-        advanceTimeBy(31_000)
-        runCurrent()
-        assertEquals(1, rig.sent)
-    }
-
-    @Test
-    fun puttingThePhoneAwayAfterTheRideIsNotACrash() {
-        for (after in listOf(1L, 20L, 500L, 2_900L)) runTest {
-            val rig = Rig(this)
-            val session = rig.open()
-            rig.ride(5_000)
-            rig.close(session, CloseReason.LINK_LOST)
-
-            advanceTimeBy(after)
-            rig.feel(8.0)
-            rig.ride(10_000)
-
-            assertEquals("$after ms after", CrashAlertState.Idle, rig.controller.state.value)
-            rig.assertNothingHeld("$after ms after")
-        }
-    }
-
-    @Test
-    fun aPhoneThatStampsItsSamplesWithAnotherClockIsReadTheSame() {
-        for (skew in listOf(-90_000_000L, 90_000_000L)) runTest {
-            val late = Rig(this)
-            val session = late.open()
-            late.feel(1.0, takenAt = late.now + skew)
-            advanceTimeBy(1_000)
-            late.close(session)
-            late.feel(8.0, takenAt = late.now - 500 + skew)
-            assertTrue("before the close", late.participant.confirmingImpact.value)
-
-            val after = Rig(this)
-            val other = after.open()
-            after.feel(1.0, takenAt = after.now + skew)
-            advanceTimeBy(1_000)
-            after.close(other)
-            after.feel(8.0, takenAt = after.now + 500 + skew)
-            assertFalse("after the close", after.participant.confirmingImpact.value)
-        }
-    }
-
-    @Test
-    fun aReconnectionDuringTheWaitKeepsTheWatchAndTheLock() = runTest {
-        val rig = Rig(this)
-        val session = rig.open()
-        rig.ride(2_000)
-        rig.close(session)
-        rig.open()
-        assertFalse(rig.participant.catchingUp.value)
-
-        advanceTimeBy(CrashDetectionParticipant.LATE_SAMPLES_MILLIS * 2)
-        runCurrent()
-
-        assertEquals(1, rig.collectors)
-        assertEquals(1, rig.watch.held)
-    }
-
-    @Test
-    fun anAlertUnderWayLeavesNothingToAwait() = runTest {
-        val rig = Rig(this)
-        val session = rig.open()
-        rig.feel(8.0)
-        rig.ride(5_500)
-        assertTrue(rig.controller.state.value is CrashAlertState.Countdown)
-
-        rig.close(session)
-
-        assertFalse(rig.participant.catchingUp.value)
-        assertEquals(0, rig.watch.unreleased)
-    }
-
-    @Test
     fun anOrdinaryRideLeavesTwoLines() = runTest {
         val rig = Rig(this)
         val session = rig.open()
         rig.ride(600_000)
         rig.close(session)
-        rig.ride(500)
 
         assertEquals(
             listOf(
                 "Crash watch started: sensor range 16.0 g, sensor memory 3000 samples (300 reserved), " +
                     "processor held awake: yes",
-                "Crash watch ended after 600 s: 1201 samples, longest gap 500 ms, 0 gaps over 1000 ms, " +
+                "Crash watch ended after 600 s: 1200 samples, longest gap 500 ms, 0 gaps over 1000 ms, " +
                     "latest arrival 0 ms late, processor held awake 600 s, asleep 0 ms",
             ),
             lines,
@@ -428,7 +334,6 @@ class CrashWatchAwakeTest {
         advanceTimeBy(700)
         rig.feel(1.0, takenAt = rig.now - 300)
         rig.close(session)
-        rig.ride(500)
 
         assertEquals(1, lines.count { "no samples for 4000 ms" in it })
         val end = lines.last()

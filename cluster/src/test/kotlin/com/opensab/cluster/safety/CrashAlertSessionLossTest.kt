@@ -66,13 +66,12 @@ class CrashAlertSessionLossTest {
                 samples.onStart { collectors++ }.onCompletion { collectors-- }
             },
             monitorScope = test.backgroundScope,
-            clock = PhoneClock({ test.testScheduler.currentTime }, { test.testScheduler.currentTime }),
             holdAwake = {
                 awakeLeases++
                 AutoCloseable { awakeLeases-- }
             },
         )
-        val emergency = CrashEmergency(controller.state, participant.confirmingImpact, participant.catchingUp)
+        val emergency = CrashEmergency(controller.state, participant.confirmingImpact)
         private var nextId = 1L
 
         fun open(vehicleName: String? = null): SabSession = SabSession(
@@ -290,15 +289,15 @@ class CrashAlertSessionLossTest {
     }
 
     @Test
-    fun withNothingPendingTheWatchEndsWithTheFirstSampleAfterTheSession() = runTest {
+    fun withNothingPendingTheWatchEndsWithTheSession() = runTest {
         val rig = Rig(this)
         val session = rig.open()
         rig.feel(1.0, atMillis = 1_000)
 
         rig.close(session, CloseReason.DISCONNECT)
-        rig.crash(atMillis = 2_000)
 
         assertEquals(0, rig.collectors)
+        rig.crash(atMillis = 2_000)
         assertEquals(CrashAlertState.Idle, rig.controller.state.value)
     }
 

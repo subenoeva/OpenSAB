@@ -34,15 +34,12 @@ import kotlinx.coroutines.withContext
  * before the detector can confirm the impact. The watch therefore runs on [monitorScope], which
  * outlives the session, and a session that closes while an impact awaits confirmation leaves it
  * running until the detector decides, for at most [LINGER_MILLIS]. A session that opens meanwhile
- * adopts it instead of starting over.
+ * adopts it instead of starting over. With nothing pending, closing stops the watch at once.
  *
- * With nothing pending, the impact may still be among samples that have not arrived. The watch goes on
- * until the first one taken after the session closed, or [LATE_SAMPLES_MILLIS] if none comes. Only an
- * impact from before the close counts, so putting the phone away after the ride is never one.
- *
- * The accelerometer does not wake the phone, so the processor is held awake while there is something
- * to watch for: a connected session with detection on, or the wait after it. That lock is taken in
- * slices of [AWAKE_SLICE_MILLIS] and is apart from the one of an impact and the one of the countdown.
+ * The accelerometer does not wake the phone, so the processor is held awake for as long as the sensor
+ * is listened to. That lock is taken in slices of [AWAKE_SLICE_MILLIS] and is apart from the one of an
+ * impact and the one of the countdown. Neither it nor the [CrashWatchRecord] decides anything: with or
+ * without them the watch starts, ends and answers the same.
  *
  * Each sample goes through the detector on the thread that delivers it. Nothing received waits in a
  * queue, so nothing can be thrown away with one when the session closes.
@@ -57,10 +54,10 @@ class CrashDetectionParticipant(
     private val settings: Flow<CrashAlertSettings>,
     private val accelerometerSource: AccelerometerSource,
     private val monitorScope: CoroutineScope,
-    private val clock: PhoneClock,
     private val detector: CrashDetector = CrashDetector(),
     private val holdAwake: (timeoutMillis: Long) -> AutoCloseable? = { null },
     private val holdAwakeWhileWatching: (timeoutMillis: Long) -> AutoCloseable? = { null },
+    private val clock: PhoneClock = PhoneClock(),
 ) : SessionParticipant {
 
     override val name: String = "crash-detection"
@@ -73,24 +70,18 @@ class CrashDetectionParticipant(
      */
     val confirmingImpact: StateFlow<Boolean> = _confirmingImpact.asStateFlow()
 
-    private val _catchingUp = MutableStateFlow(false)
-
-    /** Whether the session is gone and its last samples may still arrive. */
-    val catchingUp: StateFlow<Boolean> = _catchingUp.asStateFlow()
-
     /** One stretch of listening to the sensor, with its wake lock. */
     private class Stretch(val record: CrashWatchRecord, val awake: RenewedWakeLock)
 
     private val lock = Any()
+    private var stretch: Stretch? = null
+
+    /** Only to tell whether the wake lock is still worth renewing. */
+    private var session: SabSession? = null
     private var watchId = 0L
     private var watchJob: Job? = null
     private var lingerJob: Job? = null
-    private var session: SabSession? = null
-    private val sessionLive: Boolean get() = session != null
-    private var stretch: Stretch? = null
-
-    /** When the session closed, on the clock of the sensor. */
-    private var closedAt = Long.MAX_VALUE
+    private var sessionLive = false
     private var vehicleName: String? = null
     private var awaitingRearm = false
     private var wakeLease: AutoCloseable? = null
@@ -101,13 +92,14 @@ class CrashDetectionParticipant(
 
     override fun onSessionStarted(session: SabSession) {
         synchronized(lock) {
+            sessionLive = true
             this.session = session
             vehicleName = session.connected?.vehicle?.displayName
-            if (_confirmingImpact.value || _catchingUp.value) {
-                if (_confirmingImpact.value) Log.w("Link is back while an impact awaits confirmation: keeping it")
+            if (_confirmingImpact.value) {
+                Log.w("Link is back while an impact awaits confirmation: keeping it")
                 lingerJob?.cancel()
                 lingerJob = null
-                publishVerdictLocked()
+                stretch?.awake?.renew()
             } else {
                 stopWatchLocked()
                 startWatchLocked()
@@ -118,26 +110,18 @@ class CrashDetectionParticipant(
     override fun onSessionClosing(session: SabSession) {
         controller.alert.value.runId?.let { controller.cancelIfCurrent(it, simulationOnly = true, playCue = false) }
         synchronized(lock) {
+            sessionLive = false
             this.session = null
-            closedAt = stretch?.record?.sensorNow() ?: Long.MIN_VALUE
             if (_confirmingImpact.value) {
                 Log.w("Session closing while an impact awaits confirmation: still watching")
-                lingerLocked(LINGER_MILLIS)
-            } else if (stretch == null || controller.state.value.isRealAlertActive()) {
-                stopWatchLocked()
+                val id = watchId
+                lingerJob = monitorScope.launch {
+                    delay(LINGER_MILLIS)
+                    synchronized(lock) { if (watchId == id && !sessionLive) stopWatchLocked() }
+                }
             } else {
-                lingerLocked(LATE_SAMPLES_MILLIS)
-                publishVerdictLocked()
+                stopWatchLocked()
             }
-        }
-    }
-
-    private fun lingerLocked(millis: Long) {
-        val id = watchId
-        lingerJob?.cancel()
-        lingerJob = monitorScope.launch {
-            delay(millis)
-            synchronized(lock) { if (watchId == id && !sessionLive) stopWatchLocked() }
         }
     }
 
@@ -148,12 +132,19 @@ class CrashDetectionParticipant(
                 // Only turning detection on or off restarts it. The rider may change anything else
                 // while an impact awaits confirmation.
                 settings
-                    .onEach(::applySensitivity)
+                    .onEach {
+                        sensitivity = it.sensitivity
+                        synchronized(lock) { stretch?.record?.checkRange(sensitivity) }
+                    }
                     .map { it.enabled && it.dialablePhone() != null }
                     .distinctUntilChanged()
                     .collectLatest { watching ->
                         if (!restartDetector(id) || !watching) return@collectLatest
-                        listen(id)
+                        keepingAwake(id) {
+                            withContext(Dispatchers.Unconfined) {
+                                accelerometerSource.samples().collect { onSample(id, it) }
+                            }
+                        }
                     }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -164,19 +155,17 @@ class CrashDetectionParticipant(
         }
     }
 
-    private suspend fun listen(id: Long) {
+    private suspend fun keepingAwake(id: Long, listen: suspend () -> Unit) {
         val current = synchronized(lock) { if (watchId == id) startStretchLocked() else return }
         try {
             coroutineScope {
                 val renewal = launch {
                     while (true) {
                         delay(AWAKE_RENEWAL_MILLIS)
-                        renew(id, current)
+                        renew(current)
                     }
                 }
-                withContext(Dispatchers.Unconfined) {
-                    accelerometerSource.samples().collect { onSample(id, it) }
-                }
+                listen()
                 renewal.cancel()
             }
         } finally {
@@ -185,8 +174,14 @@ class CrashDetectionParticipant(
     }
 
     private fun startStretchLocked(): Stretch {
+        val sensor = try {
+            accelerometerSource.describe()
+        } catch (failure: Exception) {
+            Log.w(failure, "Could not read what the accelerometer measures")
+            null
+        }
         val awake = RenewedWakeLock(AWAKE_SLICE_MILLIS, clock.elapsedMillis, holdAwakeWhileWatching)
-        val started = Stretch(CrashWatchRecord(clock, accelerometerSource.describe()), awake)
+        val started = Stretch(CrashWatchRecord(clock, sensor), awake)
         stretch = started
         started.record.started(sensitivity, heldAwake = awake.renew())
         return started
@@ -199,22 +194,20 @@ class CrashDetectionParticipant(
         ended.record.ended(ended.awake.heldMillis())
     }
 
-    /** A session that ended without saying so must not keep the phone awake. */
-    private fun renew(id: Long, current: Stretch) = synchronized(lock) {
-        if (watchId != id || stretch !== current) return@synchronized
-        if (session?.isClosed == true) {
-            Log.w("The session was over and crash detection was still on: stopping it")
-            session = null
-            stopWatchLocked()
-        } else {
-            current.awake.renew()
+    /**
+     * Touches the wake lock and nothing else. A session is already closed while its other participants
+     * close, so finding it closed is no reason to stop watching: the lock just runs out if nobody comes.
+     */
+    private fun renew(current: Stretch) = synchronized(lock) {
+        val watched = session
+        when {
+            stretch !== current || watched == null -> Unit
+            watched.isClosed -> {
+                Log.w("Not renewing the wake lock of crash detection: the session is closed")
+                session = null
+            }
+            else -> current.awake.renew()
         }
-    }
-
-    private fun applySensitivity(settings: CrashAlertSettings) {
-        if (settings.sensitivity == sensitivity) return
-        sensitivity = settings.sensitivity
-        synchronized(lock) { stretch?.record?.checkRange(sensitivity) }
     }
 
     private fun stopWatchLocked() {
@@ -243,11 +236,6 @@ class CrashDetectionParticipant(
         synchronized(lock) {
             if (watchId != id) return
             stretch?.record?.sample(sample.timestampMillis)
-            val wasConfirming = detector.isConfirmingImpact
-            if (!sessionLive && !wasConfirming && sample.timestampMillis > closedAt) {
-                stopWatchLocked()
-                return
-            }
             if (awaitingRearm && !controller.state.value.isRealAlertActive()) {
                 detector.reset()
                 awaitingRearm = false
@@ -258,26 +246,12 @@ class CrashDetectionParticipant(
                 keepAwakeUntilTheCountdownHoldsItsOwnLock()
             }
             publishVerdictLocked()
-            if (sessionLive) return
-            if (!detector.isConfirmingImpact) {
-                if (awaitingRearm || sample.timestampMillis > closedAt) stopWatchLocked()
-            } else if (!wasConfirming) {
-                Log.w("An impact from before the session closed arrived late: still watching")
-                lingerLocked(LINGER_MILLIS)
-            }
+            if (!sessionLive && !detector.isConfirmingImpact) stopWatchLocked()
         }
     }
 
-    /** There is always one of the two flows true between a session that closed and its verdict. */
     private fun publishVerdictLocked() {
         val confirming = detector.isConfirmingImpact
-        val waiting = !sessionLive && stretch != null && !confirming
-        if (waiting) _catchingUp.value = true
-        publishConfirmingLocked(confirming)
-        if (!waiting) _catchingUp.value = false
-    }
-
-    private fun publishConfirmingLocked(confirming: Boolean) {
         if (confirming == _confirmingImpact.value) return
         if (confirming) {
             wakeLease = holdAwakeBestEffort()
@@ -319,9 +293,6 @@ class CrashDetectionParticipant(
     companion object {
         /** The detector's whole window plus a margin for late samples. */
         const val LINGER_MILLIS = CrashDetector.DEFAULT_STILLNESS_WINDOW_MILLIS + 3_000L
-
-        /** With the processor awake the last samples take milliseconds; this is for a sensor that gives no more. */
-        const val LATE_SAMPLES_MILLIS = 3_000L
 
         /** How long the processor may stay awake if nothing renews or releases it. */
         const val AWAKE_SLICE_MILLIS = 5 * 60_000L

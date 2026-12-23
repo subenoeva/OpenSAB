@@ -196,7 +196,7 @@ object SafetyModule {
     fun provideCrashEmergency(
         controller: CrashAlertController,
         participant: CrashDetectionParticipant,
-    ): CrashEmergency = CrashEmergency(controller.state, participant.confirmingImpact, participant.catchingUp)
+    ): CrashEmergency = CrashEmergency(controller.state, participant.confirmingImpact)
 
     @Provides
     @Singleton

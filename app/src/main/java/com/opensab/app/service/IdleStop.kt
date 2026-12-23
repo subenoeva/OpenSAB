@@ -7,8 +7,7 @@ import kotlinx.coroutines.flow.collectLatest
 /**
  * Stops the service once no session needs it **and** no crash does. The foreground service is what
  * keeps the process, the accelerometer and the location alive after the motorcycle is gone, so an
- * [emergency] postpones the stop until it is over and calls [onHeld] meanwhile. The last samples of the
- * session may still be on their way, and one of them may be the emergency, so they are awaited first.
+ * [emergency] postpones the stop until it is over and calls [onHeld] meanwhile.
  *
  * [idle] is not repeated when the emergency ends, so the pending stop is remembered here. A newer
  * idle replaces it, and a START accepted during the wait voids it: [SessionForeground] is asked after
@@ -21,7 +20,6 @@ internal suspend fun stopWhenIdle(
     onHeld: () -> Unit,
     stop: (startId: Int) -> Unit,
 ) = idle.collectLatest { startId ->
-    emergency.awaitLateSamples()
     if (emergency.isOngoing()) {
         if (foreground.canStop(startId)) onHeld()
         emergency.awaitOver()

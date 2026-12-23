@@ -18,14 +18,13 @@ class IdleStopTest {
 
     private val alert = MutableStateFlow<CrashAlertState>(CrashAlertState.Idle)
     private val confirming = MutableStateFlow(false)
-    private val catchingUp = MutableStateFlow(false)
     private val idle = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     private val foreground = SessionForeground()
     private val stops = mutableListOf<Int>()
     private var held = 0
 
     private fun TestScope.mount() = backgroundScope.launch {
-        stopWhenIdle(idle, CrashEmergency(alert, confirming, catchingUp), foreground, onHeld = { held++ }, stop = { stops += it })
+        stopWhenIdle(idle, CrashEmergency(alert, confirming), foreground, onHeld = { held++ }, stop = { stops += it })
     }
 
     private fun deliverStart(startId: Int) {
@@ -101,38 +100,6 @@ class IdleStopTest {
         alert.value = CrashAlertState.Idle
 
         assertEquals("stopSelf ignores any id but the last delivered", listOf(2), stops)
-    }
-
-    @Test
-    fun theLastSamplesOfTheSessionAreAwaitedWithoutCallingItAnAlert() = runTest(UnconfinedTestDispatcher()) {
-        mount()
-        deliverStart(1)
-        catchingUp.value = true
-        idle.tryEmit(1)
-        assertEquals(emptyList<Int>(), stops)
-
-        catchingUp.value = false
-
-        assertEquals(listOf(1), stops)
-        assertEquals(0, held)
-    }
-
-    @Test
-    fun anImpactAmongTheLastSamplesHoldsItThroughTheAlert() = runTest(UnconfinedTestDispatcher()) {
-        mount()
-        deliverStart(1)
-        catchingUp.value = true
-        idle.tryEmit(1)
-        confirming.value = true
-        catchingUp.value = false
-        assertEquals(1, held)
-        alert.value = CrashAlertState.Countdown(30)
-        confirming.value = false
-        assertEquals(emptyList<Int>(), stops)
-
-        alert.value = CrashAlertState.Idle
-
-        assertEquals(listOf(1), stops)
     }
 
     @Test

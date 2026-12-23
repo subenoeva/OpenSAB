@@ -32,11 +32,11 @@ import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -439,16 +439,6 @@ class DashboardViewModelTest {
         override suspend fun requestClusterHandover(): Result<Unit> {
             handoverRequests++
             return handoverFailure?.let { Result.failure(it) } ?: Result.success(Unit)
-        }
-    }
-
-    @Test
-    fun ridingModeOpensFromTheDashboard() = runTest {
-        val viewModel = createViewModel()
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(DashboardUiIntent.OpenRidingMode)
-            assertEquals(DashboardUiEvent.NavigateToRidingMode, awaitItem())
         }
     }
 

@@ -57,6 +57,7 @@ import com.opensab.app.ui.maintenance.MaintenanceViewModel
 import com.opensab.app.ui.rides.messageRes
 import com.opensab.app.ui.rides.rememberPreciseLocationPrompt
 import com.opensab.app.ui.rides.rememberTickingMillis
+import com.opensab.app.ui.rides.rideLineOf
 import com.opensab.app.ui.rides.RideDetailUiEvent
 import com.opensab.app.ui.rides.RideDetailViewModel
 import com.opensab.app.ui.rides.RideSettingsScreen
@@ -73,10 +74,7 @@ import com.opensab.app.ui.rides.map.rememberMapLayerPicker
 import com.opensab.app.ui.rides.RidesUiEvent
 import com.opensab.app.ui.rides.RidesViewModel
 import com.opensab.app.ui.rides.ShareRide
-import com.opensab.app.ui.riding.RidingModeScreen
-import com.opensab.app.ui.riding.RidingModeUiEvent
-import com.opensab.app.ui.riding.RidingModeViewModel
-import com.opensab.app.ui.riding.RidingPresence
+import com.opensab.app.ui.riding.RidingMenuViewModel
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -115,6 +113,7 @@ import dagger.hilt.components.SingletonComponent
 fun OpenSabApp(
     inbox: OutsideInbox,
     modifier: Modifier = Modifier,
+    onMenuInFront: (Boolean) -> Unit = {},
 ) {
     val startViewModel: AppStartViewModel = hiltViewModel()
     val startRoute: AppRoute? by startViewModel.startRoute.collectAsStateWithLifecycle()
@@ -127,6 +126,7 @@ fun OpenSabApp(
         else -> OpenSabNavigation(
             route = route,
             inbox = inbox,
+            onMenuInFront = onMenuInFront,
             modifier = modifier,
         )
     }
@@ -140,6 +140,7 @@ fun OpenSabApp(
 private fun OpenSabNavigation(
     route: AppRoute,
     inbox: OutsideInbox,
+    onMenuInFront: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -151,7 +152,11 @@ private fun OpenSabNavigation(
         connected = tabsViewModel.connected.collectAsState(),
         exit = { activity?.finish() },
     )
-    RidingPresence(tabsViewModel.ridingCoordinator, navigator, inbox)
+    val menuInFront = navigator.isMenuInFront
+    DisposableEffect(menuInFront) {
+        onMenuInFront(menuInFront)
+        onDispose { onMenuInFront(false) }
+    }
     val badges by tabsViewModel.badges.collectAsStateWithLifecycle()
     val chip by tabsViewModel.rideChip.collectAsStateWithLifecycle()
     val lastRide by tabsViewModel.lastRide.collectAsStateWithLifecycle()
@@ -268,51 +273,32 @@ private fun OpenSabNavigation(
                 when (event) {
                     is DashboardUiEvent.NavigateToPermissions ->
                         dispatch(TabAction.Push(AppRoute.Permissions()))
-                    is DashboardUiEvent.NavigateToRidingMode -> navigator.openRiding()
                     is DashboardUiEvent.ShowToast ->
                         Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
                 }
             }
 
+            val menuViewModel: RidingMenuViewModel = hiltViewModel()
+            val menu by menuViewModel.uiState.collectAsStateWithLifecycle()
+            val rideChip = RideChipState.of(chip.live, chip.enabled, precise.need == PreciseLocationNeed.NONE)
+
             DashboardLiveScreen(
                 state = state,
+                menu = menu,
                 onIntent = viewModel::sendIntent,
+                onMenuIntent = menuViewModel::sendIntent,
                 modifier = Modifier.fillMaxSize(),
+                rideLine = rideLineOf(rideChip, chip.unit, { rememberTickingMillis() }, precise.act),
                 rideChip = {
                     RideChip(
-                        state = RideChipState.of(chip.live, chip.enabled, precise.need == PreciseLocationNeed.NONE),
+                        state = rideChip,
                         unit = chip.unit,
                         nowMillis = rememberTickingMillis(),
                         onToggle = tabsViewModel::setRideLog,
                         onAllow = precise.act,
                     )
                 },
-                updateBanner = {
-                    if (updateState.shouldShowBanner()) {
-                        AppUpdateBanner(
-                            state = updateState.updateState,
-                            onOpenSheet = updateViewModel::openSheet,
-                            onStartDownload = updateViewModel::downloadUpdate,
-                            onCancelDownload = updateViewModel::cancelDownload,
-                            onInstall = updateViewModel::installReadyApk,
-                            onDismiss = updateViewModel::dismissBanner,
-                        )
-                    }
-                },
-                lastRide = lastRideCard ?: {},
             )
-        }
-        entry<AppRoute.RidingMode> {
-            val viewModel: RidingModeViewModel = hiltViewModel()
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-            ObserveAsEvents(viewModel.uiEvents) { event ->
-                when (event) {
-                    RidingModeUiEvent.Close -> dispatch(TabAction.Close(AppRoute.RidingMode))
-                }
-            }
-
-            RidingModeScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
         entry<AppRoute.RootMenuSettings> {
             val viewModel: RootMenuSettingsViewModel = hiltViewModel()
@@ -502,7 +488,7 @@ private fun OpenSabNavigation(
         immersive = immersiveOwner != null,
     )
 
-    if (updateState.isSheetOpen && !navigator.isRiding) {
+    if (updateState.isSheetOpen) {
         AppUpdateSheet(
             state = updateState,
             onDismiss = updateViewModel::closeSheet,

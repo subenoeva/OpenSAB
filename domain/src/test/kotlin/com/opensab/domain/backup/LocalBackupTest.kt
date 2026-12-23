@@ -31,10 +31,8 @@ import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
-import com.opensab.domain.settings.RidingSetting
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.ThemeMode
-import com.opensab.domain.settings.VoiceVerbosity
 import java.io.File
 import java.io.IOException
 import java.util.zip.CRC32
@@ -504,7 +502,6 @@ class LocalBackupTest {
             quickMessagesEnabled = true,
             autoConnect = false,
             ridingProfile = RidingProfile.POCKET,
-            autoOpenRiding = true,
             safety = protecting.copy(enabled = false),
             rides = RideSettings(retention = RideRetention.ONE_YEAR, exportTrimMeters = 300),
         )
@@ -542,7 +539,7 @@ class LocalBackupTest {
 
     @Test
     fun theRidingPreferencesComeBack() = runTest {
-        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, autoOpenRiding = true, autoOpenOffered = true, ridingProfileAsked = true)
+        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, ridingProfileAsked = true)
         Phone(this, "old", theirs).backup.write(file(), includeSensitive = false)
         val phone = Phone(this, "new", AppSettings())
         phone.backup.apply(phone.backup.read(file()))
@@ -554,13 +551,29 @@ class LocalBackupTest {
         Phone(this, "old", AppSettings(keepScreenOnWhileRiding = false)).backup.write(file(), includeSensitive = false)
         val good = entries(file())
         val settings = Json.parseToJsonElement(good.getValue("settings.json").decodeToString()).jsonObject
-        write(file("v1.zip"), good + ("settings.json" to JsonObject(settings - listOf("ridingProfile", "autoOpenRiding", "autoOpenOffered")).toString().toByteArray()))
+        write(file("v1.zip"), good + ("settings.json" to JsonObject(settings - "ridingProfile").toString().toByteArray()))
         for (mine in listOf(null, RidingProfile.MOUNT)) {
-            val phone = Phone(this, "new$mine", AppSettings(ridingProfile = mine, autoOpenRiding = mine != null))
+            val phone = Phone(this, "new$mine", AppSettings(ridingProfile = mine))
             phone.backup.apply(phone.backup.read(file("v1.zip")))
             val now = phone.settings.getSettings()
-            assertEquals(mine to (mine != null), now.ridingProfile to now.autoOpenRiding)
+            assertEquals(mine, now.ridingProfile)
             assertFalse(now.keepScreenOnWhileRiding)
+        }
+    }
+
+    /** The versions with a screen that opened by itself said so in their backups. */
+    @Test
+    fun aBackupThatSaysWhatOpensByItselfComesInWithoutIt() = runTest {
+        val theirs = AppSettings(themeMode = ThemeMode.DARK, ridingProfile = RidingProfile.MOUNT)
+        Phone(this, "old", theirs).backup.write(file(), includeSensitive = true)
+        val good = entries(file())
+        val settings = Json.parseToJsonElement(good.getValue("settings.json").decodeToString()).jsonObject
+        for ((name, value) in mapOf("on" to "true", "damaged" to "5")) {
+            val old = settings + listOf("autoOpenRiding", "autoOpenOffered").associateWith { Json.parseToJsonElement(value) }
+            write(file("$name.zip"), good + ("settings.json" to JsonObject(old).toString().toByteArray()))
+            val phone = Phone(this, name, AppSettings())
+            phone.backup.apply(phone.backup.read(file("$name.zip")))
+            assertEquals(name, theirs, phone.settings.getSettings().copy(restoredBy = null))
         }
     }
 
@@ -576,7 +589,7 @@ class LocalBackupTest {
             phone.backup.apply(phone.backup.read(file("$name.zip")))
             val now = phone.settings.getSettings()
             assertFalse(name, now.keepScreenOnWhileRiding)
-            assertTrue(name, RidingProfilePolicy.apply(now, RidingProfile.MOUNT, RidingSetting.entries, shown = now).keepScreenOnWhileRiding)
+            assertTrue(name, RidingProfilePolicy.apply(now, RidingProfile.MOUNT, shown = now).keepScreenOnWhileRiding)
         }
     }
 

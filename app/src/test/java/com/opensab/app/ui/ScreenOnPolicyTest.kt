@@ -42,21 +42,13 @@ class ScreenOnPolicyTest {
     )
 
     private fun ScreenOnPolicy.shouldKeepScreenOn(settings: AppSettings, session: SabSessionState) =
-        shouldKeepScreenOn(settings, session, ridingVisible = true, ridingOffered = true)
+        shouldKeepScreenOn(settings, session, menuInFront = true)
 
     @Test
-    fun onlyRidingModeKeepsItOn() {
+    fun onlyTheMenuInFrontKeepsItOn() {
         val settings = AppSettings(keepScreenOnWhileRiding = true)
-        assertTrue(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, ridingVisible = true, ridingOffered = true))
-        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, ridingVisible = false, ridingOffered = true))
-    }
-
-    /** Nobody could keep it on otherwise. */
-    @Test
-    fun whileRidingModeIsNotOfferedTheLinkIsEnough() {
-        val settings = AppSettings(keepScreenOnWhileRiding = true)
-        assertTrue(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, ridingVisible = false, ridingOffered = false))
-        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, SabSessionState.Disconnected, ridingVisible = false, ridingOffered = false))
+        assertTrue(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, menuInFront = true))
+        assertFalse(ScreenOnPolicy.shouldKeepScreenOn(settings, connectedState, menuInFront = false))
     }
 
     @Test

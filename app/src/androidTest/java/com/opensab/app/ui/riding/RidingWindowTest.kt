@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.annotation.StringRes
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
@@ -15,16 +14,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
 import com.opensab.app.debug.DebugNavigationActivity
 import com.opensab.app.debug.scenario.NavigationScenario.Step
-import com.opensab.app.ui.navigation.OutsideRequest
 import com.opensab.domain.settings.AppSettings
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Riding mode opening by itself, and the screen it keeps on, in the window of a real activity. */
+/** The menu coming and going by itself, and the screen it keeps on, in the window of a real activity. */
 @RunWith(AndroidJUnit4::class)
 class RidingWindowTest {
 
@@ -39,7 +36,7 @@ class RidingWindowTest {
         val intent = Intent(ApplicationProvider.getApplicationContext(), DebugNavigationActivity::class.java)
         ActivityScenario.launch<DebugNavigationActivity>(intent).use {
             activity = it
-            it.onActivity { shown -> shown.scenario.settings.value = AppSettings(autoOpenRiding = true, keepScreenOnWhileRiding = true) }
+            it.onActivity { shown -> shown.scenario.settings.value = AppSettings(keepScreenOnWhileRiding = true) }
             waitUntilFocused()
             test()
         }
@@ -58,17 +55,13 @@ class RidingWindowTest {
         }
     }
 
-    private val closeRiding get() = hasContentDescription(text(R.string.riding_close))
-
-    private fun isRiding(): Boolean {
+    private fun isShown(text: String): Boolean {
         composeTestRule.waitForIdle()
-        return composeTestRule.onAllNodes(closeRiding).fetchSemanticsNodes().isNotEmpty()
+        return composeTestRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun close() {
-        composeTestRule.onNode(closeRiding).performClick()
-        composeTestRule.waitUntil("Riding mode did not close", 5_000) { !isRiding() }
-    }
+    /** An entry that only the menu draws. */
+    private fun isMenuShown() = isShown("Weather")
 
     private fun tap(@StringRes id: Int) {
         composeTestRule.onNode(hasText(text(id))).performClick()
@@ -83,73 +76,46 @@ class RidingWindowTest {
     }
 
     @Test
-    fun itOpensOncePerSessionWhateverComesAfter() = run {
+    fun theMenuComesAndGoesWithTheMotorcycle() = run {
+        assertFalse(isMenuShown())
         perform(Step.LINK)
-        assertFalse("not confirmed", isRiding())
-        perform(Step.SHOW)
-        assertTrue(isRiding())
-        close()
-        perform(Step.SHOW, Step.TAKE_BACK, Step.SHOW)
-        assertFalse("closed is closed", isRiding())
+        assertTrue("nothing to touch", isMenuShown())
         activity.recreate()
-        waitUntilFocused()
-        perform(Step.SHOW)
-        assertFalse("nor after a rotation", isRiding())
-
-        perform(Step.LOSE, Step.LINK, Step.SHOW)
-        assertTrue("another session", isRiding())
+        assertTrue("after a rotation", isMenuShown())
+        perform(Step.LOSE)
+        assertFalse("it would look alive", isMenuShown())
+        perform(Step.LINK)
+        assertTrue("and back by itself", isMenuShown())
     }
 
     @Test
-    fun itDoesNotInterruptAnotherTabNorComesUpOnTheWayBack() = run {
-        perform(Step.LINK)
+    fun whoIsInAnotherTabIsLeftThereAndFindsItOnComingBack() = run {
         tap(R.string.tab_settings)
-        perform(Step.SHOW)
-        assertFalse(isRiding())
-        tap(R.string.tab_bike)
-        perform(Step.SHOW)
-        assertFalse(isRiding())
-    }
-
-    @Test
-    fun whatHappensInTheBackgroundStaysThere() = run {
         perform(Step.LINK)
-        activity.moveToState(Lifecycle.State.STARTED)
-        activity.onActivity { it.scenario.perform(Step.SHOW) }
-        activity.moveToState(Lifecycle.State.RESUMED)
-        waitUntilFocused()
-        perform(Step.SHOW)
-        assertFalse(isRiding())
+        assertFalse(isMenuShown())
+        assertTrue(isShown("Every setting"))
+        tap(R.string.tab_bike)
+        assertTrue(isMenuShown())
     }
 
     @Test
-    fun aDialogOrSomethingAskedForGoesFirst() = run {
+    fun whatNobodyAskedForDoesNotCoverTheMenu() = run {
+        val notice = text(R.string.rides_precise_notice_title)
         perform(Step.LINK)
         activity.onActivity { it.scenario.preciseNoticeDue.value = true }
-        composeTestRule.waitUntil("The dialog never took the focus", 5_000) {
-            var focused = true
-            activity.onActivity { focused = it.hasWindowFocus() }
-            !focused
-        }
-        perform(Step.SHOW)
-        activity.onActivity { it.scenario.preciseNoticeDue.value = false }
-        waitUntilFocused()
-        assertFalse("under a dialog", isRiding())
-
-        perform(Step.LOSE, Step.LINK)
-        activity.onActivity {
-            it.scenario.ask(OutsideRequest.Ride("a"))
-            it.scenario.perform(Step.SHOW)
-        }
-        assertFalse("over a ride", isRiding())
-        composeTestRule.onNode(hasText("Ride a")).assertExists()
+        assertFalse(isShown(notice))
+        tap(R.string.tab_rides)
+        assertTrue("where it covers nothing", isShown(notice))
     }
 
     @Test
-    fun theScreenIsKeptOnOnlyWhileRidingModeIsShown() = run {
+    fun theScreenIsKeptOnOnlyWithTheMenuInSight() = run {
+        assertFalse("no motorcycle", isKeptOn())
         perform(Step.LINK)
-        assertFalse("on the dashboard", isKeptOn())
-        perform(Step.SHOW)
+        assertTrue(isKeptOn())
+        tap(R.string.tab_settings)
+        assertFalse("another tab", isKeptOn())
+        tap(R.string.tab_bike)
         assertTrue(isKeptOn())
 
         activity.moveToState(Lifecycle.State.CREATED)
@@ -163,10 +129,6 @@ class RidingWindowTest {
         assertTrue(isKeptOn())
         activity.onActivity { it.scenario.settings.value = AppSettings(keepScreenOnWhileRiding = false) }
         assertFalse("not wanted", isKeptOn())
-        activity.onActivity { it.scenario.settings.value = AppSettings(keepScreenOnWhileRiding = true) }
-        assertTrue(isKeptOn())
-        close()
-        assertFalse("closed", isKeptOn())
     }
 
     /** A stopped activity draws nothing to wait for. */
@@ -176,23 +138,22 @@ class RidingWindowTest {
         return on
     }
 
-    /** The alert keeps the screen on through its own view, whatever the rider chose for riding mode. */
+    /** The alert keeps the screen on through its own view, whatever the rider chose for the menu. */
     @Test
-    fun theAlertKeepsTheScreenOnByItselfAndUsesTheOpeningUp() = run {
+    fun theAlertKeepsTheScreenOnByItself() = run {
         fun alertKeepsItOn(): Boolean {
             composeTestRule.waitForIdle()
             var on = false
             activity.onActivity { on = it.window.decorView.anyKeepsScreenOn() }
             return on
         }
+        activity.onActivity { it.scenario.settings.value = AppSettings(keepScreenOnWhileRiding = false) }
         perform(Step.LINK, Step.SOS_TEST, Step.SHOW)
         assertTrue(alertKeepsItOn())
-        assertFalse("not by the flag of riding mode", isKeptOn())
+        assertFalse("not by the flag of the menu", isKeptOn())
         activity.onActivity { it.scenario.crash.cancelIfCurrent(it.scenario.crash.alert.value.runId!!, simulationOnly = true) }
         composeTestRule.waitUntil("The alert did not end", 10_000) { !alertKeepsItOn() }
-        perform(Step.SHOW)
-        assertFalse("the opening went by under it", isRiding())
-        assertEquals(false, isKeptOn())
+        assertTrue("and the menu is there", isMenuShown())
     }
 
     private fun android.view.View.anyKeepsScreenOn(): Boolean =

@@ -1,6 +1,5 @@
 package com.opensab.app.ui.navigation
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.source.update.AppUpdateController
@@ -21,8 +20,6 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import com.opensab.app.ui.rides.LastRide
 import com.opensab.app.ui.rides.LastRidePresentation
-import com.opensab.app.ui.riding.RidingCoordinator
-import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RideDistanceUnit
 import com.opensab.domain.settings.RidingProfile
@@ -62,14 +59,7 @@ class MainTabsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     appUpdateController: AppUpdateController,
     private val rideLibrary: RideLibrary,
-    val ridingCoordinator: RidingCoordinator,
-    savedState: SavedStateHandle,
 ) : ViewModel() {
-
-    init {
-        ridingCoordinator.resumeFrom(savedState[RIDING_SESSION])
-        viewModelScope.launch { ridingCoordinator.sessionMark.collect { savedState[RIDING_SESSION] = it } }
-    }
 
     /** Whether there is a motorcycle, from the first frame: it decides the root of its tab. */
     val connected: StateFlow<Boolean> = sabSessions.state.map { it is SabSessionState.Connected }
@@ -95,20 +85,17 @@ class MainTabsViewModel @Inject constructor(
     }
 
     /** The settings the question about the riding profile is asked with, or null when it is not. */
-    val profileQuestion: StateFlow<AppSettings?> = settingsRepository.settingsFlow.map { settings -> settings.takeIf { RidingProfilePolicy.asks(it, RidingModeAccess.settings) } }
+    val profileQuestion: StateFlow<AppSettings?> = settingsRepository.settingsFlow.map { settings -> settings.takeIf { RidingProfilePolicy.asks(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun skipProfileQuestion() {
-        viewModelScope.launch { settingsRepository.updateSettings { RidingProfilePolicy.skip(it, RidingModeAccess.settings) } }
+        viewModelScope.launch { settingsRepository.updateSettings { RidingProfilePolicy.skip(it) } }
     }
 
     /** [shown] is the settings whose changes were on screen as the rider accepted. */
     fun acceptProfile(profile: RidingProfile?, shown: AppSettings) {
-        val offered = RidingModeAccess.settings
         viewModelScope.launch {
-            settingsRepository.updateSettings {
-                RidingProfilePolicy.apply(it, profile, offered, shown)
-            }
+            settingsRepository.updateSettings { RidingProfilePolicy.apply(it, profile, shown) }
         }
     }
 
@@ -123,8 +110,4 @@ class MainTabsViewModel @Inject constructor(
             updateAvailable = update.hasActionableUpdate(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TabBadges(linked = false, recording = false))
-
-    private companion object {
-        const val RIDING_SESSION = "ridingSession"
-    }
 }

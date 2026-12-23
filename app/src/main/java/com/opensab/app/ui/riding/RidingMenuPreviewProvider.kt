@@ -18,9 +18,9 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 
 /** Every state without a page and one page of each template. */
-class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
+class RidingMenuPreviewProvider : PreviewParameterProvider<RidingMenuUiState> {
 
-    override val values: Sequence<RidingModeUiState> = sequenceOf(
+    override val values: Sequence<RidingMenuUiState> = sequenceOf(
         RidingStage.Disconnected,
         RidingStage.Connecting,
         RidingStage.DashKeepsScreen(overdue = false),
@@ -72,7 +72,7 @@ class RidingModePreviewProvider : PreviewParameterProvider<RidingModeUiState> {
             MirrorContent.Volume(55, muted = false),
             back
         )
-    ).map { RidingModeUiState(it) }
+    ).map { RidingMenuUiState(it) }
 
     private companion object {
 

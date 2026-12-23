@@ -149,7 +149,7 @@ class DefaultCallManager(
     private var scope: CoroutineScope? = null
     private var answering: Answering? = null
 
-    private class Answering(val call: CallIdentity, val job: Job, val again: SendChannel<Unit>? = null)
+    private class Answering(val call: CallIdentity, val job: Job, val again: SendChannel<CallInfo>? = null)
 
     /** Whoever is being told if the call they turned down goes on. */
     private var ending: Answering? = null
@@ -215,7 +215,7 @@ class DefaultCallManager(
         nameless?.second?.cancel()
         nameless = null
         scope = null
-        line.onLines(null)
+        line.reset()
         forget()
         // The collector that owned the focus is gone, so the last release has to be explicit, and
         // without a coroutine: a manager that has stopped can never be asked to give the music back
@@ -327,24 +327,56 @@ class DefaultCallManager(
 
     private fun ringing(shown: CallInfo): LiveCall? = find(shown)?.takeIf { it.call.status == CallStatus.RINGING }
 
+    /** What is left of the call that was pressed. */
+    private sealed interface Look {
+        data object Over : Look
+
+        /** It may be another one, so nothing is sent. */
+        data object Unsure : Look
+        class Same(val call: PhoneCallTracker.Current, val up: List<CallNotificationEvent.Posted>) : Look
+    }
+
     /**
-     * Answers the call of the phone. The system takes the one that rings, so that one has to be the one
-     * pressed: the phone still rings, nothing has happened to its lines since, and whoever the
-     * notifications name is who they named then. In doubt nothing is sent, as in [answer].
+     * Whether the call of the phone that was pressed is still the one an order would reach. No order names a
+     * call, so everything is asked again right before each one: its SIM is the only one with a call, it is
+     * in the same state, and nobody else is named instead of [shown], which is who was on the screen.
      */
+    private suspend fun lookAt(shown: CallInfo): Look {
+        val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
+        val lines = notifications.askSystem { phone.linesNow() }
+        val call = line.current?.takeIf { it.id == shown.id && find(shown) != null } ?: return Look.Over
+        val isThere = lines != null && lines.busy == setOfNotNull(call.sim) && lines.statusAfter(call.status) == call.status
+        return if (up != null && isThere && up.mayBeOf(shown, call)) Look.Same(call, up) else Look.Unsure
+    }
+
+    /**
+     * Nobody else may be named in the place of [shown]. The only call there is needs no name; one of two does,
+     * unless nobody but the other is named.
+     */
+    private fun List<CallNotificationEvent.Posted>.mayBeOf(shown: CallInfo, call: PhoneCallTracker.Current): Boolean {
+        val named = filter { it.status != null }.ifEmpty { filter { CallNotificationParser.callerOf(it.notification) != null } }
+        val people = named.filter { it.status == call.status }.ifEmpty { named }
+            .filterNot { call.status == CallStatus.RINGING && labels(listOf(it)).any(call.known::contains) }
+        val isNameless = shown.callerName.isEmpty() && shown.callerNumber.isEmpty()
+        return when {
+            isNameless -> call.isOnly || people.isEmpty()
+            people.isEmpty() -> call.isOnly
+            else -> people.all { it.isOf(shown) }
+        }
+    }
+
+    private fun CallNotificationEvent.Posted.isOf(shown: CallInfo) = CallNotificationParser.isOf(shown, notification)
+
+    /** Answers the call of the phone. The system takes the one that rings, so in doubt nothing is sent, as in [answer]. */
     private suspend fun answerPhone(shown: CallInfo) {
         mark(shown)
-        val named = labels(line.noticesOfCurrent())
-        val left = mutableListOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
-        while (left.isNotEmpty()) {
-            val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
-            val lines = notifications.askSystem { phone.linesNow() }
-            if (ringing(shown) == null || line.current?.id != shown.id) return
-            if (up == null || lines == null || !lines.isRinging || !up.stillName(named)) break
-            val route = left.removeAt(0)
+        for (route in listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)) {
+            val look = lookAt(shown)
+            if (look == Look.Over || ringing(shown) == null) return
+            if (look !is Look.Same) break
             val sent = when (route) {
                 AnswerRoute.PHONE -> phone.mayAct && phone.answerRingingCall()
-                AnswerRoute.NOTIFICATION -> up.singleOrNull { it.status == CallStatus.RINGING }?.commands?.answer() == true
+                AnswerRoute.NOTIFICATION -> look.buttonsFor(shown, CallStatus.RINGING)?.answer() == true
             }
             Log.i("Answer the phone through %s sent=%s", route, sent)
             if (sent) delay(ORDER_GRACE)
@@ -354,9 +386,9 @@ class DefaultCallManager(
         mark(shown, answerFailed = true)
     }
 
-    /** Whether nobody has taken the place of [named]. Nobody named then is no contradiction: they may be late. */
-    private fun List<CallNotificationEvent.Posted>.stillName(named: Set<String>): Boolean =
-        named.isEmpty() || labels(this).any(named::contains)
+    /** Those of the one notification that says [status], if it can only be about [shown]. */
+    private fun Look.Same.buttonsFor(shown: CallInfo, status: CallStatus): CallCommands? =
+        up.singleOrNull { it.status == status }?.takeIf { call.isOnly || it.isOf(shown) }?.commands
 
     /** Only the last press counts, so that one failure takes the place of the other. */
     private fun mark(shown: CallInfo, answerFailed: Boolean = false, endFailed: Boolean = false) {
@@ -406,10 +438,10 @@ class DefaultCallManager(
 
     /** Pressed again while the last press is being checked, it tries again without starting the wait over. */
     private fun endPhone(shown: CallInfo) {
-        if (ending?.takeIf { it.job.isActive && it.call == shown.identity }?.again?.trySend(Unit)?.isSuccess == true) return
+        if (ending?.takeIf { it.job.isActive && it.call == shown.identity }?.again?.trySend(shown)?.isSuccess == true) return
         ending?.job?.cancel()
         mark(shown)
-        val again = Channel<Unit>(Channel.CONFLATED)
+        val again = Channel<CallInfo>(Channel.CONFLATED)
         val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) {
             if (!endPhoneChecking(shown, again)) return@launch
             Log.w("The call of the phone goes on and was not ended")
@@ -426,15 +458,18 @@ class DefaultCallManager(
      *
      * @return whether that call is still there.
      */
-    private suspend fun endPhoneChecking(shown: CallInfo, again: ReceiveChannel<Unit>): Boolean {
-        val named = labels(line.noticesOfCurrent())
+    private suspend fun endPhoneChecking(shown: CallInfo, again: ReceiveChannel<CallInfo>): Boolean {
+        var pressed = shown
         for (route in listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)) {
-            when (orderToEnd(shown, named, route)) {
+            when (orderToEnd(pressed, route)) {
                 Order.OVER -> return false
                 Order.UNSURE -> return true
                 Order.NOT_SENT -> continue
                 Order.SENT -> withTimeoutOrNull(ORDER_GRACE) {
-                    for (press in again) orderToEnd(shown, named, AnswerRoute.PHONE)
+                    for (press in again) {
+                        pressed = press
+                        orderToEnd(press, AnswerRoute.PHONE)
+                    }
                 }
             }
         }
@@ -443,36 +478,27 @@ class DefaultCallManager(
 
     /**
      * The system ends the call that is up before the one that rings, whichever is on the screen. So it is only
-     * asked when it is known to be the only one, which it checks again right before. Otherwise there is the
-     * button of the one notification that can be about this call.
+     * asked when it is known to be the only one. Otherwise there is the button of its notification.
      */
-    private suspend fun orderToEnd(shown: CallInfo, named: Set<String>, route: AnswerRoute): Order {
-        val up = notifications.readShade()?.filter { it.notification.isOfThePhone }
-        val lines = notifications.askSystem { phone.linesNow() }
-        if (find(shown) == null) return Order.OVER
-        val call = line.current?.takeIf { it.id == shown.id } ?: return Order.OVER
-        if (up == null || lines == null || lines.statusAfter(call.status) != call.status || !up.stillName(named)) return Order.UNSURE
+    private suspend fun orderToEnd(shown: CallInfo, route: AnswerRoute): Order {
+        val look = when (val look = lookAt(shown)) {
+            Look.Over -> return Order.OVER
+            Look.Unsure -> return Order.UNSURE
+            is Look.Same -> look
+        }
         val sent = when (route) {
-            AnswerRoute.PHONE -> phone.mayAct && call.isOnly && lines.busy == 1 && !up.areOfTwoCalls && phone.endCall()
-            AnswerRoute.NOTIFICATION -> up.pressToEnd(call)
+            AnswerRoute.PHONE -> phone.mayAct && look.call.isOnly && phone.endCall()
+            AnswerRoute.NOTIFICATION -> look.pressToEnd(shown)
         }
         Log.i("End the call of the phone through %s sent=%s", route, sent)
         return if (sent) Order.SENT else Order.NOT_SENT
     }
 
-    /** A second call dialled over the first changes nothing in what the system says, but may show here. */
-    private val List<CallNotificationEvent.Posted>.areOfTwoCalls: Boolean
-        get() = filter { it.status == CallStatus.ACTIVE }
-            .mapNotNullTo(mutableSetOf()) { CallNotificationParser.callerOf(it.notification) }.size > 1
-
-    private fun List<CallNotificationEvent.Posted>.pressToEnd(call: PhoneCallTracker.Current): Boolean {
-        val same = singleOrNull { it.status == call.status }
-        return when {
-            call.status == CallStatus.ACTIVE -> same?.commands?.disconnect() == true
-            same != null -> same.commands.reject()
-            // The only call there is, and its notification takes it to be up.
-            else -> call.isOnly && singleOrNull { it.status == CallStatus.ACTIVE }?.commands?.disconnect() == true
-        }
+    private fun Look.Same.pressToEnd(shown: CallInfo): Boolean = when {
+        call.status == CallStatus.ACTIVE -> buttonsFor(shown, CallStatus.ACTIVE)?.disconnect() == true
+        up.any { it.status == CallStatus.RINGING } -> buttonsFor(shown, CallStatus.RINGING)?.reject() == true
+        // The only call there is, and its notification takes it to be up.
+        else -> call.isOnly && buttonsFor(shown, CallStatus.ACTIVE)?.disconnect() == true
     }
 
     /** That very call as it is now, in front or under another one, or null if it is over. */
@@ -497,15 +523,47 @@ class DefaultCallManager(
     }
 
     private fun onLines(lines: PhoneLines?) {
-        if (lines != null && !line.isListening) {
-            // From here on the system tells, and what the notifications of the phone had told is dropped.
-            allLive().map { it.posted.notification }.filter { it.isOfThePhone }.forEach { onGone(it.key) }
-        }
         val before = line.current
-        line.onLines(lines)
+        when {
+            lines == null && line.isListening -> {
+                val left = line.noticesOfWhatGoesOn()
+                line.onLines(null)
+                fromLinesToNotices(left)
+            }
+            lines != null && !line.isListening -> fromNoticesToLines(lines)
+            else -> line.onLines(lines)
+        }
         val now = line.current
         if (now?.status != before?.status || now?.id != before?.id) Log.i("The phone is %s (only call=%s)", now?.status, now?.isOnly)
-        showPhone()
+        if (line.isListening) showPhone()
+    }
+
+    /** From here on the system tells. The call the notifications told of is that one, and is not shown as new. */
+    private fun fromNoticesToLines(lines: PhoneLines) {
+        val told = allLive().filter { it.posted.notification.isOfThePhone }
+        told.drop(1).forEach { onGone(it.posted.notification.key) }
+        val first = told.firstOrNull() ?: return line.onLines(lines)
+        val key = first.posted.notification.key
+        line.onLines(lines, told = first.call.id)
+        if (line.current == null) onGone(key) else rekey(key, PHONE_KEY, first.with(first.call.copy(isKnownById = true)))
+    }
+
+    /** The system tells no more, as when it takes the permission away: what the notifications say is what there is. */
+    private fun fromLinesToNotices(left: List<CallNotificationEvent.Posted>) {
+        nameless?.second?.cancel()
+        nameless = null
+        val calls = left.mapNotNull { post -> CallNotificationParser.parse(post.notification)?.let { it to post } }
+        val page = (if (currentKey == PHONE_KEY) current else heldCalls[PHONE_KEY]) ?: return calls.forEach { onPosted(it.second) }
+        val same = calls.firstOrNull { it.second.isOf(page.call) } ?: calls.lastOrNull() ?: return onGone(PHONE_KEY)
+        for ((info, post) in calls - same) heldCalls[post.notification.key] = LiveCall(info.asNewCall(), post)
+        val (info, post) = same
+        rekey(PHONE_KEY, post.notification.key, LiveCall(info.copy(timestamp = page.call.timestamp, id = page.call.id), post))
+    }
+
+    private fun rekey(from: String, to: String, live: LiveCall) {
+        if (from == currentKey) return show(to, live)
+        heldCalls.remove(from)
+        heldCalls[to] = live
     }
 
     /** The call the page waits for a name to show. */
@@ -601,6 +659,8 @@ class DefaultCallManager(
     private fun onRemoved(key: String) {
         line.onRemoved(key)
         onGone(key)
+        // Of two that named the call, the other one is left.
+        if (line.isListening) showPhone()
     }
 
     private fun onGone(key: String) {

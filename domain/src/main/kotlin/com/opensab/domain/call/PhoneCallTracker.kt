@@ -14,13 +14,15 @@ internal class PhoneCallTracker(private val newId: () -> Long, private val nowMi
 
     /**
      * @property id another one as soon as it may be another call.
-     * @property known who had a call when this one began to ring, which is not who rings.
+     * @property sim the one it is on, or `null` if there were several to choose from.
+     * @property known who had the call before this one, which is not who has this one.
      */
     data class Current(
         val id: Long,
         val status: CallStatus,
         val isOnly: Boolean,
         val since: Long,
+        val sim: Int?,
         val known: Set<String> = emptySet()
     )
 
@@ -41,22 +43,31 @@ internal class PhoneCallTracker(private val newId: () -> Long, private val nowMi
     /** The last call that ended, and when. */
     private var over: Pair<Long, Long>? = null
 
-    fun onLines(lines: PhoneLines?) {
+    /** @param told the call that notifications had told of until now, if the system tells of it from here on. */
+    fun onLines(lines: PhoneLines?, told: Long? = null) {
         isListening = lines != null
         val before = current
-        val status = lines?.statusAfter(before?.status ?: CallStatus.IDLE) ?: CallStatus.IDLE
-        if (lines == null || lines.busy == 0) sawIdle = lines != null
-        val fits = lines != null && lines.busy == 1
+        val isStillThere = before != null && lines != null && (before.sim ?: lines.busy.firstOrNull()) in lines.busy
+        val status = lines?.statusAfter(before?.status?.takeIf { isStillThere } ?: CallStatus.IDLE) ?: CallStatus.IDLE
+        if (lines == null || lines.busy.isEmpty()) sawIdle = lines != null
+        val fits = lines != null && lines.busy.size == 1
+        val sims = lines?.simsIn(status).orEmpty()
+        val sim = before?.sim?.takeIf { it in sims } ?: sims.singleOrNull()
         if (before != null && status == CallStatus.IDLE) over = before.id to nowMillis()
         current = when {
             status == CallStatus.IDLE -> null
-            before == null -> Current(newId(), status, isOnly = sawIdle && fits, since = nowMillis())
+            before == null -> Current(told ?: newId(), status, isOnly = sawIdle && fits, since = nowMillis(), sim = sim)
+            // The SIM it was on went quiet and another is left: that is somebody else.
+            sim != before.sim -> another(status, sim, before)
             status == before.status -> before.copy(isOnly = before.isOnly && fits)
             // Answered. With another call around it may be that the one ringing went and the other stayed.
             status == CallStatus.ACTIVE && before.isOnly -> before.copy(status = status, isOnly = fits)
-            else -> Current(newId(), status, isOnly = false, since = nowMillis(), known = labels(notices.values.map { it.posted }))
+            else -> another(status, sim, before)
         }
     }
+
+    private fun another(status: CallStatus, sim: Int?, before: Current) =
+        Current(newId(), status, isOnly = false, since = nowMillis(), sim = sim, known = named?.takeIf { it.first == before.id }?.second.orEmpty())
 
     fun onPosted(posted: CallNotificationEvent.Posted) {
         val key = posted.notification.key
@@ -73,6 +84,14 @@ internal class PhoneCallTracker(private val newId: () -> Long, private val nowMi
     }
 
     fun forgetNotices() = notices.clear()
+
+    /** For the next session, which knows nothing of the calls of this one. */
+    fun reset() {
+        onLines(null)
+        forgetNotices()
+        named = null
+        over = null
+    }
 
     /** Who the notifications said the last time that [current] was. */
     private var named: Pair<Long, Set<String>>? = null
@@ -101,12 +120,16 @@ internal class PhoneCallTracker(private val newId: () -> Long, private val nowMi
             .map { it.posted }
         return when {
             call.isOnly -> about
-            call.status == CallStatus.RINGING -> all.filter { it.status == CallStatus.RINGING }
-                .ifEmpty { about.filter { labels(listOf(it)).none(call.known::contains) } }
+            call.status == CallStatus.RINGING -> all.filter { it.status == CallStatus.RINGING }.ifEmpty { about }
+                .filter { labels(listOf(it)).none(call.known::contains) }
                 .ofOneCaller()
             else -> all.filter { it.status == CallStatus.ACTIVE }.ifEmpty { all.filter { it.status == null } }.ofOneCaller()
         }
     }
+
+    /** What is left to tell the calls by if the system stops telling: not the notification of one that was over. */
+    fun noticesOfWhatGoesOn(): List<CallNotificationEvent.Posted> =
+        notices.values.filter { current != null || it.callId == null }.map { it.posted }
 
     private fun List<CallNotificationEvent.Posted>.ofOneCaller() = takeIf { labels(it).size == 1 }.orEmpty()
 

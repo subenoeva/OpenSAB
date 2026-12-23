@@ -170,8 +170,8 @@ class CallPageProvider(
     override val speech: Flow<List<SpeechRequest>> = activeCall
         .transform { call ->
             if (call?.status == CallStatus.RINGING) {
-                // An order that did not get through is not another call to announce.
-                val ringing = call.copy(answerFailed = false, endFailed = false)
+                // An order that did not get through is not another call to announce, nor is the same one told by other means.
+                val ringing = call.copy(answerFailed = false, endFailed = false, isKnownById = false)
                 if (ringing != announcedCall) {
                     announcedCall = ringing
                     val callerName = call.callerName.trim()

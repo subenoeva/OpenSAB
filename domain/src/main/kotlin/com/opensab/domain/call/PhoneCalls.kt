@@ -45,22 +45,29 @@ object NoPhoneCalls : PhoneCalls {
 enum class LineState { IDLE, RINGING, UP }
 
 /**
- * @property sims each SIM on its own. It knows nothing of the calls apps make over the internet.
+ * @property sims each SIM by the number the system knows it by. They know nothing of the calls apps make over
+ *   the internet.
  * @property device everything Telecom handles, which includes some of those. It rings later than the SIM:
  *   before that there is nothing to answer, and the caller may yet turn out to be blocked.
  */
-data class PhoneLines(val device: LineState, val sims: List<LineState>) {
+data class PhoneLines(val device: LineState, val sims: Map<Int, LineState>) {
 
-    val isRinging: Boolean get() = device == LineState.RINGING && LineState.RINGING in sims
+    val isRinging: Boolean get() = device == LineState.RINGING && LineState.RINGING in sims.values
 
     /** The SIMs with a call. One of them may have two. */
-    val busy: Int get() = sims.count { it != LineState.IDLE }
+    val busy: Set<Int> get() = sims.filterValues { it != LineState.IDLE }.keys
+
+    /** The SIMs that ring, or those with a call up. */
+    fun simsIn(status: CallStatus): Set<Int> {
+        val state = if (status == CallStatus.RINGING) LineState.RINGING else LineState.UP
+        return sims.filterValues { it == state }.keys
+    }
 
     /** What the phone is doing, given what it was doing [before] if a SIM rings and Telecom does not yet. */
     fun statusAfter(before: CallStatus): CallStatus = when {
         isRinging -> CallStatus.RINGING
-        LineState.UP in sims -> CallStatus.ACTIVE
-        LineState.RINGING in sims -> before
+        LineState.UP in sims.values -> CallStatus.ACTIVE
+        LineState.RINGING in sims.values -> before
         else -> CallStatus.IDLE
     }
 }

@@ -79,6 +79,14 @@ internal object CallNotificationParser {
         return (names.firstOrNull { !it.looksLikeANumber() } ?: names.firstOrNull() ?: number) to number
     }
 
+    /** Whether it names who [shown] names: by the number if both have one, or else by the name. */
+    fun isOf(shown: CallInfo, notification: CallNotification): Boolean {
+        val (name, number) = callerAmong(listOf(notification))
+        val digits = number.filter(Char::isDigit)
+        val shownDigits = shown.callerNumber.filter(Char::isDigit)
+        return if (digits.isNotEmpty() && shownDigits.isNotEmpty()) digits == shownDigits else name.isNotEmpty() && name == shown.callerName
+    }
+
     private fun isCallStyle(notification: CallNotification) = notification.template == CALL_STYLE_TEMPLATE
 
     private fun numberOf(notification: CallNotification): String =

@@ -1,6 +1,6 @@
 package com.opensab.domain.call
 
-import com.opensab.domain.audio.NoAudioFocus
+import com.opensab.domain.audio.RecordingAudioFocus
 import com.opensab.domain.call.LineState.IDLE
 import com.opensab.domain.call.LineState.RINGING
 import com.opensab.domain.call.LineState.UP
@@ -27,7 +27,7 @@ class PhoneCallTest {
 
     private val bus = CallNotificationBus(shadeReads = Dispatchers.Unconfined)
     private val told = Channel<PhoneLines?>(Channel.UNLIMITED)
-    private var stated: PhoneLines? = PhoneLines(IDLE, listOf(IDLE))
+    private var stated: PhoneLines? = linesOf(IDLE, IDLE)
 
     /** What the system says when asked, if it is ahead of what it has told. */
     private var ahead: PhoneLines? = null
@@ -49,6 +49,9 @@ class PhoneCallTest {
         override fun linesNow() = ahead ?: stated
     }
 
+    /** The SIMs are told apart by their number, from 1. */
+    private fun linesOf(device: LineState, vararg sims: LineState) = PhoneLines(device, sims.withIndex().associate { it.index + 1 to it.value })
+
     private inner class Buttons(private vararg val names: String) : CallCommands {
         override fun answer() = press("answer")
         override fun reject() = press("decline")
@@ -57,7 +60,8 @@ class PhoneCallTest {
         private fun press(name: String) = (name in names).also { if (it) tried += name }
     }
 
-    private val manager = DefaultCallManager(bus, NoAudioFocus, phone, nowMillis = { now })
+    private val focus = RecordingAudioFocus()
+    private val manager = DefaultCallManager(bus, focus, phone, nowMillis = { now })
     private val live: CallInfo get() = manager.activeCall.value!!
     private val seen = mutableListOf<CallInfo?>()
     private lateinit var clock: TestScope
@@ -67,7 +71,7 @@ class PhoneCallTest {
     }
 
     private fun tell(device: LineState, vararg sims: LineState) {
-        tellAtOnce(PhoneLines(device, sims.toList()))
+        tellAtOnce(linesOf(device, *sims))
         clock.advanceTimeBy(1_001)
         clock.runCurrent()
     }
@@ -185,7 +189,7 @@ class PhoneCallTest {
     /** The system is ahead of the notification. Without waiting, every call would be announced twice. */
     @Test
     fun theNameHasASecondToCome() = session {
-        tellAtOnce(PhoneLines(RINGING, listOf(RINGING)))
+        tellAtOnce(linesOf(RINGING, RINGING))
         pass(900)
         assertNull(manager.activeCall.value)
         post("Laura", "hang up", type = 2)
@@ -195,8 +199,8 @@ class PhoneCallTest {
 
         over()
         remove()
-        tellAtOnce(PhoneLines(RINGING, listOf(RINGING)))
-        tellAtOnce(PhoneLines(IDLE, listOf(IDLE)))
+        tellAtOnce(linesOf(RINGING, RINGING))
+        tellAtOnce(linesOf(IDLE, IDLE))
         pass()
         assertNull("over before it was shown", manager.activeCall.value)
     }
@@ -395,7 +399,7 @@ class PhoneCallTest {
     @Test
     fun aPhoneThatNoLongerRingsIsNotAnswered() = session {
         rings()
-        ahead = PhoneLines(IDLE, listOf(IDLE))
+        ahead = linesOf(IDLE, IDLE)
         manager.acceptCall(live)
         manager.rejectCall(live)
 
@@ -539,7 +543,7 @@ class PhoneCallTest {
 
     @Test
     fun aCallThereBeforeTheSessionMayNotBeTheOnlyOne() {
-        for (first in listOf(PhoneLines(UP, listOf(UP)), PhoneLines(RINGING, listOf(RINGING)), PhoneLines(UP, listOf(RINGING)))) {
+        for (first in listOf(linesOf(UP, UP), linesOf(RINGING, RINGING), linesOf(UP, RINGING))) {
             tried.clear()
             session(first) {
                 if (manager.activeCall.value == null) rings()
@@ -558,7 +562,7 @@ class PhoneCallTest {
         post("Marta", "decline", type = 1)
         val second = live
 
-        tellAtOnce(PhoneLines(UP, listOf(UP)))
+        tellAtOnce(linesOf(UP, UP))
         manager.rejectCall(second)
         manager.endCall(second)
         assertEquals("it is over", emptyList<String>(), tried)
@@ -597,7 +601,7 @@ class PhoneCallTest {
         val first = live
         seen.clear()
 
-        tellAtOnce(PhoneLines(RINGING, listOf(RINGING)))
+        tellAtOnce(linesOf(RINGING, RINGING))
         assertTrue(live.isSameCallAs(first))
         manager.endCall(first)
         assertEquals("the one that rings is on its way", emptyList<String>(), tried)
@@ -610,7 +614,7 @@ class PhoneCallTest {
     }
 
     @Test
-    fun withTwoSimsBusyThePhoneEndsNothing() = session(PhoneLines(IDLE, listOf(IDLE, IDLE))) {
+    fun withTwoSimsBusyThePhoneEndsNothing() = session(linesOf(IDLE, IDLE, IDLE)) {
         tell(UP, UP, IDLE)
         tell(RINGING, UP, RINGING)
         manager.rejectCall(live)
@@ -632,16 +636,11 @@ class PhoneCallTest {
     @Test
     fun aSecondCallComingInAsItIsHungUpStopsIt() = session {
         answered()
-        ahead = PhoneLines(RINGING, listOf(RINGING))
+        ahead = linesOf(RINGING, RINGING)
 
         manager.endCall(live)
 
         assertEquals(emptyList<String>(), tried)
-    }
-
-    private companion object {
-        const val DIALER = "some.phone.app"
-        const val CHAT = "com.discord"
     }
 
     @Test
@@ -674,10 +673,362 @@ class PhoneCallTest {
         answered()
         manager.endCall(live)
         pass(600)
-        ahead = PhoneLines(RINGING, listOf(RINGING))
+        ahead = linesOf(RINGING, RINGING)
         manager.endCall(live)
         pass(600)
 
         assertEquals(listOf("phone ends"), tried)
+    }
+
+    // ── Which SIM ───────────────────────────────────────────────────────────
+
+    @Test
+    fun aCallThatRingsOnTheOtherSimIsNotTheOnePressed() = session(linesOf(IDLE, IDLE, IDLE)) {
+        tell(RINGING, RINGING, IDLE)
+        post("Laura", "answer", "decline")
+        for (other in listOf(linesOf(RINGING, IDLE, RINGING), linesOf(RINGING, RINGING, RINGING), linesOf(RINGING, RINGING, UP))) {
+            ahead = other
+            manager.rejectCall(live)
+            assertTrue(live.endFailed)
+            manager.acceptCall(live)
+            assertTrue(live.answerFailed)
+        }
+        assertEquals(emptyList<String>(), tried)
+
+        ahead = null
+        manager.rejectCall(live)
+        assertEquals(listOf("phone ends"), tried)
+    }
+
+    @Test
+    fun aCallThatMovesToTheOtherSimBetweenTwoPressesStopsTheNextOne() = session(linesOf(IDLE, IDLE, IDLE)) {
+        tell(RINGING, RINGING, IDLE)
+        post("Laura", "answer", "decline")
+        manager.rejectCall(live)
+        pass(600)
+        ahead = linesOf(RINGING, IDLE, RINGING)
+        manager.rejectCall(live)
+        pass()
+
+        assertEquals(listOf("phone ends"), tried)
+    }
+
+    @Test
+    fun aCallThatIsUpIsOnlyHungUpOnItsSim() = session(linesOf(IDLE, IDLE, IDLE)) {
+        tell(UP, UP, IDLE)
+        post("Laura", "hang up", type = 2)
+        ahead = linesOf(UP, IDLE, UP)
+        manager.endCall(live)
+        pass()
+
+        assertEquals(emptyList<String>(), tried)
+        assertTrue(live.endFailed)
+    }
+
+    @Test
+    fun theSimLeftRingingIsAnotherCall() = session(linesOf(IDLE, IDLE, IDLE)) {
+        for (staysUp in listOf(false, true)) {
+            tried.clear()
+            tell(RINGING, RINGING, IDLE)
+            post("Laura", "answer", "decline")
+            val first = live
+            tell(RINGING, RINGING, RINGING)
+            assertTrue(live.isSameCallAs(first))
+
+            tellAtOnce(linesOf(RINGING, IDLE, RINGING))
+            manager.acceptCall(first)
+            manager.rejectCall(first)
+            assertEquals("Laura is over", emptyList<String>(), tried)
+            if (!staysUp) remove()
+            pass(1_001)
+
+            assertFalse(live.isSameCallAs(first))
+            assertEquals("staysUp=$staysUp", "", live.callerName)
+            manager.acceptCall(first)
+            assertEquals(emptyList<String>(), tried)
+            manager.acceptCall(live)
+            assertEquals("the only one that rings", listOf("phone answers"), tried)
+            over()
+            if (staysUp) remove()
+        }
+    }
+
+    @Test
+    fun theOneThatGoesOnRingingIsStillTheSame() = session(linesOf(IDLE, IDLE, IDLE)) {
+        tell(RINGING, RINGING, IDLE)
+        post("Laura", "answer", "decline")
+        val first = live
+        tell(RINGING, RINGING, RINGING)
+        tell(RINGING, RINGING, IDLE)
+
+        assertTrue(live.isSameCallAs(first))
+        assertEquals("Laura", live.callerName)
+        manager.acceptCall(live)
+        assertEquals(listOf("phone answers"), tried)
+    }
+
+    @Test
+    fun aCallAnsweredOnOneSimWhileTheOtherRingsIsNotTheOneThatRings() = session(linesOf(IDLE, IDLE, IDLE)) {
+        tell(RINGING, RINGING, IDLE)
+        post("Laura", "answer", "decline")
+        val first = live
+        tell(RINGING, UP, RINGING)
+
+        assertFalse(live.isSameCallAs(first))
+        assertEquals("", live.callerName)
+        manager.acceptCall(live)
+        manager.rejectCall(live)
+        assertEquals("both SIMs are busy", emptyList<String>(), tried)
+        assertTrue(live.endFailed)
+    }
+
+    // ── Who was pressed ─────────────────────────────────────────────────────
+
+    @Test
+    fun whoeverTakesThePlaceOfASecondCallIsNotTurnedDownForThem() = session {
+        answered()
+        post("Laura", "hang up", type = 2, key = "first")
+        rings()
+        post("Marta", "answer", "decline", key = "second")
+        val pressed = live
+        post("Berta", "answer", "decline", key = "second")
+
+        manager.rejectCall(pressed)
+        manager.acceptCall(pressed)
+        pass()
+
+        assertEquals(emptyList<String>(), tried)
+    }
+
+    @Test
+    fun whoeverTakesThePlaceOfTheOnlyCallIsNotHungUpForThem() = session {
+        answered()
+        post("Laura", "hang up", type = 2)
+        val pressed = live
+        post("Marta", "hang up", type = 2)
+
+        manager.endCall(pressed)
+        pass()
+        assertEquals(emptyList<String>(), tried)
+
+        manager.endCall(live)
+        assertEquals("now it is Marta on the screen", listOf("phone ends"), tried)
+    }
+
+    /** One of them is over and nothing says which. */
+    @Test
+    fun withTwoPeopleSaidToBeCallingNobodyIsAnswered() = session {
+        for (type in listOf(1, 2)) {
+            rings()
+            post("Laura", "answer", "decline", "hang up", type = type, key = "first")
+            val laura = live
+            post("Marta", "answer", "decline", "hang up", type = type, key = "second")
+            for (pressed in listOf(laura, live)) {
+                manager.acceptCall(pressed)
+                manager.rejectCall(pressed)
+                pass()
+            }
+            assertEquals("type $type", emptyList<String>(), tried)
+            assertTrue(live.endFailed)
+
+            remove("first")
+            manager.acceptCall(live)
+            assertEquals("type $type", listOf("phone answers"), tried)
+            tried.clear()
+            remove("second")
+            over()
+        }
+    }
+
+    @Test
+    fun eachPressIsForWhoeverWasThenOnTheScreen() = session {
+        rings()
+        post("Laura", "decline")
+        val laura = live
+        manager.rejectCall(laura)
+        pass(600)
+        post("Marta", "decline")
+        manager.rejectCall(laura)
+        pass(600)
+        assertEquals(listOf("phone ends"), tried)
+
+        manager.rejectCall(live)
+        pass(600)
+        assertEquals(listOf("phone ends", "phone ends"), tried)
+    }
+
+    /** The phone app looks the contact up once it already rings, and some keep the time in the title. */
+    @Test
+    fun theOnlyCallIsTheSameHoweverItsNotificationNamesIt() {
+        val changes: List<Pair<() -> Any, () -> Any>> = listOf(
+            { post("600 000 001", type = 2, uri = "tel:600000001") } to { post("Laura", type = 2, uri = "tel:600000001") },
+            { post("Laura", type = 2) } to { post("Laura", type = 2, uri = "tel:600000001") },
+            { post("00:12", style = false) } to { post("00:13", style = false) },
+            { } to { post("Laura", type = 2) },
+            { post("Laura", type = 2) } to { remove() }
+        )
+        for ((before, after) in changes) session(linesOf(IDLE, IDLE)) {
+            tried.clear()
+            rings()
+            before()
+            val pressed = live
+            after()
+            manager.acceptCall(pressed)
+            manager.rejectCall(pressed)
+            assertEquals(listOf("phone answers", "phone ends"), tried)
+            up.keys.toList().forEach(::remove)
+        }
+    }
+
+    // ── When the system stops telling, and when it starts ───────────────────
+
+    private fun lose() {
+        stated = null
+        told.trySend(null)
+        clock.runCurrent()
+    }
+
+    @Test
+    fun losingTheLinesLeavesTheCallToItsNotification() = session {
+        for (type in listOf(1, 2)) {
+            tried.clear()
+            rings()
+            post("Laura", "answer", "decline", "hang up", type = type)
+            if (type == 2) answered()
+            val before = live
+            seen.clear()
+
+            lose()
+            pass()
+
+            assertEquals("Laura" to before.status, live.callerName to live.status)
+            assertEquals("the same call", before.id to before.timestamp, live.id to live.timestamp)
+            assertFalse(live.isKnownById)
+            assertEquals("never without a call, nor two of them", 1, seen.size)
+            if (type == 1) manager.rejectCall(live) else manager.endCall(live)
+            assertEquals(listOf(if (type == 1) "decline" else "hang up"), tried)
+
+            remove()
+            assertNull(manager.activeCall.value)
+            over()
+        }
+    }
+
+    @Test
+    fun losingTheLinesWithTwoCallsKeepsBoth() = session {
+        answered()
+        post("Laura", "hang up", type = 2, key = "first")
+        rings()
+        post("Marta", "answer", "decline", key = "second")
+
+        lose()
+
+        assertEquals("Marta" to CallStatus.RINGING, live.callerName to live.status)
+        remove("second")
+        assertEquals("Laura" to CallStatus.ACTIVE, live.callerName to live.status)
+        remove("first")
+        assertNull(manager.activeCall.value)
+    }
+
+    @Test
+    fun losingTheLinesWithNothingToTellTheCallEndsIt() = session {
+        rings()
+        lose()
+        assertNull(manager.activeCall.value)
+        assertEquals(emptyList<Any>(), focus.held)
+    }
+
+    @Test
+    fun losingTheLinesDoesNotBringBackACallThatWasOver() = session {
+        answered()
+        post("Laura", "hang up", type = 2)
+        over()
+        lose()
+        assertNull(manager.activeCall.value)
+    }
+
+    @Test
+    fun theLinesThatComeBackFindTheSameCall() = session {
+        rings()
+        post("Laura", "answer", "decline")
+        val first = live
+        seen.clear()
+        lose()
+        rings()
+
+        assertEquals(first.id to "Laura", live.id to live.callerName)
+        assertTrue(live.isKnownById)
+        assertFalse("never without it", null in seen)
+        manager.acceptCall(live)
+        assertEquals(listOf("phone answers"), tried)
+        over()
+        assertNull(manager.activeCall.value)
+    }
+
+    /** The music would come back for a moment in the middle of the call. */
+    @Test
+    fun theAudioIsHeldOnceForTheWholeCallWhateverIsLost() = session {
+        rings()
+        post("Laura", "answer", "decline")
+        lose()
+        rings()
+        answered()
+        post("Laura", "hang up", type = 2)
+        lose()
+        assertEquals(1 to 0, focus.requests.size to focus.abandoned.size)
+
+        remove()
+        assertEquals(1 to 1, focus.requests.size to focus.abandoned.size)
+    }
+
+    @Test
+    fun thePermissionGivenWhileItRingsKeepsTheCall() = session(first = null) {
+        post("Laura", "answer", "decline")
+        val before = live
+        seen.clear()
+
+        tellAtOnce(linesOf(RINGING, RINGING))
+
+        assertEquals(before.id to before.timestamp, live.id to live.timestamp)
+        assertTrue(live.isKnownById)
+        assertFalse("never without it", null in seen)
+        manager.acceptCall(before)
+        assertEquals("what was pressed is no longer there to be sure of", emptyList<String>(), tried)
+        manager.acceptCall(live)
+        assertEquals(listOf("phone answers"), tried)
+    }
+
+    @Test
+    fun aSessionThatStartsAgainInTheMiddleOfACallHasThatCallAndNoOther() = runTest(UnconfinedTestDispatcher()) {
+        clock = this
+        repeat(2) { round ->
+            stated = linesOf(UP, UP)
+            told.trySend(stated)
+            manager.start(backgroundScope)
+            if (round == 0) post("Laura", "hang up", type = 2)
+            pass(1_001)
+            assertEquals("Laura" to CallStatus.ACTIVE, live.callerName to live.status)
+            assertEquals(1, focus.held.size)
+
+            manager.stop()
+            assertNull(manager.activeCall.value)
+            assertEquals(0, focus.held.size)
+        }
+        // It ended with the session stopped, and somebody else calls in the next one.
+        remove()
+        stated = linesOf(IDLE, IDLE)
+        told.trySend(stated)
+        manager.start(backgroundScope)
+        pass(1_001)
+        rings()
+        assertEquals("", live.callerName)
+        manager.rejectCall(live)
+        assertEquals(listOf("phone ends"), tried)
+        manager.stop()
+    }
+
+    private companion object {
+        const val DIALER = "some.phone.app"
+        const val CHAT = "com.discord"
     }
 }

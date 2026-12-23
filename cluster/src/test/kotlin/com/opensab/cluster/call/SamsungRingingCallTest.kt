@@ -16,6 +16,7 @@ import com.opensab.domain.notifications.ListenedNotification
 import com.opensab.domain.notifications.ListenedNotification.Companion.EXTRA_CALL_TYPE
 import com.opensab.domain.notifications.ListenedNotification.Companion.EXTRA_TITLE
 import com.opensab.domain.notifications.NotificationDispatcher
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,7 @@ class SamsungRingingCallTest {
     private val statuses = mutableListOf<CallStatus?>()
     private lateinit var clock: TestScope
 
-    private fun linesOf(line: LineState) = PhoneLines(line, listOf(line))
+    private fun linesOf(line: LineState) = PhoneLines(line, mapOf(1 to line))
 
     private fun phoneIs(line: LineState) {
         state.value = linesOf(line)
@@ -225,6 +226,24 @@ class SamsungRingingCallTest {
             if (calls.activeCall.value?.endFailed == true) return@session
         }
         throw AssertionError("never said")
+    }
+
+    /** The type of a call that is answered is right, so losing the lines leaves it as it was. */
+    @Test
+    fun `it is announced once though the phone stops telling and tells again`() = session {
+        val said = mutableListOf<List<SpeechRequest>>()
+        clock.backgroundScope.launch { page.speech.collect { said += it } }
+        rings()
+        assertEquals(1, said.size)
+        phoneIs(LineState.UP)
+        state.value = null
+        pass(1_000)
+        assertEquals("In Call", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+        phoneIs(LineState.UP)
+        pass(1_000)
+
+        assertEquals("one announcement and its end", 2, said.size)
+        assertEquals(CallStatus.ACTIVE, calls.activeCall.value?.status)
     }
 
     private companion object {

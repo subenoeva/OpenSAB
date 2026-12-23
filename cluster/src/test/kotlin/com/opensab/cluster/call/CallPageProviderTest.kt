@@ -632,4 +632,18 @@ class CallPageProviderTest {
         assertEquals(3, spoken.size)
         assertEquals("Bob", (spoken[2].single().args.single() as SpeechArg.Text).value)
     }
+
+    @Test
+    fun `a call that rings is announced once whoever tells of it`() = runTest {
+        val calls = MutableStateFlow<CallInfo?>(CallInfo("Alice", "+123456789", CallStatus.RINGING, timestamp = 1, id = 4, isKnownById = true))
+        val said = mutableListOf<List<SpeechRequest>>()
+        backgroundScope.launch { CallPageProvider(calls, englishClusterText, null, volumeSource = null).speech.collect { said += it } }
+        runCurrent()
+        calls.value = calls.value?.copy(isKnownById = false)
+        runCurrent()
+        calls.value = calls.value?.copy(isKnownById = true)
+        runCurrent()
+
+        assertEquals(1, said.size)
+    }
 }

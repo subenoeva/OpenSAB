@@ -155,25 +155,15 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
                 }
                 if (!lineThread.isShutdown) runCatching { lineThread.execute(guarded) }
             }
-            val listeners = mutableMapOf<Int, LineListener>()
-            // Until the SIMs are known, that there are none means nothing.
-            var knowsSims = false
-
-            fun tell() {
-                val device = listeners[DEVICE]?.state
-                val sims = listeners.filterKeys { it != DEVICE }.values.map { it.state }
-                when {
-                    !knowsSims -> Unit
-                    sims.isEmpty() -> trySend(null)
-                    device != null && null !in sims -> trySend(PhoneLines(device, sims.filterNotNull()))
-                }
-            }
-
-            fun listen(id: Int, to: TelephonyManager) {
-                val listener = LineListener(to, ::tell)
-                listeners[id] = listener
-                to.registerTelephonyCallback(thread, listener)
-            }
+            val followed = FollowedLines(
+                follow = { sim, onState ->
+                    val line = if (sim == null) telephony else telephony.createForSubscriptionId(sim)
+                    val listener = LineListener(onState)
+                    line.registerTelephonyCallback(thread, listener);
+                    { line.unregisterTelephonyCallback(listener) }
+                },
+                tell = { trySend(it) }
+            )
 
             // Android 14 only lets it be made in a thread with a looper, and closes the app otherwise.
             val sims = withContext(Dispatchers.Main) {
@@ -184,20 +174,20 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
                         } catch (_: SecurityException) {
                             emptySet()
                         }
-                        knowsSims = true
-                        (listeners.keys - now - DEVICE).forEach { gone -> listeners.remove(gone)?.stop() }
-                        (now - listeners.keys).forEach { listen(it, telephony.createForSubscriptionId(it)) }
-                        tell()
+                        followed.onSims(now)
                     }
                 }
             }
             thread.execute {
-                listen(DEVICE, telephony)
+                followed.start()
                 subscriptions.addOnSubscriptionsChangedListener(thread, sims)
             }
             awaitClose {
-                subscriptions.removeOnSubscriptionsChangedListener(sims)
-                thread.execute { listeners.values.forEach { it.stop() } }
+                // In that thread, after anything that was still to be registered.
+                thread.execute {
+                    followed.stop()
+                    subscriptions.removeOnSubscriptionsChangedListener(sims)
+                }
                 lineThread.shutdown()
             }
         }.buffer(Channel.UNLIMITED)
@@ -205,7 +195,7 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
         fun read(context: Context): PhoneLines? = try {
             val telephony = context.getSystemService(TelephonyManager::class.java)
             val sims = context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
-                .map { telephony.createForSubscriptionId(it.subscriptionId).callStateForSubscription.toLine() }
+                .associate { it.subscriptionId to telephony.createForSubscriptionId(it.subscriptionId).callStateForSubscription.toLine() }
             @Suppress("DEPRECATION")
             if (sims.isEmpty()) null else PhoneLines(telephony.callState.toLine(), sims)
         } catch (e: Exception) {
@@ -213,18 +203,8 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
             null
         }
 
-        private class LineListener(private val telephony: TelephonyManager, private val onChange: () -> Unit) :
-            TelephonyCallback(), TelephonyCallback.CallStateListener {
-
-            var state: LineState? = null
-                private set
-
-            override fun onCallStateChanged(state: Int) {
-                this.state = state.toLine()
-                onChange()
-            }
-
-            fun stop() = telephony.unregisterTelephonyCallback(this)
+        private class LineListener(private val onState: (LineState) -> Unit) : TelephonyCallback(), TelephonyCallback.CallStateListener {
+            override fun onCallStateChanged(state: Int) = onState(state.toLine())
         }
 
         private fun Int.toLine(): LineState = when (this) {
@@ -233,8 +213,6 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
             else -> LineState.IDLE
         }
 
-        /** The listener of every line together. No SIM has a negative number. */
-        private const val DEVICE = -1
         private val PERMISSION_CHECK = 5.seconds
     }
 

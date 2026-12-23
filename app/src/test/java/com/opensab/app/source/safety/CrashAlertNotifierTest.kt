@@ -140,6 +140,69 @@ class CrashAlertNotifierTest {
     }
 
     @Test
+    fun aRotationWithTimeToSpareBringsNothingUp() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(6)
+        screens.turn(app)
+        screens.show("After the turn", run)
+        assertEquals(emptyList<String>(), poster.calls)
+    }
+
+    @Test
+    fun aRotationNeverHidesTheLastSecondsToCancel() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(5)
+        screens.turn(app)
+        assertEquals("At once", listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun theLastSecondsEndTheWaitOfARotation() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(6)
+        screens.turn(app)
+        assertEquals(emptyList<String>(), poster.calls)
+        state.value = CrashAlertState.Countdown(5)
+        assertEquals(listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun aRotationNeverHidesARetryThatCanBeCancelled() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        screens.turn(app)
+        assertEquals(listOf("show first"), poster.calls)
+    }
+
+    @Test
+    fun withoutNotificationsLeavingDuringARetryOpensTheScreen() = runTest(UnconfinedTestDispatcher()) {
+        poster.allowed = false
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(1)
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        assertEquals(0, poster.screensOpened)
+        screens.leave(app)
+        assertEquals(1, poster.screensOpened)
+    }
+
+    @Test
+    fun anAlertSeenOnceDoesNotWaitWhenItIsCovered() = runTest(UnconfinedTestDispatcher()) {
+        start()
+        screens.show(app, null)
+        state.value = CrashAlertState.Countdown(30)
+        screens.show(app, run)
+        screens.show(app, null)
+        assertEquals("Without waiting for the next second", listOf("show first"), poster.calls)
+    }
+
+    @Test
     fun aScreenThatOpensWithoutTheAlertDoesNotTakeItsNoticeAway() = runTest(UnconfinedTestDispatcher()) {
         start()
         state.value = CrashAlertState.Countdown(30)

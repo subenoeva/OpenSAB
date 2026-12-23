@@ -45,7 +45,8 @@ class CrashAlertScreens(private val scope: CoroutineScope) {
 
     private fun turning(windows: Map<Any, AlertRunId?>) = windows.keys.filterIsInstance<Turning>().toSet()
 
-    private class Turning
+    /** Stands for a window that is turning. Nothing can be seen or pressed there. */
+    class Turning internal constructor()
 
     companion object {
         const val TURN_MILLIS = 2_000L

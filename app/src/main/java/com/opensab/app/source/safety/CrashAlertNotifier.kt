@@ -52,6 +52,7 @@ class CrashAlertNotifier(
 
     private var shownRun: AlertRunId? = null
     private var firstOfRun: AlertSnapshot? = null
+    private var seenOnce = false
     private var screenTried = false
 
     /** An earlier process may have left one. */
@@ -64,8 +65,18 @@ class CrashAlertNotifier(
     fun start() {
         scope.launch {
             contained { poster.createChannel() }
-            combine(alert, screens, ::Pair).collect { (alert, screens) -> contained { show(alert, screens.values) } }
+            combine(alert, screens, ::Pair).collect { (alert, screens) -> contained { show(alert, seenIn(screens, alert.state)) } }
         }
+    }
+
+    /**
+     * What each window shows. One that is turning still counts, but not when the time to cancel may run
+     * out before another takes over: the last seconds, or a retry, whose end is not known here.
+     */
+    private fun seenIn(screens: Map<Any, AlertRunId?>, state: CrashAlertState): Collection<AlertRunId?> {
+        val mayRunOut = state is CrashAlertState.SosRetryPending ||
+            state is CrashAlertState.Countdown && state.secondsRemaining <= LAST_SECONDS
+        return if (mayRunOut) screens.filterKeys { it !is CrashAlertScreens.Turning }.values else screens.values
     }
 
     private fun show(alert: AlertSnapshot, drawn: Collection<AlertRunId?>) {
@@ -88,6 +99,7 @@ class CrashAlertNotifier(
         val replacesAnother = shownRun != null && alert.runId != null
         shownRun = alert.runId
         firstOfRun = alert
+        seenOnce = false
         screenTried = false
         announced = false
         resultLeft = null
@@ -96,10 +108,13 @@ class CrashAlertNotifier(
     }
 
     private fun follow(alert: AlertSnapshot, inFront: Boolean, drawn: Collection<AlertRunId?>) {
-        if (inFront) return clear()
+        if (inFront) {
+            seenOnce = true
+            return clear()
+        }
         // The alert has just begun and a window is about to draw it. The next second does not wait.
-        if (!announced && alert == firstOfRun && drawn.isNotEmpty()) return
-        if (alert.state is CrashAlertState.Countdown) openScreenIfNotificationsAreBlocked()
+        if (!announced && !seenOnce && alert == firstOfRun && drawn.isNotEmpty()) return
+        if (alert.state.isCancellable) openScreenIfNotificationsAreBlocked()
         if (!maybeUp) again = announced
         maybeUp = true
         poster.showAlert(alert, again)
@@ -139,5 +154,9 @@ class CrashAlertNotifier(
         } catch (failure: Exception) {
             Log.e(failure, "Crash notification failed")
         }
+    }
+
+    private companion object {
+        const val LAST_SECONDS = 5
     }
 }

@@ -470,6 +470,44 @@ class SeparateCallScreenTest {
         assertTrue(live.endFailed)
     }
 
+    /** Chat apps take the audio their own way, and some not at all. */
+    @Test
+    fun aCallOfAnotherAppIsAnsweredAndHungUpWithItsOwnButtonsWhateverTheAudio() = session {
+        CallAudio.entries.forEach { audio ->
+            tried.clear()
+            sound.value = audio
+            post("Marta", "answer", "decline", callType = 1, key = "chat", packageName = CHAT, uri = null)
+            pass(1_500)
+            assertEquals("$audio", CallStatus.RINGING, live.status)
+            manager.acceptCall(live)
+
+            post("Marta", "hang up", key = "chat", packageName = CHAT, uri = null)
+            pass(1_500)
+            assertEquals("$audio", CallStatus.ACTIVE, live.status)
+            manager.endCall(live)
+            remove("chat")
+            pass()
+
+            assertEquals("$audio", listOf("answer", "hang up"), tried)
+            assertEquals(null, manager.activeCall.value)
+        }
+    }
+
+    @Test
+    fun aRingingCallOfAnotherAppIsTurnedDownWithItsOwnButtonWhateverTheAudio() = session {
+        CallAudio.entries.forEach { audio ->
+            tried.clear()
+            sound.value = audio
+            post("Marta", "answer", "decline", callType = 1, key = "chat", packageName = CHAT, uri = null)
+
+            manager.rejectCall(live)
+            remove("chat")
+            pass()
+
+            assertEquals("$audio", listOf("decline"), tried)
+        }
+    }
+
     @Test
     fun aCallOfAnotherAppWithNoButtonsIsLeftAloneAndTold() = session {
         post("Marta", callType = 1, key = "chat", packageName = "com.whatsapp")
@@ -482,5 +520,6 @@ class SeparateCallScreenTest {
 
     private companion object {
         const val SCREEN = "system.call.screen"
+        const val CHAT = "com.discord"
     }
 }

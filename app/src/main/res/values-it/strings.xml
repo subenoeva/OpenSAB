@@ -335,7 +335,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Solo l\'essenziale (chiamate, messaggi, meteo)</string>
     <string name="settings_voice_verbosity_advanced_label">Dettagliato</string>
-    <string name="settings_voice_verbosity_advanced_desc">L\'essenziale più cosa fa ogni pulsante in ogni schermata. È la modalità predefinita</string>
+    <string name="settings_voice_verbosity_advanced_desc">L\'essenziale più cosa fa ogni pulsante in ogni schermata</string>
 
     <string name="settings_category_time">Server dell\'ora (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronizzazione dell\'orologio della moto</string>

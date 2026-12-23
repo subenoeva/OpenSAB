@@ -335,7 +335,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Seulement l\'essentiel (appels, messages, météo)</string>
     <string name="settings_voice_verbosity_advanced_label">Détaillé</string>
-    <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran. C\'est le mode par défaut</string>
+    <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran</string>
 
     <string name="settings_category_time">Serveur de temps (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Synchronisation de l\'horloge de la moto</string>

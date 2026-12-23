@@ -105,14 +105,13 @@ class DataStoreSettingsRepository(
     }
 
     /**
-     * `voiceVerbosity` used to be written with every save, chosen or not, and `STANDARD` was its
-     * default: that value is dropped so the new default applies. `NONE` and `ADVANCED` can only
-     * have been picked by the rider, so they stay.
+     * Whoever has settings from before keeps the level they had, chosen or not: an update must not make
+     * the app talk more. With no level at all it is `STANDARD`, the default of whatever wrote them.
      */
     private fun carryOverVoiceVerbosity(raw: String): String {
         val element = json.parseToJsonElement(raw) as? JsonObject ?: return raw
-        val legacy = element["voiceVerbosity"] as? JsonPrimitive ?: return raw
-        if ("voiceVerbosityChoice" in element || legacy.content == VoiceVerbosity.STANDARD.name) return raw
+        if ("voiceVerbosityChoice" in element) return raw
+        val legacy = element["voiceVerbosity"] as? JsonPrimitive ?: JsonPrimitive(VoiceVerbosity.STANDARD.name)
         return JsonObject(element + ("voiceVerbosityChoice" to legacy)).toString()
     }
 

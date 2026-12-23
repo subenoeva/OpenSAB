@@ -42,7 +42,7 @@ https://github.com/user-attachments/assets/05c0f760-1647-4e0a-9d28-3db2125d65d1
 
 ## What you get on the dash
 
-Controlled from your left handlebar switch, with voice and sound cues through your helmet headset so you do not have to look down. By default the voice also tells you what the buttons do on each screen; you can shorten it or turn it off in Settings:
+Controlled from your left handlebar switch, with voice and sound cues through your helmet headset so you do not have to look down. On a new installation the voice also tells you what the buttons do on each screen; you can shorten it or turn it off in Settings, and an update keeps the level you had:
 
 | Feature | What it does |
 |---|---|

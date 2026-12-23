@@ -2,6 +2,7 @@ package com.opensab.cluster.safety
 
 import com.opensab.cluster.cancelShown
 import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.message.SmsSender
@@ -122,7 +123,7 @@ class CrashAlertControllerTest {
             clockMillis = { testScheduler.currentTime },
             currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
         )
-        val page = CrashCountdownPageProvider(controller)
+        val page = CrashCountdownPageProvider(controller, englishClusterText)
 
         controller.startCountdown(isSimulation = false)
         runCurrent()
@@ -136,7 +137,7 @@ class CrashAlertControllerTest {
         // The page has no way to know which alert a key was pressed on.
         assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
         assertEquals(CrashAlertState.Countdown(15), controller.state.value)
-        assertTrue(CrashInterruptSource(controller).takePress(HandlebarEvent.ButtonPressed(FunctionId.VOLUME_UP)))
+        assertTrue(CrashInterruptSource(controller, englishClusterText).takePress(HandlebarEvent.ButtonPressed(FunctionId.VOLUME_UP)))
         assertEquals(CrashAlertState.Idle, controller.state.value)
 
         advanceTimeBy(20_000L)

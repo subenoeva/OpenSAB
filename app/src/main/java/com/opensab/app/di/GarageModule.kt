@@ -13,6 +13,7 @@ import com.opensab.cluster.garage.GarageInterruptSource
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.garage.GarageRoute
 import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.garage.GarageAction
@@ -117,7 +118,8 @@ object GarageModule {
     @Singleton
     fun provideGarageInterruptSource(
         controller: GaragePromptController,
-    ): GarageInterruptSource = GarageInterruptSource(controller)
+        copy: ClusterTextResolver,
+    ): GarageInterruptSource = GarageInterruptSource(controller, copy)
 
     @Provides
     @Singleton

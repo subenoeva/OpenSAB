@@ -128,9 +128,34 @@ class TranslationsTest {
         val sanitizer = AsciiFoldingTextSanitizer()
         val breaches = problems { name, entry ->
             if (!name.startsWith("cluster_") && name !in setOf(QUICK_REPLIES, QUICK_MESSAGES)) return@problems null
-            entry.texts.values.firstOrNull { '?' !in it && '?' in sanitizer.toAscii(unescape(it)) }
+            entry.texts.values.firstOrNull { text -> sanitizer.toAscii(unescape(text)).count { it == '?' } != text.count { it == '?' } }
         }
         assertEquals(emptyList<String>(), breaches)
+    }
+
+    /**
+     * The alert is read at a glance after a fall, in all six languages. How many characters a panel paints
+     * has not been measured, so its lines are kept well under what the protocol takes.
+     */
+    @Test
+    fun theCrashAlertIsShortAndTranslatedInEveryLanguage() {
+        val names = base.keys.filter { it.startsWith("cluster_crash_") }
+        assertEquals(7, names.size)
+
+        val problems = (translations + ("values" to base)).flatMap { (dir, table) ->
+            names.mapNotNull { name ->
+                val text = table[name]?.texts?.values?.single()?.let(::unescape)
+                when {
+                    text.isNullOrBlank() -> "$dir/$name is missing"
+                    text.length > 18 -> "$dir/$name has ${text.length} characters"
+                    text != text.trim() || '\u00A0' in text -> "$dir/$name has a space the panel may not have"
+                    dir != "values" && name == "cluster_crash_cancel" && text == base.getValue(name).texts.values.single() -> "$dir/$name is in English"
+                    else -> null
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), problems.sorted())
+        assertEquals(5, translations.size)
     }
 
     private class Entry(val kind: String, val texts: Map<String, String>)

@@ -2,6 +2,7 @@ package com.opensab.cluster.safety
 
 import com.opensab.cluster.cancelShown
 import com.opensab.cluster.mirror.MirrorPurpose
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSendResult
@@ -388,7 +389,7 @@ class CrashCancelIdentityTest {
     @Test
     fun theMirrorOffersToDismissOnlyWhatIsOver() = runTest {
         val rig = Rig(this)
-        val page = CrashCountdownPageProvider(rig.controller)
+        val page = CrashCountdownPageProvider(rig.controller, englishClusterText)
         rig.afterCommit = { assertFalse(page.mirror().actions.single().enabled) }
         rig.controller.startCountdown()
         runCurrent()

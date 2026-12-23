@@ -121,7 +121,7 @@ class SensitiveTouchTest {
         for (simulation in listOf(true, false)) for (key in pressable) {
             val crash = crash()
             crash.startCountdown(isSimulation = simulation)
-            val rig = showing(CrashInterruptSource(crash))
+            val rig = showing(CrashInterruptSource(crash, englishClusterText))
 
             rig.touch(key)
             rig.touchWithoutFrame(key)
@@ -137,7 +137,7 @@ class SensitiveTouchTest {
         for (key in pressable) {
             val crash = crash()
             crash.startCountdown()
-            val rig = showing(CrashInterruptSource(crash))
+            val rig = showing(CrashInterruptSource(crash, englishClusterText))
 
             rig.handlebar(key)
 
@@ -150,7 +150,7 @@ class SensitiveTouchTest {
     fun `a touch does not open the garage and the handlebar does`() = runTest {
         val opened = mutableListOf<String>()
         val controller = garage(opened)
-        val rig = showing(GaragePromptPageProvider(controller))
+        val rig = showing(GaragePromptPageProvider(controller, englishClusterText))
 
         rig.touch(FunctionId.SELECT)
         assertEquals(emptyList<String>(), opened)
@@ -177,7 +177,7 @@ class SensitiveTouchTest {
     @Test
     fun `a touch still dismisses the garage prompt`() = runTest {
         val controller = garage(mutableListOf())
-        val rig = showing(GaragePromptPageProvider(controller))
+        val rig = showing(GaragePromptPageProvider(controller, englishClusterText))
 
         rig.touch(FunctionId.BACK)
 
@@ -187,7 +187,7 @@ class SensitiveTouchTest {
     @Test
     fun `the crash page says what its action is for`() = runTest {
         val crash = crash()
-        val page = CrashCountdownPageProvider(crash)
+        val page = CrashCountdownPageProvider(crash, englishClusterText)
         crash.startCountdown()
 
         val action = page.mirror().actions.single()

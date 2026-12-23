@@ -1,6 +1,7 @@
 package com.opensab.cluster.safety
 
 import com.opensab.cluster.cancelShown
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSendResult
@@ -144,7 +145,7 @@ class CrashSosRetryTest {
     fun theWaitIsCancelledFromTheHandlebarAndFromThePhone() = runTest {
         val sender = ScriptedSender(FAILED)
         val rig = Rig(this, sender)
-        val page = CrashCountdownPageProvider(rig.controller)
+        val page = CrashCountdownPageProvider(rig.controller, englishClusterText)
         expireCountdown(rig)
         assertEquals(IconId.LIVE_CANCEL_ONE_BUTTON, page.render(1).leftActionContentIconId)
         assertTrue(rig.controller.takePress(HandlebarEvent.ButtonPressed(FunctionId.SELECT)))

@@ -1316,6 +1316,14 @@
     <string name="cluster_garage_done">Feito</string>
     <string name="cluster_garage_failed">Erro</string>
     <string name="cluster_garage_uncertain">Veja a porta</string>
+    <string name="cluster_garage_open">Abrir?</string>
+    <string name="cluster_crash_cancel">Acidente? Cancela</string>
+    <string name="cluster_crash_sending">A enviar SOS</string>
+    <string name="cluster_crash_sent">SOS enviado</string>
+    <string name="cluster_crash_failed">SOS não enviado</string>
+    <string name="cluster_crash_retrying">A tentar de novo</string>
+    <string name="cluster_crash_unconfirmed">SOS enviado?</string>
+    <string name="cluster_crash_test">Teste</string>
     <string name="speech_root_garage">Garagem</string>
     <string name="speech_root_garage_help">Carrega %1$s para escolher uma ação.</string>
     <string name="speech_garage_action">%1$s</string>

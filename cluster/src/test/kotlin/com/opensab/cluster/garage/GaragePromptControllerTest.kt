@@ -1,6 +1,7 @@
 package com.opensab.cluster.garage
 
 import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
@@ -102,6 +103,26 @@ class GaragePromptControllerTest {
     }
 
     @Test
+    fun theOfferIsWrittenInTheLanguageOfTheRider() = runTest {
+        val controller = GaragePromptController(
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = recordingCues(mutableListOf()),
+                scope = backgroundScope,
+            )
+        )
+        val page = GaragePromptPageProvider(controller, copy = { "[$it]" })
+        fun lines() = (page.render(1) as ProjectionFrame.LiveScreen).let { listOf(it.headerText, it.contentTextLine2) }
+
+        controller.present(action)
+        assertEquals(listOf("[HEADER_GARAGE]", "[GARAGE_OPEN]"), lines())
+        controller.confirm()
+        runCurrent()
+        assertEquals(listOf("[HEADER_GARAGE]", "[GARAGE_DONE]"), lines())
+    }
+
+    @Test
     fun pageProviderRespectsLiveContentIconInvariantAndHandlesInput() = runTest {
         val controller = GaragePromptController(
             garageGate(
@@ -111,7 +132,7 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller)
+        val page = GaragePromptPageProvider(controller, englishClusterText)
 
         controller.present(action)
         val waitingFrame = page.render(1) as ProjectionFrame.LiveScreen
@@ -328,7 +349,7 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller)
+        val page = GaragePromptPageProvider(controller, englishClusterText)
         controller.present(action)
 
         advanceTimeBy(89_000L)
@@ -409,7 +430,7 @@ class GaragePromptControllerTest {
                 scope = backgroundScope,
             )
         )
-        val page = GaragePromptPageProvider(controller)
+        val page = GaragePromptPageProvider(controller, englishClusterText)
         controller.present(action)
         controller.confirm()
         runCurrent()

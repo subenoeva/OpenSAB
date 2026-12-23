@@ -12,6 +12,8 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ClusterToken
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -27,11 +29,8 @@ import kotlinx.coroutines.flow.Flow
  */
 class GaragePromptPageProvider(
     private val controller: GaragePromptController,
-    private val headerLabel: String = "Garage",
-    private val openHintLabel: String = "Open?",
-    private val openedLabel: String = "Opened",
-    private val errorLabel: String = "Error",
-    private val uncertainLabel: String = "Check the door",
+    /** No default: one would be a page painting English because the graph forgot. */
+    private val copy: ClusterTextResolver,
 ) : PageProvider {
 
     override val name: String = "GaragePromptPage"
@@ -42,23 +41,24 @@ class GaragePromptPageProvider(
 
     override fun render(requestId: Int): ProjectionFrame {
         val state = controller.activePrompt.value
-        val actionName = state?.action?.name?.ifBlank { headerLabel } ?: headerLabel
+        val header = copy.resolve(ClusterToken.HEADER_GARAGE)
+        val actionName = state?.action?.name?.ifBlank { header } ?: header
         val status = state?.status ?: GarageStatus.READY
 
         val isSending = status == GarageStatus.SENDING
         val line2 = when (status) {
-            GarageStatus.READY -> openHintLabel
+            GarageStatus.READY -> copy.resolve(ClusterToken.GARAGE_OPEN)
             GarageStatus.SENDING -> ""
-            GarageStatus.DONE -> openedLabel
-            GarageStatus.INVALID, GarageStatus.NOT_SENT, GarageStatus.REFUSED -> errorLabel
-            GarageStatus.UNCERTAIN -> uncertainLabel
+            GarageStatus.DONE -> copy.resolve(ClusterToken.GARAGE_DONE)
+            GarageStatus.INVALID, GarageStatus.NOT_SENT, GarageStatus.REFUSED -> copy.resolve(ClusterToken.GARAGE_FAILED)
+            GarageStatus.UNCERTAIN -> copy.resolve(ClusterToken.GARAGE_UNCERTAIN)
         }
         val contentIcon = if (isSending) IconId.LOADING else IconId.IC_NONE
 
         return ProjectionFrame.LiveScreen(
             requestId = requestId,
             headerBgColorId = ColorId.BLUE,
-            headerText = headerLabel,
+            headerText = header,
             headerTextColorId = ColorId.PURE_WHITE,
             bodyBgColorId = ColorId.BLUE,
             leftActionIconId = IconId.LIVE_ARROW_LEFT,

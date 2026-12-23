@@ -1,5 +1,8 @@
 package com.opensab.app.e2e
 
+import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.safety.CrashAlertSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -44,5 +47,26 @@ class CrashCountdownE2eTest {
         val result = harness.btu.baseFrames().drop(observed).single()
         assertTrue(result.payload.containsAscii("SOS Sent"))
         assertTrue(result.payload.containsAscii("Test"))
+    }
+
+    @Test
+    fun `the alert reaches the cluster in the language of the rider, and the next page follows a change`() = runTest {
+        var spanish = true
+        val harness = SessionHarness(
+            backgroundScope,
+            crashClockMillis = { testScheduler.currentTime },
+            clusterResolver = ClusterTextResolver { if (spanish && it == ClusterToken.CRASH_CANCEL) "Cancela" else englishClusterText.resolve(it) },
+        )
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+
+        harness.crashAlertController.startCountdown(isSimulation = true)
+        runCurrent()
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancela"))
+
+        spanish = false
+        advanceTimeBy(1_050)
+        runCurrent()
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Crash? Cancel"))
     }
 }

@@ -398,8 +398,8 @@ class SessionHarness(
         pageVoice = PageVoice(speechResolver, spoken, sessionScope = sessionScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
         cuePlayer = wrappedCuePlayer,
         pageFactory = pageFactory,
-        crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController),
-        garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController),
+        crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, clusterResolver),
+        garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, clusterResolver),
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)

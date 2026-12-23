@@ -8,6 +8,7 @@ import com.opensab.cluster.cancelShown
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.message.SmsSendResult
@@ -90,7 +91,7 @@ class CrashPressOwnershipTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
-            interruptSource = CrashInterruptSource(controller),
+            interruptSource = CrashInterruptSource(controller, englishClusterText),
             pageVoice = null,
             cuePlayer = NoCuePlayer,
         )

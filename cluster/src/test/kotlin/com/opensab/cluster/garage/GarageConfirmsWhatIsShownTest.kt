@@ -4,6 +4,7 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -163,7 +164,7 @@ class GarageConfirmsWhatIsShownTest {
                 capabilities = VehicleCapabilitiesHolder(),
                 activeIndicators = ActiveIndicatorsPublisher(projector),
                 projectionMirror = ProjectionMirror(),
-                interruptSource = GarageInterruptSource(controller),
+                interruptSource = GarageInterruptSource(controller, englishClusterText),
                 pageVoice = null,
                 cuePlayer = NoCuePlayer,
             ).start(input, scope.backgroundScope)

@@ -2,6 +2,7 @@ package com.opensab.cluster.safety
 
 import com.opensab.cluster.cancelShown
 import com.opensab.cluster.NavigationAction
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.message.SmsSendResult
@@ -247,7 +248,7 @@ class CrashAlertControllerHardeningTest {
         assertTrue(dispatched.isCompleted)
 
         assertEquals(false, controller.cancelShown())
-        val page = CrashCountdownPageProvider(controller)
+        val page = CrashCountdownPageProvider(controller, englishClusterText)
         assertEquals(IconId.IC_NONE, page.render(1).leftActionIconId)
         assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
         assertEquals(CrashAlertState.SosSending, controller.state.value)

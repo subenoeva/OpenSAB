@@ -1,5 +1,6 @@
 package com.opensab.app.di
 
+import com.opensab.cluster.text.englishClusterText
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.cluster.DefaultPageProviderFactory
@@ -143,7 +144,8 @@ class CapabilitiesWiringTest {
                     cuePlayer = NoCuePlayer,
                     clockMillis = { testScheduler.currentTime },
                     currentSettings = { com.opensab.domain.safety.CrashAlertSettings() },
-                )
+                ),
+                copy = englishClusterText,
             ),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
@@ -152,7 +154,8 @@ class CapabilitiesWiringTest {
                         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
                         cuePlayer = NoCuePlayer,
                     )
-                )
+                ),
+                copy = englishClusterText,
             )
         )
         engine.popupManager.start(backgroundScope)
@@ -202,7 +205,8 @@ class CapabilitiesWiringTest {
                     cuePlayer = NoCuePlayer,
                     clockMillis = { testScheduler.currentTime },
                     currentSettings = { com.opensab.domain.safety.CrashAlertSettings() },
-                )
+                ),
+                copy = englishClusterText,
             ),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
@@ -211,7 +215,8 @@ class CapabilitiesWiringTest {
                         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
                         cuePlayer = NoCuePlayer,
                     )
-                )
+                ),
+                copy = englishClusterText,
             )
         )
         engine.popupManager.start(backgroundScope)

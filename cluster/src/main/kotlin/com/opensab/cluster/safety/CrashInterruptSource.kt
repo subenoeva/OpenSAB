@@ -2,6 +2,7 @@ package com.opensab.cluster.safety
 
 import com.opensab.cluster.InterruptSource
 import com.opensab.cluster.PageProvider
+import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.sab.protocol.input.HandlebarEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -17,7 +18,8 @@ import kotlinx.coroutines.flow.map
  */
 class CrashInterruptSource(
     private val controller: CrashAlertController,
-    pageFactory: () -> PageProvider = { CrashCountdownPageProvider(controller) },
+    copy: ClusterTextResolver,
+    pageFactory: () -> PageProvider = { CrashCountdownPageProvider(controller, copy) },
 ) : InterruptSource {
 
     private val page: PageProvider by lazy(pageFactory)

@@ -66,7 +66,7 @@ class CrashSelectionTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
-            interruptSource = CrashInterruptSource(controller),
+            interruptSource = CrashInterruptSource(controller, englishClusterText),
             pageVoice = null,
             cuePlayer = NoCuePlayer,
         )

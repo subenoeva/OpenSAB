@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.ArrowCircleRight
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
@@ -62,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.theme.Graphite30
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.common.DpadDirection
+import com.opensab.app.ui.common.DpadGesture
+import com.opensab.app.ui.common.HandlebarDpad
 import com.opensab.app.ui.common.LightSystemBarIcons
 import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.common.OpenSabShapes
@@ -607,7 +609,8 @@ private fun Notice(
     val wide = maxWidth > maxHeight
     // Low and in large letters there is no room for both, and the button is the one that stays put.
     val scrolls = wide && LocalDensity.current.fontScale > LargeFont
-    val hint = @Composable { modifier: Modifier -> if (handlebar != null) HandlebarHint(handlebar, modifier) }
+    val beside = wide && !scrolls && action != null
+    val hint = @Composable { modifier: Modifier -> if (handlebar != null) HandlebarHint(handlebar, small = beside, modifier) }
     val button = @Composable { modifier: Modifier ->
         if (action != null) {
             Button(onClick = onAction, shape = OpenSabShapes.Card, modifier = modifier.heightIn(min = 92.dp)) {
@@ -635,7 +638,7 @@ private fun Notice(
             )
             if (scrolls) hint(Modifier.fillMaxWidth())
         }
-        if (wide && !scrolls && action != null) {
+        if (beside) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PaneGap)) {
                 button(Modifier.weight(1f))
                 hint(Modifier.weight(1f))
@@ -647,17 +650,18 @@ private fun Notice(
     }
 }
 
-/** The arrow is the button on the handlebar, which is on the right in every language. */
+/** The words next to a picture of what they ask for. */
 @Composable
-private fun HandlebarHint(@StringRes text: Int, modifier: Modifier) {
+private fun HandlebarHint(@StringRes text: Int, small: Boolean, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(
-            imageVector = Icons.Filled.ArrowCircleRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(48.dp)
+        HandlebarDpad(DpadDirection.RIGHT, DpadGesture.HOLD, Modifier.size(84.dp))
+        Text(
+            text = stringResource(text),
+            // It must not push the button out of its place, and in large letters it has already grown.
+            style = if (small || LocalDensity.current.fontScale > LargeFont) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
         )
-        Text(stringResource(text), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
     }
 }
 

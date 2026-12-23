@@ -11,13 +11,13 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class NavigationAppTextsTest {
 
-    private var edition: () -> Any? = { 1 }
+    private var installed: () -> Any? = { 1 }
     private var texts: () -> List<Map<String, String>> = { SPANISH }
     private var reads = 0
     private val told = mutableListOf<String>()
 
     private val source = object : AppTextSource {
-        override fun edition(packageName: String): Any? = this@NavigationAppTextsTest.edition()
+        override fun edition(packageName: String): Any? = installed()
         override fun read(packageName: String): List<Map<String, String>> {
             reads++
             return texts()
@@ -62,9 +62,9 @@ class NavigationAppTextsTest {
     @Test
     fun anAppThatIsGoneOrCannotBeAskedForHasNoTexts() = runTest {
         val appTexts = appTexts()
-        edition = { null }
+        installed = { null }
         assertEquals(emptyList<Any>(), appTexts.ask("gone"))
-        edition = { throw IllegalStateException("package manager has died") }
+        installed = { throw IllegalStateException("package manager has died") }
         assertEquals(emptyList<Any>(), appTexts.ask("broken"))
         runCurrent()
         assertEquals(0, reads)
@@ -74,7 +74,7 @@ class NavigationAppTextsTest {
     fun anUpdateOfTheAppReadsAgainAndTheOldReadingTellsNobody() = runTest {
         val appTexts = appTexts()
         appTexts.ask("old")
-        edition = { 2 }
+        installed = { 2 }
         appTexts.ask("new")
         runCurrent()
 

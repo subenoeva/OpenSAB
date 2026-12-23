@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
+import com.opensab.app.ui.riding.RidingModeAccess
+import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RideDistanceUnit
+import com.opensab.domain.settings.RidingProfile
+import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.SettingsRepository
 import kotlinx.coroutines.launch
 
@@ -72,6 +76,15 @@ class MainTabsViewModel @Inject constructor(
     /** The chip's switch: the same setting as in Settings › Ride log. */
     fun setRideLog(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.updateSettings { it.copy(rides = it.rides.copy(enabled = enabled)) } }
+    }
+
+    /** The settings the first-run question about the riding profile is asked with, or null when it is not. */
+    val profileQuestion: StateFlow<AppSettings?> = settingsRepository.settingsFlow.map { it.takeIf(RidingProfilePolicy::asks) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Null skips it: it is not asked again and nothing changes. */
+    fun answerProfileQuestion(profile: RidingProfile?) {
+        viewModelScope.launch { settingsRepository.updateSettings { RidingProfilePolicy.apply(it, profile, RidingModeAccess.settings) } }
     }
 
     val badges: StateFlow<TabBadges> = combine(

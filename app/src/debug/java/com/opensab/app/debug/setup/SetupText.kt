@@ -47,7 +47,7 @@ internal val SetupStep.question: String
 internal val SetupStep.explanation: String?
     get() = when (this) {
         SetupStep.CONNECTION -> "OpenSAB llega a la moto por Bluetooth"
-        SetupStep.PHONE -> "Cambia la pantalla del móvil y cuánto te habla"
+        SetupStep.PHONE -> null
         SetupStep.MUSIC -> null
         SetupStep.NAVIGATION -> "La que se abre al pedir una ruta por voz"
         SetupStep.CALLS -> null
@@ -73,7 +73,7 @@ internal val SetupAsk.reason: String
     get() = when (this) {
         SetupAsk.BLUETOOTH -> "Para encontrar la moto y conectarse"
         SetupAsk.STATUS -> "Te dice en el móvil que la moto sigue conectada"
-        SetupAsk.BATTERY -> "Que Android no corte la conexión con la pantalla apagada"
+        SetupAsk.BATTERY -> "Que Android no corte la conexión"
         SetupAsk.MUSIC_ACCESS -> "De ahí salen la canción, las llamadas, los mensajes y las rutas"
         SetupAsk.CALLS_ACCESS -> "De ahí salen las llamadas y los mensajes"
         SetupAsk.MUSIC_START -> "También con el móvil bloqueado"

@@ -12,6 +12,7 @@ import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
+import com.opensab.domain.settings.VoiceVerbosity
 
 /** The switch alone starts nothing: there has to be an app to start. */
 internal val AppSettings.startsMusic: Boolean get() = shouldAutoResume(autoResumeMusicOnConnect, favoriteMediaPackage, PlaybackStatus.PAUSED)
@@ -49,17 +50,11 @@ data class SetupState(
     val saved: AppSettings = initial,
     val draft: AppSettings = initial,
     val page: Int = 0,
+    /** Chosen by hand in this step, so a profile no longer proposes one. */
+    val isVoiceChosen: Boolean = false,
 ) {
     val step: SetupStep? get() = steps.getOrNull(page - 1)
     val isSummary: Boolean get() = page > steps.size
-
-    /** What [next] would leave in force. */
-    val accepted: AppSettings
-        get() = if (step == SetupStep.PHONE && draft != saved) {
-            RidingProfilePolicy.apply(saved, draft.ridingProfile, shown = saved)
-        } else {
-            draft
-        }
 
     /**
      * The questions of [step] with what is chosen in it now: a feature that is off asks for nothing.
@@ -101,12 +96,20 @@ data class SetupState(
 
     fun edit(change: (AppSettings) -> AppSettings): SetupState = copy(draft = change(draft))
 
+    /** Shows at once what [profile] proposes, still to be changed or accepted. */
+    fun choose(profile: RidingProfile): SetupState {
+        val proposed = RidingProfilePolicy.apply(saved, profile, shown = saved)
+        return copy(draft = if (isVoiceChosen) proposed.copy(voiceVerbosity = draft.voiceVerbosity) else proposed)
+    }
+
+    fun choose(voice: VoiceVerbosity): SetupState = copy(draft = draft.copy(voiceVerbosity = voice), isVoiceChosen = true)
+
     /** Applies what was touched in this step, and only that. */
-    fun next(): SetupState = accepted.let { copy(saved = it, draft = it, page = page + 1) }
+    fun next(): SetupState = copy(saved = draft, page = page + 1, isVoiceChosen = false)
 
-    fun back(): SetupState = copy(draft = saved, page = (page - 1).coerceAtLeast(0))
+    fun back(): SetupState = copy(draft = saved, isVoiceChosen = false, page = (page - 1).coerceAtLeast(0))
 
-    fun open(target: SetupStep): SetupState = copy(draft = saved, page = steps.indexOf(target) + 1)
+    fun open(target: SetupStep): SetupState = copy(draft = saved, isVoiceChosen = false, page = steps.indexOf(target) + 1)
 
     fun answer(ask: SetupAsk, isGranted: Boolean): SetupState =
         copy(granted = if (isGranted) granted + ask.permissions else granted, answers = answers + (ask to isGranted))

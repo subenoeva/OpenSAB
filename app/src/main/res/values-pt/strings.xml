@@ -1195,9 +1195,17 @@
     <string name="settings_hub_safety_off">Desligada</string>
     <string name="settings_hub_safety_no_contact">Sem proteção · Sem contacto de emergência</string>
     <string name="settings_hub_safety_no_sms">Sem proteção · SMS não permitidos</string>
+    <string name="settings_hub_safety_no_place">Ligada · O SMS não diria onde estás</string>
+    <string name="settings_hub_safety_rough_place">Ligada · Local aproximado no SMS</string>
     <string name="settings_safety_problem_contact">Falta o telefone do contacto de emergência. Ninguém seria avisado.</string>
     <string name="settings_safety_problem_sms">O OpenSAB não tem permissão para enviar SMS. Ninguém seria avisado.</string>
     <string name="settings_safety_allow_sms">Permitir SMS</string>
+    <string name="settings_safety_no_place_title">O SMS não diria onde estás</string>
+    <string name="settings_safety_rough_place_title">O SMS só daria um local aproximado</string>
+    <string name="settings_safety_location_denied">O OpenSAB não tem permissão de localização. O aviso seria enviado na mesma, mas sem o local da queda.</string>
+    <string name="settings_safety_location_off">A localização do telemóvel está desligada. O aviso seria enviado na mesma, mas sem o local da queda.</string>
+    <string name="settings_safety_location_approximate">Com a localização aproximada, o ponto pode ficar a mais de um quilómetro da queda.</string>
+    <string name="settings_safety_turn_on_location">Ligar a localização</string>
     <string name="settings_safety_test_no_contact">Teste não iniciado: adiciona primeiro o telefone do contacto de emergência.</string>
     <string name="settings_safety_test_no_sms">Teste não iniciado: permite primeiro que o OpenSAB envie SMS.</string>
     <string name="settings_safety_cancel_retry">O SMS falhou. Parar de tentar</string>

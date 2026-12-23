@@ -1195,9 +1195,17 @@
     <string name="settings_hub_safety_off">Désactivée</string>
     <string name="settings_hub_safety_no_contact">Non protégé · Aucun contact d\'urgence</string>
     <string name="settings_hub_safety_no_sms">Non protégé · SMS non autorisés</string>
+    <string name="settings_hub_safety_no_place">Activée · Le SMS ne dirait pas où tu es</string>
+    <string name="settings_hub_safety_rough_place">Activée · Lieu approximatif dans le SMS</string>
     <string name="settings_safety_problem_contact">Il manque le téléphone du contact d\'urgence. Personne ne serait prévenu.</string>
     <string name="settings_safety_problem_sms">OpenSAB n\'est pas autorisé à envoyer des SMS. Personne ne serait prévenu.</string>
     <string name="settings_safety_allow_sms">Autoriser les SMS</string>
+    <string name="settings_safety_no_place_title">Le SMS ne dirait pas où tu es</string>
+    <string name="settings_safety_rough_place_title">Le SMS ne donnerait qu\'un lieu approximatif</string>
+    <string name="settings_safety_location_denied">OpenSAB n\'a pas l\'autorisation de position. L\'alerte partirait quand même, mais sans le lieu de la chute.</string>
+    <string name="settings_safety_location_off">La localisation du téléphone est désactivée. L\'alerte partirait quand même, mais sans le lieu de la chute.</string>
+    <string name="settings_safety_location_approximate">Avec la position approximative, le point peut se trouver à plus d\'un kilomètre de la chute.</string>
+    <string name="settings_safety_turn_on_location">Activer la localisation</string>
     <string name="settings_safety_test_no_contact">Test non lancé : ajoute d\'abord le téléphone du contact d\'urgence.</string>
     <string name="settings_safety_test_no_sms">Test non lancé : autorise d\'abord OpenSAB à envoyer des SMS.</string>
     <string name="settings_safety_cancel_retry">Échec du SMS. Ne plus réessayer</string>

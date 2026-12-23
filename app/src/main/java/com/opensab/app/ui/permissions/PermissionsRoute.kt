@@ -69,7 +69,7 @@ fun PermissionsRoute(
                 // The precise-location prompt tells a final denial from never asking by this flag:
                 // asking here counts too, or its first tap would open a dialog the system skips.
                 if (Manifest.permission.ACCESS_FINE_LOCATION in event.permissions) {
-                    PreciseLocationMemory(context.applicationContext).asked = true
+                    PreciseLocationMemory(context.applicationContext).recordAsk()
                 }
                 runtimeLauncher.launch(event.permissions.toTypedArray())
             }
@@ -99,7 +99,7 @@ fun PermissionsRoute(
  * The first candidate of [SystemScreenPolicy] that this phone can actually open. The direct battery
  * request does not resolve on every OEM skin, hence the fallback list.
  */
-private fun Context.resolveSystemScreen(id: PermissionId): Intent? =
+internal fun Context.resolveSystemScreen(id: PermissionId): Intent? =
     SystemScreenPolicy.screensFor(id, packageName)
         .map { it.toIntent() }
 

@@ -40,7 +40,6 @@ class GarageGeofenceParticipant(
 
     override fun onSessionStarted(session: SabSession) {
         monitor.reset()
-        controller.attach(session.scope)
         watchJob?.cancel()
         watchJob = session.scope.launch {
             combine(settings.distinctUntilChanged(), locationGranted) { garage, granted ->
@@ -80,7 +79,7 @@ class GarageGeofenceParticipant(
     override fun onSessionClosing(session: SabSession) {
         watchJob?.cancel()
         watchJob = null
-        controller.detach()
+        controller.dismiss()
         monitor.reset()
     }
 

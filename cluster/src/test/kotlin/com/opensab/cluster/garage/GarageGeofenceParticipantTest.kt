@@ -70,9 +70,12 @@ class GarageGeofenceParticipantTest {
         val locationGranted = MutableStateFlow(false)
         var clock = 1_000L
         val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = NoCuePlayer,
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = NoCuePlayer,
+                scope = backgroundScope,
+            )
         )
         val participant = GarageGeofenceParticipant(
             controller = controller,
@@ -122,9 +125,12 @@ class GarageGeofenceParticipantTest {
         val locationGranted = MutableStateFlow(true)
         var clock = 1_000L
         val controller = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = NoCuePlayer,
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = NoCuePlayer,
+                scope = backgroundScope,
+            )
         )
         val participant = GarageGeofenceParticipant(
             controller = controller,
@@ -184,11 +190,11 @@ class GarageGeofenceParticipantTest {
         runCurrent()
 
         rig.move(farLat)
-        assertEquals(GaragePromptStatus.SENDING, rig.controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.SENDING, rig.controller.activePrompt.value?.status)
 
         response.complete(GarageTriggerResult.Success(200))
         runCurrent()
-        assertEquals(GaragePromptStatus.SUCCEEDED, rig.controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.DONE, rig.controller.activePrompt.value?.status)
         assertEquals(1, rig.calls)
     }
 
@@ -220,12 +226,15 @@ class GarageGeofenceParticipantTest {
         val fixes = MutableSharedFlow<Fix>(extraBufferCapacity = 8)
         var calls = 0
         val controller = GaragePromptController(
-            webhookClient = { _, _ ->
-                calls++
-                respond()
-            },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = NoCuePlayer,
+            garageGate(
+                webhookClient = { _, _ ->
+                    calls++
+                    respond()
+                },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = NoCuePlayer,
+                scope = backgroundScope,
+            )
         )
         GarageGeofenceParticipant(
             controller = controller,

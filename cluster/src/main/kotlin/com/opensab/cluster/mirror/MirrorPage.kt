@@ -1,5 +1,6 @@
 package com.opensab.cluster.mirror
 
+import com.opensab.cluster.garage.GarageReference
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -62,8 +63,8 @@ sealed interface MirrorPurpose {
     /** Puts away the outcome of a crash alert that is over. It cannot cancel one. */
     data object DismissCrash : MirrorPurpose
 
-    /** Opens a door or fires a webhook. [reference] names the action and means nothing else. */
-    data class TriggerGarage(val reference: String) : MirrorPurpose
+    /** Opens a door or fires a webhook. [reference] is the offer on screen, null while there is none. */
+    data class TriggerGarage(val reference: GarageReference?) : MirrorPurpose
 }
 
 /**

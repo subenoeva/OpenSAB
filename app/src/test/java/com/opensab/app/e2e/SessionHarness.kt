@@ -323,14 +323,14 @@ class SessionHarness(
      */
     val wrappedCuePlayer: CuePlayer = enginePlayer(cuePlayer)
 
-    /** What the garage page sent, and what the server answers next. */
+    /** What the garage sent, from any route, and what the server answers next. */
     val garageRequests = mutableListOf<com.opensab.domain.garage.GarageAction>()
     var garageAnswer: suspend () -> com.opensab.domain.garage.GarageTriggerResult =
         { com.opensab.domain.garage.GarageTriggerResult.Success(200) }
 
     private val garageActions = com.opensab.app.di.GarageModule.provideGarageActions(settings, sessionScope)
 
-    val garageActionRunner = com.opensab.app.di.GarageModule.provideGarageActionRunner(
+    val garageGate = com.opensab.app.di.GarageModule.provideGarageExecutionGate(
         webhookClient = { action, _ ->
             garageRequests += action
             garageAnswer()
@@ -363,7 +363,7 @@ class SessionHarness(
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = MediaModule.provideMusicAutoReturnTimeout(settings, sessionScope),
         garageActions = garageActions,
-        garageRunner = garageActionRunner,
+        garageGate = garageGate,
         holdDownAction = OrchestratorModule.provideHoldDownAction(settings, sessionScope),
         inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settings.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
@@ -386,11 +386,7 @@ class SessionHarness(
         currentSettings = { latestSafetySettings.value },
     )
 
-    val garagePromptController = com.opensab.cluster.garage.GaragePromptController(
-        webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
-        secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
-        cuePlayer = wrappedCuePlayer,
-    )
+    val garagePromptController = com.opensab.cluster.garage.GaragePromptController(garageGate)
 
     val engine: BaseStateManager = OrchestratorModule.provideBaseStateManager(
         screenProjector = screenProjector,
@@ -471,7 +467,7 @@ class SessionHarness(
             locationGranted = rideLocationGranted,
             positionSource = ridePositions,
         ),
-        garageActionRunner = garageActionRunner,
+        garageExecutionGate = garageGate,
     )
 
     /**

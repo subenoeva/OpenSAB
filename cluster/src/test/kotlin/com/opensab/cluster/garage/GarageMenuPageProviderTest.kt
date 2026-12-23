@@ -21,6 +21,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,9 +34,9 @@ class GarageMenuPageProviderTest {
     private val gate = GarageAction(id = "gate", name = "Gate", url = "https://ha.local/gate")
 
     private val actions = MutableStateFlow(listOf(door, gate))
-    private val run = MutableStateFlow<GarageRun?>(null)
-    private val fired = mutableListOf<GarageAction>()
-    private val page = GarageMenuPageProvider(actions, run, { fired += it }, englishClusterText)
+    private val menu = RecordingGarageMenu()
+    private val fired = menu.fired
+    private val page = menu.page(actions, englishClusterText)
 
     private fun frame() = page.render(1) as ProjectionFrame.MenuScreen
 
@@ -75,7 +78,7 @@ class GarageMenuPageProviderTest {
                     return actions.value
                 }
         }
-        val page = GarageMenuPageProvider(changing, run, { fired += it }, englishClusterText)
+        val page = menu.page(changing, englishClusterText)
         page.render(1)
 
         armed = true
@@ -106,12 +109,14 @@ class GarageMenuPageProviderTest {
     @Test
     fun `the state of the run is on the second line and never next to an icon`() {
         for ((status, text) in listOf(
-            GarageRunStatus.SENDING to "Sending...",
-            GarageRunStatus.DONE to "Done",
-            GarageRunStatus.FAILED to "Failed",
-            GarageRunStatus.UNCERTAIN to "Check the door"
+            GarageStatus.SENDING to "Sending...",
+            GarageStatus.DONE to "Done",
+            GarageStatus.INVALID to "Failed",
+            GarageStatus.NOT_SENT to "Failed",
+            GarageStatus.REFUSED to "Failed",
+            GarageStatus.UNCERTAIN to "Check the door"
         )) {
-            run.value = GarageRun(gate, status)
+            menu.put(gate, status)
 
             assertEquals("Gate", frame().contentTextLine1)
             assertEquals(text, frame().contentTextLine2)
@@ -122,7 +127,7 @@ class GarageMenuPageProviderTest {
     /** The result belongs to one action: the page cannot wander off it while it is up. */
     @Test
     fun `while a run is up the cursor is held and select is dead`() {
-        run.value = GarageRun(door, GarageRunStatus.SENDING)
+        menu.put(door, GarageStatus.SENDING)
 
         page.onInput(FunctionId.NEXT)
         page.onInput(FunctionId.SELECT)
@@ -132,7 +137,7 @@ class GarageMenuPageProviderTest {
         assertEquals(IconId.IC_NONE, frame().downActionIconId)
         assertFalse(page.mirror().actions.single { it.functionId == FunctionId.SELECT }.enabled)
 
-        run.value = null
+        menu.shown.value = null
         assertEquals("Door", frame().contentTextLine1)
     }
 
@@ -182,7 +187,7 @@ class GarageMenuPageProviderTest {
 
     @Test
     fun `leaving is always possible`() {
-        run.value = GarageRun(door, GarageRunStatus.SENDING)
+        menu.put(door, GarageStatus.SENDING)
 
         assertEquals(NavigationAction.Pop, page.onInput(FunctionId.BACK))
         assertEquals(NavigationAction.Reset, page.onInput(FunctionId.MENU))
@@ -240,7 +245,7 @@ class GarageMenuPageProviderTest {
         val request = SpeechRequest(SpeechToken.GARAGE_ACTION, SpeechArg.Text("Door"))
         assertEquals(request, page.helpNow(request))
 
-        run.value = GarageRun(door, GarageRunStatus.SENDING)
+        menu.put(door, GarageStatus.SENDING)
 
         assertEquals(SpeechHelp.LEAVE, page.helpNow(request).help)
     }
@@ -250,9 +255,53 @@ class GarageMenuPageProviderTest {
         var redraws = 0
         backgroundScope.launch { page.invalidations.collect { redraws++ } }
 
-        run.value = GarageRun(door, GarageRunStatus.SENDING)
+        menu.put(door, GarageStatus.SENDING)
         actions.value = listOf(gate)
 
         assertEquals(2, redraws)
+    }
+
+    /** Otherwise every step of the cursor would draw the page twice. */
+    @Test
+    fun `offering an action does not redraw the page`() = runTest(UnconfinedTestDispatcher()) {
+        var redraws = 0
+        backgroundScope.launch { page.invalidations.collect { redraws++ } }
+
+        frame()
+        page.onInput(FunctionId.NEXT)
+        frame()
+
+        assertEquals(gate, menu.shown.value?.action)
+        assertEquals(0, redraws)
+    }
+
+    @Test
+    fun `drawing again keeps the reference and coming back to the action does not`() {
+        frame()
+        val first = menu.shown.value?.reference
+        frame()
+        assertSame(first, menu.shown.value?.reference)
+
+        page.onInput(FunctionId.NEXT)
+        frame()
+        page.onInput(FunctionId.PREVIOUS)
+        frame()
+
+        assertEquals(door, menu.shown.value?.action)
+        assertNotSame(first, menu.shown.value?.reference)
+    }
+
+    @Test
+    fun `leaving takes the offer back but not a request`() {
+        for (way in listOf(FunctionId.BACK, FunctionId.MENU)) {
+            frame()
+            page.onInput(way)
+            assertNull("$way", menu.shown.value)
+
+            menu.put(door, GarageStatus.SENDING)
+            page.onInput(way)
+            assertEquals("$way", GarageStatus.SENDING, menu.shown.value?.status)
+            menu.shown.value = null
+        }
     }
 }

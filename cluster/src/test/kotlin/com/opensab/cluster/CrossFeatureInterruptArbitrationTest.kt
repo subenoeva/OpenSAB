@@ -4,7 +4,8 @@ import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.garage.GarageInterruptSource
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.garage.GaragePromptPageProvider
-import com.opensab.cluster.garage.GaragePromptStatus
+import com.opensab.cluster.garage.GarageStatus
+import com.opensab.cluster.garage.garageGate
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
@@ -77,10 +78,13 @@ class CrossFeatureInterruptArbitrationTest {
         )
 
         val garageController = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = cuePlayer,
-        ).apply { attach(scope) }
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = cuePlayer,
+                scope = scope,
+            )
+        )
 
         val callPage = CallPageProvider(activeCall, englishClusterText, RecordingTelecomAdapter(), volumeSource = null)
         val messagePage = MessagePageProvider(
@@ -241,15 +245,18 @@ class CrossFeatureInterruptArbitrationTest {
         crashController.cancelShown()
 
         val garageController = GaragePromptController(
-            webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
-            secretStore = InMemoryGarageSecretStore(),
-            cuePlayer = MockCuePlayer(),
-        ).apply { attach(backgroundScope) }
+            garageGate(
+                webhookClient = { _, _ -> GarageTriggerResult.Success(200) },
+                secretStore = InMemoryGarageSecretStore(),
+                cuePlayer = MockCuePlayer(),
+                scope = backgroundScope,
+            )
+        )
         val garagePage = GaragePromptPageProvider(garageController)
 
         assertTrue(garagePage.render(3).encode().isNotEmpty())
         garageController.present(garageAction)
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, garageController.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, garageController.activePrompt.value?.status)
         assertTrue(garagePage.render(4).encode().isNotEmpty())
         garageController.confirm()
         assertTrue(garagePage.render(5).encode().isNotEmpty())

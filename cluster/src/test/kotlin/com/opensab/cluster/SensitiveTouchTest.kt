@@ -1,9 +1,10 @@
 package com.opensab.cluster
 
-import com.opensab.cluster.garage.GarageMenuPageProvider
 import com.opensab.cluster.garage.GaragePromptController
 import com.opensab.cluster.garage.GaragePromptPageProvider
-import com.opensab.cluster.garage.GaragePromptStatus
+import com.opensab.cluster.garage.GarageStatus
+import com.opensab.cluster.garage.RecordingGarageMenu
+import com.opensab.cluster.garage.garageGate
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -102,14 +103,16 @@ class SensitiveTouchTest {
     )
 
     private fun TestScope.garage(opened: MutableList<String>) = GaragePromptController(
-        webhookClient = { action, _ ->
-            opened += action.name
-            GarageTriggerResult.Success(200)
-        },
-        secretStore = InMemoryGarageSecretStore(),
-        cuePlayer = NoCuePlayer
+        garageGate(
+            webhookClient = { action, _ ->
+                opened += action.name
+                GarageTriggerResult.Success(200)
+            },
+            secretStore = InMemoryGarageSecretStore(),
+            cuePlayer = NoCuePlayer,
+            scope = backgroundScope
+        )
     ).apply {
-        attach(backgroundScope)
         present(GarageAction(id = "a", name = "Home", url = "https://home.local/hook"))
     }
 
@@ -151,7 +154,7 @@ class SensitiveTouchTest {
 
         rig.touch(FunctionId.SELECT)
         assertEquals(emptyList<String>(), opened)
-        assertEquals(GaragePromptStatus.WAITING_CONFIRM, controller.activePrompt.value?.status)
+        assertEquals(GarageStatus.READY, controller.activePrompt.value?.status)
 
         rig.handlebar(FunctionId.SELECT)
         assertEquals(listOf("Home"), opened)
@@ -159,20 +162,16 @@ class SensitiveTouchTest {
 
     @Test
     fun `a touch opens no door from the garage menu and the handlebar does`() = runTest {
-        val opened = mutableListOf<String>()
+        val menu = RecordingGarageMenu()
         val doors = listOf("Home", "Office").map { GarageAction(id = it, name = it, url = "https://home.local/$it") }
-        val rig = showing(
-            GarageMenuPageProvider(
-                MutableStateFlow(doors), run = MutableStateFlow(null), fire = { opened += it.name }, copy = englishClusterText
-            )
-        )
+        val rig = showing(menu.page(MutableStateFlow(doors), englishClusterText))
 
         rig.touch(FunctionId.NEXT)
         for (key in pressable - setOf(FunctionId.BACK, FunctionId.MENU)) rig.touch(key)
-        assertEquals(emptyList<String>(), opened)
+        assertEquals(emptyList<GarageAction>(), menu.fired)
 
         rig.handlebar(FunctionId.SELECT)
-        assertEquals(1, opened.size)
+        assertEquals(1, menu.fired.size)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.opensab.app.di
 
+import com.opensab.cluster.garage.GarageRoute
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageHttpMethod
@@ -27,15 +28,19 @@ class GarageModuleTest {
     private val gate = GarageAction(id = "gate", name = "Gate", url = "https://ha.local/gate")
 
     /** What reaches the webhook when [stored] is saved and the settings flow still says [door] and [gate]. */
-    private suspend fun TestScope.sentWith(stored: List<GarageAction>): List<GarageAction> {
+    private suspend fun TestScope.sentWith(
+        stored: List<GarageAction>,
+        route: GarageRoute,
+        promptsOn: Boolean = true
+    ): List<GarageAction> {
         val saved = FakeSettingsRepository()
-        saved.updateSettings { it.copy(garage = GarageSettings(enabled = false, actions = stored)) }
+        saved.updateSettings { it.copy(garage = GarageSettings(enabled = promptsOn, actions = stored)) }
         val lagging = object : SettingsRepository by saved {
             override val settingsFlow: Flow<AppSettings> =
                 flowOf(AppSettings(garage = GarageSettings(actions = listOf(door, gate))))
         }
         val sent = mutableListOf<GarageAction>()
-        val runner = GarageModule.provideGarageActionRunner(
+        val gate = GarageModule.provideGarageExecutionGate(
             { action, _ ->
                 sent += action
                 GarageTriggerResult.Success(200)
@@ -45,7 +50,7 @@ class GarageModuleTest {
             lagging
         )
         runCurrent()
-        runner.onSessionStarted(
+        gate.onSessionStarted(
             SabSession(
                 id = 1,
                 macAddress = "AA:BB:CC:DD:EE:FF",
@@ -55,7 +60,7 @@ class GarageModuleTest {
                 onCloseRequested = { _, _ -> }
             )
         )
-        runner.fire(door)
+        gate.submit(requireNotNull(gate.present(route, door)))
         runCurrent()
         return sent
     }
@@ -69,12 +74,17 @@ class GarageModuleTest {
             listOf(gate)
         )
 
-        assertEquals(changes.map { emptyList<GarageAction>() }, changes.map { sentWith(it) })
+        for (route in GarageRoute.entries) for (now in changes) {
+            assertEquals("$route, $now", emptyList<GarageAction>(), sentWith(now, route))
+        }
     }
 
     /** `garage.enabled` governs only the proximity prompts. */
     @Test
-    fun `an unchanged door is sent with the prompts switched off`() = runTest {
-        assertEquals(listOf(door), sentWith(listOf(door, gate)))
+    fun `with the prompts switched off only the menu sends`() = runTest {
+        val stored = listOf(door, gate)
+        assertEquals(listOf(door), sentWith(stored, GarageRoute.MENU, promptsOn = false))
+        assertEquals(emptyList<GarageAction>(), sentWith(stored, GarageRoute.PROMPT, promptsOn = false))
+        assertEquals(listOf(door), sentWith(stored, GarageRoute.PROMPT))
     }
 }

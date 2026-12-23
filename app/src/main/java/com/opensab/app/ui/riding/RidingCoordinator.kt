@@ -1,5 +1,7 @@
 package com.opensab.app.ui.riding
 
+import com.opensab.app.ui.dashboard.isInterruption
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -49,23 +51,28 @@ class RidingCoordinator internal constructor(
 
     private val process = UUID.randomUUID().toString()
     private var sessionEnded = false
+    private var used = false
     private var front: Host? = null
     private var shownBy: Any? = null
 
     private val _isRidingVisible = MutableStateFlow(false)
     val isRidingVisible: StateFlow<Boolean> = _isRidingVisible.asStateFlow()
 
-    private val _usedMark = MutableStateFlow<String?>(null)
+    private val _sessionMark = MutableStateFlow<String?>(null)
 
-    /** Not null once the session there is has had its chance. A screen keeps it for [resumeFrom]. */
-    val usedMark: StateFlow<String?> = _usedMark.asStateFlow()
+    /** Not null while there is a session. A screen keeps it for [resumeFrom]. */
+    val sessionMark: StateFlow<String?> = _sessionMark.asStateFlow()
 
     /**
      * [mark] is what a restored screen kept. If the process died in the middle of a session, the first
-     * one of this process is that one coming back, and its chance is not given again.
+     * one of this process is that one coming back, and gets no chance: what the screen kept is from when it
+     * stopped, so it cannot tell whether there was one since.
      */
     fun resumeFrom(mark: String?) {
-        if (mark != null && mark != process && !sessionEnded) _usedMark.value = process
+        if (mark != null && mark != process && !sessionEnded) {
+            used = true
+            _sessionMark.value = process
+        }
     }
 
     fun onFront(host: Host) {
@@ -92,22 +99,30 @@ class RidingCoordinator internal constructor(
         var live = false
         combine(
             sabSessions.state.map { it is SabSessionState.Connected }.distinctUntilChanged(),
-            projectionMirror.state.map { (it as? MirrorState.Projecting)?.delivery == MirrorDelivery.Confirmed }.distinctUntilChanged(),
+            projectionMirror.state.map { it.confirmed() }.distinctUntilChanged(),
             settingsRepository.settingsFlow.map { it.autoOpenRiding }.distinctUntilChanged(),
             ::Triple,
-        ).collect { (connected, confirmed, wanted) ->
+        ).collect { (connected, shown, wanted) ->
             if (!connected) {
                 if (live) {
                     live = false
                     sessionEnded = true
-                    _usedMark.value = null
+                    used = false
+                    _sessionMark.value = null
                 }
                 return@collect
             }
             live = true
-            if (!confirmed || _usedMark.value != null) return@collect
-            _usedMark.value = process
-            if (offered && wanted && crashAlertController.state.value is CrashAlertState.Idle) front?.openIfClear()
+            _sessionMark.value = process
+            if (shown == null || used) return@collect
+            used = true
+            if (offered && wanted && !shown.interrupts && crashAlertController.state.value is CrashAlertState.Idle) front?.openIfClear()
         }
     }
 }
+
+/** A page the motorcycle confirms it shows. */
+private data class Shown(val interrupts: Boolean)
+
+private fun MirrorState.confirmed(): Shown? = (this as? MirrorState.Projecting)?.takeIf { it.delivery == MirrorDelivery.Confirmed }
+    ?.let { Shown(interrupts = isInterruption || it.popUp != null || it.page.content is MirrorContent.Message) }

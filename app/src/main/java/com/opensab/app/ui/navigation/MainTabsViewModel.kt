@@ -65,8 +65,8 @@ class MainTabsViewModel @Inject constructor(
 ) : ViewModel() {
 
     init {
-        ridingCoordinator.resumeFrom(savedState[RIDING_USED])
-        viewModelScope.launch { ridingCoordinator.usedMark.collect { savedState[RIDING_USED] = it } }
+        ridingCoordinator.resumeFrom(savedState[RIDING_SESSION])
+        viewModelScope.launch { ridingCoordinator.sessionMark.collect { savedState[RIDING_SESSION] = it } }
     }
 
     /** Whether there is a motorcycle, from the first frame: it decides the root of its tab. */
@@ -114,6 +114,6 @@ class MainTabsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TabBadges(linked = false, recording = false))
 
     private companion object {
-        const val RIDING_USED = "ridingUsed"
+        const val RIDING_SESSION = "ridingSession"
     }
 }

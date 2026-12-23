@@ -4,9 +4,12 @@ import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
@@ -161,6 +164,29 @@ class RidingCoordinatorTest {
     }
 
     @Test
+    fun aCallOrAnythingElseThatInterruptsUsesItUp() = runTest {
+        fun popUp(priority: PopUpPriority) = MirrorPopUp("id", "Hi", priority, emptyList())
+        val interruptions = listOf<Pair<MirrorPage, MirrorPopUp?>>(
+            PAGE.copy(content = MirrorContent.Call("Alice", "1", CallStatus.RINGING)) to null,
+            PAGE.copy(content = MirrorContent.Call("Alice", "1", CallStatus.ACTIVE)) to null,
+            PAGE.copy(content = MirrorContent.Message("Bob", "Chat", null)) to null,
+        ) + PopUpPriority.entries.map { PAGE to popUp(it) }
+        for ((page, over) in interruptions) {
+            val phone = inFront()
+            phone.link()
+            phone.step {
+                val token = phone.mirror.publishPage(page, emptyList())
+                phone.mirror.publishPopUp(over)
+                phone.mirror.publishDelivery(token, MirrorDelivery.Confirmed)
+            }
+            assertEquals("${page.content} under $over", 0, phone.opened)
+            phone.step { phone.mirror.publishPopUp(null) }
+            phone.draw(MirrorDelivery.Confirmed)
+            assertEquals("nor when it is over", 0, phone.opened)
+        }
+    }
+
+    @Test
     fun turningItOnHalfwayWaitsForTheNextSession() = runTest {
         val phone = inFront(autoOpen = false)
         phone.link()
@@ -187,23 +213,37 @@ class RidingCoordinatorTest {
     @Test
     fun theSessionThatComesBackAfterTheProcessDiedIsTheSameOne() = runTest {
         val before = inFront()
-        assertNull(before.coordinator.usedMark.value)
+        assertNull(before.coordinator.sessionMark.value)
         before.link()
         before.draw(MirrorDelivery.Confirmed)
-        val mark = before.coordinator.usedMark.value
+        val mark = before.coordinator.sessionMark.value
         assertNotNull(mark)
 
         val after = inFront()
         after.coordinator.resumeFrom(mark)
-        assertNotNull("dying again before the link is back changes nothing", after.coordinator.usedMark.value)
+        assertNotNull("dying again before the link is back changes nothing", after.coordinator.sessionMark.value)
         after.link()
         after.draw(MirrorDelivery.Confirmed)
         assertEquals(0, after.opened)
         after.lose()
-        assertNull(after.coordinator.usedMark.value)
+        assertNull(after.coordinator.sessionMark.value)
         after.link()
         after.draw(MirrorDelivery.Confirmed)
         assertEquals("the next one is another", 1, after.opened)
+    }
+
+    /** What the activity saved as it stopped cannot tell what happened afterwards. */
+    @Test
+    fun aScreenSavedBeforeTheFirstPageBringsNoChanceBack() = runTest {
+        val before = inFront()
+        before.link()
+        val saved = before.coordinator.sessionMark.value
+
+        val after = inFront()
+        after.coordinator.resumeFrom(saved)
+        after.link()
+        after.draw(MirrorDelivery.Confirmed)
+        assertEquals(0, after.opened)
     }
 
     @Test
@@ -211,7 +251,7 @@ class RidingCoordinatorTest {
         val phone = inFront()
         phone.link()
         phone.draw(MirrorDelivery.Confirmed)
-        val mark = phone.coordinator.usedMark.value
+        val mark = phone.coordinator.sessionMark.value
         phone.lose()
         phone.coordinator.resumeFrom(mark)
         phone.link()

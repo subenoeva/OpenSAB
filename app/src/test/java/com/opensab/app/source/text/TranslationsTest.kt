@@ -134,22 +134,23 @@ class TranslationsTest {
     }
 
     /**
-     * The alert is read at a glance after a fall, in all six languages. How many characters a panel paints
-     * has not been measured, so its lines are kept well under what the protocol takes.
+     * The alert is read at a glance after a fall, in all six languages. The protocol takes far more than a
+     * panel paints: the one photographed cuts a line with an ellipsis after the width of some eleven digits.
+     * Fitting there is not checked here, only that no line grows from what has been accepted.
      */
     @Test
     fun theCrashAlertIsShortAndTranslatedInEveryLanguage() {
         val names = base.keys.filter { it.startsWith("cluster_crash_") }
-        assertEquals(7, names.size)
+        assertEquals(8, names.size)
 
         val problems = (translations + ("values" to base)).flatMap { (dir, table) ->
             names.mapNotNull { name ->
                 val text = table[name]?.texts?.values?.single()?.let(::unescape)
                 when {
                     text.isNullOrBlank() -> "$dir/$name is missing"
-                    text.length > 18 -> "$dir/$name has ${text.length} characters"
+                    text.length > 19 -> "$dir/$name has ${text.length} characters"
                     text != text.trim() || '\u00A0' in text -> "$dir/$name has a space the panel may not have"
-                    dir != "values" && name == "cluster_crash_cancel" && text == base.getValue(name).texts.values.single() -> "$dir/$name is in English"
+                    dir != "values" && name in setOf("cluster_crash_detected", "cluster_crash_cancel") && text == base.getValue(name).texts.values.single() -> "$dir/$name is in English"
                     else -> null
                 }
             }

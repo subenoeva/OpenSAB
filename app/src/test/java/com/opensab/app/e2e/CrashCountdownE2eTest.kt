@@ -34,7 +34,7 @@ class CrashCountdownE2eTest {
         runCurrent()
         val initial = harness.btu.baseFrames().drop(observed).single()
         assertTrue(initial.payload.containsAscii("SOS"))
-        assertTrue(initial.payload.containsAscii("${total}s"))
+        assertTrue(initial.payload.containsAscii("Cancel? ${total} s"))
 
         harness.btu.projectionReceiptDelayMs = 20
         val countdownStarted = testScheduler.currentTime
@@ -45,7 +45,7 @@ class CrashCountdownE2eTest {
             runCurrent()
             val frames = harness.btu.baseFrames().drop(observed)
             assertEquals("Frame count at ${seconds}s", 1, frames.size)
-            assertTrue("Frame contents at ${seconds}s", frames.single().payload.containsAscii("${seconds}s"))
+            assertTrue("Frame contents at ${seconds}s", frames.single().payload.containsAscii("Cancel? ${seconds} s"))
         }
 
         observed = harness.btu.baseFrames().size
@@ -62,19 +62,19 @@ class CrashCountdownE2eTest {
         val harness = SessionHarness(
             backgroundScope,
             crashClockMillis = { testScheduler.currentTime },
-            clusterResolver = ClusterTextResolver { if (spanish && it == ClusterToken.CRASH_CANCEL) "Cancela" else englishClusterText.resolve(it) },
+            clusterResolver = ClusterTextResolver { if (spanish && it == ClusterToken.CRASH_CANCEL) "Cancela?" else englishClusterText.resolve(it) },
         )
         harness.connect().getOrThrow()
         harness.handOverScreen()
 
         harness.crashAlertController.startCountdown(isSimulation = true)
         runCurrent()
-        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancela"))
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancela?"))
 
         spanish = false
         harness.readyText.refresh()
         runCurrent()
-        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Crash? Cancel"))
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancel? "))
     }
 
     @Test
@@ -147,7 +147,7 @@ class CrashCountdownE2eTest {
         )
         harness.crashAlertController.startCountdown(isSimulation = true)
         runCurrent()
-        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Crash? Cancel"))
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Cancel? "))
     }
 
     /** Connected, on the root menu and at rest, on a dash that does not paint pages in a rush. */

@@ -1297,7 +1297,8 @@
     <string name="cluster_garage_failed">Failed</string>
     <string name="cluster_garage_uncertain">Check the door</string>
     <string name="cluster_garage_open">Open?</string>
-    <string name="cluster_crash_cancel">Crash? Cancel</string>
+    <string name="cluster_crash_detected">Crash detected</string>
+    <string name="cluster_crash_cancel">Cancel?</string>
     <string name="cluster_crash_sending">Sending SOS</string>
     <string name="cluster_crash_sent">SOS Sent</string>
     <string name="cluster_crash_failed">SOS Failed</string>

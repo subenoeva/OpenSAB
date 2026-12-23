@@ -336,9 +336,9 @@ class RidingInputTest {
     @Test
     fun thePageOfAnAlertThatIsOverIsNotDrawn() {
         val cancel = action(MirrorActionToken.DISMISS, MirrorPurpose.CancelCrash)
-        show(live(cancel, lines = listOf("Crash? Cancel"), alertRun = AlertRunId("run")))
+        show(live(cancel, lines = listOf("Crash detected"), alertRun = AlertRunId("run")))
 
-        composeTestRule.onNodeWithText("Crash? Cancel").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Crash detected").assertDoesNotExist()
         pad(R.string.mirror_action_dismiss).assertDoesNotExist()
         composeTestRule.onNodeWithText("The bar").assertExists()
     }

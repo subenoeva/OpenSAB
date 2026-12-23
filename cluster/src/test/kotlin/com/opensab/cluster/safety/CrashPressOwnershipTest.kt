@@ -309,7 +309,7 @@ class CrashPressOwnershipTest {
         assertEquals(1, rig.smsSentAtTheEnd())
     }
 
-    /** Both read "15s", so only the identity tells the phone that it has to draw the second. */
+    /** Both read "15 s", so only the identity tells the phone that it has to draw the second. */
     @Test
     fun anAlertThatReplacesAnEqualOneCanBeCancelledFromTheMirror() = runTest {
         val rig = Rig(this)

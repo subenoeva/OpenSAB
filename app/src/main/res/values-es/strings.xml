@@ -1237,7 +1237,7 @@
     <string name="crash_alert_channel_desc">La cuenta atrás previa al SMS de emergencia, con un botón para cancelarla</string>
     <string name="crash_alert_again_channel_name">Alertas de caída ya anunciadas</string>
     <string name="crash_alert_again_channel_desc">La misma cuenta atrás cuando vuelve a aparecer arriba, sin repetir el sonido</string>
-    <string name="crash_alert_title">Caída detectada</string>
+    <string name="crash_alert_title">Accidente detectado</string>
     <string name="crash_alert_title_test">Prueba de alerta de caída</string>
     <string name="crash_alert_countdown">SMS de emergencia en %ds. Cancela si estás bien.</string>
     <string name="crash_alert_countdown_test">Prueba: termina en %ds y no envía ningún SMS.</string>
@@ -1306,7 +1306,8 @@
     <string name="cluster_garage_failed">Error</string>
     <string name="cluster_garage_uncertain">Mira la puerta</string>
     <string name="cluster_garage_open">¿Abrir?</string>
-    <string name="cluster_crash_cancel">¿Caída? Cancela</string>
+    <string name="cluster_crash_detected">Accidente detectado</string>
+    <string name="cluster_crash_cancel">¿Cancelar?</string>
     <string name="cluster_crash_sending">Enviando SOS</string>
     <string name="cluster_crash_sent">SOS enviado</string>
     <string name="cluster_crash_failed">SOS no enviado</string>

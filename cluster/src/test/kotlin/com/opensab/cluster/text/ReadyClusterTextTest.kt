@@ -41,7 +41,7 @@ class ReadyClusterTextTest {
             backgroundScope,
         )
         runCurrent()
-        assertEquals("Crash? Cancel", words.resolve(ClusterToken.CRASH_CANCEL))
+        assertEquals("Cancel?", words.resolve(ClusterToken.CRASH_CANCEL))
         assertEquals("[CRASH_SENT]", words.resolve(ClusterToken.CRASH_SENT))
 
         broken = false

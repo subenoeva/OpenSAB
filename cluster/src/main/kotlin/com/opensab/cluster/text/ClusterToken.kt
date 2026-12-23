@@ -95,7 +95,9 @@ enum class ClusterToken(val budget: TextBudget) {
     GARAGE_OPEN(TextBudget.LINE),
 
     // ── Crash alert ─────────────────────────────────────────────────────────
-    /** Read at a glance after a fall: what happened, and that a press stops it. */
+    CRASH_DETECTED(TextBudget.LINE),
+
+    /** Followed by the seconds that are left. */
     CRASH_CANCEL(TextBudget.LINE),
     CRASH_SENDING(TextBudget.LINE),
     CRASH_SENT(TextBudget.LINE),

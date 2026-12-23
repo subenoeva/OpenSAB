@@ -34,12 +34,12 @@ class CrashAlertLanguageTest {
     fun theAlertFollowsTheLanguageOfTheApp() {
         val resolver = ResourceClusterTextResolver(context)
         val expected = mapOf(
-            "es" to "¿Caída? Cancela",
-            "de" to "Unfall? Abbrechen",
-            "fr" to "Accident ? Annule",
-            "it" to "Incidente? Annulla",
-            "pt" to "Acidente? Cancela",
-            "en" to "Crash? Cancel",
+            "es" to "¿Cancelar?",
+            "de" to "Abbrechen?",
+            "fr" to "Annuler ?",
+            "it" to "Annullare?",
+            "pt" to "Cancelar?",
+            "en" to "Cancel?",
         )
         for ((language, text) in expected) {
             locales.applicationLocales = LocaleList.forLanguageTags(language)
@@ -51,7 +51,7 @@ class CrashAlertLanguageTest {
     @Test
     fun theWordsInMemoryFollowTheLanguageByThemselves() {
         val words = (context as OpenSabApplication).readyClusterText.get()
-        for ((language, text) in listOf("es" to "¿Caída? Cancela", "de" to "Unfall? Abbrechen", "en" to "Crash? Cancel")) {
+        for ((language, text) in listOf("es" to "¿Cancelar?", "de" to "Abbrechen?", "en" to "Cancel?")) {
             locales.applicationLocales = LocaleList.forLanguageTags(language)
             assertEquals(language, text, words.waitFor(text))
         }

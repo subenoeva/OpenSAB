@@ -45,13 +45,13 @@ class CrashCountdownPageProvider(
     internal fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {
         val sending = current is CrashAlertState.SosSending
         val (line1, line2) = when (current) {
-            is CrashAlertState.Countdown -> copy.resolve(ClusterToken.CRASH_CANCEL) to "${current.secondsRemaining}s"
+            is CrashAlertState.Countdown -> copy.resolve(ClusterToken.CRASH_DETECTED) to "${copy.resolve(ClusterToken.CRASH_CANCEL)} ${current.secondsRemaining} s"
             CrashAlertState.SosSending -> copy.resolve(ClusterToken.CRASH_SENDING) to ""
             is CrashAlertState.SosSent -> copy.resolve(ClusterToken.CRASH_SENT) to if (current.isSimulation) copy.resolve(ClusterToken.CRASH_TEST) else "OK"
             CrashAlertState.SosFailed -> copy.resolve(ClusterToken.CRASH_FAILED) to ""
             CrashAlertState.SosRetryPending -> copy.resolve(ClusterToken.CRASH_FAILED) to copy.resolve(ClusterToken.CRASH_RETRYING)
             CrashAlertState.SosUnconfirmed -> copy.resolve(ClusterToken.CRASH_UNCONFIRMED) to ""
-            CrashAlertState.Idle -> copy.resolve(ClusterToken.CRASH_CANCEL) to ""
+            CrashAlertState.Idle -> copy.resolve(ClusterToken.CRASH_DETECTED) to ""
         }
 
         return ProjectionFrame.LiveScreen(

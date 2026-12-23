@@ -1160,7 +1160,7 @@ class ConfirmWhatIsShownTest {
         rig.cluster.acceptWaiting()
         runCurrent()
 
-        assertEquals("the alert comes next", "Crash? Cancel", rig.cluster.reads)
+        assertEquals("the alert comes next", "Crash detected", rig.cluster.reads)
         assertEquals(writtenBefore + 1, rig.cluster.written)
     }
 

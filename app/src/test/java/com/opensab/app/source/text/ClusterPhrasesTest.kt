@@ -72,8 +72,8 @@ class ClusterPhrasesTest {
 
     /** The catalogue is closed; the count lives here because it was once miscounted in prose. */
     @Test
-    fun `the catalogue is the sixty-nine lines and the seventeen captions`() {
-        assertEquals(69, ClusterToken.entries.size)
+    fun `the catalogue is the seventy lines and the seventeen captions`() {
+        assertEquals(70, ClusterToken.entries.size)
         assertEquals(17, WmoCaption.entries.size)
     }
 

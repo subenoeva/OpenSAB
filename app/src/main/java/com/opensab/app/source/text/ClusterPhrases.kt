@@ -56,6 +56,7 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.GARAGE_FAILED -> R.string.cluster_garage_failed
     ClusterToken.GARAGE_UNCERTAIN -> R.string.cluster_garage_uncertain
     ClusterToken.GARAGE_OPEN -> R.string.cluster_garage_open
+    ClusterToken.CRASH_DETECTED -> R.string.cluster_crash_detected
     ClusterToken.CRASH_CANCEL -> R.string.cluster_crash_cancel
     ClusterToken.CRASH_SENDING -> R.string.cluster_crash_sending
     ClusterToken.CRASH_SENT -> R.string.cluster_crash_sent

@@ -52,7 +52,8 @@ class ReadyClusterText(
     companion object {
         /** The words kept ready, and what is said without a translation. */
         internal val IN_ENGLISH: Map<ClusterToken, String> = mapOf(
-            ClusterToken.CRASH_CANCEL to "Crash? Cancel",
+            ClusterToken.CRASH_DETECTED to "Crash detected",
+            ClusterToken.CRASH_CANCEL to "Cancel?",
             ClusterToken.CRASH_SENDING to "Sending SOS",
             ClusterToken.CRASH_SENT to "SOS Sent",
             ClusterToken.CRASH_FAILED to "SOS Failed",

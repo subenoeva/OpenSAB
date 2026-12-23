@@ -32,20 +32,28 @@ class CrashCountdownPageTextTest {
 
     /** Whatever the alert is doing, with the token of each of its words. */
     private val states = mapOf(
-        CrashAlertState.Countdown(12, isSimulation = false) to listOf("SOS", ClusterToken.CRASH_CANCEL, "12s"),
+        CrashAlertState.Countdown(12, isSimulation = false) to listOf("SOS", ClusterToken.CRASH_DETECTED, ClusterToken.CRASH_CANCEL to " 12 s"),
         CrashAlertState.SosSending to listOf("SOS", ClusterToken.CRASH_SENDING, ""),
         CrashAlertState.SosSent(isSimulation = false) to listOf("SOS", ClusterToken.CRASH_SENT, "OK"),
         CrashAlertState.SosSent(isSimulation = true) to listOf("SOS", ClusterToken.CRASH_SENT, ClusterToken.CRASH_TEST),
         CrashAlertState.SosFailed to listOf("SOS", ClusterToken.CRASH_FAILED, ""),
         CrashAlertState.SosRetryPending to listOf("SOS", ClusterToken.CRASH_FAILED, ClusterToken.CRASH_RETRYING),
         CrashAlertState.SosUnconfirmed to listOf("SOS", ClusterToken.CRASH_UNCONFIRMED, ""),
-        CrashAlertState.Idle to listOf("SOS", ClusterToken.CRASH_CANCEL, ""),
+        CrashAlertState.Idle to listOf("SOS", ClusterToken.CRASH_DETECTED, ""),
     )
+
+    private fun List<Any>.written(say: (ClusterToken) -> String) = map {
+        when (it) {
+            is ClusterToken -> say(it)
+            is Pair<*, *> -> say(it.first as ClusterToken) + it.second
+            else -> it
+        }
+    }
 
     @Test
     fun `every word of the alert comes from the language of the rider`() {
         for ((state, expected) in states) {
-            val written = expected.map { if (it is ClusterToken) "[$it]" else it }
+            val written = expected.written { "[$it]" }
             assertEquals("$state", written, lines({ "[$it]" }, state))
         }
     }
@@ -59,7 +67,7 @@ class CrashCountdownPageTextTest {
             ClusterTextResolver { " " },
         )) {
             for ((state, expected) in states) {
-                val written = expected.map { if (it is ClusterToken) englishClusterText.resolve(it) else it }
+                val written = expected.written(englishClusterText::resolve)
                 assertEquals("$state", written, lines(broken, state))
             }
         }

@@ -17,6 +17,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import javax.inject.Provider
 import javax.inject.Singleton
 
@@ -36,17 +38,17 @@ object CrashAlertVoiceModule {
         sessions: Provider<SabSessions>,
         mirror: Provider<ProjectionMirror>,
         applicationScope: CoroutineScope,
-    ): CrashAlertVoice {
-        val voice = AndroidSpeechSynthesizer(context, cuePlayer::alertVoiceAttributes)
-        return CrashAlertVoice(
-            alert = controller.alert,
-            handlebarHeard = { isHandlebarHeard(sessions.get().state.value, mirror.get().state.value) },
-            words = context::crashAlertText,
-            synthesizer = voice,
-            audioFocus = audioFocus,
-            hushOthers = { pages.get().stop() },
-            rest = voice::release,
-            scope = applicationScope,
-        )
-    }
+    ): CrashAlertVoice = CrashAlertVoice(
+        alert = controller.alert,
+        handlebarHeard = { isHandlebarHeard(sessions.get().state.value, mirror.get().state.value) },
+        words = context::crashAlertText,
+        newEngine = { AndroidSpeechSynthesizer(context, cuePlayer::alertVoiceAttributes) },
+        audioFocus = audioFocus,
+        hushOthers = { pages.get().stop() },
+        scope = applicationScope,
+        engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(ENGINE_THREADS)),
+    )
+
+    /** On top of those of `Dispatchers.IO`, which runs the countdown: a hung engine keeps its thread. */
+    private const val ENGINE_THREADS = 64
 }

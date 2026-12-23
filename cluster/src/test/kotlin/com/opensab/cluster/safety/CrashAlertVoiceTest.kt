@@ -6,18 +6,33 @@ import com.opensab.domain.message.SmsSendResult
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.speech.SpeechSynthesizer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What the rider hears of a crash alert, against the real controller and a voice that takes its time. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,6 +57,7 @@ class CrashAlertVoiceTest {
             if (!speaks()) return false
             delay(latency(text))
             onStart()
+            currentCoroutineContext().ensureActive() // told to stop as it starts: not heard
             val phrase = Heard(test.testScheduler.currentTime, text).also(heard::add)
             try {
                 delay(lasts(text))
@@ -70,12 +86,24 @@ class CrashAlertVoiceTest {
         }
     }
 
+    /** Hands over each state [late] milliseconds after it was published, as a busy phone does. */
+    private class LateFlow(
+        private val real: StateFlow<AlertSnapshot>,
+        private val late: (CrashAlertState) -> Long,
+    ) : StateFlow<AlertSnapshot> by real {
+        override suspend fun collect(collector: FlowCollector<AlertSnapshot>): Nothing = real.collect {
+            delay(late(it.state))
+            collector.emit(it)
+        }
+    }
+
     private class Rig(test: TestScope, val seconds: Int = 15, vararg results: SmsSendResult = arrayOf(SmsSendResult.SENT)) {
         val sender = Sender(*results)
         val voice = Voice(test)
         val focus = RecordingAudioFocus()
         val cues = MockCuePlayer()
         var linked = true
+        var late: (CrashAlertState) -> Long = { 0 }
         var hushed = 0
         var rests = 0
         val controller = CrashAlertController(
@@ -88,14 +116,20 @@ class CrashAlertVoiceTest {
 
         init {
             CrashAlertVoice(
-                alert = controller.alert,
+                alert = LateFlow(controller.alert) { late(it) },
                 handlebarHeard = { linked },
                 words = ::text,
-                synthesizer = voice,
+                newEngine = {
+                    object : CrashVoiceEngine, SpeechSynthesizer by voice {
+                        override fun release() {
+                            rests++
+                        }
+                    }
+                },
                 audioFocus = focus,
                 hushOthers = { hushed++ },
-                rest = { rests++ },
                 scope = test.backgroundScope,
+                engineScope = test.backgroundScope,
             ).start()
             test.runCurrent()
         }
@@ -150,6 +184,128 @@ class CrashAlertVoiceTest {
         rig.controller.startCountdown()
         after(15_000)
         assertEquals(listOf("crash, cancel with any button"), rig.voice.texts)
+    }
+
+    /** What counts is when the second began, and not when somebody here got to know. */
+    @Test
+    fun aSecondThatIsAttendedLateIsNotSaidOnceItIsGone() = runTest {
+        for (tick in listOf(10, 5)) for (late in listOf(300L, 500L, 750L, 950L)) for (latency in listOf(50L, 400L, 599L)) {
+            val rig = Rig(this)
+            rig.voice.latency = { if ("left" in it) latency else 200 }
+            rig.late = { if (it is CrashAlertState.Countdown && it.secondsRemaining == tick) late else 0 }
+            val started = testScheduler.currentTime
+            rig.controller.startCountdown()
+            after(20_000)
+            for (phrase in rig.voice.heard.filter { "left" in it.text }) {
+                val left = started + 15_000 - phrase.at
+                val number = phrase.text.substringBefore(" ").toInt()
+                assertTrue("$number said with $left ms left, $late ms late", left in (number - 1) * 1_000L + 1..number * 1_000L)
+            }
+            assertEquals("Sent", rig.voice.texts.last())
+        }
+    }
+
+    /** An engine that never comes back, not even when it is told to stop. */
+    @Test
+    fun anEngineThatHangsKeepsNeitherTheMusicNorTheConfirmation() = runTest {
+        val rig = Rig(this)
+        rig.voice.speaks = { if (rig.voice.asked == 1) withContext(NonCancellable) { awaitCancellation() } else true }
+        rig.controller.startCountdown()
+        after(500)
+        assertTrue(rig.controller.cancelIfCurrent(rig.controller.alert.value.runId!!))
+        after(10_000)
+        assertEquals(listOf("Cancelled"), rig.voice.texts)
+        assertEquals(emptyList<Any>(), rig.focus.held)
+        assertEquals(0, rig.sender.attempts)
+
+        rig.controller.startCountdown()
+        after(20_000)
+        assertEquals(listOf("Cancelled", "crash, cancel with any button", "10 left", "5 left", "Sent"), rig.voice.texts)
+        assertEquals(1, rig.sender.attempts)
+        assertEquals(emptyList<Any>(), rig.focus.held)
+    }
+
+    /** Every phrase of one alert hangs. The music comes back, and the next alert is heard. */
+    @Test
+    fun anEngineThatHangsForAWholeAlertDoesNotSilenceTheNext() = runTest {
+        val rig = Rig(this)
+        var hangs = true
+        rig.voice.speaks = { if (hangs) withContext(NonCancellable) { awaitCancellation() } else true }
+        rig.controller.startCountdown()
+        after(30_000)
+        assertEquals(1, rig.sender.attempts)
+        assertEquals(emptyList<Any>(), rig.focus.held)
+
+        after(60_000)
+        hangs = false
+        rig.controller.startCountdown()
+        after(1_000)
+        assertEquals(listOf("crash, cancel with any button"), rig.voice.texts)
+    }
+
+    /**
+     * With real threads, because that is how Android hangs: the call to the engine does not return, and
+     * neither do the ones that tell it to stop, to close or to leave the page alone.
+     */
+    @Test
+    fun threadsBlockedInTheEngineHoldNothingElse() {
+        val barrier = CountDownLatch(1)
+        val focus = RecordingAudioFocus()
+        val alert = MutableStateFlow(AlertSnapshot.NONE)
+        val said = CopyOnWriteArrayList<String>()
+        val engines = AtomicInteger()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+        val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(16))
+
+        class Engine(val hung: Boolean) : CrashVoiceEngine {
+            override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit): Boolean {
+                if (!hung) {
+                    onStart()
+                    return said.add(text)
+                }
+                return suspendCancellableCoroutine { waiting ->
+                    waiting.invokeOnCancellation { barrier.await() }
+                    barrier.await()
+                }
+            }
+
+            override fun stop() = Unit
+            override fun release() = if (hung) barrier.await() else Unit
+        }
+
+        fun waitUntil(what: String, condition: () -> Boolean) {
+            val limit = System.nanoTime() + 10_000_000_000
+            while (!condition()) {
+                assertTrue(what, System.nanoTime() < limit)
+                Thread.sleep(10)
+            }
+        }
+
+        try {
+            CrashAlertVoice(
+                alert = alert,
+                handlebarHeard = { true },
+                words = { it.toString() },
+                newEngine = { Engine(hung = engines.getAndIncrement() == 0) },
+                audioFocus = focus,
+                hushOthers = { barrier.await() },
+                scope = scope,
+                engineScope = engineScope,
+            ).start()
+            alert.value = AlertSnapshot(AlertRunId("first"), CrashAlertState.Countdown(15))
+            waitUntil("no engine was asked for") { engines.get() == 1 }
+            Thread.sleep(500) // past the wait for the page, so the engine is hung by now
+            alert.value = AlertSnapshot.NONE
+            waitUntil("the cancellation was not said") { "Cancelled" in said }
+            waitUntil("the music stayed low") { focus.held.isEmpty() }
+
+            alert.value = AlertSnapshot(AlertRunId("second"), CrashAlertState.Countdown(15))
+            waitUntil("the next alert was mute") { said.any { "Started" in it } }
+        } finally {
+            barrier.countDown()
+            scope.cancel()
+            engineScope.cancel()
+        }
     }
 
     /** The last three beeps are left alone. */

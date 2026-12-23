@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.opensab.cluster.safety.CrashVoiceEngine
 import com.opensab.domain.speech.SpeechSynthesizer
 import com.opensab.domain.speech.ttsAvailabilityOf
 import com.opensab.logging.Log
@@ -27,7 +28,7 @@ import kotlin.coroutines.resume
 class AndroidSpeechSynthesizer(
     context: Context,
     private val attributes: () -> AudioAttributes = { GUIDANCE }
-) : SpeechSynthesizer {
+) : CrashVoiceEngine {
 
     private val appContext = context.applicationContext
 
@@ -35,6 +36,9 @@ class AndroidSpeechSynthesizer(
 
     @Volatile
     private var bound: BoundEngine? = null
+
+    @Volatile
+    private var released = false
 
     private val utterances = AtomicLong()
 
@@ -75,10 +79,10 @@ class AndroidSpeechSynthesizer(
         bound?.tts?.stop()
     }
 
-    /** Unbinds the engine. The next [speak] brings it up again. */
-    fun release() {
+    /** Unbinds the engine, also one that is still coming up. */
+    override fun release() {
+        released = true
         bound?.tts?.shutdown()
-        bound = null
     }
 
     /**
@@ -86,7 +90,10 @@ class AndroidSpeechSynthesizer(
      * it across that would queue every later utterance behind the first one.
      */
     private suspend fun engine(): BoundEngine = creation.withLock {
-        bound ?: create().also { bound = it }
+        bound ?: create().also {
+            bound = it
+            if (released) it.tts.shutdown()
+        }
     }
 
     private fun create(): BoundEngine {
@@ -115,6 +122,8 @@ class AndroidSpeechSynthesizer(
                 Log.d("Utterance %s was cancelled, cutting the voice", utteranceId)
                 tts.stop()
             }
+            // Cancelled while the engine was busy with something else: it is too late to say it.
+            if (!continuation.isActive) return@suspendCancellableCoroutine
 
             tts.setAudioAttributes(attributes())
             val queued = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -123,6 +132,8 @@ class AndroidSpeechSynthesizer(
                 Log.w("The engine refused utterance %s", utteranceId)
                 signals.ended(utteranceId, whole = false)
             }
+            // Cancelled meanwhile, so the stop may have gone before there was anything to stop.
+            if (continuation.isCancelled) tts.stop()
         }
     }
 

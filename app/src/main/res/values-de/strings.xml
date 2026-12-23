@@ -1173,9 +1173,17 @@
     <string name="settings_hub_safety_off">Aus</string>
     <string name="settings_hub_safety_no_contact">Nicht geschützt · Kein Notfallkontakt</string>
     <string name="settings_hub_safety_no_sms">Nicht geschützt · SMS nicht erlaubt</string>
+    <string name="settings_hub_safety_no_place">An · Die SMS würde keinen Ort nennen</string>
+    <string name="settings_hub_safety_rough_place">An · Nur ungefährer Ort in der SMS</string>
     <string name="settings_safety_problem_contact">Das Telefon des Notfallkontakts fehlt. Niemand würde benachrichtigt.</string>
     <string name="settings_safety_problem_sms">OpenSAB darf keine SMS senden. Niemand würde benachrichtigt.</string>
     <string name="settings_safety_allow_sms">SMS erlauben</string>
+    <string name="settings_safety_no_place_title">Die SMS würde nicht sagen, wo du bist</string>
+    <string name="settings_safety_rough_place_title">Die SMS würde nur einen ungefähren Ort nennen</string>
+    <string name="settings_safety_location_denied">OpenSAB darf den Standort nicht verwenden. Die SMS würde den Unfallort nicht enthalten.</string>
+    <string name="settings_safety_location_off">Der Standort des Handys ist ausgeschaltet. Die SMS würde den Unfallort nicht enthalten.</string>
+    <string name="settings_safety_location_approximate">Mit dem ungefähren Standort kann der Punkt mehr als einen Kilometer vom Unfallort entfernt sein.</string>
+    <string name="settings_safety_turn_on_location">Standort einschalten</string>
     <string name="settings_safety_test_no_contact">Test nicht gestartet: Trag zuerst das Telefon des Notfallkontakts ein.</string>
     <string name="settings_safety_test_no_sms">Test nicht gestartet: Erlaube OpenSAB zuerst, SMS zu senden.</string>
     <string name="settings_safety_cancel_retry">SMS fehlgeschlagen. Nicht mehr versuchen</string>

@@ -27,12 +27,20 @@ import androidx.lifecycle.compose.LifecycleEventEffect
  * (the only way to tell a final denial from never having asked) and whether the one-time notice
  * after an update was shown.
  */
-class PreciseLocationMemory(context: Context) {
+class PreciseLocationMemory(private val context: Context) {
     private val preferences = context.getSharedPreferences("ride_location_prompt", Context.MODE_PRIVATE)
 
-    var asked: Boolean
-        get() = preferences.getBoolean(ASKED, false)
-        set(value) = preferences.edit { putBoolean(ASKED, value) }
+    val asked: Boolean get() = preferences.getBoolean(ASKED, false)
+
+    /** Asked with approximate already held, which Android puts as a question of its own. */
+    val upgradeAsked: Boolean get() = preferences.getBoolean(UPGRADE_ASKED, false)
+
+    /** To call right before asking. */
+    fun recordAsk() {
+        val holdsApproximate = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        preferences.edit { putBoolean(if (holdsApproximate) UPGRADE_ASKED else ASKED, true) }
+    }
 
     var noticeShown: Boolean
         get() = preferences.getBoolean(NOTICE_SHOWN, false)
@@ -40,6 +48,7 @@ class PreciseLocationMemory(context: Context) {
 
     private companion object {
         const val ASKED = "asked"
+        const val UPGRADE_ASKED = "upgrade_asked"
         const val NOTICE_SHOWN = "notice_shown"
     }
 }
@@ -62,7 +71,8 @@ fun rememberPreciseLocationPrompt(rideLogOn: Boolean): PreciseLocationPromptStat
         val rationale = context.findActivity()?.let {
             ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION)
         } ?: true
-        return Triple(fine, granted(Manifest.permission.ACCESS_COARSE_LOCATION), PreciseLocationPrompt.blocked(memory.asked, fine, rationale))
+        val coarse = granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+        return Triple(fine, coarse, PreciseLocationPrompt.blocked(memory.asked, memory.upgradeAsked, fine, coarse, rationale))
     }
     var status by remember { mutableStateOf(read()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { status = read() }
@@ -74,7 +84,7 @@ fun rememberPreciseLocationPrompt(rideLogOn: Boolean): PreciseLocationPromptStat
     return PreciseLocationPromptState(need, memory) {
         when (need) {
             PreciseLocationNeed.ASK, PreciseLocationNeed.UPGRADE -> {
-                memory.asked = true
+                memory.recordAsk()
                 dialog.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
             PreciseLocationNeed.OPEN_SETTINGS ->

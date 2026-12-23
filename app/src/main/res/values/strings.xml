@@ -1191,9 +1191,17 @@
     <string name="settings_hub_safety_off">Off</string>
     <string name="settings_hub_safety_no_contact">Not protected · No emergency contact</string>
     <string name="settings_hub_safety_no_sms">Not protected · SMS not allowed</string>
+    <string name="settings_hub_safety_no_place">On · The SMS wouldn\'t say where</string>
+    <string name="settings_hub_safety_rough_place">On · Only a rough location in the SMS</string>
     <string name="settings_safety_problem_contact">There is no emergency phone number. Nobody would be alerted.</string>
     <string name="settings_safety_problem_sms">OpenSAB is not allowed to send SMS. Nobody would be alerted.</string>
     <string name="settings_safety_allow_sms">Allow SMS</string>
+    <string name="settings_safety_no_place_title">The SMS wouldn\'t say where you are</string>
+    <string name="settings_safety_rough_place_title">The SMS would only give a rough location</string>
+    <string name="settings_safety_location_denied">OpenSAB has no location permission. The SMS would not include the place of the crash.</string>
+    <string name="settings_safety_location_off">The phone\'s location is off. The SMS would not include the place of the crash.</string>
+    <string name="settings_safety_location_approximate">With approximate location, the point can be more than a kilometre away from the crash.</string>
+    <string name="settings_safety_turn_on_location">Turn on location</string>
     <string name="settings_safety_test_no_contact">Test not started: add an emergency phone number first.</string>
     <string name="settings_safety_test_no_sms">Test not started: allow OpenSAB to send SMS first.</string>
     <string name="settings_safety_cancel_retry">The SMS failed. Stop trying</string>

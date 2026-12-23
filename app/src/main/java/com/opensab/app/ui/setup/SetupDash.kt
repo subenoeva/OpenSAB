@@ -1,5 +1,7 @@
-package com.opensab.app.debug.setup
+package com.opensab.app.ui.setup
 
+import androidx.annotation.StringRes
+import com.opensab.app.R
 import com.opensab.app.ui.common.DpadDirection
 import com.opensab.app.ui.common.DpadGesture
 import com.opensab.cluster.PageProvider
@@ -9,6 +11,8 @@ import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.music.MusicPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
+import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.cluster.weather.WeatherPageProvider
@@ -29,9 +33,7 @@ import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WeatherConditionType
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WmoCaption
-import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.ActiveIndicator
-import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -47,7 +49,7 @@ internal enum class Interruption { MESSAGE, CALL }
  */
 internal data class DashScene(
     val page: DashPage,
-    val caption: String,
+    @param:StringRes val caption: Int,
     val indicators: Set<ActiveIndicator> = Playing,
     val key: DpadDirection? = null,
     val gesture: DpadGesture = DpadGesture.TAP,
@@ -59,78 +61,77 @@ private val Playing = setOf(ActiveIndicator.MUSIC)
 
 /** The dash with what is chosen in the step in view, or null on the summary. */
 internal fun SetupState.scene(interruption: Interruption): DashScene? = when (step) {
-    null -> DashScene(DashPage.MENU, "Arriba y abajo recorren el menú, derecha abre", key = DpadDirection.RIGHT).takeUnless { isSummary }
+    null -> DashScene(DashPage.MENU, R.string.setup_scene_menu, key = DpadDirection.RIGHT).takeUnless { isSummary }
     SetupStep.CONNECTION ->
         if (isGranted(SetupAsk.BLUETOOTH)) {
-            DashScene(
-                DashPage.MENU,
-                "Mantén derecha unos segundos y el cuadro pasa a OpenSAB",
-                key = DpadDirection.RIGHT,
-                gesture = DpadGesture.HOLD,
-            )
+            DashScene(DashPage.MENU, R.string.setup_scene_connected, key = DpadDirection.RIGHT, gesture = DpadGesture.HOLD)
         } else {
-            DashScene(DashPage.MENU, "Aquí saldrá OpenSAB cuando permitas el Bluetooth", isReachable = false)
+            DashScene(DashPage.MENU, R.string.setup_scene_unreachable, isReachable = false)
         }
     SetupStep.PHONE -> DashScene(
         DashPage.MENU,
-        if (draft.keepScreenOnWhileRiding) "En marcha, la pantalla del móvil sigue encendida" else "En marcha, la pantalla del móvil se apaga sola",
+        if (draft.keepScreenOnWhileRiding) R.string.setup_scene_screen_on else R.string.setup_scene_screen_off,
         spoken = SpeechRequest(SpeechToken.ROOT_MUSIC_PLAYING, SpeechArg.Text(SONG.title)),
     )
     SetupStep.MUSIC -> when {
-        isRefused(SetupAsk.MUSIC_ACCESS) -> DashScene(DashPage.MUSIC_UNKNOWN, "Sin leer notificaciones no se sabe qué suena", emptySet())
-        draft.startsMusic -> DashScene(DashPage.MUSIC, "Izquierda pausa, derecha pasa de canción", key = DpadDirection.LEFT)
-        else -> DashScene(DashPage.MUSIC_PAUSED, "Izquierda la pone en marcha", emptySet(), DpadDirection.LEFT)
+        isRefused(SetupAsk.MUSIC_ACCESS) -> DashScene(DashPage.MUSIC_UNKNOWN, R.string.setup_scene_music_unknown, emptySet())
+        draft.startsMusic -> DashScene(DashPage.MUSIC, R.string.setup_scene_music, key = DpadDirection.LEFT)
+        else -> DashScene(DashPage.MUSIC_PAUSED, R.string.setup_scene_music_paused, emptySet(), DpadDirection.LEFT)
     }
-    SetupStep.NAVIGATION -> DashScene(DashPage.ROUTE, "La próxima maniobra", setOf(ActiveIndicator.NAVIGATION))
+    SetupStep.NAVIGATION -> when {
+        !draft.interceptGpsNotifications -> DashScene(DashPage.MUSIC, R.string.setup_scene_undisturbed)
+        isRefused(SetupAsk.MUSIC_ACCESS) -> DashScene(DashPage.MUSIC_UNKNOWN, R.string.setup_scene_turns_unknown, emptySet())
+        else -> DashScene(DashPage.ROUTE, R.string.setup_scene_turn, setOf(ActiveIndicator.NAVIGATION))
+    }
     SetupStep.CALLS -> interrupted(interruption)
-    SetupStep.RIDES ->
-        if (isRefused(SetupAsk.RIDES)) DashScene(DashPage.WEATHER_EMPTY, "Sin ubicación no hay previsión")
-        else DashScene(DashPage.WEATHER, "El tiempo de donde estás")
+    SetupStep.RIDES -> when {
+        !isRefused(SetupAsk.RIDES) || hasForecast -> DashScene(DashPage.WEATHER, R.string.setup_scene_weather)
+        else -> DashScene(DashPage.WEATHER_EMPTY, R.string.setup_scene_weather_empty)
+    }
     SetupStep.CRASH ->
-        if (draft.safety.enabled) DashScene(DashPage.COUNTDOWN, "Cualquier botón del manillar la para", key = DpadDirection.LEFT)
-        else DashScene(DashPage.MUSIC, "Apagada, el cuadro sigue a lo suyo")
+        if (draft.safety.enabled) DashScene(DashPage.COUNTDOWN, R.string.setup_scene_countdown, key = DpadDirection.LEFT)
+        else DashScene(DashPage.MUSIC, R.string.setup_scene_undisturbed)
 }
 
 /** What is not let through leaves the dash on what it had, with its icon lit. */
 private fun SetupState.interrupted(by: Interruption): DashScene {
     // Without the notifications there is nothing to interrupt with, nor a song to show.
-    if (isRefused(SetupAsk.CALLS_ACCESS)) return DashScene(DashPage.MUSIC_UNKNOWN, "Sin leer notificaciones no llega nada de esto", emptySet())
+    if (isRefused(SetupAsk.CALLS_ACCESS)) return DashScene(DashPage.MUSIC_UNKNOWN, R.string.setup_scene_nothing_arrives, emptySet())
     return when (by) {
-        Interruption.CALL -> when (draft.inboundCallMode) {
-            InboundCallMode.ALERT -> DashScene(
-                DashPage.CALL,
-                "Derecha contesta, izquierda rechaza",
-                setOf(ActiveIndicator.PHONE),
-                DpadDirection.RIGHT,
-            )
-            InboundCallMode.IGNORE -> DashScene(DashPage.MUSIC, "La llamada solo enciende su icono", Playing + ActiveIndicator.PHONE)
+        Interruption.CALL -> when {
+            draft.inboundCallMode == InboundCallMode.IGNORE ->
+                DashScene(DashPage.MUSIC, R.string.setup_scene_call_ignored, Playing + ActiveIndicator.PHONE)
+            isRefused(SetupAsk.ANSWERING) && isAnsweringBlocked ->
+                DashScene(DashPage.CALL, R.string.setup_scene_call_on_phone, setOf(ActiveIndicator.PHONE), DpadDirection.LEFT)
+            else -> DashScene(DashPage.CALL, R.string.setup_scene_call, setOf(ActiveIndicator.PHONE), DpadDirection.RIGHT)
         }
-        Interruption.MESSAGE -> when (draft.inboundMessageMode) {
-            InboundMessageMode.PROMPT -> DashScene(
-                DashPage.MESSAGE_ASKED,
-                "Derecha lo lee, izquierda lo deja",
-                Playing + ActiveIndicator.MESSAGE,
-                DpadDirection.RIGHT,
-            )
-            InboundMessageMode.READ_DIRECTLY -> DashScene(
-                DashPage.MESSAGE_READ,
-                "Derecha contesta, izquierda lo cierra",
-                Playing + ActiveIndicator.MESSAGE,
-                DpadDirection.RIGHT,
-            )
-            InboundMessageMode.IGNORE -> DashScene(DashPage.MUSIC, "El mensaje solo enciende su icono", Playing + ActiveIndicator.MESSAGE)
+        Interruption.MESSAGE -> {
+            val indicators = Playing + ActiveIndicator.MESSAGE
+            when (draft.inboundMessageMode) {
+                InboundMessageMode.PROMPT -> DashScene(DashPage.MESSAGE_ASKED, R.string.setup_scene_message_asked, indicators, DpadDirection.RIGHT)
+                InboundMessageMode.READ_DIRECTLY -> DashScene(DashPage.MESSAGE_READ, R.string.setup_scene_message_read, indicators, DpadDirection.RIGHT)
+                InboundMessageMode.IGNORE -> DashScene(DashPage.MUSIC, R.string.setup_scene_message_ignored, indicators)
+            }
         }
     }
 }
 
-internal const val PERSON = "Marta"
+/** What the sample pages say, in the language of the rider. */
+internal class DashSamples(val message: String, val turn: String, val street: String)
+
+private const val PERSON = "Marta"
 private const val APP = "WhatsApp"
-private const val TEXT = "¿Paramos a repostar?"
 private val SONG = TrackMetadata("Thunderstruck", "AC/DC")
 
 /** The frame the motorcycle would receive for [page]. */
-internal fun frameOf(page: DashPage, countdownSeconds: Int, copy: ClusterTextResolver, captions: WeatherCaptionResolver): ProjectionFrame {
-    val message = MutableStateFlow(MessageInfo(PERSON, TEXT, APP))
+internal fun frameOf(
+    page: DashPage,
+    countdownSeconds: Int,
+    samples: DashSamples,
+    copy: ClusterTextResolver,
+    captions: WeatherCaptionResolver,
+): ProjectionFrame {
+    val message = MutableStateFlow(MessageInfo(PERSON, samples.message, APP))
     fun music(status: PlaybackStatus, song: TrackMetadata = SONG) =
         MusicPageProvider(MutableStateFlow(MusicState(song, status)), copy, MutableStateFlow(true), MutableStateFlow(null), null)
     fun weather(info: WeatherInfo?) = WeatherPageProvider(MutableStateFlow(info), copy, captions, null, null)
@@ -151,43 +152,14 @@ internal fun frameOf(page: DashPage, countdownSeconds: Int, copy: ClusterTextRes
         DashPage.MUSIC_PAUSED -> music(PlaybackStatus.PAUSED)
         DashPage.MUSIC_UNKNOWN -> music(PlaybackStatus.NONE, TrackMetadata())
         DashPage.ROUTE -> NavigationPageProvider(
-            MutableStateFlow(NavInstruction("Gira a la derecha", "Calle Mayor", "300 m", ManeuverType.TURN_RIGHT)), copy, null, null,
+            MutableStateFlow(NavInstruction(samples.turn, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null,
         )
         DashPage.MESSAGE_ASKED -> MessagePromptPageProvider(message, copy, null, null) { error("the preview opens nothing") }
         DashPage.MESSAGE_READ -> MessagePageProvider(message, copy, null, MutableStateFlow(true), null)
         DashPage.CALL -> CallPageProvider(MutableStateFlow(CallInfo(PERSON, "", CallStatus.RINGING)), copy, null, null)
         DashPage.WEATHER -> weather(WeatherInfo("Santiago", 14, caption = WmoCaption.RAIN, type = WeatherConditionType.RAIN))
         DashPage.WEATHER_EMPTY -> weather(null)
-        DashPage.COUNTDOWN -> return countdownFrame(countdownSeconds)
+        DashPage.COUNTDOWN -> return CrashCountdownPageProvider.frameOf(0, CrashAlertState.Countdown(countdownSeconds), copy)
     }
     return provider.render(requestId = 0)
 }
-
-/**
- * The page of a crash needs a live alert behind it, so this one is a copy; a test holds it to the original.
- * Its words are the ones the motorcycle gets today, which are English in every language.
- */
-private fun countdownFrame(seconds: Int) = ProjectionFrame.LiveScreen(
-    requestId = 0,
-    headerBgColorId = ColorId.NEGATIVE,
-    headerText = "SOS",
-    headerTextColorId = ColorId.PURE_WHITE,
-    bodyBgColorId = ColorId.NEGATIVE,
-    leftActionIconId = IconId.LIVE_ARROW_LEFT,
-    leftActionIconTintColorId = ColorId.PURE_BLACK,
-    leftActionContentIconId = IconId.LIVE_CANCEL_ONE_BUTTON,
-    leftActionContentIconTintColorId = ColorId.PURE_WHITE,
-    leftActionBgColorId = ColorId.GREY_DARK,
-    rightActionIconId = IconId.IC_NONE,
-    rightActionIconTintColorId = null,
-    rightActionContentIconId = null,
-    rightActionContentIconTintColorId = null,
-    rightActionBgColorId = null,
-    contentBgColorId = ColorId.GREY_DARK,
-    contentIconId = IconId.IC_NONE,
-    contentIconTintColorId = null,
-    contentTextLine1 = "Crash? Cancel",
-    contentTextColorIdLine1 = ColorId.PURE_WHITE,
-    contentTextLine2 = "${seconds}s",
-    contentTextColorIdLine2 = ColorId.PURE_WHITE,
-)

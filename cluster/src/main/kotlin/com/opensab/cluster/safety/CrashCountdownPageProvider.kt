@@ -11,6 +11,7 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.sab.protocol.assignment.ColorId
@@ -42,44 +43,7 @@ class CrashCountdownPageProvider(
 
     override fun render(requestId: Int): ProjectionFrame.LiveScreen = frameOf(requestId, controller.alert.value.state)
 
-    internal fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {
-        val sending = current is CrashAlertState.SosSending
-        val (line1, line2) = when (current) {
-            is CrashAlertState.Countdown -> copy.resolve(ClusterToken.CRASH_CANCEL) to "${current.secondsRemaining} s"
-            CrashAlertState.SosSending -> copy.resolve(ClusterToken.CRASH_SENDING) to ""
-            is CrashAlertState.SosSent -> copy.resolve(ClusterToken.CRASH_SENT) to if (current.isSimulation) copy.resolve(ClusterToken.CRASH_TEST) else "OK"
-            CrashAlertState.SosFailed -> copy.resolve(ClusterToken.CRASH_FAILED) to ""
-            CrashAlertState.SosRetryPending -> copy.resolve(ClusterToken.CRASH_FAILED) to copy.resolve(ClusterToken.CRASH_RETRYING)
-            CrashAlertState.SosUnconfirmed -> copy.resolve(ClusterToken.CRASH_UNCONFIRMED) to ""
-            CrashAlertState.Idle -> copy.resolve(ClusterToken.CRASH_CANCEL) to ""
-        }
-        val counting = current is CrashAlertState.Countdown || current is CrashAlertState.Idle
-
-        return ProjectionFrame.LiveScreen(
-            requestId = requestId,
-            headerBgColorId = ColorId.NEGATIVE,
-            headerText = if (counting) copy.resolve(ClusterToken.CRASH_TITLE) else "SOS",
-            headerTextColorId = ColorId.PURE_WHITE,
-            bodyBgColorId = ColorId.NEGATIVE,
-            leftActionIconId = if (sending) IconId.IC_NONE else IconId.LIVE_ARROW_LEFT,
-            leftActionIconTintColorId = if (sending) null else ColorId.PURE_BLACK,
-            leftActionContentIconId = if (sending) null else IconId.LIVE_CANCEL_ONE_BUTTON,
-            leftActionContentIconTintColorId = if (sending) null else ColorId.PURE_WHITE,
-            leftActionBgColorId = if (sending) null else ColorId.GREY_DARK,
-            rightActionIconId = IconId.IC_NONE,
-            rightActionIconTintColorId = null,
-            rightActionContentIconId = null,
-            rightActionContentIconTintColorId = null,
-            rightActionBgColorId = null,
-            contentBgColorId = ColorId.GREY_DARK,
-            contentIconId = IconId.IC_NONE,
-            contentIconTintColorId = null,
-            contentTextLine1 = line1,
-            contentTextColorIdLine1 = ColorId.PURE_WHITE,
-            contentTextLine2 = line2,
-            contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.PURE_WHITE else null,
-        )
-    }
+    internal fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen = frameOf(requestId, current, copy)
 
     override fun mirror(): MirrorPage {
         val shown = controller.alert.value
@@ -109,4 +73,46 @@ class CrashCountdownPageProvider(
      * a [functionId] alone cannot tell which alert it was pressed on.
      */
     override fun onInput(functionId: FunctionId): NavigationAction = NavigationAction.None
+
+    companion object {
+        /** The page for [current], also for whoever shows what it will look like. */
+        fun frameOf(requestId: Int, current: CrashAlertState, copy: ClusterTextResolver): ProjectionFrame.LiveScreen {
+            val sending = current is CrashAlertState.SosSending
+            val (line1, line2) = when (current) {
+                is CrashAlertState.Countdown -> copy.resolve(ClusterToken.CRASH_CANCEL) to "${current.secondsRemaining} s"
+                CrashAlertState.SosSending -> copy.resolve(ClusterToken.CRASH_SENDING) to ""
+                is CrashAlertState.SosSent -> copy.resolve(ClusterToken.CRASH_SENT) to if (current.isSimulation) copy.resolve(ClusterToken.CRASH_TEST) else "OK"
+                CrashAlertState.SosFailed -> copy.resolve(ClusterToken.CRASH_FAILED) to ""
+                CrashAlertState.SosRetryPending -> copy.resolve(ClusterToken.CRASH_FAILED) to copy.resolve(ClusterToken.CRASH_RETRYING)
+                CrashAlertState.SosUnconfirmed -> copy.resolve(ClusterToken.CRASH_UNCONFIRMED) to ""
+                CrashAlertState.Idle -> copy.resolve(ClusterToken.CRASH_CANCEL) to ""
+            }
+            val counting = current is CrashAlertState.Countdown || current is CrashAlertState.Idle
+
+            return ProjectionFrame.LiveScreen(
+                requestId = requestId,
+                headerBgColorId = ColorId.NEGATIVE,
+                headerText = if (counting) copy.resolve(ClusterToken.CRASH_TITLE) else "SOS",
+                headerTextColorId = ColorId.PURE_WHITE,
+                bodyBgColorId = ColorId.NEGATIVE,
+                leftActionIconId = if (sending) IconId.IC_NONE else IconId.LIVE_ARROW_LEFT,
+                leftActionIconTintColorId = if (sending) null else ColorId.PURE_BLACK,
+                leftActionContentIconId = if (sending) null else IconId.LIVE_CANCEL_ONE_BUTTON,
+                leftActionContentIconTintColorId = if (sending) null else ColorId.PURE_WHITE,
+                leftActionBgColorId = if (sending) null else ColorId.GREY_DARK,
+                rightActionIconId = IconId.IC_NONE,
+                rightActionIconTintColorId = null,
+                rightActionContentIconId = null,
+                rightActionContentIconTintColorId = null,
+                rightActionBgColorId = null,
+                contentBgColorId = ColorId.GREY_DARK,
+                contentIconId = IconId.IC_NONE,
+                contentIconTintColorId = null,
+                contentTextLine1 = line1,
+                contentTextColorIdLine1 = ColorId.PURE_WHITE,
+                contentTextLine2 = line2,
+                contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.PURE_WHITE else null,
+            )
+        }
+    }
 }

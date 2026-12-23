@@ -1,4 +1,4 @@
-package com.opensab.app.debug.setup
+package com.opensab.app.ui.setup
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.opensab.app.R
 import com.opensab.app.ui.common.signalGreen
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.settings.SelectionDialog
@@ -67,7 +70,7 @@ import com.opensab.app.ui.settings.SettingsSwitchItem
 import com.opensab.app.ui.settings.SettingsValueSelectorItem
 import com.opensab.app.ui.settings.appNameFor
 import com.opensab.domain.music.MediaAppInfo
-import com.opensab.domain.nav.NavigationApp
+import com.opensab.domain.nav.NavigationReaders
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
@@ -75,24 +78,8 @@ import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.VoiceVerbosity
 
-/** What the person can do in the assistant; the host decides what each one does. */
-internal class SetupActions(
-    val onEdit: ((AppSettings) -> AppSettings) -> Unit,
-    val onProfile: (RidingProfile) -> Unit,
-    val onVoice: (VoiceVerbosity) -> Unit,
-    val onNext: () -> Unit,
-    val onBack: () -> Unit,
-    val onOpen: (SetupStep) -> Unit,
-    val onAsk: (SetupAsk) -> Unit,
-    /** Put aside until later, where it was. */
-    val onPause: () -> Unit,
-    /** Done with it, to the end or without starting. */
-    val onDone: () -> Unit,
-    val onAllPermissions: () -> Unit,
-)
-
 @Composable
-internal fun SetupScreen(state: SetupState, isUpdate: Boolean, players: List<MediaAppInfo>, actions: SetupActions) {
+internal fun SetupScreen(state: SetupState, players: List<MediaAppInfo>, onIntent: (SetupUiIntent) -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val isWide = with(density) { window.width.toDp() >= 600.dp } && window.width > window.height
@@ -114,25 +101,24 @@ internal fun SetupScreen(state: SetupState, isUpdate: Boolean, players: List<Med
     }
     val heading: @Composable () -> Unit = {
         when {
-            step != null -> Heading(step.question, step.explanation)
+            step != null -> Heading(stringResource(step.question), step.explanation?.let { stringResource(it) })
             state.isSummary -> SummaryHeading(state)
             else -> Heading(
-                if (isUpdate) "Así llega hoy tu móvil al cuadro" else "Tu móvil en el cuadro, a mano desde el manillar",
-                if (isUpdate) "Repasa lo que más se nota en marcha. Lo que no toques se queda como lo tienes."
-                else "Elige qué te llega en marcha. Todo se cambia luego en Ajustes.",
+                stringResource(if (state.isReview) R.string.setup_review_title else R.string.setup_welcome_title),
+                stringResource(if (state.isReview) R.string.setup_review_text else R.string.setup_welcome_text),
                 MaterialTheme.typography.headlineMedium,
             )
         }
     }
     val body: @Composable ColumnScope.() -> Unit = {
         when {
-            step != null -> StepContent(step, scene, state, players, actions) { interruption = it }
-            state.isSummary -> Summary(state, players, actions)
+            step != null -> StepContent(step, scene, state, players, onIntent) { interruption = it }
+            state.isSummary -> Summary(state, players, onIntent)
         }
     }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        if (state.page > 0) TopLine(state, actions)
+        if (state.page > 0) TopLine(state, onIntent)
         // Keyed by page: each one starts at its top.
         key(state.page) {
             when {
@@ -144,7 +130,7 @@ internal fun SetupScreen(state: SetupState, isUpdate: Boolean, players: List<Med
                             heading()
                             body()
                         }
-                        Footer(state, actions)
+                        Footer(state, onIntent)
                     }
                 }
                 state.page == 0 -> Scrolling(Modifier.weight(1f).padding(horizontal = 24.dp), 32) {
@@ -161,7 +147,7 @@ internal fun SetupScreen(state: SetupState, isUpdate: Boolean, players: List<Med
                 }
             }
         }
-        if (!isSplit) Footer(state, actions, Modifier.padding(horizontal = 24.dp))
+        if (!isSplit) Footer(state, onIntent, Modifier.padding(horizontal = 24.dp))
     }
 }
 
@@ -178,16 +164,17 @@ private fun Scrolling(modifier: Modifier, gap: Int? = null, content: @Composable
 }
 
 @Composable
-private fun TopLine(state: SetupState, actions: SetupActions) {
+private fun TopLine(state: SetupState, onIntent: (SetupUiIntent) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") }
+        IconButton(onClick = { onIntent(SetupUiIntent.Back(state.page)) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back)) }
         Text(
-            text = if (state.isSummary) "Resumen" else "Paso ${state.page} de ${state.steps.size}",
+            text = if (state.isSummary) stringResource(R.string.setup_summary)
+            else stringResource(R.string.setup_step, state.page, state.steps.size),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        if (!state.isSummary) TextButton(onClick = actions.onPause, Modifier.heightIn(min = 48.dp)) { Text("Seguir luego") }
+        if (!state.isSummary) TextButton(onClick = { onIntent(SetupUiIntent.Pause) }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.setup_later)) }
     }
     LinearProgressIndicator(
         progress = { state.page.toFloat() / (state.steps.size + 1) },
@@ -207,15 +194,15 @@ private fun Heading(title: String, text: String?, style: TextStyle = MaterialThe
 
 /** One thing to press on every page, and it always goes on. */
 @Composable
-private fun Footer(state: SetupState, actions: SetupActions, modifier: Modifier = Modifier) {
+private fun Footer(state: SetupState, onIntent: (SetupUiIntent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
         val next = when {
-            state.page == 0 -> "Empezar"
-            state.isSummary -> "Terminar"
-            else -> "Siguiente"
+            state.page == 0 -> R.string.setup_start
+            state.isSummary -> R.string.setup_finish
+            else -> R.string.setup_next
         }
-        Button(if (state.isSummary) actions.onDone else actions.onNext, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(next) }
-        if (state.page == 0) TextButton(actions.onDone, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ahora no") }
+        Button({ onIntent(if (state.isSummary) SetupUiIntent.Finish else SetupUiIntent.Next(state.page)) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(next)) }
+        if (state.page == 0) TextButton({ onIntent(SetupUiIntent.Finish) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.setup_not_now)) }
     }
 }
 
@@ -225,30 +212,30 @@ private fun ColumnScope.StepContent(
     scene: DashScene?,
     state: SetupState,
     players: List<MediaAppInfo>,
-    actions: SetupActions,
+    onIntent: (SetupUiIntent) -> Unit,
     onInterruption: (Interruption) -> Unit,
 ) {
     when (step) {
         SetupStep.CONNECTION, SetupStep.RIDES -> Unit
         SetupStep.PHONE -> {
-            PhoneChoice(state, actions)
-            VoiceChoice(state.draft, actions)
+            PhoneChoice(state, onIntent)
+            VoiceChoice(state.draft, onIntent)
         }
-        SetupStep.MUSIC -> MusicChoice(state.draft, players, actions)
-        SetupStep.NAVIGATION -> NavigationChoice()
-        SetupStep.CALLS -> CallsChoice(state.draft, actions, onInterruption)
-        SetupStep.CRASH -> CrashChoice(state, actions)
+        SetupStep.MUSIC -> MusicChoice(state.draft, players, onIntent)
+        SetupStep.NAVIGATION -> NavigationChoice(state.draft, onIntent)
+        SetupStep.CALLS -> CallsChoice(state.draft, onIntent, onInterruption)
+        SetupStep.CRASH -> CrashChoice(state, onIntent)
     }
     scene?.spoken?.let { SpokenLine(it, state.draft.voiceVerbosity) }
     if (step == SetupStep.PHONE && !state.isVoiceChosen && RidingProfilePolicy.keepsSilence(state.saved, state.draft.ridingProfile)) {
-        Text("Tenías la voz apagada, y así sigue", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.setup_voice_kept), style = MaterialTheme.typography.bodyMedium)
     }
     val asks = state.asks(step)
     if (asks.isEmpty()) return
     Column {
         for (ask in asks) {
             Hairline()
-            Ask(ask, state, actions)
+            Ask(ask, state, onIntent)
         }
     }
 }
@@ -257,27 +244,28 @@ private fun ColumnScope.StepContent(
 private fun Hairline() = HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
 
 @Composable
-private fun PhoneChoice(state: SetupState, actions: SetupActions) {
+private fun PhoneChoice(state: SetupState, onIntent: (SetupUiIntent) -> Unit) {
     Column(Modifier.selectableGroup()) {
         for (profile in RidingProfile.entries) {
             val isSelected = state.draft.ridingProfile == profile
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .selectable(isSelected, role = Role.RadioButton) { actions.onProfile(profile) }
+                    .selectable(isSelected, role = Role.RadioButton) { onIntent(SetupUiIntent.ChooseProfile(profile)) }
                     .heightIn(min = 64.dp)
                     .padding(vertical = 8.dp),
                 Arrangement.spacedBy(16.dp),
                 Alignment.CenterVertically,
             ) {
                 RadioButton(isSelected, onClick = null)
-                Words(profile.title, if (profile == RidingProfile.MOUNT) "A la vista, en el manillar" else "Guardado, te guías por el cuadro y la voz", Modifier.weight(1f))
+                Words(stringResource(profile.title), stringResource(profile.text), Modifier.weight(1f))
             }
         }
     }
 }
 
-private val RidingProfile.title: String get() = if (this == RidingProfile.MOUNT) "En un soporte" else "En el bolsillo"
+private val RidingProfile.title: Int get() = if (this == RidingProfile.MOUNT) R.string.setup_mount else R.string.setup_pocket
+private val RidingProfile.text: Int get() = if (this == RidingProfile.MOUNT) R.string.setup_mount_text else R.string.setup_pocket_text
 
 @Composable
 private fun Words(title: String, text: String, modifier: Modifier = Modifier) {
@@ -288,55 +276,62 @@ private fun Words(title: String, text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MusicChoice(settings: AppSettings, players: List<MediaAppInfo>, actions: SetupActions) {
+private fun MusicChoice(settings: AppSettings, players: List<MediaAppInfo>, onIntent: (SetupUiIntent) -> Unit) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     SettingsValueSelectorItem(
-        title = "Tu app de música",
-        value = players.appNameFor(settings.favoriteMediaPackage) ?: ANY_PLAYER,
-        subtitle = "La que se abre desde el manillar",
+        title = stringResource(R.string.setup_player),
+        value = players.appNameFor(settings.favoriteMediaPackage) ?: stringResource(R.string.setup_any_player),
+        subtitle = stringResource(R.string.setup_player_text),
         onClick = { isChoosing = true },
     )
     SettingsSwitchItem(
-        title = "Que empiece sola",
-        subtitle = if (settings.favoriteMediaPackage == null) "Para eso, elige antes tu app" else "En cuanto el móvil conecta con la moto",
+        title = stringResource(R.string.setup_music_starts),
+        subtitle = stringResource(
+            if (settings.favoriteMediaPackage == null) R.string.setup_music_starts_needs_player else R.string.setup_music_starts_text
+        ),
         checked = settings.autoResumeMusicOnConnect,
-        onCheckedChange = { on -> actions.onEdit { it.copy(autoResumeMusicOnConnect = on) } },
+        onCheckedChange = { on -> onIntent(SetupUiIntent.Edit { it.copy(autoResumeMusicOnConnect = on) }) },
     )
     if (isChoosing) {
         SelectionDialog(
-            title = "Tu app de música",
+            title = stringResource(R.string.setup_player),
             options = listOf(null) + players.map { it.packageName },
             selected = settings.favoriteMediaPackage,
-            optionLabel = { players.appNameFor(it) ?: ANY_PLAYER },
+            optionLabel = { players.appNameFor(it) ?: stringResource(R.string.setup_any_player) },
             onSelect = { app ->
                 isChoosing = false
-                actions.onEdit { it.copy(favoriteMediaPackage = app) }
+                onIntent(SetupUiIntent.Edit { it.copy(favoriteMediaPackage = app) })
             },
             onDismiss = { isChoosing = false },
         )
     }
 }
 
-private const val ANY_PLAYER = "La que esté activa"
-
-/** Waits for a second app that can take a route: there is no setting behind it yet, and today it never shows. */
+/** Any app with a reader works, with nothing to choose between them. */
 @Composable
-private fun NavigationChoice() {
-    for (app in NavigationApp.entries) Text(app.packageName, Modifier.padding(vertical = 12.dp))
+private fun NavigationChoice(settings: AppSettings, onIntent: (SetupUiIntent) -> Unit) {
+    SettingsSwitchItem(
+        title = stringResource(R.string.setup_turns),
+        subtitle = stringResource(R.string.setup_turns_text, NavigationReaders.all.flatMap { it.appNames }.joinToString(", ")),
+        checked = settings.interceptGpsNotifications,
+        onCheckedChange = { on -> onIntent(SetupUiIntent.Edit { it.copy(interceptGpsNotifications = on) }) },
+    )
 }
 
 @Composable
-private fun CallsChoice(settings: AppSettings, actions: SetupActions, onInterruption: (Interruption) -> Unit) {
+private fun CallsChoice(settings: AppSettings, onIntent: (SetupUiIntent) -> Unit, onInterruption: (Interruption) -> Unit) {
     SettingsSegmentedTabSelector(
-        title = "Si te escriben",
-        subtitle = when (settings.inboundMessageMode) {
-            InboundMessageMode.PROMPT -> "Te dice quién es y tú decides"
-            InboundMessageMode.READ_DIRECTLY -> "Sale el texto y lo lee en voz alta"
-            InboundMessageMode.IGNORE -> "Queda en el menú, para cuando quieras"
-        },
+        title = stringResource(R.string.setup_messages),
+        subtitle = stringResource(
+            when (settings.inboundMessageMode) {
+                InboundMessageMode.PROMPT -> R.string.setup_messages_asked_text
+                InboundMessageMode.READ_DIRECTLY -> R.string.setup_messages_read_text
+                InboundMessageMode.IGNORE -> R.string.setup_messages_ignored_text
+            }
+        ),
         options = InboundMessageMode.entries,
         selected = settings.inboundMessageMode,
-        optionLabel = { it.label },
+        optionLabel = { stringResource(it.label) },
         optionIcon = {
             when (it) {
                 InboundMessageMode.PROMPT -> Icons.AutoMirrored.Filled.Chat
@@ -346,62 +341,64 @@ private fun CallsChoice(settings: AppSettings, actions: SetupActions, onInterrup
         },
         onSelect = { mode ->
             onInterruption(Interruption.MESSAGE)
-            actions.onEdit { it.copy(inboundMessageMode = mode) }
+            onIntent(SetupUiIntent.Edit { it.copy(inboundMessageMode = mode) })
         },
     )
     SettingsSegmentedTabSelector(
-        title = "Si te llaman",
-        subtitle = if (settings.inboundCallMode == InboundCallMode.ALERT) "Ves quién es y contestas desde el manillar" else "Queda en el menú mientras suena",
+        title = stringResource(R.string.setup_calls),
+        subtitle = stringResource(
+            if (settings.inboundCallMode == InboundCallMode.ALERT) R.string.setup_calls_shown_text else R.string.setup_calls_ignored_text
+        ),
         options = InboundCallMode.entries,
         selected = settings.inboundCallMode,
-        optionLabel = { it.label },
+        optionLabel = { stringResource(it.label) },
         optionIcon = { if (it == InboundCallMode.ALERT) Icons.Default.Call else Icons.Default.NotificationsOff },
         onSelect = { mode ->
             onInterruption(Interruption.CALL)
-            actions.onEdit { it.copy(inboundCallMode = mode) }
+            onIntent(SetupUiIntent.Edit { it.copy(inboundCallMode = mode) })
         },
     )
 }
 
-private val InboundMessageMode.label: String
+private val InboundMessageMode.label: Int
     get() = when (this) {
-        InboundMessageMode.PROMPT -> "Pregunta"
-        InboundMessageMode.READ_DIRECTLY -> "Lo lee"
-        InboundMessageMode.IGNORE -> "No sale"
+        InboundMessageMode.PROMPT -> R.string.setup_messages_asked
+        InboundMessageMode.READ_DIRECTLY -> R.string.setup_messages_read
+        InboundMessageMode.IGNORE -> R.string.setup_hidden
     }
 
-private val InboundCallMode.label: String get() = if (this == InboundCallMode.ALERT) "Sale" else "No sale"
+private val InboundCallMode.label: Int get() = if (this == InboundCallMode.ALERT) R.string.setup_shown else R.string.setup_hidden
 
-private val VoiceVerbosity.label: String
+private val VoiceVerbosity.label: Int
     get() = when (this) {
-        VoiceVerbosity.NONE -> "Nada"
-        VoiceVerbosity.STANDARD -> "Lo justo"
-        VoiceVerbosity.ADVANCED -> "Con ayuda"
+        VoiceVerbosity.NONE -> R.string.setup_voice_none
+        VoiceVerbosity.STANDARD -> R.string.setup_voice_standard
+        VoiceVerbosity.ADVANCED -> R.string.setup_voice_advanced
     }
 
 @Composable
-private fun CrashChoice(state: SetupState, actions: SetupActions) {
+private fun CrashChoice(state: SetupState, onIntent: (SetupUiIntent) -> Unit) {
     val safety = state.draft.safety
     SettingsSwitchItem(
-        title = "Detectar caídas",
-        subtitle = "Tienes ${safety.normalizedCountdownSeconds()} segundos para parar el aviso",
+        title = stringResource(R.string.setup_crash),
+        subtitle = stringResource(R.string.setup_crash_text, safety.normalizedCountdownSeconds()),
         checked = safety.enabled,
-        onCheckedChange = { on -> actions.onEdit { it.copy(safety = it.safety.copy(enabled = on)) } },
+        onCheckedChange = { on -> onIntent(SetupUiIntent.Edit { it.copy(safety = it.safety.copy(enabled = on)) }) },
     )
     if (!safety.enabled) return
     OutlinedTextField(
         value = safety.emergencyContactName,
-        onValueChange = { name -> actions.onEdit { it.copy(safety = it.safety.copy(emergencyContactName = name)) } },
-        label = { Text("A quién avisar") },
+        onValueChange = { name -> onIntent(SetupUiIntent.Edit { it.copy(safety = it.safety.copy(emergencyContactName = name)) }) },
+        label = { Text(stringResource(R.string.setup_contact_name)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     OutlinedTextField(
         value = safety.emergencyContactPhone,
-        onValueChange = { phone -> actions.onEdit { it.copy(safety = it.safety.copy(emergencyContactPhone = phone)) } },
-        label = { Text("Su teléfono") },
+        onValueChange = { phone -> onIntent(SetupUiIntent.Edit { it.copy(safety = it.safety.copy(emergencyContactPhone = phone)) }) },
+        label = { Text(stringResource(R.string.setup_contact_phone)) },
         supportingText = if (safety.dialablePhone() == null) {
-            { Text("Sin teléfono no se avisa a nadie") }
+            { Text(stringResource(R.string.setup_no_contact)) }
         } else {
             null
         },
@@ -412,17 +409,19 @@ private fun CrashChoice(state: SetupState, actions: SetupActions) {
 }
 
 @Composable
-private fun VoiceChoice(settings: AppSettings, actions: SetupActions) {
+private fun VoiceChoice(settings: AppSettings, onIntent: (SetupUiIntent) -> Unit) {
     SettingsSegmentedTabSelector(
-        title = "Cuánto te habla",
-        subtitle = when (settings.voiceVerbosity) {
-            VoiceVerbosity.NONE -> "Todo se queda en el cuadro"
-            VoiceVerbosity.STANDARD -> "Quién llama, quién escribe y el tiempo"
-            VoiceVerbosity.ADVANCED -> "Y además, qué hace cada botón"
-        },
+        title = stringResource(R.string.setup_voice),
+        subtitle = stringResource(
+            when (settings.voiceVerbosity) {
+                VoiceVerbosity.NONE -> R.string.setup_voice_none_text
+                VoiceVerbosity.STANDARD -> R.string.setup_voice_standard_text
+                VoiceVerbosity.ADVANCED -> R.string.setup_voice_advanced_text
+            }
+        ),
         options = VoiceVerbosity.entries,
         selected = settings.voiceVerbosity,
-        optionLabel = { it.label },
+        optionLabel = { stringResource(it.label) },
         optionIcon = {
             when (it) {
                 VoiceVerbosity.NONE -> Icons.Default.VoiceOverOff
@@ -430,36 +429,36 @@ private fun VoiceChoice(settings: AppSettings, actions: SetupActions) {
                 VoiceVerbosity.ADVANCED -> Icons.Default.SupportAgent
             }
         },
-        onSelect = { mode -> actions.onVoice(mode) },
+        onSelect = { mode -> onIntent(SetupUiIntent.ChooseVoice(mode)) },
     )
 }
 
 /** A permission as a quiet row: what for, and a button that says what it allows. */
 @Composable
-private fun Ask(ask: SetupAsk, state: SetupState, actions: SetupActions) {
+private fun Ask(ask: SetupAsk, state: SetupState, onIntent: (SetupUiIntent) -> Unit) {
     val row = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 8.dp)
     if (state.isGranted(ask)) {
         Row(row, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text(ask.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Default.CheckCircle, contentDescription = "Permitido", Modifier.size(24.dp), MaterialTheme.colorScheme.signalGreen)
+            Text(stringResource(ask.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.setup_allowed), Modifier.size(24.dp), MaterialTheme.colorScheme.signalGreen)
         }
         return
     }
-    val text = if (state.isRefused(ask)) ask.cost else ask.reason
+    val text = stringResource(if (state.isRefused(ask)) state.costOf(ask) else ask.reason)
     val hasLargeText = LocalDensity.current.fontScale > 1.3f
     val button: @Composable () -> Unit = {
         // Its words line up with the edge they are against.
         val padding = if (hasLargeText) PaddingValues(end = 12.dp) else PaddingValues(start = 12.dp)
-        TextButton({ actions.onAsk(ask) }, Modifier.heightIn(min = 48.dp), contentPadding = padding) { Text(ask.action) }
+        TextButton({ onIntent(SetupUiIntent.Ask(ask)) }, Modifier.heightIn(min = 48.dp), contentPadding = padding) { Text(stringResource(ask.action)) }
     }
     if (hasLargeText) {
         Column(row) {
-            Words(ask.title, text)
+            Words(stringResource(ask.title), text)
             button()
         }
     } else {
         Row(row, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Words(ask.title, text, Modifier.weight(1f))
+            Words(stringResource(ask.title), text, Modifier.weight(1f))
             button()
         }
     }
@@ -468,31 +467,31 @@ private fun Ask(ask: SetupAsk, state: SetupState, actions: SetupActions) {
 @Composable
 private fun SummaryHeading(state: SetupState) {
     val missing = state.pending.size + if (state.lacksContact) 1 else 0
-    when (missing) {
-        0 -> Heading("Todo listo para salir", "Toca una línea para cambiarla")
-        1 -> Heading("Falta una cosa", "Sin ella, parte de esto no funciona")
-        else -> Heading("Faltan $missing cosas", "Sin ellas, parte de esto no funciona")
+    if (missing == 0) {
+        Heading(stringResource(R.string.setup_ready), stringResource(R.string.setup_ready_text))
+    } else {
+        Heading(pluralStringResource(R.plurals.setup_missing, missing, missing), stringResource(R.string.setup_missing_text))
     }
 }
 
 @Composable
-private fun ColumnScope.Summary(state: SetupState, players: List<MediaAppInfo>, actions: SetupActions) {
+private fun ColumnScope.Summary(state: SetupState, players: List<MediaAppInfo>, onIntent: (SetupUiIntent) -> Unit) {
     val amber = MaterialTheme.colorScheme.tertiary
     val pending = state.pending
     if (pending.isNotEmpty() || state.lacksContact) {
         Column(Modifier.padding(bottom = 24.dp)) {
-            for (ask in pending.filter { it == SetupAsk.BLUETOOTH }) SummaryRow(Icons.Default.Warning, amber, ask.title, ask.cost) { actions.onOpen(ask.step) }
-            if (state.lacksContact) SummaryRow(Icons.Default.Warning, amber, "Contacto de emergencia", "Sin teléfono no se avisa a nadie") { actions.onOpen(SetupStep.CRASH) }
-            for (ask in pending - SetupAsk.BLUETOOTH) SummaryRow(Icons.Default.Warning, amber, ask.title, ask.cost) { actions.onOpen(ask.step) }
+            for (ask in pending.filter { it == SetupAsk.BLUETOOTH }) SummaryRow(Icons.Default.Warning, amber, stringResource(ask.title), stringResource(state.costOf(ask))) { onIntent(SetupUiIntent.GoTo(ask.step)) }
+            if (state.lacksContact) SummaryRow(Icons.Default.Warning, amber, stringResource(R.string.setup_contact), stringResource(R.string.setup_no_contact)) { onIntent(SetupUiIntent.GoTo(SetupStep.CRASH)) }
+            for (ask in pending - SetupAsk.BLUETOOTH) SummaryRow(Icons.Default.Warning, amber, stringResource(ask.title), stringResource(state.costOf(ask))) { onIntent(SetupUiIntent.GoTo(ask.step)) }
         }
-        Text("Así queda", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(stringResource(R.string.setup_chosen), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
     }
     Column {
         for (step in state.steps - SetupStep.CONNECTION) {
-            SummaryRow(step.icon, MaterialTheme.colorScheme.onSurfaceVariant, step.shortName, step.summary(state, players)) { actions.onOpen(step) }
+            SummaryRow(step.icon, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(step.shortName), step.summary(state, players)) { onIntent(SetupUiIntent.GoTo(step)) }
         }
     }
-    TextButton(onClick = actions.onAllPermissions, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(end = 12.dp)) { Text("Ver todos los permisos") }
+    TextButton(onClick = { onIntent(SetupUiIntent.SeePermissions) }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(end = 12.dp)) { Text(stringResource(R.string.setup_all_permissions)) }
 }
 
 @Composable
@@ -508,30 +507,42 @@ private fun SummaryRow(icon: ImageVector, tint: Color, title: String, text: Stri
     Hairline()
 }
 
+@Composable
 private fun SetupStep.summary(state: SetupState, players: List<MediaAppInfo>): String {
     val settings = state.saved
-    return when (this) {
-        SetupStep.CONNECTION, SetupStep.NAVIGATION -> ""
-        SetupStep.PHONE -> (settings.ridingProfile?.title ?: "Sin elegir") + when (settings.voiceVerbosity) {
-            VoiceVerbosity.NONE -> ", sin voz"
-            VoiceVerbosity.STANDARD -> ", voz con lo justo"
-            VoiceVerbosity.ADVANCED -> ", voz con ayuda"
-        }
-        SetupStep.MUSIC -> (players.appNameFor(settings.favoriteMediaPackage) ?: ANY_PLAYER) +
-            if (settings.startsMusic) ", empieza sola" else ", no empieza sola"
-        SetupStep.CALLS -> {
-            val messages = when (settings.inboundMessageMode) {
-                InboundMessageMode.PROMPT -> "Pregunta antes de leer"
-                InboundMessageMode.READ_DIRECTLY -> "Lee los mensajes"
-                InboundMessageMode.IGNORE -> "Los mensajes no salen"
+    val parts = when (this) {
+        SetupStep.CONNECTION -> emptyList()
+        SetupStep.PHONE -> listOf(
+            settings.ridingProfile?.title ?: R.string.setup_sum_unchosen,
+            when (settings.voiceVerbosity) {
+                VoiceVerbosity.NONE -> R.string.setup_sum_voice_none
+                VoiceVerbosity.STANDARD -> R.string.setup_sum_voice_standard
+                VoiceVerbosity.ADVANCED -> R.string.setup_sum_voice_advanced
+            },
+        )
+        SetupStep.MUSIC -> listOf(if (settings.startsMusic) R.string.setup_sum_music_starts else R.string.setup_sum_music_waits)
+        SetupStep.NAVIGATION -> listOf(if (settings.interceptGpsNotifications) R.string.setup_sum_turns_shown else R.string.setup_sum_turns_hidden)
+        SetupStep.CALLS -> listOf(
+            when (settings.inboundMessageMode) {
+                InboundMessageMode.PROMPT -> R.string.setup_sum_messages_asked
+                InboundMessageMode.READ_DIRECTLY -> R.string.setup_sum_messages_read
+                InboundMessageMode.IGNORE -> R.string.setup_sum_messages_hidden
+            },
+            if (settings.inboundCallMode == InboundCallMode.ALERT) R.string.setup_sum_calls_shown else R.string.setup_sum_calls_hidden,
+        )
+        SetupStep.RIDES -> listOf(
+            when {
+                PermissionId.LOCATION_RIDES !in state.missing -> R.string.setup_sum_rides
+                state.hasForecast -> R.string.setup_sum_rides_rough
+                else -> R.string.setup_sum_rides_none
             }
-            "$messages, ${if (settings.inboundCallMode == InboundCallMode.ALERT) "avisa de llamadas" else "las llamadas no salen"}"
-        }
-        SetupStep.RIDES -> if (PermissionId.LOCATION_RIDES in state.granted) "Diario y previsión" else "Sin ubicación"
+        )
         SetupStep.CRASH -> when {
-            !settings.safety.enabled -> "Apagada"
-            state.sosProblems.isNotEmpty() -> "Encendida, pero no avisaría a nadie"
-            else -> "Avisa a ${settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone }}"
+            !settings.safety.enabled -> listOf(R.string.setup_sum_crash_off)
+            state.sosProblems.isNotEmpty() -> listOf(R.string.setup_sum_crash_unable)
+            else -> return stringResource(R.string.setup_sum_crash_on, settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone })
         }
-    }
+    }.map { stringResource(it) }
+    val player = if (this == SetupStep.MUSIC) players.appNameFor(settings.favoriteMediaPackage) ?: stringResource(R.string.setup_any_player) else null
+    return (listOfNotNull(player) + parts).joinToString(" · ")
 }

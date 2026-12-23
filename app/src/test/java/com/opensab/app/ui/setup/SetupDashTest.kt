@@ -1,9 +1,7 @@
-package com.opensab.app.debug.setup
+package com.opensab.app.ui.setup
 
-import com.opensab.cluster.safety.CrashAlertController
-import com.opensab.cluster.safety.CrashCountdownPageProvider
-import com.opensab.domain.audio.NoCuePlayer
-import com.opensab.domain.message.SmsSender
+import com.opensab.app.ui.common.DpadDirection
+import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
@@ -11,7 +9,6 @@ import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.ProjectionBuffer
 import com.opensab.sab.protocol.projection.ProjectionFrame
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +16,7 @@ import org.junit.Test
 class SetupDashTest {
 
     private fun at(step: SetupStep, settings: AppSettings = AppSettings()) =
-        SetupState.start(settings, emptySet(), sdk = 36).open(step)
+        SetupState.start(settings, missing = PermissionId.entries.toSet()).open(step)
 
     private fun SetupState.pageFor(interruption: Interruption = Interruption.MESSAGE) = scene(interruption)?.page
 
@@ -64,12 +61,27 @@ class SetupDashTest {
     }
 
     @Test
-    fun `the copied countdown is the one the motorcycle gets`() = runTest {
-        val settings = CrashAlertSettings(enabled = true, emergencyContactPhone = "600000000")
-        val alert = CrashAlertController(backgroundScope, NoSms, NoCuePlayer, { settings }, { 0L })
-        alert.startCountdown()
+    fun `an approximate place still gives a forecast`() {
+        val rough = at(SetupStep.RIDES).answer(SetupAsk.RIDES, isGranted = false).copy(missing = setOf(PermissionId.LOCATION_RIDES))
+        assertEquals(DashPage.WEATHER, rough.pageFor())
+    }
 
-        assertEquals(CrashCountdownPageProvider(alert).render(0), frame(DashPage.COUNTDOWN, settings.normalizedCountdownSeconds()))
+    @Test
+    fun `the turns are seen unless they are off or cannot arrive`() {
+        val step = at(SetupStep.NAVIGATION)
+
+        assertEquals(DashPage.ROUTE, step.pageFor())
+        assertEquals(DashPage.MUSIC_UNKNOWN, step.answer(SetupAsk.MUSIC_ACCESS, isGranted = false).pageFor())
+        assertEquals(DashPage.MUSIC, step.edit { it.copy(interceptGpsNotifications = false) }.pageFor())
+    }
+
+    @Test
+    fun `a call that Android will not let it answer does not say right answers`() {
+        val refused = at(SetupStep.CALLS).answer(SetupAsk.ANSWERING, isGranted = false)
+
+        assertEquals(DpadDirection.LEFT, refused.scene(Interruption.CALL)?.key)
+        val overlay = refused.copy(missing = refused.missing - PermissionId.DRAW_OVERLAYS)
+        assertEquals("the phone app can open its screen", DpadDirection.RIGHT, overlay.scene(Interruption.CALL)?.key)
     }
 
     /** The motorcycle rejects or cuts what does not fit, and the preview would be showing something it cannot. */
@@ -87,9 +99,7 @@ class SetupDashTest {
         }
     }
 
-    private object NoSms : SmsSender {
-        override suspend fun send(recipientNumber: String, text: String) = error("a preview sends nothing")
-    }
+    private val samples = DashSamples("Shall we stop for fuel?", "Turn right", "High Street")
 
-    private fun frame(page: DashPage, seconds: Int = 15) = frameOf(page, seconds, { it.name.take(12) }, { it.name })
+    private fun frame(page: DashPage) = frameOf(page, 15, samples, { it.name.take(12) }, { it.name })
 }

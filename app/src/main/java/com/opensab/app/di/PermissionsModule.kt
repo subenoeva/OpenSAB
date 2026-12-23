@@ -6,6 +6,8 @@ import com.opensab.app.ui.permissions.PermissionCatalog
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionProbe
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.app.ui.setup.LiveSetupMoment
+import com.opensab.app.ui.setup.SetupMoment
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,6 +33,9 @@ object PermissionsModule {
     @Singleton
     fun providePermissionStatusReader(probe: PermissionProbe): PermissionStatusReader =
         DefaultPermissionStatusReader(probe)
+
+    @Provides
+    fun provideSetupMoment(live: LiveSetupMoment): SetupMoment = live
 
     /**
      * The rows this phone can show. Resolved once for the process: the API level cannot change

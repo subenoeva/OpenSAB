@@ -7,10 +7,7 @@ data class PermissionRow(
 )
 
 data class PermissionsUiState(
-    val rows: List<PermissionRow> = emptyList(),
-
-    /** First run: the footer is "Continue". From Settings: a back arrow and no footer at all. */
-    val isIntro: Boolean = false
+    val rows: List<PermissionRow> = emptyList()
 )
 
 sealed interface PermissionsUiIntent {
@@ -19,8 +16,6 @@ sealed interface PermissionsUiIntent {
     data object Refresh : PermissionsUiIntent
 
     data class Grant(val id: PermissionId) : PermissionsUiIntent
-
-    data object Continue : PermissionsUiIntent
 
     data object NavigateBack : PermissionsUiIntent
 }
@@ -32,8 +27,6 @@ sealed interface PermissionsUiEvent {
 
     /** Opens the system screen a special access or a system toggle is granted from. */
     data class OpenSystemScreen(val id: PermissionId) : PermissionsUiEvent
-
-    data object NavigateToScan : PermissionsUiEvent
 
     data object NavigateBack : PermissionsUiEvent
 }

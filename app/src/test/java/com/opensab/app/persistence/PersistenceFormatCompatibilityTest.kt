@@ -197,7 +197,8 @@ class PersistenceFormatCompatibilityTest {
             "rootMenuHidden",
             "restoredBy",
             "ridingProfile",
-            "ridingProfileAsked",
+            "setupSeen",
+            "setupPage",
             "sessionLogLimitMb",
             "sessionJournalEnabled",
             "muteAction",
@@ -242,17 +243,15 @@ class PersistenceFormatCompatibilityTest {
         )
 
         /** Keys the fixture carries that the current adapter no longer writes. */
-        val RETIRED_KEYS = setOf("clusterProfile", "distanceUnit", "verboseLogging", "voiceVerbosity")
+        val RETIRED_KEYS = setOf("clusterProfile", "distanceUnit", "permissionsIntroSeen", "verboseLogging", "voiceVerbosity")
 
         val FIXTURE_SETTINGS = AppSettings(
             inboundCallMode = InboundCallMode.IGNORE,
             inboundMessageMode = InboundMessageMode.READ_DIRECTLY,
             voiceVerbosity = VoiceVerbosity.ADVANCED,
-            ridingProfileAsked = true,
             quickReplies = listOf("On my way", "Line one\nline two"),
             replySentLingerSeconds = 5,
-            temperatureUnit = TemperatureUnit.FAHRENHEIT,
-            permissionsIntroSeen = true
+            temperatureUnit = TemperatureUnit.FAHRENHEIT
         )
 
         val FIXTURE_VEHICLE = KnownVehicle(

@@ -69,7 +69,8 @@ class LocalBackupTest {
     private val action = GarageAction("door", "Garage door", "https://hook.example/secret-path", body = "secret-body")
     private val configured = AppSettings(
         themeMode = ThemeMode.DARK,
-        permissionsIntroSeen = true,
+        setupSeen = true,
+        setupPage = "CALLS",
         safety = CrashAlertSettings(enabled = true, emergencyContactName = "Secret-Name", emergencyContactPhone = "+34 600 secret"),
         garage = GarageSettings(enabled = true, actions = listOf(action)),
         quickReplies = listOf("Secret-Reply"),
@@ -539,11 +540,11 @@ class LocalBackupTest {
 
     @Test
     fun theRidingPreferencesComeBack() = runTest {
-        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, ridingProfileAsked = true)
+        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT)
         Phone(this, "old", theirs).backup.write(file(), includeSensitive = false)
         val phone = Phone(this, "new", AppSettings())
         phone.backup.apply(phone.backup.read(file()))
-        assertEquals("whether it was asked is of each phone", theirs.copy(ridingProfileAsked = false), phone.settings.getSettings().copy(restoredBy = null))
+        assertEquals(theirs, phone.settings.getSettings().copy(restoredBy = null))
     }
 
     @Test
@@ -809,7 +810,8 @@ class LocalBackupTest {
         assertEquals("112", now.safety.emergencyContactPhone)
         assertTrue(now.safety.enabled)
         assertEquals(mine.garage, now.garage)
-        assertFalse(now.permissionsIntroSeen)
+        assertFalse("each phone has its assistant", now.setupSeen)
+        assertNull(now.setupPage)
     }
 
     @Test

@@ -97,13 +97,14 @@ data class AppSettings(
     val ctsClockSync: Boolean = true,
 
     /**
-     * Whether the permissions screen has ever shown itself.
-     *
-     * A boolean and not a catalogue version: a later release that adds an entry does **not** open
-     * the screen on its own again. It is written when the rider presses "Continue" and never when
-     * the screen is drawn, so a first run killed from the task switcher offers the screen again.
+     * Whether the rider is done with the setup assistant, which comes up by itself until then. It is
+     * written when they finish or leave it and never when it is drawn, so one that was killed or that
+     * the motorcycle put aside is offered again.
      */
-    val permissionsIntroSeen: Boolean = false,
+    val setupSeen: Boolean = false,
+
+    /** The page the assistant was left on, to go on from there. A name of the app's own; null is its start. */
+    val setupPage: String? = null,
 
     /**
      * The rider's choice for the byte-by-byte frame dumps (level V), or null if never made:
@@ -151,8 +152,6 @@ data class AppSettings(
 
     /** How the rider carries the phone, or null if they never said. See [RidingProfilePolicy]. */
     val ridingProfile: RidingProfile? = null,
-    /** Whether the first-run question about the profile has been answered or skipped. */
-    val ridingProfileAsked: Boolean = false,
 ) {
     override fun toString(): String =
         "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +

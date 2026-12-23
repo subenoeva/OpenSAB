@@ -46,7 +46,6 @@ internal fun RidingProfileItems(
     if (choosing) {
         RidingProfileDialog(
             settings = settings,
-            isQuestion = false,
             onApply = {
                 choosing = false
                 onIntent(SettingsUiIntent.ApplyRidingProfile(it, settings))
@@ -56,23 +55,21 @@ internal fun RidingProfileItems(
     }
 }
 
-/** Shows what each profile would change; nothing does until it is accepted. As a question, "no profile" is skipping it. */
+/** Shows what each profile would change; nothing does until it is accepted. */
 @Composable
 internal fun RidingProfileDialog(
     settings: AppSettings,
-    isQuestion: Boolean,
     onApply: (RidingProfile?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(settings.ridingProfile) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (isQuestion) R.string.riding_profile_question else R.string.riding_profile_title)) },
+        title = { Text(stringResource(R.string.riding_profile_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                if (isQuestion) Text(stringResource(R.string.riding_profile_question_desc))
                 Column(Modifier.selectableGroup()) {
-                    for (profile in if (isQuestion) RidingProfile.entries else RidingProfile.entries + null) {
+                    for (profile in RidingProfile.entries + null) {
                         ProfileOption(profile, selected == profile) { selected = profile }
                     }
                 }
@@ -80,13 +77,13 @@ internal fun RidingProfileDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(selected) }, enabled = !isQuestion || selected != null) {
+            TextButton(onClick = { onApply(selected) }) {
                 Text(stringResource(R.string.riding_profile_apply))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(if (isQuestion) R.string.rides_precise_not_now else R.string.dialog_action_cancel))
+                Text(stringResource(R.string.dialog_action_cancel))
             }
         },
     )

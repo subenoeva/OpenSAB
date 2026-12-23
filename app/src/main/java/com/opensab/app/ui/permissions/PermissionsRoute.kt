@@ -21,8 +21,7 @@ import com.opensab.app.ui.common.ObserveAsEvents
 import timber.log.Timber
 
 /**
- * The stateful half of the permissions screen, and the only place in the app that launches a
- * permission request or a system screen.
+ * The stateful half of the permissions screen.
  *
  * The `Intent` is built here, not in the ViewModel: the event carries a [PermissionId] and this
  * launches the first [SystemScreenPolicy] candidate that resolves against the `PackageManager`.
@@ -33,16 +32,11 @@ import timber.log.Timber
  */
 @Composable
 fun PermissionsRoute(
-    isIntro: Boolean,
-    onNavigateToScan: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val viewModel: PermissionsViewModel =
-        hiltViewModel<PermissionsViewModel, PermissionsViewModel.Factory>(
-            creationCallback = { factory -> factory.create(isIntro) }
-        )
+    val viewModel: PermissionsViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val runtimeLauncher = rememberLauncherForActivityResult(
@@ -83,7 +77,6 @@ fun PermissionsRoute(
                 }
             }
 
-            is PermissionsUiEvent.NavigateToScan -> onNavigateToScan()
             is PermissionsUiEvent.NavigateBack -> onNavigateBack()
         }
     }

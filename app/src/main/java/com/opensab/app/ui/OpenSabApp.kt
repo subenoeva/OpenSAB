@@ -24,7 +24,6 @@ import com.opensab.app.ui.navigation.OutsideInbox
 import com.opensab.app.ui.navigation.OutsideRequests
 import com.opensab.app.ui.navigation.TabAction
 import com.opensab.app.ui.navigation.TabsDisplay
-import com.opensab.app.ui.navigation.TopLevelTab
 import com.opensab.app.ui.navigation.rememberAppNavigator
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -83,7 +82,9 @@ import com.opensab.app.ui.sessions.SessionsScreen
 import com.opensab.app.ui.sessions.SessionsUiEvent
 import com.opensab.app.ui.sessions.SessionsViewModel
 import com.opensab.app.ui.sessions.ShareZip
-import com.opensab.app.ui.settings.RidingProfileDialog
+import com.opensab.app.ui.setup.SetupCard
+import com.opensab.app.ui.setup.SetupRoute
+import com.opensab.app.ui.setup.SetupViewModel
 import com.opensab.app.ui.settings.GpxRouteRoute
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
@@ -160,7 +161,8 @@ private fun OpenSabNavigation(
     val badges by tabsViewModel.badges.collectAsStateWithLifecycle()
     val chip by tabsViewModel.rideChip.collectAsStateWithLifecycle()
     val lastRide by tabsViewModel.lastRide.collectAsStateWithLifecycle()
-    val profileQuestion by tabsViewModel.profileQuestion.collectAsStateWithLifecycle()
+    val setup by tabsViewModel.setup.collectAsStateWithLifecycle()
+    val setupViewModel: SetupViewModel = hiltViewModel()
     val updateViewModel: AppUpdateViewModel = hiltViewModel()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -196,30 +198,20 @@ private fun OpenSabNavigation(
     }
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }
+    fun onPreciseNoticeDone() {
+        precise.memory.noticeShown = true
+        preciseNoticeShown = true
+    }
     OutsideRequests(navigator, inbox, updateViewModel::openSheetFromNotification, updateViewModel::closeSheet) {
         if (updateState.isSheetOpen) return@OutsideRequests
-        if (!PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
-            profileQuestion?.takeIf { navigator.hasRoomForQuestion }?.let { settings ->
-                RidingProfileDialog(
-                    settings = settings,
-                    isQuestion = true,
-                    onApply = { tabsViewModel.acceptProfile(it, settings) },
-                    onDismiss = tabsViewModel::skipProfileQuestion,
-                )
-            }
-            return@OutsideRequests
-        }
-        fun done() {
-            precise.memory.noticeShown = true
-            preciseNoticeShown = true
-        }
+        if (!PreciseLocationPrompt.showUpdateNotice(precise.need, chip.setupSeen, preciseNoticeShown)) return@OutsideRequests
         PreciseLocationNotice(
             need = precise.need,
             onAct = {
-                done()
+                onPreciseNoticeDone()
                 precise.act()
             },
-            onDismiss = ::done,
+            onDismiss = ::onPreciseNoticeDone,
         )
     }
 
@@ -238,7 +230,7 @@ private fun OpenSabNavigation(
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
                     is VehicleScanUiEvent.NavigateToPermissions ->
-                        dispatch(TabAction.Push(AppRoute.Permissions()))
+                        dispatch(TabAction.Push(AppRoute.Permissions))
                     is VehicleScanUiEvent.ShowError ->
                         Toast.makeText(context, event.error.resolve(context), Toast.LENGTH_SHORT)
                             .show()
@@ -250,6 +242,10 @@ private fun OpenSabNavigation(
                 onIntent = viewModel::sendIntent,
                 modifier = Modifier.fillMaxSize(),
                 updateBanner = {
+                    if (setup.isDue) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SetupCard(setup.isHalfway, onOpen = navigator::openSetup)
+                    }
                     if (updateState.shouldShowBanner()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         AppUpdateBanner(
@@ -272,7 +268,7 @@ private fun OpenSabNavigation(
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
                     is DashboardUiEvent.NavigateToPermissions ->
-                        dispatch(TabAction.Push(AppRoute.Permissions()))
+                        dispatch(TabAction.Push(AppRoute.Permissions))
                     is DashboardUiEvent.ShowToast ->
                         Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
                 }
@@ -316,15 +312,21 @@ private fun OpenSabNavigation(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        entry<AppRoute.Permissions> { key ->
+        entry<AppRoute.Permissions> {
             PermissionsRoute(
-                isIntro = key.isIntro,
-                // The intro is not a step a rider can walk back through.
-                onNavigateToScan = { dispatch(TabAction.ReplaceRoot(TopLevelTab.MOTO, AppRoute.Scan)) },
-                // Reached from Settings, from the scan banner or from the dashboard card it was
-                // an ordinary push, and the arrow goes back.
-                onNavigateBack = { dispatch(TabAction.Close(key)) },
+                onNavigateBack = { dispatch(TabAction.Close(AppRoute.Permissions)) },
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+        entry<AppRoute.Setup> {
+            SetupRoute(
+                viewModel = setupViewModel,
+                onLeave = {
+                    // It has asked for the location already, or was told not now.
+                    onPreciseNoticeDone()
+                    dispatch(TabAction.Close(AppRoute.Setup))
+                },
+                onNavigateToPermissions = { dispatch(TabAction.Push(AppRoute.Permissions)) },
             )
         }
         entry<AppRoute.Settings> {
@@ -333,6 +335,7 @@ private fun OpenSabNavigation(
                 dispatch = dispatch,
                 context = context,
                 onOpenUpdates = updateViewModel::openSheet,
+                onOpenSetup = navigator::openSetup.takeUnless { badges.linked },
             )
         }
         entry<AppRoute.AiSettings> {
@@ -516,6 +519,7 @@ private fun SettingsRoute(
     initialSubScreen: SettingsSubScreen? = null,
     onExitSubScreen: (() -> Unit)? = null,
     onOpenUpdates: () -> Unit = {},
+    onOpenSetup: (() -> Unit)? = null,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -527,7 +531,7 @@ private fun SettingsRoute(
         when (event) {
             is SettingsUiEvent.NavigateBack -> dispatch(TabAction.Close(route))
             is SettingsUiEvent.NavigateToPermissions ->
-                dispatch(TabAction.Push(AppRoute.Permissions()))
+                dispatch(TabAction.Push(AppRoute.Permissions))
             is SettingsUiEvent.RequestLocalNetwork ->
                 localNetworkLauncher.launch(AndroidLocalNetworkAccess.PERMISSION)
             is SettingsUiEvent.NavigateToRootMenu ->
@@ -556,6 +560,7 @@ private fun SettingsRoute(
         onExitSubScreen = onExitSubScreen,
         onOpenUpdates = onOpenUpdates,
         onOpenBackup = { dispatch(TabAction.Push(AppRoute.Backup)) },
+        onOpenSetup = onOpenSetup,
         gpxRoute = { GpxRouteRoute() },
     )
 }

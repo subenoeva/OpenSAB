@@ -204,8 +204,7 @@
     <string name="riding_profile_kept">Ceci reste tel quel, car tu l\'as choisi ou coupé :</string>
     <string name="riding_profile_no_change">Rien ne va changer.</string>
     <string name="riding_auto_open_title">Ouvrir le mode conduite automatiquement</string>
-    <string name="riding_auto_open_desc">Enregistre seulement ta préférence : OpenSAB ne l\'ouvre pas encore tout seul</string>
-    <string name="riding_auto_open_pending">sans effet pour l\'instant</string>
+    <string name="riding_auto_open_desc">Une fois par connexion, quand la moto affiche OpenSAB et que l\'appli est ouverte sur l\'onglet Moto</string>
     <string name="settings_sab_mode_wait_title">Attente de l\'écran de la moto</string>
     <string name="settings_sab_mode_wait_desc">Temps d\'attente avant que l\'appli signale que le tableau de bord n\'a pas cédé son écran</string>
     <string name="settings_reset_keys_title">Réinitialiser les clés de session</string>
@@ -218,6 +217,7 @@
     <string name="settings_category_display">Écran et tableau de bord</string>
     <string name="settings_keep_screen_on_title">Garder l\'écran allumé en roulant</string>
     <string name="settings_keep_screen_on_desc">Empêche l\'écran du téléphone de s\'éteindre quand il est fixé au guidon</string>
+    <string name="settings_keep_screen_on_riding_desc">Garde l\'écran du téléphone allumé quand le mode conduite est ouvert et la moto connectée</string>
     <string name="settings_show_on_lock_screen_title">Afficher sur l\'écran verrouillé</string>
     <string name="settings_show_on_lock_screen_desc">Affiche l\'écran en direct sans déverrouiller le téléphone fixé au guidon</string>
     <string name="settings_root_menu_title">Menu du tableau de bord</string>

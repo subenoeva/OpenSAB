@@ -76,6 +76,7 @@ import com.opensab.app.ui.rides.ShareRide
 import com.opensab.app.ui.riding.RidingModeScreen
 import com.opensab.app.ui.riding.RidingModeUiEvent
 import com.opensab.app.ui.riding.RidingModeViewModel
+import com.opensab.app.ui.riding.RidingPresence
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -150,6 +151,7 @@ private fun OpenSabNavigation(
         connected = tabsViewModel.connected.collectAsState(),
         exit = { activity?.finish() },
     )
+    RidingPresence(tabsViewModel.ridingCoordinator, navigator, inbox)
     val badges by tabsViewModel.badges.collectAsStateWithLifecycle()
     val chip by tabsViewModel.rideChip.collectAsStateWithLifecycle()
     val lastRide by tabsViewModel.lastRide.collectAsStateWithLifecycle()

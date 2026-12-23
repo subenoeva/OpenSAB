@@ -204,8 +204,7 @@
     <string name="riding_profile_kept">Isto fica como está, porque o escolheste ou silenciaste tu:</string>
     <string name="riding_profile_no_change">Nada vai mudar.</string>
     <string name="riding_auto_open_title">Abrir o modo de condução automaticamente</string>
-    <string name="riding_auto_open_desc">Só guarda a tua preferência: o OpenSAB ainda não o abre sozinho</string>
-    <string name="riding_auto_open_pending">ainda sem efeito</string>
+    <string name="riding_auto_open_desc">Uma vez por ligação, quando a mota mostra o OpenSAB e tens a app aberta no separador Mota</string>
     <string name="settings_sab_mode_wait_title">Espera pelo ecrã do painel</string>
     <string name="settings_sab_mode_wait_desc">Quanto tempo a app espera que o painel ceda o ecrã antes de avisar que não o fez</string>
     <string name="settings_reset_keys_title">Repor chaves de sessão</string>
@@ -218,6 +217,7 @@
     <string name="settings_category_display">Ecrã e painel da mota</string>
     <string name="settings_keep_screen_on_title">Manter o ecrã ligado em andamento</string>
     <string name="settings_keep_screen_on_desc">Evita que o ecrã do telemóvel se apague quando está montado no guiador</string>
+    <string name="settings_keep_screen_on_riding_desc">Mantém o ecrã do telemóvel ligado com o modo de condução aberto e a mota ligada</string>
     <string name="settings_show_on_lock_screen_title">Mostrar no ecrã de bloqueio</string>
     <string name="settings_show_on_lock_screen_desc">Mostra o resumo em direto sem desbloquear o telemóvel no suporte do guiador</string>
     <string name="settings_root_menu_title">Menu do painel</string>

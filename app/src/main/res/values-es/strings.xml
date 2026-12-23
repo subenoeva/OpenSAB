@@ -206,8 +206,7 @@
     <string name="riding_profile_kept">Esto se queda como está, porque lo elegiste o silenciaste tú:</string>
     <string name="riding_profile_no_change">No cambiará nada.</string>
     <string name="riding_auto_open_title">Abrir el modo conducción automáticamente</string>
-    <string name="riding_auto_open_desc">Solo guarda tu preferencia: OpenSAB todavía no lo abre por su cuenta</string>
-    <string name="riding_auto_open_pending">aún sin efecto</string>
+    <string name="riding_auto_open_desc">Una vez por conexión, cuando la moto muestra OpenSAB y tienes la app abierta en la pestaña Moto</string>
     <string name="settings_sab_mode_wait_title">Espera a la pantalla del cuadro</string>
     <string name="settings_sab_mode_wait_desc">Cuánto espera la app a que el cuadro ceda su pantalla antes de avisar de que no lo ha hecho</string>
     <string name="settings_reset_keys_title">Restablecer claves de sesión</string>
@@ -220,6 +219,7 @@
     <string name="settings_category_display">Pantalla y cuadro de mandos</string>
     <string name="settings_keep_screen_on_title">Mantener pantalla encendida en ruta</string>
     <string name="settings_keep_screen_on_desc">Evita que la pantalla del móvil se apague cuando está en el soporte de manillar</string>
+    <string name="settings_keep_screen_on_riding_desc">Mantiene encendida la pantalla del móvil con el modo conducción abierto y la moto conectada</string>
     <string name="settings_show_on_lock_screen_title">Mostrar sobre pantalla de bloqueo</string>
     <string name="settings_show_on_lock_screen_desc">Muestra el panel en vivo sin desbloquear el móvil en soporte</string>
     <string name="settings_root_menu_title">Menú del cuadro</string>

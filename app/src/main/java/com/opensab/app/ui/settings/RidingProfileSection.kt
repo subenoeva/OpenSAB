@@ -168,7 +168,7 @@ private fun RidingSetting.valueIn(settings: AppSettings): String {
     @Composable
     fun switch(on: Boolean) = stringResource(if (on) R.string.settings_mode_on else R.string.settings_mode_off)
     return when (this) {
-        RidingSetting.AUTO_OPEN -> switch(settings.autoOpenRiding) + " · " + stringResource(R.string.riding_auto_open_pending)
+        RidingSetting.AUTO_OPEN -> switch(settings.autoOpenRiding)
         RidingSetting.SCREEN_ON -> switch(settings.keepScreenOnWhileRiding)
         RidingSetting.VOICE -> settings.voiceVerbosity.localizedLabel()
     }

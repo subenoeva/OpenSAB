@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.entryProvider
+import com.opensab.app.ui.ScreenOnPolicy
 import com.opensab.app.ui.common.ObserveAsEvents
 import com.opensab.app.ui.dashboard.DashboardLiveScreen
 import com.opensab.app.ui.dashboard.DashboardUiIntent
@@ -36,9 +37,11 @@ import com.opensab.app.ui.rides.LastRideCard
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.rides.PreciseLocationNotice
 import com.opensab.app.ui.rides.RidesPreviewData
+import com.opensab.app.ui.riding.RidingCoordinator
 import com.opensab.app.ui.riding.RidingModeScreen
 import com.opensab.app.ui.riding.RidingModeUiEvent
 import com.opensab.app.ui.riding.RidingModeViewModel
+import com.opensab.app.ui.riding.RidingPresence
 import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiState
@@ -47,6 +50,7 @@ import com.opensab.cluster.garage.GarageExecutionGate
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
@@ -57,7 +61,9 @@ import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.InMemoryGarageSecretStore
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.CrashAlertSettings
+import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RideDistanceUnit
+import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
@@ -65,16 +71,26 @@ import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** The motorcycle, the alert and the notice of a saved ride of [NavigationScenarioHost], all scripted. */
 class NavigationScenario : ViewModel() {
 
-    enum class Step { LINK, LOSE, SOS, SOS_TEST }
+    /** [SHOW] is the motorcycle confirming the page it shows, and [TAKE_BACK] its own dials coming back. */
+    enum class Step { LINK, SHOW, TAKE_BACK, LOSE, SOS, SOS_TEST }
 
     private val session = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
     private val mirror = ProjectionMirror()
+    private val sessions = object : SabSessions {
+        override val state = session
+    }
+
+    /** What the rider chose. Nothing opens by itself until a test says so. */
+    val settings = MutableStateFlow(AppSettings(keepScreenOnWhileRiding = false))
 
     val connected = session.map { it is SabSessionState.Connected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val inbox = OutsideInbox()
@@ -105,10 +121,29 @@ class NavigationScenario : ViewModel() {
         isStillValid = { _, _ -> false },
     )
 
-    internal fun riding() = RidingModeViewModel(
-        sabSessions = object : SabSessions {
-            override val state = session
+    /** The real one, which here lives as long as the scenario. */
+    val coordinator = RidingCoordinator(
+        sessions,
+        mirror,
+        object : SettingsRepository {
+            override val settingsFlow = settings
+            override suspend fun getSettings() = settings.value
+            override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) = settings.update(transform)
+            override suspend fun resetToDefaults() = Unit
         },
+        crash,
+    )
+
+    val keepsScreenOn = combine(settings, session, coordinator.isRidingVisible) { settings, session, riding ->
+        ScreenOnPolicy.shouldKeepScreenOn(settings, session, riding, ridingOffered = true)
+    }
+
+    init {
+        viewModelScope.launch { coordinator.run() }
+    }
+
+    internal fun riding() = RidingModeViewModel(
+        sabSessions = sessions,
         projectionMirror = mirror,
         inputDispatcher = FakeInputDispatcher(),
         crashAlertController = crash,
@@ -124,6 +159,8 @@ class NavigationScenario : ViewModel() {
                 session.value = SabSessionState.Connected(PreviewMockData.sampleVehicle1, PreviewMockData.sampleSession1)
                 mirror.publishPage(ROOT, listOf(ROOT.pageName))
             }
+            Step.SHOW -> mirror.publishDelivery(mirror.publishPage(ROOT, listOf(ROOT.pageName)), MirrorDelivery.Confirmed)
+            Step.TAKE_BACK -> mirror.publishClusterOwnsScreen()
             Step.LOSE -> {
                 session.value = SabSessionState.Disconnected
                 mirror.clear()
@@ -159,6 +196,7 @@ fun NavigationScenarioHost(scenario: NavigationScenario, exit: () -> Unit) {
         onDismiss = { runId -> scenario.crash.dismissIfCurrent(runId) },
     ) {
         val navigator = rememberAppNavigator(AppRoute.Scan, scenario.connected.collectAsState(), exit)
+        RidingPresence(scenario.coordinator, navigator, scenario.inbox)
         val noticeDue by scenario.preciseNoticeDue.collectAsState()
         OutsideRequests(navigator, scenario.inbox, showUpdate = {}) {
             if (!noticeDue) return@OutsideRequests

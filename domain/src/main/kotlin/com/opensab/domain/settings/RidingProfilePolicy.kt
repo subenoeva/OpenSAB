@@ -32,15 +32,24 @@ object RidingProfilePolicy {
     /** Null is no profile, and leaves every value as it is. */
     fun apply(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): AppSettings =
         changes(settings, profile, offered).fold(settings) { changed, setting -> changed.with(setting, profile!!) }
-            .copy(ridingProfile = profile, ridingProfileAsked = true)
+            .copy(ridingProfile = profile).let { skip(it, offered) }
 
     /** [after], an edit by the rider, with what it changed marked as theirs. */
     fun edited(before: AppSettings, after: AppSettings): AppSettings =
         after.copy(manualRidingSettings = after.manualRidingSettings + RidingSetting.entries.filter { differs(it, before, after) }.map { it.key })
 
-    /** The first-run question, once and after the introduction. */
-    fun asks(settings: AppSettings): Boolean =
-        settings.permissionsIntroSeen && !settings.ridingProfileAsked && settings.ridingProfile == null
+    /** The question put aside: the profile and every value stay, and it is not asked again. */
+    fun skip(settings: AppSettings, offered: Collection<RidingSetting>): AppSettings =
+        settings.copy(ridingProfileAsked = true, autoOpenOffered = settings.autoOpenOffered || RidingSetting.AUTO_OPEN in offered)
+
+    /**
+     * The first-run question, once and after the introduction. It comes back once for whoever accepted a
+     * profile when it could not say that riding mode opens by itself, if that would change anything.
+     */
+    fun asks(settings: AppSettings, offered: Collection<RidingSetting>): Boolean = settings.permissionsIntroSeen && when (settings.ridingProfile) {
+        null -> !settings.ridingProfileAsked
+        else -> !settings.autoOpenOffered && RidingSetting.AUTO_OPEN in changes(settings, settings.ridingProfile, offered)
+    }
 
     private fun isRiders(settings: AppSettings, setting: RidingSetting): Boolean =
         setting.key in settings.manualRidingSettings || setting == RidingSetting.VOICE && settings.voiceVerbosity == VoiceVerbosity.NONE

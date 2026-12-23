@@ -21,10 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.opensab.app.service.ForegroundPromoter
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.AppStartViewModel
@@ -32,6 +30,9 @@ import com.opensab.app.ui.OpenSabApp
 import com.opensab.app.ui.ScreenOnPolicy
 import com.opensab.app.ui.navigation.OutsideInbox
 import com.opensab.app.ui.navigation.OutsideRequest
+import com.opensab.app.ui.riding.RidingCoordinator
+import com.opensab.app.ui.riding.RidingModeAccess
+import com.opensab.app.ui.riding.keepScreenOnWhile
 import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.safety.TellAlertIsInFront
 import com.opensab.app.ui.safety.isHandlebarHeard
@@ -65,6 +66,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var projectionMirror: ProjectionMirror
+
+    @Inject
+    lateinit var ridingCoordinator: RidingCoordinator
 
     @Inject
     lateinit var foregroundPromoter: ForegroundPromoter
@@ -123,33 +127,11 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    combine(
-                        settingsRepository.settingsFlow,
-                        sabSessions.state
-                    ) { settings, sessionState ->
-                        ScreenOnPolicy.shouldKeepScreenOn(settings, sessionState)
-                    }.collect { shouldKeepOn ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                            setTurnScreenOn(shouldKeepOn)
-                        } else if (shouldKeepOn) {
-                            @Suppress("DEPRECATION")
-                            window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-                        }
-                        if (shouldKeepOn) {
-                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        } else {
-                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        }
-                    }
-                }
+        keepScreenOnWhile(
+            combine(settingsRepository.settingsFlow, sabSessions.state, ridingCoordinator.isRidingVisible) { settings, session, riding ->
+                ScreenOnPolicy.shouldKeepScreenOn(settings, session, riding, RidingModeAccess.isOffered)
             }
-        }
+        )
 
         enableEdgeToEdge()
 

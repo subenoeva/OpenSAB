@@ -204,8 +204,7 @@
     <string name="riding_profile_kept">Das bleibt, weil du es selbst eingestellt oder stummgeschaltet hast:</string>
     <string name="riding_profile_no_change">Es ändert sich nichts.</string>
     <string name="riding_auto_open_title">Fahrmodus automatisch öffnen</string>
-    <string name="riding_auto_open_desc">Speichert nur deine Wahl: OpenSAB öffnet ihn noch nicht von selbst</string>
-    <string name="riding_auto_open_pending">noch ohne Wirkung</string>
+    <string name="riding_auto_open_desc">Einmal pro Verbindung, wenn das Motorrad OpenSAB anzeigt und die App im Tab Motorrad geöffnet ist</string>
     <string name="settings_sab_mode_wait_title">Auf das Cockpit-Display warten</string>
     <string name="settings_sab_mode_wait_desc">Wie lange die App wartet, bis das Cockpit sein Display übergibt, bevor sie meldet, dass es das nicht getan hat</string>
     <string name="settings_reset_keys_title">Sitzungsschlüssel zurücksetzen</string>
@@ -218,6 +217,7 @@
     <string name="settings_category_display">Display &amp; Cockpit</string>
     <string name="settings_keep_screen_on_title">Display beim Fahren anlassen</string>
     <string name="settings_keep_screen_on_desc">Verhindert, dass sich das Handydisplay in der Lenkerhalterung ausschaltet</string>
+    <string name="settings_keep_screen_on_riding_desc">Lässt das Handydisplay an, solange der Fahrmodus offen und das Motorrad verbunden ist</string>
     <string name="settings_show_on_lock_screen_title">Auf dem Sperrbildschirm anzeigen</string>
     <string name="settings_show_on_lock_screen_desc">Zeigt das Live-Dashboard in der Lenkerhalterung, ohne das Handy zu entsperren</string>
     <string name="settings_root_menu_title">Cockpit-Menü</string>

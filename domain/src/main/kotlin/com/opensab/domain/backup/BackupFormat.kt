@@ -166,7 +166,8 @@ internal object BackupSettings {
         "ai.enabled", "ai.summarizeLongMessages", "ai.contextualQuickReplies", "ai.rideSummaries",
         "safety.enabled", "safety.countdownSeconds", "safety.sensitivity",
         "autoCheckUpdates",
-        "ridingProfile", "autoOpenRiding", "manualRidingSettings",
+        // The last one goes with the profile: it says what whoever accepted it was shown.
+        "ridingProfile", "autoOpenRiding", "manualRidingSettings", "autoOpenOffered",
     )
 
     /** Of this phone, and in no backup. */

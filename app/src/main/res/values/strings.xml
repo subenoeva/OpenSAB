@@ -96,20 +96,30 @@
     <string name="scan_error_pipeline_failed_detail">Connection failed: %1$s</string>
 
     <!-- Dashboard Screen -->
-    <string name="dashboard_title">Motorcycle Dashboard</string>
-    <string name="dashboard_model_connected">Series: %1$s • SAB connected</string>
-    <string name="dashboard_no_media_playing">No Media Playing</string>
-    <string name="dashboard_ready_to_project_audio">Ready to project audio</string>
     <string name="dashboard_disconnect_button">Disconnect from Motorcycle</string>
+    <string name="dashboard_status_connected">Connected</string>
+    <string name="dashboard_status_disconnected">Not connected</string>
+    <string name="dashboard_delivery_in_flight">Sending</string>
+    <string name="dashboard_delivery_confirmed">Delivery confirmed</string>
+    <string name="dashboard_delivery_unconfirmed">Handover not confirmed</string>
+    <string name="dashboard_delivery_rejected">Frame rejected</string>
+    <string name="dashboard_delivery_timed_out">No answer</string>
+    <string name="dashboard_previous_vehicle">Last motorcycle</string>
+    <string name="dashboard_series">Series %1$s</string>
+    <string name="dashboard_options">Motorcycle options</string>
+    <string name="dashboard_preparing">Preparing the screen</string>
+    <string name="dashboard_notice">Notice on the dash</string>
+    <string name="dashboard_disconnect_title">Disconnect from %1$s?</string>
+    <string name="dashboard_disconnect_desc">The dash stops showing OpenSAB until you connect again.</string>
+    <string name="dashboard_disconnect_confirm">Disconnect</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_connecting_title">Connecting…</string>
-    <string name="dashboard_step_negotiating_mtu">Negotiating packet size</string>
-    <string name="dashboard_step_establishing_security">Establishing the secure session</string>
-    <string name="dashboard_step_reading_vehicle_identity">Reading the motorcycle identity</string>
-    <string name="dashboard_step_arming_channels">Opening the notification channels</string>
-    <string name="dashboard_step_running_assignment">Assigning the handlebar controls</string>
-    <string name="dashboard_step_starting_adapters">Starting the system adapters</string>
+    <string name="dashboard_step_negotiating_mtu">Connecting…</string>
+    <string name="dashboard_step_establishing_security">Checking security…</string>
+    <string name="dashboard_step_reading_vehicle_identity">Recognising the motorcycle…</string>
+    <string name="dashboard_step_arming_channels">Preparing the dash…</string>
+    <string name="dashboard_step_running_assignment">Preparing the handlebar buttons…</string>
+    <string name="dashboard_step_starting_adapters">Almost ready…</string>
     <string name="dashboard_step_waiting_to_retry">Connection failed, trying again</string>
 
     <!-- Settings Screen -->
@@ -503,18 +513,12 @@
     <string name="mirror_action_cancel_dictation">Cancel</string>
     <string name="mirror_action_dismiss_message">Dismiss</string>
     <string name="mirror_action_dismiss">Dismiss</string>
-    <string name="mirror_action_cancel_alert">Cancel the alert</string>
 
-    <!-- Dashboard mirror: the four visual states of the card -->
-    <string name="mirror_state_idle_title">Mirror off</string>
-    <string name="mirror_state_idle_body">Connect to a motorcycle to mirror its cluster.</string>
-    <string name="mirror_state_cluster_owns_title">The cluster owns the screen</string>
-    <string name="mirror_state_cluster_owns_body">The native tachometer is showing. Ask for the screen to mirror and control it from here.</string>
+    <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. Press the d-pad on the handlebar: that has released it before, and it dismisses a warning if the cluster is showing one. Then ask again.</string>
     <string name="mirror_state_request_handover">Take the screen</string>
     <string name="mirror_state_handover_pending">Waiting for the cluster…</string>
-    <string name="mirror_state_modal_active">The modal has the input; the page controls are inert.</string>
-    <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Phone</string>
     <string name="mirror_indicator_navigation">Navigation</string>
     <string name="mirror_indicator_music">Music</string>
@@ -526,12 +530,10 @@
     <string name="mirror_delivery_in_flight">Sending…</string>
     <string name="mirror_delivery_confirmed">Showing on the cluster</string>
     <string name="mirror_delivery_handover_unconfirmed">Sent, but the cluster has not confirmed it handed over the screen</string>
-    <string name="mirror_delivery_rejected">Rejected (status %1$d, byte %2$s) — the cluster still shows the previous screen</string>
+    <string name="mirror_delivery_rejected">The cluster rejected it and still shows the previous screen</string>
     <string name="mirror_delivery_timed_out">No answer from the cluster — it may still show the previous screen</string>
-    <string name="mirror_delivery_error_position_unknown">unknown</string>
 
     <!-- Dashboard mirror: content descriptions -->
-    <string name="cd_mirror_card">Mirror of the motorcycle cluster</string>
     <string name="cd_mirror_action">%1$s. Sends the press to the cluster.</string>
     <string name="cd_mirror_action_disabled">%1$s. Not available right now.</string>
 
@@ -1229,6 +1231,8 @@
     <string name="settings_safety_cancel_real_countdown">Cancel emergency SOS (%ds)</string>
     <string name="crash_alert_channel_name">Crash alerts</string>
     <string name="crash_alert_channel_desc">The countdown before the emergency SMS, with a button to cancel it</string>
+    <string name="crash_alert_again_channel_name">Crash alerts, already announced</string>
+    <string name="crash_alert_again_channel_desc">The same countdown when it comes back to the top of the screen, without repeating its sound</string>
     <string name="crash_alert_title">Crash detected</string>
     <string name="crash_alert_title_test">Crash alert test</string>
     <string name="crash_alert_countdown">Emergency SMS in %ds. Cancel if you are OK.</string>

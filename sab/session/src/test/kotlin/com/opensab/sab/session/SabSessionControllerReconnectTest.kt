@@ -47,7 +47,8 @@ class SabSessionControllerReconnectTest {
             parent = backgroundScope.coroutineContext,
             stallThreshold = null,
             reconnect = policy,
-            presence = presence
+            presence = presence,
+            alertOngoing = { false }
         ).also { controller ->
             backgroundScope.launch { controller.idle.collect { idles += it } }
             runCurrent()
@@ -64,7 +65,7 @@ class SabSessionControllerReconnectTest {
         controller.start()
         runCurrent()
 
-        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY), controller.state.value)
+        assertEquals(ConnectionStep.WAITING_TO_RETRY, (controller.state.value as SabSessionState.Connecting).step)
         assertEquals("a pending retry keeps the service up", emptyList<Int>(), idles)
         assertEquals(1, links.calls)
 
@@ -76,6 +77,42 @@ class SabSessionControllerReconnectTest {
 
         assertEquals(2, links.calls)
         assertTrue(controller.state.value is SabSessionState.Connected)
+    }
+
+    @Test
+    fun `the wait, the next try and the last failure are all of the attempt that was asked for`() = runTest {
+        links.failures += listOf(UNREACHABLE, UNREACHABLE)
+        val controller = controller(ReconnectPolicy(listOf(2.seconds)))
+        val asked = SessionAttemptId("asked")
+
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, 1, asked))
+        runCurrent()
+        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY, asked), controller.state.value)
+
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertTrue(controller.state.value is SabSessionState.Error)
+        assertEquals(asked, controller.state.value.attempt)
+    }
+
+    @Test
+    fun `a disconnect for an attempt ends its wait and nobody else's`() = runTest {
+        links.failures += UNREACHABLE
+        val controller = controller()
+        val asked = SessionAttemptId("asked")
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, 1, asked))
+        runCurrent()
+
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.SCANNER, 2, confirmedFor = SessionAttemptId("another")))
+        runCurrent()
+        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY, asked), controller.state.value)
+
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.SCANNER, 3, confirmedFor = asked))
+        runCurrent()
+        assertEquals(SabSessionState.Disconnected, controller.state.value)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("no retry was opened", 1, links.calls)
     }
 
     @Test
@@ -189,7 +226,7 @@ class SabSessionControllerReconnectTest {
 
         controller.start()
         runCurrent()
-        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY), controller.state.value)
+        assertEquals(ConnectionStep.WAITING_TO_RETRY, (controller.state.value as SabSessionState.Connecting).step)
         assertEquals(listOf("open #1", "close #1"), pipeline.events)
 
         advanceTimeBy(2_001)

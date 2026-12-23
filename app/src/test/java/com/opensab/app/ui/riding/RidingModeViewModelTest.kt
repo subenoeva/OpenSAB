@@ -16,6 +16,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.safety.CrashAlertSettings
@@ -211,6 +212,48 @@ class RidingModeViewModelTest {
 
         assertNothingReachedTheMotorcycle()
         assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    /** Cancelling names the alert that was drawn. A press does not, so it cancels nothing. */
+    @Test
+    fun `a press on the page of an alert neither cancels it nor reaches the motorcycle`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        crash.startCountdown()
+        val token = mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        runCurrent()
+
+        assertNothingReachedTheMotorcycle()
+        assertTrue(crash.state.value is CrashAlertState.Countdown)
+    }
+
+    @Test
+    fun `an order from before the mirror was cleared is dropped`() = runTest {
+        observe()
+        input.enterMode(DashboardMode.SAB_MODE)
+        val token = mount(open)
+        mirror.clear()
+        mount(open)
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        runCurrent()
+
+        assertNothingReachedTheMotorcycle()
+    }
+
+    /** The cluster has not granted its screen: the press arrived too late, which is no reason to crash. */
+    @Test
+    fun `a refused press leaves the screen standing`() = runTest {
+        observe()
+        val token = mount(open)
+
+        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        runCurrent()
+
+        assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
+        assertTrue(viewModel.uiState.value.stage is RidingStage.Live)
     }
 
     private fun assertNothingReachedTheMotorcycle() {

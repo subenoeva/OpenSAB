@@ -9,6 +9,7 @@ import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.TransportUnreachableException
 import com.opensab.sab.session.ble.BleScanner
@@ -34,6 +35,9 @@ class VehicleScanViewModel @Inject constructor(
     private val permissionEntries: List<PermissionEntry>,
     private val permissionStatusReader: PermissionStatusReader
 ) : BaseViewModel<VehicleScanUiState, VehicleScanUiIntent, VehicleScanUiEvent>(VehicleScanUiState()) {
+
+    /** The one this screen asked for and is waiting on, or null. */
+    private var attempt: SessionAttemptId? = null
 
     /**
      * `statusOf` does not suspend, so this runs from `init` before there is a collector and the
@@ -92,20 +96,27 @@ class VehicleScanViewModel @Inject constructor(
             }
         }
 
-        // Settles this screen's own pending request (`pairingAddress != null`): a start through
-        // SessionLauncher is fire-and-forget, so this is the only place that learns how it went.
-        // Leaving for the dashboard is the navigation's, which reads the same state. Saving the
-        // paired vehicle is owned by `KnownVehicleParticipant`, not this screen.
+        // Settles this screen's own pending request ([attempt]): a start through SessionLauncher is
+        // fire-and-forget, so this is the only place that learns how it went. Leaving for the
+        // dashboard is the navigation's, which reads the same state. Saving the paired vehicle is
+        // owned by `KnownVehicleParticipant`, not this screen.
         viewModelScope.launch {
             sabSessions.state.collect { state ->
-                if (currentState.pairingAddress != null) {
+                // What is left of a cancelled attempt can still arrive once the next one is asked for.
+                if (attempt != null && state.attempt == attempt) {
                     when (state) {
-                        is SabSessionState.Connected -> updateState { copy(pairingAddress = null) }
+                        is SabSessionState.Connected -> settle()
+                        is SabSessionState.Connecting -> updateState { copy(connectionStep = state.step) }
                         is SabSessionState.Error -> failWith(scanErrorFor(state.cause))
                         else -> Unit
                     }
                 }
             }
+        }
+
+        // An automatic start of another motorcycle takes the place of the one asked for here.
+        viewModelScope.launch {
+            sabSessions.abandoned.collect { if (it == attempt) settle() }
         }
     }
 
@@ -173,13 +184,22 @@ class VehicleScanViewModel @Inject constructor(
      */
     private fun connectToDevice(device: ScannedDevice) {
         bleScanner.stopScan()
-        updateState { copy(pairingAddress = device.address, error = null) }
-        sessionLauncher.start(device.address, SessionOrigin.SCANNER)
+        updateState { copy(pairingAddress = device.address, connectionStep = null, error = null) }
+        val asked = SessionAttemptId.next()
+        attempt = asked
+        sessionLauncher.start(device.address, SessionOrigin.SCANNER, asked)
     }
 
+    /** Only the attempt of this screen: by now the session can be of another motorcycle. */
     private fun cancelConnect() {
-        sessionLauncher.stop(SessionOrigin.SCANNER)
-        updateState { copy(pairingAddress = null) }
+        sessionLauncher.stop(SessionOrigin.SCANNER, confirmedFor = attempt ?: return)
+        settle()
+    }
+
+    /** The attempt is over for this screen, whatever still arrives from it. */
+    private fun settle() {
+        attempt = null
+        updateState { copy(pairingAddress = null, connectionStep = null) }
     }
 
     private fun scanErrorFor(cause: Throwable): ScanError = when (cause) {
@@ -191,7 +211,8 @@ class VehicleScanViewModel @Inject constructor(
 
     /** Leaves [error] on the banner and pushes it once as a toast; the screen words both. */
     private fun failWith(error: ScanError) {
-        updateState { copy(pairingAddress = null, error = error) }
+        settle()
+        updateState { copy(error = error) }
         sendEvent(VehicleScanUiEvent.ShowError(error))
     }
 }

@@ -5,16 +5,25 @@ import com.opensab.sab.session.vehicle.KnownVehicle
 
 sealed interface SabSessionState {
 
-    data object Disconnected : SabSessionState
+    /**
+     * The attempt this state belongs to. [SabSessionController] puts one in everything it publishes
+     * but [Disconnected], which belongs to none; null anywhere else is a state it has not published.
+     */
+    val attempt: SessionAttemptId?
 
-    data class Connecting(val step: ConnectionStep) : SabSessionState
+    data object Disconnected : SabSessionState {
+        override val attempt: SessionAttemptId? = null
+    }
+
+    data class Connecting(val step: ConnectionStep, override val attempt: SessionAttemptId? = null) : SabSessionState
 
     data class Connected(
         val vehicle: KnownVehicle,
-        val session: SecuritySession
+        val session: SecuritySession,
+        override val attempt: SessionAttemptId? = null
     ) : SabSessionState
 
-    data class Error(val cause: Throwable) : SabSessionState
+    data class Error(val cause: Throwable, override val attempt: SessionAttemptId? = null) : SabSessionState
 }
 
 /**

@@ -10,52 +10,32 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.cluster.ClusterHandoverCoordinator
-import com.opensab.cluster.call.CallPageProvider
-import com.opensab.cluster.mirror.MirrorAction
-import com.opensab.cluster.mirror.MirrorActionToken
-import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.MirrorPage
-import com.opensab.cluster.mirror.MirrorPurpose
-import com.opensab.cluster.mirror.MirrorSlot
-import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
-import com.opensab.cluster.safety.CrashAlertState
-import com.opensab.cluster.safety.CrashCountdownPageProvider
-import com.opensab.cluster.text.englishClusterText
-import com.opensab.domain.call.CallInfo
-import com.opensab.domain.call.CallStatus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
-import com.opensab.domain.music.MusicManager
-import com.opensab.domain.music.MusicState
-import com.opensab.domain.music.PlaybackStatus
-import com.opensab.domain.music.TrackMetadata
 import com.opensab.domain.safety.CrashAlertSettings
-import com.opensab.sab.protocol.assignment.FunctionId
-import com.opensab.sab.protocol.input.DashboardMode
-import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
-import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.crypto.SecuritySession
-import com.opensab.sab.session.input.InputDispatcher
-import com.opensab.sab.session.input.ScreenGrant
-import com.opensab.sab.session.input.ScreenHold
+import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.vehicle.KnownVehicle
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -81,7 +61,6 @@ class DashboardViewModelTest {
 
         assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
         assertNull(viewModel.uiState.value.activeVehicle)
-        assertEquals("", viewModel.uiState.value.musicState.metadata.title)
     }
 
     @Test
@@ -118,7 +97,7 @@ class DashboardViewModelTest {
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.sendIntent(DashboardUiIntent.Disconnect)
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
 
         assertEquals(listOf(SessionOrigin.DASHBOARD), launcher.stops)
     }
@@ -136,24 +115,114 @@ class DashboardViewModelTest {
         assertEquals(emptyList<SessionOrigin>(), launcher.stops)
     }
 
+    /** The session that was confirmed is over, and the service only knows how to stop the current one. */
     @Test
-    fun musicStateUpdatesAreReflectedInUiState() = runTest {
-        val musicManager = FakeMusicManager()
-        val viewModel = createViewModel(musicManager = musicManager)
+    fun `a disconnect confirmed for a session that was replaced does nothing`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+        val confirmed = viewModel.uiState.value.sessionGeneration
+        sessions.emit(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU))
+        sessions.emitConnected(mac)
 
-        musicManager.emitMusic(
-            MusicState(
-                status = PlaybackStatus.PLAYING,
-                metadata = TrackMetadata("Yesterday", "The Beatles")
-            )
-        )
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(confirmed))
+        runCurrent()
 
-        val music = viewModel.uiState.value.musicState
-        assertEquals("Yesterday", music.metadata.title)
-        assertEquals("The Beatles", music.metadata.artist)
-        assertEquals(PlaybackStatus.PLAYING, music.status)
+        assertTrue(viewModel.uiState.value.sessionGeneration != confirmed)
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
     }
 
+    @Test
+    fun `a disconnect confirmed for a link that has dropped does nothing`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+        val confirmed = viewModel.uiState.value.sessionGeneration
+        sessions.emit(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY))
+
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(confirmed))
+        runCurrent()
+
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+    }
+
+    @Test
+    fun `a session is disconnected once however many times it is asked`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+
+        repeat(2) { viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration)) }
+        runCurrent()
+        assertEquals(1, launcher.stops.size)
+
+        sessions.emit(SabSessionState.Disconnected)
+        sessions.emitConnected(mac)
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+        assertEquals("The next session has its own way out", 2, launcher.stops.size)
+    }
+
+    /** The order still has a queue to go through, so it says which session it is about. */
+    @Test
+    fun `a disconnect names the session it was confirmed for`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+
+        assertEquals(listOf(sessions.state.value.attempt), launcher.confirmedFor)
+    }
+
+    @Test
+    fun `an alert voids a disconnect already confirmed and leaves the way to ask again`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val crash = crashController(MockSmsSender())
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher, crashAlertController = crash)
+        sessions.emitConnected(mac)
+        val confirmed = DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration)
+
+        crash.startCountdown()
+        viewModel.sendIntent(confirmed)
+        runCurrent()
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+
+        crash.cancelIfCurrent(crash.alert.value.runId!!)
+        viewModel.sendIntent(confirmed)
+        runCurrent()
+        assertEquals(1, launcher.stops.size)
+
+        // This one had got as far as the service when the next alert started, and was dropped there.
+        crash.startCountdown()
+        runCurrent()
+        crash.cancelIfCurrent(crash.alert.value.runId!!)
+        viewModel.sendIntent(confirmed)
+        runCurrent()
+        assertEquals(2, launcher.stops.size)
+    }
+
+    @Test
+    fun `a call voids a disconnect already confirmed`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val mirror = ProjectionMirror()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher, projectionMirror = mirror)
+        sessions.emitConnected(mac)
+        mirror.publishPage(MirrorPage("Page", null, emptyList(), ColorId.BLUE, emptyList()), emptyList())
+        mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpPriority.INCOMING_CALL, emptyList()))
+
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+    }
 
     // -------------------------------------------------------------------------------------------
     // Mirror
@@ -175,52 +244,6 @@ class DashboardViewModelTest {
     }
 
     @Test
-    fun `a tap on a zone injects that very press`() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val token = mirror.mountPage()
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
-        runCurrent()
-
-        assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
-    }
-
-    /** The intent queues behind whatever this ViewModel is doing, and the finger does not wait. */
-    @Test
-    fun `a tap is dated by the finger and not by its delivery`() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val token = mirror.mountPage()
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 7L))
-        runCurrent()
-
-        assertEquals(listOf(7L), dispatcher.pressedAt)
-    }
-
-    /**
-     * The UI already disables the zones outside SAB_MODE, so a refusal here means the two states
-     * crossed. It is logged and dropped: throwing would take the dashboard down over a press that
-     * simply arrived too late.
-     */
-    @Test
-    fun `a refused press leaves the screen standing`() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher().apply { refuse = true }
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val token = mirror.mountPage()
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
-        runCurrent()
-
-        assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
-        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
-    }
-
-    @Test
     fun `the handover button asks the coordinator for the screen`() = runTest {
         val coordinator = FakeClusterHandoverCoordinator()
         val viewModel = createViewModel(handoverCoordinator = coordinator)
@@ -229,6 +252,56 @@ class DashboardViewModelTest {
         runCurrent()
 
         assertEquals(1, coordinator.handoverRequests)
+    }
+
+    /** The motorcycle takes its time to answer, and an impatient rider taps again. */
+    @Test
+    fun `a second request does not go out while one is`() = runTest {
+        val answers = Channel<Result<Unit>>()
+        var requests = 0
+        val mirror = ProjectionMirror().apply { publishClusterOwnsScreen() }
+        val coordinator = object : ClusterHandoverCoordinator {
+            override suspend fun requestClusterHandover(): Result<Unit> {
+                requests++
+                return answers.receive()
+            }
+        }
+        val viewModel = createViewModel(handoverCoordinator = coordinator, projectionMirror = mirror)
+
+        repeat(2) { viewModel.sendIntent(DashboardUiIntent.RequestHandover) }
+        runCurrent()
+        assertEquals(1, requests)
+
+        // Written, and the verdict of the cluster still to come.
+        mirror.markHandoverRequested()
+        answers.send(Result.success(Unit))
+        runCurrent()
+        assertEquals("Nothing was kept to be sent later", 1, requests)
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        runCurrent()
+        assertEquals(1, requests)
+
+        mirror.publishGrantOverdue()
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        runCurrent()
+        assertEquals("That wait is over", 2, requests)
+    }
+
+    @Test
+    fun `a request the motorcycle does not answer holds nothing else back`() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val neverAnswered = object : ClusterHandoverCoordinator {
+            override suspend fun requestClusterHandover(): Result<Unit> = awaitCancellation()
+        }
+        val viewModel = createViewModel(handoverCoordinator = neverAnswered, sabSessions = sessions, launcher = launcher)
+        sessions.emitConnected(mac)
+
+        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
+        runCurrent()
+
+        assertEquals(1, launcher.stops.size)
     }
 
     // region The media access card
@@ -282,14 +355,12 @@ class DashboardViewModelTest {
 
     // endregion
 
-    /** The music stream runs under `whileSubscribed()`: it starts once `uiState` is observed. */
+    /** The mirror and the alert run under `whileSubscribed()`: they start once `uiState` is observed. */
     private fun TestScope.createViewModel(
-        musicManager: MusicManager = FakeMusicManager(),
         handoverCoordinator: ClusterHandoverCoordinator = FakeClusterHandoverCoordinator(),
         sabSessions: SabSessions = FakeSabSessions(),
         launcher: SessionLauncher = RecordingSessionLauncher(),
         projectionMirror: ProjectionMirror = ProjectionMirror(),
-        inputDispatcher: InputDispatcher = RecordingMirrorInputDispatcher(),
         crashAlertController: CrashAlertController = crashController(MockSmsSender()),
         permissionEntries: List<PermissionEntry> = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader: PermissionStatusReader = FakePermissionStatusReader(
@@ -297,12 +368,10 @@ class DashboardViewModelTest {
         )
     ) = mainDispatcherRule.register(
         DashboardViewModel(
-            musicManager = musicManager,
             handoverCoordinator = handoverCoordinator,
             sabSessions = sabSessions,
             sessionLauncher = launcher,
             projectionMirror = projectionMirror,
-            inputDispatcher = inputDispatcher,
             crashAlertController = crashAlertController,
             permissionEntries = permissionEntries,
             permissionStatusReader = permissionStatusReader
@@ -315,13 +384,15 @@ class DashboardViewModelTest {
     private class RecordingSessionLauncher : SessionLauncher {
         val starts = mutableListOf<Pair<String, SessionOrigin>>()
         val stops = mutableListOf<SessionOrigin>()
+        val confirmedFor = mutableListOf<SessionAttemptId?>()
 
-        override fun start(macAddress: String, origin: SessionOrigin) {
+        override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
             starts += macAddress to origin
         }
 
-        override fun stop(origin: SessionOrigin) {
+        override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             stops += origin
+            this.confirmedFor += confirmedFor
         }
     }
 
@@ -352,65 +423,10 @@ class DashboardViewModelTest {
                     macAddress = macAddress,
                     aesKey = ByteArray(16),
                     isValidated = true
-                )
+                ),
+                attempt = SessionAttemptId.next()
             )
         )
-    }
-
-    /** Records what the mirror taps ask of the dispatcher, and can refuse like HU_MODE does. */
-    private class RecordingMirrorInputDispatcher : InputDispatcher {
-        override val events: SharedFlow<HandlebarEvent> = MutableSharedFlow()
-        override val currentMode: StateFlow<DashboardMode> =
-            MutableStateFlow(DashboardMode.SAB_MODE)
-        override val screenGrant: StateFlow<ScreenGrant> = MutableStateFlow(ScreenGrant.CONFIRMED)
-        override val screenHold: StateFlow<ScreenHold> = MutableStateFlow(ScreenHold(ScreenGrant.CONFIRMED))
-
-        override fun assumeSabMode(): Boolean = false
-
-        val injected = mutableListOf<FunctionId>()
-        val pressedAt = mutableListOf<Long>()
-        val renderTokens = mutableListOf<Long?>()
-        var refuse = false
-
-        override suspend fun startListening(transport: GattTransport, scope: CoroutineScope) = Unit
-        override fun stopListening() = Unit
-        override suspend fun requestSabMode(transport: GattTransport, requestId: Int): Result<Unit> =
-            Result.success(Unit)
-
-        override suspend fun injectMirrorPress(functionId: FunctionId, renderToken: Long?, pressedAt: Long): Result<Unit> {
-            injected += functionId
-            this.pressedAt += pressedAt
-            renderTokens += renderToken
-            return if (refuse) {
-                Result.failure(IllegalStateException("The cluster has not granted SAB_MODE"))
-            } else {
-                Result.success(Unit)
-            }
-        }
-
-        override suspend fun injectMirrorSelection(index: Int, renderToken: Long, pressedAt: Long): Result<Unit> =
-            Result.success(Unit)
-    }
-
-    private class FakeMusicManager : MusicManager {
-        private val _musicState = MutableStateFlow(MusicState())
-        override val currentState: StateFlow<MusicState> = _musicState.asStateFlow()
-
-        fun emitMusic(state: MusicState) {
-            _musicState.value = state
-        }
-
-        override fun start(scope: CoroutineScope) = Unit
-        override fun stop() = Unit
-        override fun play() = Unit
-        override fun pause() = Unit
-        override fun togglePlayPause() = Unit
-        override fun skipToNext() = Unit
-        override fun skipToPrevious() = Unit
-        override fun volumeUp() = Unit
-        override fun volumeDown() = Unit
-        override fun toggleMute() = Unit
-        override fun reset() = Unit
     }
 
     private class FakeClusterHandoverCoordinator : ClusterHandoverCoordinator {
@@ -424,7 +440,6 @@ class DashboardViewModelTest {
         }
     }
 
-
     @Test
     fun ridingModeOpensFromTheDashboard() = runTest {
         val viewModel = createViewModel()
@@ -435,206 +450,11 @@ class DashboardViewModelTest {
         }
     }
 
-    /** The card shows these zones too, and a tap there is as plain as any other. */
-    @Test
-    fun aTapNeverOpensTheGarageNorReachesADisabledZone() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-
-        val garage = mirror.mountPage(MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()))
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, garage, pressedAt = 0L))
-        val disabled = mirror.mountPage(enabled = false)
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, disabled, pressedAt = 0L))
-        runCurrent()
-
-        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
-    }
-
-    /** Cancelling names the alert that was drawn. A press does not, so it cancels nothing. */
-    @Test
-    fun aPressOnTheAlertZoneNeitherCancelsNorReachesTheEngine() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val crash = crashController(MockSmsSender())
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher, crashAlertController = crash)
-        crash.startCountdown()
-        val token = mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
-        runCurrent()
-
-        assertTrue(crash.state.value is CrashAlertState.Countdown)
-        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
-    }
-
-    /** The engine tells whether it is still about the same thing. Here it only has to get there. */
-    @Test
-    fun aTapReachesTheEngineAlthoughThePageWasDrawnAgain() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val token = mirror.mountPage()
-        mirror.mountPage()
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
-        runCurrent()
-
-        assertEquals(listOf(FunctionId.SELECT), dispatcher.injected)
-    }
-
-    @Test
-    fun staleTapAfterMirrorClearsIsDropped() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val token = mirror.mountPage()
-        mirror.clear()
-        mirror.mountPage()
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.SELECT, token, pressedAt = 0L))
-        runCurrent()
-        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
-    }
-
-
-    /** Only the engine knows whose call that drawing was, and hanging it up must not depend on the next one. */
-    @Test
-    fun aTapOnACallDrawnAgainIsLeftToTheEngine() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val ana = mirror.mountCall()
-        mirror.mountCall()
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.BACK, ana, pressedAt = 7L))
-        runCurrent()
-
-        assertEquals(listOf(FunctionId.BACK), dispatcher.injected)
-        assertEquals(listOf<Long?>(ana), dispatcher.renderTokens)
-    }
-
-    @Test
-    fun aTapOnACallDoesNotReachThePageThatReplacedIt() = runTest {
-        val dispatcher = RecordingMirrorInputDispatcher()
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, inputDispatcher = dispatcher)
-        val ana = mirror.mountCall()
-        mirror.mountPage()
-
-        viewModel.sendIntent(DashboardUiIntent.MirrorAction(FunctionId.BACK, ana, pressedAt = 7L))
-        runCurrent()
-
-        assertEquals(emptyList<FunctionId>(), dispatcher.injected)
-    }
-
-
     private fun TestScope.crashController(sms: MockSmsSender) = CrashAlertController(
         alertScope = backgroundScope,
         smsSender = sms,
         cuePlayer = NoCuePlayer,
         clockMillis = { testScheduler.currentTime },
         currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
-    )
-
-    /** The handover waits for the motorcycle, and the cluster takes its screen back right after the tap. */
-    @Test
-    fun cancellingFromTheMirrorDependsOnNeitherTheHandoverNorTheMode() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val mirror = ProjectionMirror()
-        val dispatcher = RecordingMirrorInputDispatcher().apply { refuse = true }
-        val neverAnswered = object : ClusterHandoverCoordinator {
-            override suspend fun requestClusterHandover(): Result<Unit> = awaitCancellation()
-        }
-        val viewModel = createViewModel(
-            handoverCoordinator = neverAnswered,
-            projectionMirror = mirror,
-            inputDispatcher = dispatcher,
-            crashAlertController = crash,
-        )
-        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
-        runCurrent()
-        crash.startCountdown()
-        mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
-        val drawn = (mirror.state.value as MirrorState.Projecting).page.alertRun!!
-
-        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
-        mirror.publishClusterOwnsScreen()
-        advanceTimeBy(20_000)
-        runCurrent()
-
-        assertEquals(0, sms.sendCount)
-        assertEquals("Nor does it reach the page underneath", emptyList<FunctionId>(), dispatcher.injected)
-    }
-
-    @Test
-    fun cancellingFromTheMirrorDoesNotDependOnHowManyTimesItWasRedrawn() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val mirror = ProjectionMirror()
-        val viewModel = createViewModel(projectionMirror = mirror, crashAlertController = crash)
-        crash.startCountdown()
-        val page = CrashCountdownPageProvider(crash)
-        val drawn = page.mirror().alertRun!!
-        repeat(20) { mirror.publishPage(page.mirror(), emptyList()) }
-
-        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
-        advanceTimeBy(20_000)
-        runCurrent()
-
-        assertEquals(0, sms.sendCount)
-    }
-
-    /** "Dismiss" on the mirror was sent as a Cancel, which an alert that is over refuses. */
-    @Test
-    fun dismissingFromTheMirrorPutsTheOutcomeAway() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val viewModel = createViewModel(crashAlertController = crash)
-        crash.startCountdown()
-        val drawn = crash.alert.value.runId!!
-        viewModel.sendIntent(DashboardUiIntent.DismissCrashAlert(drawn))
-        assertTrue("Not while it can be cancelled", crash.state.value is CrashAlertState.Countdown)
-        advanceTimeBy(15_001)
-        runCurrent()
-        assertEquals(CrashAlertState.SosSent(), crash.state.value)
-
-        viewModel.sendIntent(DashboardUiIntent.DismissCrashAlert(drawn))
-
-        assertEquals(CrashAlertState.Idle, crash.state.value)
-        assertEquals(1, sms.sendCount)
-    }
-
-    @Test
-    fun cancellingFromTheMirrorDoesNotReachTheNextAlert() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val viewModel = createViewModel(crashAlertController = crash)
-        crash.startCountdown(isSimulation = true)
-        val drawn = CrashCountdownPageProvider(crash).mirror().alertRun!!
-        crash.startCountdown()
-
-        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
-        advanceTimeBy(20_000)
-        runCurrent()
-
-        assertEquals(1, sms.sendCount)
-    }
-
-    private fun ProjectionMirror.mountCall() = publishPage(
-        CallPageProvider(MutableStateFlow(CallInfo("Ana", "", CallStatus.ACTIVE)), englishClusterText, null, null).mirror(),
-        emptyList(),
-        mount = "call"
-    )
-
-    private fun ProjectionMirror.mountPage(
-        purpose: MirrorPurpose = MirrorPurpose.Ordinary,
-        enabled: Boolean = true
-    ) = publishPage(
-        MirrorPage(
-            "Page", null, emptyList(), ColorId.ORANGE,
-            listOf(MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, enabled = enabled, purpose = purpose))
-        ),
-        emptyList()
     )
 }

@@ -47,7 +47,8 @@ class SabSessionControllerTest {
         bonder: DeviceBonder = FakeDeviceBonder(),
         links: LinkOpener = FakeLinkOpener(),
         pipeline: SessionPipeline = FakeSessionPipeline(),
-        participants: List<SessionParticipant> = emptyList()
+        participants: List<SessionParticipant> = emptyList(),
+        alertOngoing: () -> Boolean = { false }
     ) = SabSessionController(
         bonder = bonder,
         links = links,
@@ -56,7 +57,8 @@ class SabSessionControllerTest {
         parent = backgroundScope.coroutineContext,
         stallThreshold = null,
         reconnect = ReconnectPolicy.NONE,
-        presence = VehiclePresence.Unknown
+        presence = VehiclePresence.Unknown,
+        alertOngoing = alertOngoing
     )
 
     @Test
@@ -116,6 +118,25 @@ class SabSessionControllerTest {
             reportedSteps
         )
         assertTrue(controller.state.value is SabSessionState.Connected)
+    }
+
+    /** The screens say it in plain words, so the log is the only place that names the stage. */
+    @Test
+    fun `every stage of an attempt is logged by its name`() = runTest {
+        val recorded = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val sink = LogSink { _, _, message, args -> recorded += String.format(message.orEmpty(), *args) }
+        Log.install(sink)
+        try {
+            controller().submit(SessionCommand.Start(MAC, SessionOrigin.RECEIVER, startId = 1))
+            runCurrent()
+        } finally {
+            Log.uninstall(sink)
+        }
+
+        assertEquals(
+            listOf("Connection stage: NEGOTIATING_MTU", "Connection stage: STARTING_ADAPTERS"),
+            recorded.filter { it.startsWith("Connection stage") }
+        )
     }
 
     /**
@@ -204,6 +225,103 @@ class SabSessionControllerTest {
 
         assertEquals(listOf(1L, 2L), pipeline.opened)
         assertTrue(controller.state.value is SabSessionState.Connected)
+    }
+
+    @Test
+    fun `every state names the attempt that was asked for`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val controller = controller(pipeline = FakeSessionPipeline(beforeReturning = { release.await() }))
+        val asked = SessionAttemptId("asked")
+
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, startId = 1, attempt = asked))
+        runCurrent()
+        assertEquals(SabSessionState.Connecting(ConnectionStep.STARTING_ADAPTERS, asked), controller.state.value)
+
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(controller.state.value is SabSessionState.Connected)
+        assertEquals(asked, controller.state.value.attempt)
+    }
+
+    @Test
+    fun `an attempt nobody named still has a name of its own`() = runTest {
+        val controller = controller()
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.RECEIVER, startId = 1))
+        runCurrent()
+        val first = controller.state.value.attempt
+        controller.submit(SessionCommand.Start(OTHER_MAC, SessionOrigin.RECEIVER, startId = 2))
+        runCurrent()
+
+        assertTrue(first != null && controller.state.value.attempt != null)
+        assertTrue(first != controller.state.value.attempt)
+    }
+
+    /** The receiver got there first, and the rider who tapped the row has to see how it goes. */
+    @Test
+    fun `a start that joins an attempt gives it its name until it is connected`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val controller = controller(pipeline = FakeSessionPipeline(beforeReturning = { release.await() }))
+        val asked = SessionAttemptId("asked")
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.RECEIVER, startId = 1))
+        runCurrent()
+
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, startId = 2, attempt = asked))
+        runCurrent()
+        assertEquals(asked, controller.state.value.attempt)
+
+        release.complete(Unit)
+        runCurrent()
+        val connected = controller.state.value
+        assertEquals(asked, connected.attempt)
+
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, startId = 3, attempt = SessionAttemptId("late")))
+        runCurrent()
+        assertSame("A session somebody may be about to end keeps its name", connected, controller.state.value)
+    }
+
+    @Test
+    fun `a disconnect confirmed for a session that was replaced leaves the new one alone`() = runTest {
+        val controller = controller()
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, startId = 1))
+        runCurrent()
+        val confirmed = controller.state.value.attempt
+        controller.submit(SessionCommand.Start(OTHER_MAC, SessionOrigin.SCANNER, startId = 2))
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.DASHBOARD, startId = 3, confirmedFor = confirmed))
+        runCurrent()
+
+        assertTrue(controller.state.value is SabSessionState.Connected)
+    }
+
+    /** Between the answer and the close there is a queue, and an alert can start while it waits. */
+    @Test
+    fun `an alert that starts after a disconnect was confirmed stops it`() = runTest {
+        var alert = false
+        val controller = controller(alertOngoing = { alert })
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, startId = 1))
+        runCurrent()
+        val shown = controller.state.value
+        val confirmed = SessionCommand.Disconnect(SessionOrigin.DASHBOARD, startId = 2, confirmedFor = shown.attempt)
+
+        controller.submit(confirmed)
+        alert = true
+        runCurrent()
+        assertSame(shown, controller.state.value)
+
+        alert = false
+        controller.submit(confirmed)
+        runCurrent()
+        assertEquals("The rider can ask again once it is over", SabSessionState.Disconnected, controller.state.value)
+    }
+
+    /** The motorcycle has gone: there is no session to keep, alert or not. */
+    @Test
+    fun `a disconnect nobody had to confirm goes ahead during an alert`() = runTest {
+        val controller = controller(alertOngoing = { true })
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, startId = 1))
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.RECEIVER, startId = 2))
+        runCurrent()
+
+        assertEquals(SabSessionState.Disconnected, controller.state.value)
     }
 
     @Test

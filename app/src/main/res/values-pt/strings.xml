@@ -95,20 +95,30 @@
     <string name="scan_error_pipeline_failed_detail">A ligação falhou: %1$s</string>
 
     <!-- Dashboard Screen -->
-    <string name="dashboard_title">Resumo da mota</string>
-    <string name="dashboard_model_connected">Série: %1$s • SAB ligado</string>
-    <string name="dashboard_no_media_playing">Nada em reprodução</string>
-    <string name="dashboard_ready_to_project_audio">Pronto para mostrar a música</string>
     <string name="dashboard_disconnect_button">Desligar da mota</string>
+    <string name="dashboard_status_connected">Conectada</string>
+    <string name="dashboard_status_disconnected">Sem ligação</string>
+    <string name="dashboard_delivery_in_flight">A enviar</string>
+    <string name="dashboard_delivery_confirmed">Entrega confirmada</string>
+    <string name="dashboard_delivery_unconfirmed">Cedência por confirmar</string>
+    <string name="dashboard_delivery_rejected">Trama rejeitada</string>
+    <string name="dashboard_delivery_timed_out">Sem resposta</string>
+    <string name="dashboard_previous_vehicle">Última mota</string>
+    <string name="dashboard_series">Série %1$s</string>
+    <string name="dashboard_options">Opções da mota</string>
+    <string name="dashboard_preparing">A preparar o ecrã</string>
+    <string name="dashboard_notice">Aviso no painel</string>
+    <string name="dashboard_disconnect_title">Terminar a ligação a %1$s?</string>
+    <string name="dashboard_disconnect_desc">O painel deixa de mostrar o OpenSAB até voltares a ligar.</string>
+    <string name="dashboard_disconnect_confirm">Terminar ligação</string>
 
     <!-- Dashboard Connection Progress -->
-    <string name="dashboard_connecting_title">A ligar…</string>
-    <string name="dashboard_step_negotiating_mtu">A negociar o tamanho dos pacotes</string>
-    <string name="dashboard_step_establishing_security">A abrir a sessão segura</string>
-    <string name="dashboard_step_reading_vehicle_identity">A ler a identidade da mota</string>
-    <string name="dashboard_step_arming_channels">A abrir os canais de notificação</string>
-    <string name="dashboard_step_running_assignment">A atribuir os comandos do guiador</string>
-    <string name="dashboard_step_starting_adapters">A iniciar os adaptadores do sistema</string>
+    <string name="dashboard_step_negotiating_mtu">A ligar…</string>
+    <string name="dashboard_step_establishing_security">A verificar a segurança…</string>
+    <string name="dashboard_step_reading_vehicle_identity">A reconhecer a mota…</string>
+    <string name="dashboard_step_arming_channels">A preparar o painel…</string>
+    <string name="dashboard_step_running_assignment">A preparar os botões do guiador…</string>
+    <string name="dashboard_step_starting_adapters">Quase pronto…</string>
     <string name="dashboard_step_waiting_to_retry">A ligação falhou, nova tentativa</string>
 
     <!-- Settings Screen -->
@@ -501,18 +511,12 @@
     <string name="mirror_action_cancel_dictation">Cancelar</string>
     <string name="mirror_action_dismiss_message">Dispensar</string>
     <string name="mirror_action_dismiss">Dispensar</string>
-    <string name="mirror_action_cancel_alert">Cancelar o alerta</string>
 
-    <!-- Dashboard mirror: the four visual states of the card -->
-    <string name="mirror_state_idle_title">Espelho desligado</string>
-    <string name="mirror_state_idle_body">Liga-te a uma mota para espelhar o painel dela.</string>
-    <string name="mirror_state_cluster_owns_title">O ecrã está com o painel</string>
-    <string name="mirror_state_cluster_owns_body">Está a aparecer o conta-rotações de origem. Pede o ecrã para o espelhar e controlar a partir daqui.</string>
+    <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">O painel não cedeu o ecrã. Carrega no botão direcional do guiador: já o libertou noutras vezes, e dispensa o aviso se o painel estiver a mostrar algum. Depois, pede-o de novo.</string>
     <string name="mirror_state_request_handover">Ficar com o ecrã</string>
     <string name="mirror_state_handover_pending">À espera do painel…</string>
-    <string name="mirror_state_modal_active">Há um aviso à frente; os comandos da página estão inativos.</string>
-    <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Telefone</string>
     <string name="mirror_indicator_navigation">Navegação</string>
     <string name="mirror_indicator_music">Música</string>
@@ -524,12 +528,10 @@
     <string name="mirror_delivery_in_flight">A enviar…</string>
     <string name="mirror_delivery_confirmed">Visível no painel</string>
     <string name="mirror_delivery_handover_unconfirmed">Enviado, mas o painel não confirmou que cedeu o ecrã</string>
-    <string name="mirror_delivery_rejected">Rejeitado (estado %1$d, byte %2$s): o painel ainda mostra o ecrã anterior</string>
+    <string name="mirror_delivery_rejected">O painel rejeitou-o e ainda mostra o ecrã anterior</string>
     <string name="mirror_delivery_timed_out">Sem resposta do painel: pode ainda mostrar o ecrã anterior</string>
-    <string name="mirror_delivery_error_position_unknown">desconhecido</string>
 
     <!-- Dashboard mirror: content descriptions -->
-    <string name="cd_mirror_card">Espelho do painel da mota</string>
     <string name="cd_mirror_action">%1$s. Envia o toque ao painel.</string>
     <string name="cd_mirror_action_disabled">%1$s. Indisponível de momento.</string>
 
@@ -1211,6 +1213,8 @@
     <string name="settings_safety_cancel_real_countdown">Cancelar SOS de emergência (%d s)</string>
     <string name="crash_alert_channel_name">Alertas de acidente</string>
     <string name="crash_alert_channel_desc">A contagem decrescente antes do SMS de emergência, com um botão para a cancelar</string>
+    <string name="crash_alert_again_channel_name">Alertas de acidente já anunciados</string>
+    <string name="crash_alert_again_channel_desc">A mesma contagem decrescente quando volta a aparecer no topo, sem repetir o som</string>
     <string name="crash_alert_title">Acidente detetado</string>
     <string name="crash_alert_title_test">Teste do alerta de acidente</string>
     <string name="crash_alert_countdown">SMS de emergência em %d s. Cancela se estiveres bem.</string>

@@ -2,7 +2,6 @@ package com.opensab.app.ui.dashboard.mirror
 
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
-import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.protocol.assignment.FunctionId
 
@@ -33,7 +32,3 @@ internal val MirrorAction.answersCall: Boolean
  * that happens, so [latest] says the same, and is not forgotten however long the finger stays.
  */
 internal fun MirrorAction.drawingFor(touched: Long, latest: Long): Long = if (answersCall) touched else latest
-
-/** Whether a zone can be touched at all: a door waits for the handlebar. */
-internal val MirrorAction.isTouchable: Boolean
-    get() = enabled && purpose !is MirrorPurpose.TriggerGarage

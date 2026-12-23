@@ -1,5 +1,6 @@
 package com.opensab.app.service
 
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionCommand
 import com.opensab.sab.session.SessionOrigin
 import org.junit.Assert.assertEquals
@@ -81,6 +82,20 @@ class SessionIntentsTest {
             startId = 3
         )
         assertEquals(SessionCommand.Start("02:00:00:00:00:AB", SessionOrigin.RECEIVER, 3), command)
+    }
+
+    @Test
+    fun `the attempt goes with the order, whichever it is`() {
+        fun decode(action: String) = SessionIntents.decode(action, "02:00:00:00:00:AB", "SCANNER", startId = 7, attempt = "a")
+
+        assertEquals(
+            SessionCommand.Start("02:00:00:00:00:AB", SessionOrigin.SCANNER, 7, SessionAttemptId("a")),
+            decode(SabConnectionService.ACTION_START_CONNECT)
+        )
+        assertEquals(
+            SessionCommand.Disconnect(SessionOrigin.SCANNER, 7, confirmedFor = SessionAttemptId("a")),
+            decode(SabConnectionService.ACTION_DISCONNECT)
+        )
     }
 
     @Test

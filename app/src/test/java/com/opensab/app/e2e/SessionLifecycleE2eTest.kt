@@ -122,7 +122,7 @@ class SessionLifecycleE2eTest {
         runCurrent()
         val dashboard = harness.dashboardViewModel()
 
-        dashboard.sendIntent(DashboardUiIntent.Disconnect)
+        dashboard.sendIntent(DashboardUiIntent.Disconnect(dashboard.uiState.value.sessionGeneration))
         runCurrent()
 
         assertEquals(

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +29,7 @@ import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
@@ -35,6 +37,7 @@ import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.session.projection.PopUpPriority
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -148,6 +151,56 @@ class RidingInputTest {
 
             assertEquals(emptyList<RidingModeUiIntent>(), intents)
         }
+    }
+
+    /** Finger down on [button], then each of [next] in turn, then finger up. */
+    private fun touchWhileItTurnsInto(button: SemanticsNodeInteraction, vararg next: RidingModeUiState) {
+        val at = button.fetchSemanticsNode().boundsInRoot.center
+        composeTestRule.onRoot().performTouchInput { down(at) }
+        for (drawing in next) {
+            composeTestRule.runOnIdle { state = drawing }
+            composeTestRule.waitForIdle()
+        }
+        composeTestRule.onRoot().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun theHeaderButtonDiesWithItsPage() {
+        val menu = MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
+        show(live(menu))
+        val button = composeTestRule.onNodeWithContentDescription(context.getString(R.string.mirror_action_open_root_menu))
+
+        touchWhileItTurnsInto(button, live(menu, renderToken = 2, mount = "another"))
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    @Test
+    fun losingTheScreenVoidsTheTouchEvenIfItComesBack() {
+        val page = live(action(MirrorActionToken.OPEN))
+        show(page)
+
+        touchWhileItTurnsInto(
+            pad(R.string.mirror_action_open), RidingModeUiState(RidingStage.DashKeepsScreen(overdue = false)), page
+        )
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    @Test
+    fun aNoticeInThePlaceOfAnotherDoesNotTakeItsTouch() {
+        fun notice(subject: Long): RidingModeUiState {
+            val page = (live(action(MirrorActionToken.OPEN), renderToken = subject).stage as RidingStage.Live).mirror
+            val dismiss = MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT, subject = subject)
+            val popUp = MirrorPopUp("notice", "Notice", PopUpPriority.SYSTEM_NOTIFICATION, listOf(dismiss))
+            return RidingModeUiState(RidingStage.Live(page.copy(popUp = popUp)))
+        }
+        show(notice(1))
+
+        touchWhileItTurnsInto(pad(R.string.mirror_action_dismiss), notice(2))
+
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
     }
 
     @Test

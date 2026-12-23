@@ -1,5 +1,6 @@
 package com.opensab.app.service
 
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,10 +23,10 @@ class SessionBootstrapperTest {
 
     private class RecordingLauncher : SessionLauncher {
         val calls = mutableListOf<String>()
-        override fun start(macAddress: String, origin: SessionOrigin) {
+        override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
             calls += "start $macAddress $origin"
         }
-        override fun stop(origin: SessionOrigin) {
+        override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             calls += "stop $origin"
         }
     }

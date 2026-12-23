@@ -16,7 +16,7 @@ class RidingProfilePolicyTest {
     private val all = RidingSetting.entries
     private val fresh = AppSettings(permissionsIntroSeen = true)
 
-    private fun AppSettings.with(profile: RidingProfile?, offered: Collection<RidingSetting> = all) = RidingProfilePolicy.apply(this, profile, offered)
+    private fun AppSettings.with(profile: RidingProfile?, offered: Collection<RidingSetting> = all) = RidingProfilePolicy.apply(this, profile, offered, shown = this)
     private fun AppSettings.values() = Triple(autoOpenRiding, keepScreenOnWhileRiding, voiceVerbosity)
 
     @Test
@@ -60,6 +60,23 @@ class RidingProfilePolicyTest {
         val mount = saved.with(MOUNT)
         assertEquals(Triple(true, true, VoiceVerbosity.STANDARD), mount.values())
         assertEquals(Triple(false, false, VoiceVerbosity.ADVANCED), mount.with(POCKET).values())
+    }
+
+    @Test
+    fun onlyWhatWasShownChangesAndOnlyFromTheValueShown() {
+        fun AppSettings.accept(profile: RidingProfile, shown: AppSettings) = RidingProfilePolicy.apply(this, profile, all, shown)
+
+        val mount = fresh.with(MOUNT)
+        val off = mount.copy(autoOpenRiding = false)
+        assertEquals("nothing was shown to change", off, off.accept(MOUNT, shown = mount))
+
+        val moved = mount.copy(keepScreenOnWhileRiding = false, voiceVerbosity = VoiceVerbosity.ADVANCED)
+        val after = mount.copy(voiceVerbosity = VoiceVerbosity.STANDARD).accept(MOUNT, shown = moved)
+        assertEquals("already as the rider wants them", mount, after)
+
+        val pocket = mount.copy(voiceVerbosity = VoiceVerbosity.NONE).accept(POCKET, shown = mount)
+        assertEquals("silenced since", Triple(false, false, VoiceVerbosity.NONE), pocket.values())
+        assertEquals("speaking since", VoiceVerbosity.STANDARD, mount.accept(POCKET, shown = mount.copy(voiceVerbosity = VoiceVerbosity.NONE)).voiceVerbosity)
     }
 
     @Test

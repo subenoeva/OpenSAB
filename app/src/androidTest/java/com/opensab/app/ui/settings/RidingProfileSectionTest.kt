@@ -52,7 +52,7 @@ class RidingProfileSectionTest {
         Column {
             RidingProfileItems(settings, offered = offered, onIntent = { intent ->
                 settings = when (intent) {
-                    is SettingsUiIntent.ApplyRidingProfile -> RidingProfilePolicy.apply(settings, intent.profile, offered)
+                    is SettingsUiIntent.ApplyRidingProfile -> RidingProfilePolicy.apply(settings, intent.profile, offered, intent.shown)
                     is SettingsUiIntent.UpdateSettings -> intent.transform(settings)
                     else -> settings
                 }

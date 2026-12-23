@@ -59,7 +59,7 @@ internal fun RidingProfileItems(
             isQuestion = false,
             onApply = {
                 choosing = false
-                onIntent(SettingsUiIntent.ApplyRidingProfile(it))
+                onIntent(SettingsUiIntent.ApplyRidingProfile(it, settings))
             },
             onDismiss = { choosing = false },
             offered = offered,
@@ -133,7 +133,7 @@ private fun Outcome(settings: AppSettings, profile: RidingProfile?, offered: Lis
     if (changes.isEmpty()) {
         Text(stringResource(R.string.riding_profile_no_change))
     } else {
-        val after = RidingProfilePolicy.apply(settings, profile, offered)
+        val after = RidingProfilePolicy.apply(settings, profile, offered, shown = settings)
         Text(stringResource(R.string.riding_profile_changes), style = MaterialTheme.typography.labelLarge)
         for (change in changes) {
             Text(

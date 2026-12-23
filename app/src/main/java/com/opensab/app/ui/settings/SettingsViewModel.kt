@@ -177,7 +177,7 @@ class SettingsViewModel @Inject constructor(
                 }
             }
             is SettingsUiIntent.ApplyRidingProfile ->
-                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, RidingModeAccess.settings) }
+                settingsRepository.updateSettings { RidingProfilePolicy.apply(it, intent.profile, RidingModeAccess.settings, intent.shown) }
             is SettingsUiIntent.SetFavoriteMediaPackage -> {
                 setFavoriteMediaPackage(intent.packageName)
             }

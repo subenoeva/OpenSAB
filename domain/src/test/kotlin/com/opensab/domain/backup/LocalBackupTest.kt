@@ -576,7 +576,7 @@ class LocalBackupTest {
             phone.backup.apply(phone.backup.read(file("$name.zip")))
             val now = phone.settings.getSettings()
             assertFalse(name, now.keepScreenOnWhileRiding)
-            assertTrue(name, RidingProfilePolicy.apply(now, RidingProfile.MOUNT, RidingSetting.entries).keepScreenOnWhileRiding)
+            assertTrue(name, RidingProfilePolicy.apply(now, RidingProfile.MOUNT, RidingSetting.entries, shown = now).keepScreenOnWhileRiding)
         }
     }
 

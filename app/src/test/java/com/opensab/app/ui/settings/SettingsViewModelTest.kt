@@ -6,6 +6,7 @@ import com.opensab.app.R
 import com.opensab.app.logging.JournalUsageSource
 import com.opensab.app.source.music.FakeMediaAppScanner
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
+import com.opensab.app.ui.HeldSettings
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.app.ui.permissions.FakePermissionStatusReader
 import com.opensab.app.ui.permissions.PermissionCatalog
@@ -1335,17 +1336,34 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun aSettingChangedByHandIsNotChangedByTheNextProfile() = runTest {
-        val repository = FakeSettingsRepository()
+    fun aProfileChangesOnlyWhatItsDialogShowed() = runTest {
+        val mount = AppSettings(autoOpenRiding = true, voiceVerbosity = VoiceVerbosity.STANDARD)
+        val repository = HeldSettings(mount)
         val viewModel = createViewModel(settingsRepository = repository)
-        viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.MOUNT))
-        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it.copy(voiceVerbosity = VoiceVerbosity.NONE) })
-        viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.POCKET))
+        repository.hold()
+        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it.copy(autoOpenRiding = false) })
+        runCurrent()
+        val shown = viewModel.uiState.value.settings
+        assertTrue("the screen has not heard yet", shown.autoOpenRiding)
+        viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.MOUNT, shown))
+        repository.release()
+        runCurrent()
+        assertFalse("it said nothing would change", viewModel.uiState.value.settings.autoOpenRiding)
+        assertEquals(RidingProfile.MOUNT, viewModel.uiState.value.settings.ridingProfile)
+    }
+
+    @Test
+    fun whatChangesWithTheDialogOpenIsLeftAsTheRiderPutIt() = runTest {
+        val repository = HeldSettings(AppSettings(voiceVerbosity = VoiceVerbosity.NONE))
+        val viewModel = createViewModel(settingsRepository = repository)
+        runCurrent()
+        val shown = viewModel.uiState.value.settings
+        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it.copy(voiceVerbosity = VoiceVerbosity.STANDARD) })
+        viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.POCKET, shown))
         runCurrent()
         val settings = repository.getSettings()
-        assertEquals(RidingProfile.POCKET, settings.ridingProfile)
-        assertFalse(settings.keepScreenOnWhileRiding)
-        assertEquals(VoiceVerbosity.NONE, settings.voiceVerbosity)
+        assertEquals("it was shown as staying silent", VoiceVerbosity.STANDARD, settings.voiceVerbosity)
+        assertFalse("the rest was shown and is as it was", settings.keepScreenOnWhileRiding)
     }
 
     @Test

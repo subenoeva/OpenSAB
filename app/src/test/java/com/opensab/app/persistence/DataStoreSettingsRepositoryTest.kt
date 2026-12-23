@@ -489,14 +489,14 @@ class DataStoreSettingsRepositoryTest {
             val settings = repo.getSettings()
             assertEquals(ThemeMode.DARK, settings.themeMode)
             assertTrue("$manual: still to be asked", RidingProfilePolicy.asks(settings, RidingSetting.entries))
-            assertTrue(RidingProfilePolicy.apply(settings, RidingProfile.MOUNT, RidingSetting.entries).keepScreenOnWhileRiding)
+            assertTrue(RidingProfilePolicy.apply(settings, RidingProfile.MOUNT, RidingSetting.entries, shown = settings).keepScreenOnWhileRiding)
         }
     }
 
     @Test
     fun aProfileAcceptedOnANewPhoneSurvivesARestart() = runBlocking {
         val store = FakePreferencesDataStore()
-        DataStoreSettingsRepository(store).updateSettings { RidingProfilePolicy.apply(it, RidingProfile.POCKET, RidingSetting.entries) }
+        DataStoreSettingsRepository(store).updateSettings { RidingProfilePolicy.apply(it, RidingProfile.POCKET, RidingSetting.entries, shown = it) }
         val settings = DataStoreSettingsRepository(store).getSettings()
         assertEquals(RidingProfile.POCKET, settings.ridingProfile)
         assertFalse(settings.keepScreenOnWhileRiding)

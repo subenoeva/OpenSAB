@@ -23,9 +23,15 @@ object RidingProfilePolicy {
     fun keepsSilence(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): Boolean =
         profile != null && offered.any { isSilence(settings, it) }
 
-    /** Null is no profile, and leaves every value as it is. */
-    fun apply(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>): AppSettings =
-        changes(settings, profile, offered).fold(settings) { changed, setting -> changed.with(setting, profile!!) }
+    /**
+     * [shown] is what the rider had in front as they accepted, which [settings] may have moved on from.
+     * Only what was shown as a change is changed, and only from the value it was shown with: otherwise
+     * the last thing the rider chose stands. Null is no profile, and leaves every value as it is.
+     */
+    fun apply(settings: AppSettings, profile: RidingProfile?, offered: Collection<RidingSetting>, shown: AppSettings): AppSettings =
+        changes(shown, profile, offered)
+            .filter { !isSilence(settings, it) && !differs(it, settings, shown) }
+            .fold(settings) { changed, setting -> changed.with(setting, profile!!) }
             .copy(ridingProfile = profile).let { skip(it, offered) }
 
     /** The question put aside: the profile and every value stay, and it is not asked again. */

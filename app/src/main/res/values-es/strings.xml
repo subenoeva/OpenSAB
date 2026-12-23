@@ -844,6 +844,7 @@
     <string name="cluster_weather_thunderstorm">Tormenta</string>
     <string name="cluster_weather_thunderstorm_with_hail">Tormenta con granizo</string>
     <string name="cluster_weather_unknown">Desconocido</string>
+    <string name="last_ride_title">Última ruta</string>
     <string name="rides_title">Rutas</string>
     <string name="rides_cd_stats">Estadísticas</string>
     <string name="rides_search_hint">Buscar en títulos y notas</string>

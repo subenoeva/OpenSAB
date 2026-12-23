@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +62,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.SearchOff
@@ -78,7 +75,6 @@ import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.settings.RideDistanceUnit
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -393,7 +389,6 @@ private fun RideCard(
     modifier: Modifier = Modifier,
 ) {
     val selected = ride.id in state.selection
-    val summary = ride.summary
     Card(
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(20.dp),
@@ -406,59 +401,9 @@ private fun RideCard(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainer,
         ),
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RideThumbnail(
-                preview = summary?.preview.orEmpty(),
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        ride.title?.takeIf(String::isNotBlank) ?: dateTime(summary?.startMillis ?: 0L, state, locale),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (ride.favorite) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Default.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                    }
-                }
-                if (ride.title?.isNotBlank() == true) {
-                    Text(dateTime(summary?.startMillis ?: 0L, state, locale), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(6.dp))
-                if (summary != null) {
-                    Text(
-                        listOfNotNull(
-                            RideFormat.distance(summary.distanceMeters, state.unit, locale),
-                            RideFormat.duration(summary.durationMillis),
-                            summary.averageMovingSpeedMps?.let { RideFormat.speed(it, state.unit, locale) },
-                        ).joinToString("  ·  "),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                val extras = listOfNotNull(
-                    summary?.weather?.let { "${it.startCelsius.roundToInt()} °C" },
-                    ride.vehicleName.takeIf { state.showVehicle },
-                )
-                if (extras.isNotEmpty()) {
-                    Text(extras.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        RideSummaryRow(ride, state.unit, state.zone, state.showVehicle, Modifier.padding(12.dp), locale)
     }
 }
-
-private fun dateTime(millis: Long, state: RidesUiState, locale: Locale): String = RideFormat.dateTime(millis, state.zone, locale)
 
 @Preview(name = "Rides, empty", widthDp = 360, heightDp = 640, showBackground = true)
 @Composable

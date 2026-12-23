@@ -72,6 +72,7 @@ import com.opensab.app.ui.dashboard.mirror.answersCall
 import com.opensab.app.ui.dashboard.mirror.drawingFor
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.app.ui.dashboard.mirror.ui
+import com.opensab.app.ui.motion.RidingPageMotion
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
@@ -318,7 +319,7 @@ private fun LiveContent(
         if (popUp != null) {
             PopUpText(popUp, Modifier.weight(1f))
         } else {
-            key(mirror.mount) {
+            RidingPageMotion(mirror) { mirror ->
                 RidingPage(
                     page = mirror.page,
                     turned = turned,

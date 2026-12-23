@@ -826,6 +826,7 @@
     <string name="cluster_weather_thunderstorm">Gewitter</string>
     <string name="cluster_weather_thunderstorm_with_hail">Gewitter mit Hagel</string>
     <string name="cluster_weather_unknown">Unbekannt</string>
+    <string name="last_ride_title">Letzte Fahrt</string>
     <string name="rides_title">Fahrten</string>
     <string name="rides_cd_stats">Statistik</string>
     <string name="rides_search_hint">Titel und Notizen durchsuchen</string>

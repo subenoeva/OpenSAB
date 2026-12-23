@@ -53,6 +53,10 @@ class AppNavigator internal constructor(
         kept.value = SessionNavigationPolicy.openRiding(tabs)
     }
 
+    fun openLastRide(rideId: String) {
+        kept.value = SessionNavigationPolicy.openLastRide(tabs, rideId)
+    }
+
     /** Keeps [request] until it is [due]. Only the last one counts. */
     fun request(request: OutsideRequest) {
         kept.value = tabs.copy(waiting = request)

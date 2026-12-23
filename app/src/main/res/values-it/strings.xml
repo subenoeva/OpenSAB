@@ -826,6 +826,7 @@
     <string name="cluster_weather_thunderstorm">Temporale</string>
     <string name="cluster_weather_thunderstorm_with_hail">Temporale con grandine</string>
     <string name="cluster_weather_unknown">Sconosciuto</string>
+    <string name="last_ride_title">Ultimo giro</string>
     <string name="rides_title">Giri</string>
     <string name="rides_cd_stats">Statistiche</string>
     <string name="rides_search_hint">Cerca in titoli e note</string>

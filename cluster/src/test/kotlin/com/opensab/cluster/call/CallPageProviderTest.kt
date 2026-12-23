@@ -460,6 +460,17 @@ class CallPageProviderTest {
         assertEquals(1, spoken.size)
     }
 
+    @Test
+    fun `a call that could not be ended says so while it rings and once it is up`() {
+        for (status in listOf(CallStatus.RINGING, CallStatus.ACTIVE)) {
+            val call = CallInfo(callerName = "Ana", callerNumber = "600", status = status, endFailed = true)
+            val page = CallPageProvider(MutableStateFlow(call), copy = { "[${it.name}]" }, telecomAdapter = null, volumeSource = null)
+
+            assertEquals("[CALL_END_ON_PHONE]", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+            assertEquals(MirrorContent.Call("Ana", "600", status, endFailed = true), page.mirror().content)
+        }
+    }
+
     /**
      * A call telephony still holds but reports IDLE has no status to show. The empty second line
      * must leave without a colour, or the encoder refuses the frame in the middle of the loop.

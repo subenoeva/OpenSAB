@@ -1,7 +1,7 @@
 package com.opensab.app.di
 
 import android.content.Context
-import com.opensab.app.source.call.AndroidRingingCallAnswerer
+import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.cluster.RideParticipant
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideRecorder
@@ -32,7 +32,7 @@ import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.DefaultCallManager
-import com.opensab.domain.call.RingingCallAnswerer
+import com.opensab.domain.call.PhoneCalls
 import com.opensab.domain.call.TelecomAdapter
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.ContactDirectory
@@ -320,13 +320,16 @@ object OrchestratorModule {
     fun provideDefaultCallManager(
         audioFocus: AudioFocus,
         notifications: CallNotificationBus,
-        phone: RingingCallAnswerer
+        phone: PhoneCalls
     ): DefaultCallManager = DefaultCallManager(notifications, audioFocus, phone)
 
     @Provides
     @Singleton
-    fun provideRingingCallAnswerer(@ApplicationContext context: Context): RingingCallAnswerer =
-        AndroidRingingCallAnswerer(context)
+    fun provideAndroidPhoneCalls(@ApplicationContext context: Context): AndroidPhoneCalls = AndroidPhoneCalls(context)
+
+    @Provides
+    @Singleton
+    fun providePhoneCalls(calls: AndroidPhoneCalls): PhoneCalls = calls
 
     @Provides
     @Singleton

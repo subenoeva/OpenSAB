@@ -540,6 +540,7 @@
     <string name="riding_muted">Stumm</string>
     <string name="riding_call_ringing">Eingehender Anruf</string>
     <string name="riding_call_answer_failed">Annehmen fehlgeschlagen. Nimm den Anruf in der Telefon-App an.</string>
+    <string name="riding_call_end_failed">Auflegen fehlgeschlagen. Beende den Anruf in der Telefon-App.</string>
     <string name="riding_call_active">Im Gespräch</string>
     <string name="riding_call_ended">Anruf beendet</string>
     <string name="riding_garage_handlebar">Zum Öffnen am Lenker bestätigen</string>
@@ -768,6 +769,7 @@
     <string name="cluster_empty_navigation">Keine Navigation</string>
     <string name="cluster_call_ringing">Eingehend</string>
     <string name="cluster_call_answer_on_phone">Am Handy annehmen</string>
+    <string name="cluster_call_end_on_phone">Am Handy auflegen</string>
     <string name="cluster_call_in_call">Im Gespräch</string>
     <string name="cluster_call_ended">Beendet</string>
     <string name="cluster_call_calling">Rufe an...</string>

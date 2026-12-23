@@ -47,8 +47,8 @@
     <!-- Telephony. The incoming call arrives as a Notification$CallStyle over the listener that
          already exists for media, so none of this needs a dialer role, a call log or a contact
          book: the dialer resolved the name before publishing.
-         The one below answers the phone app's calls. The button of Google's opens a screen, which
-         Android does not let an app in the background do. Asked for from the permissions screen and
+         The one below answers the phone's own calls, and ends the ones that come with no button for it.
+         Google's button to answer opens a screen, which Android does not let an app in the background do. Asked for from the permissions screen and
          from the calls settings. -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
@@ -99,6 +99,10 @@
         <!-- Text-to-speech: the engine lives in another app and is invisible without this -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- The call screen of the system, which on some phones is not in the phone app -->
+        <intent>
+            <action android:name="android.telecom.InCallService" />
         </intent>
         <!-- Standard and Streaming Music Apps -->
         <package android:name="com.spotify.music" />

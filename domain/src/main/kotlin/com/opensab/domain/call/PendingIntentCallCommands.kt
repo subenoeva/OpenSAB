@@ -33,12 +33,18 @@ class PendingIntentCallCommands<T : Any>(
 
     override val answerOpensScreen: Boolean get() = answerIntent?.let(opensScreen) == true
 
+    override val canReject: Boolean get() = declineIntent != null
+
+    override val canDisconnect: Boolean get() = hangUpIntent != null
+
+    override val hasHandles: Boolean get() = handles.any { it != null }
+
     override fun reject() = fire(declineIntent, "reject")
 
     override fun disconnect() = fire(hangUpIntent, "disconnect")
 
     override fun hasSameHandlesAs(other: CallCommands): Boolean =
-        other is PendingIntentCallCommands<*> && handles.any { it != null } && handles == other.handles
+        other is PendingIntentCallCommands<*> && hasHandles && handles == other.handles
 
     private val handles: List<Any?> get() = listOf(answerIntent, declineIntent, hangUpIntent)
 

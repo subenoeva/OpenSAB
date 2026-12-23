@@ -540,6 +540,7 @@
     <string name="riding_muted">Son coupé</string>
     <string name="riding_call_ringing">Appel entrant</string>
     <string name="riding_call_answer_failed">Impossible de répondre. Fais-le dans l\'appli Téléphone.</string>
+    <string name="riding_call_end_failed">Impossible de raccrocher. Fais-le dans l\'appli Téléphone.</string>
     <string name="riding_call_active">En communication</string>
     <string name="riding_call_ended">Appel terminé</string>
     <string name="riding_garage_handlebar">Pour l\'ouvrir, confirme au guidon</string>
@@ -768,6 +769,7 @@
     <string name="cluster_empty_navigation">Aucun guidage</string>
     <string name="cluster_call_ringing">Appel entrant</string>
     <string name="cluster_call_answer_on_phone">Réponds sur le téléphone</string>
+    <string name="cluster_call_end_on_phone">Raccroche au téléphone</string>
     <string name="cluster_call_in_call">En appel</string>
     <string name="cluster_call_ended">Terminé</string>
     <string name="cluster_call_calling">Numérotation...</string>

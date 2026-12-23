@@ -1,5 +1,6 @@
 package com.opensab.domain.notifications
 
+import com.opensab.domain.call.CallAudio
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationEvent
 import com.opensab.domain.message.MessageNotificationBus
@@ -44,6 +45,8 @@ class NotificationDispatcherTest {
     private val unknownArrow = ArrowBits.of(4, 4, IntArray(16) { if (it < 4) OPAQUE else 0 })!!
 
     private var intercept = true
+    private var phoneApp: String? = null
+    private var audio = CallAudio.UNKNOWN
 
     private val dispatcher = NotificationDispatcher<String, String>(
         callBus = callBus,
@@ -55,6 +58,9 @@ class NotificationDispatcherTest {
         },
         interceptNavigation = { intercept },
         sendIntent = { sentIntents += it },
+        opensScreen = { it == "answer" },
+        isOfThePhone = { it == phoneApp },
+        callAudio = { audio },
         sendReply = { packageName, action, text -> sentReplies += Triple(packageName, action, text); true }
     )
 
@@ -190,12 +196,48 @@ class NotificationDispatcherTest {
 
         val posted = collected.calls.single() as CallNotificationEvent.Posted
         assertEquals(dialer(1).toCallNotification(), posted.notification)
-        assertEquals(PostedOutcome.Call(dialer(1).toCallNotification()), outcome)
+        assertEquals(PostedOutcome.Call, outcome)
         posted.commands.answer()
         posted.commands.reject()
         posted.commands.disconnect()
         assertEquals(listOf("answer", "decline", "hang-up"), sentIntents)
         assertEquals(emptyList<MessageNotificationEvent>(), collected.messages)
+    }
+
+    @Test
+    fun aCallSaysWhetherItIsOfThePhoneAndWhatTheAudioWasDoing() = runTest {
+        val collected = collectAll()
+        phoneApp = dialer(1).packageName
+        audio = CallAudio.RINGTONE
+
+        dispatcher.onPosted(dialer(2), drawing(null))
+
+        val posted = (collected.calls.single() as CallNotificationEvent.Posted).notification
+        assertTrue(posted.isOfThePhone)
+        assertEquals(CallAudio.RINGTONE, posted.audio)
+        assertEquals(CallAudio.RINGTONE, dispatcher.callsIn(sequenceOf(dialer(2))).single().notification.audio)
+    }
+
+    @Test
+    fun theLogOfACallHasWhatItBringsAndNothingOfWhoCalls() {
+        phoneApp = "system.call.screen"
+        audio = CallAudio.RINGTONE
+
+        assertEquals(
+            "callType=1, category=true, callStyle=true, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=RINGTONE",
+            dispatcher.describeCall(dialer(1))
+        )
+        assertEquals(
+            "callType=2, category=false, callStyle=true, answer=no, decline=no, hangUp=yes, actions=0, ofThePhone=true, audio=RINGTONE",
+            dispatcher.describeCall(
+                dialer(2).copy(packageName = "system.call.screen", category = null, answerIntent = null, declineIntent = null)
+            )
+        )
+        assertEquals(
+            "callType=2, category=true, callStyle=false, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=RINGTONE",
+            dispatcher.describeCall(dialer(2).copy(template = null))
+        )
+        assertNull(dispatcher.describeCall(whatsAppMessage()))
     }
 
     /** `NotificationRouter`: CALL before MESSAGE, or a WhatsApp call reads as a message. */

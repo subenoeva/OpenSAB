@@ -14,6 +14,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.os.BundleCompat
 import com.opensab.app.di.InterceptGpsNotifications
 import com.opensab.app.source.backgroundActivityStartOptions
+import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallShade
@@ -58,6 +59,9 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
     lateinit var arrowCatalog: MapsArrowCatalog
 
     @Inject
+    lateinit var phoneCalls: AndroidPhoneCalls
+
+    @Inject
     @InterceptGpsNotifications
     lateinit var interceptGps: StateFlow<Boolean>
 
@@ -71,6 +75,8 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             interceptNavigation = { interceptGps.value },
             sendIntent = { it.sendFromBackground() },
             opensScreen = { it.opensScreen },
+            isOfThePhone = phoneCalls::isOfThePhone,
+            callAudio = phoneCalls::audioNow,
             sendReply = ::sendReply
         )
     }
@@ -104,13 +110,10 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val listened = sbn?.toListened() ?: return
+        dispatcher.describeCall(listened)?.let {
+            Log.d("Call notification from %s: %s, key=[redacted]", listened.packageName, it)
+        }
         when (val outcome = dispatcher.onPosted(listened) { sbn.drawArrow() }) {
-            is PostedOutcome.Call -> Log.d(
-                "Call notification from %s: callType=%s, key=[redacted]",
-                listened.packageName,
-                outcome.notification.callType
-            )
-
             is PostedOutcome.Navigation -> {
                 logUnknownArrow(listened.packageName, outcome.arrow)
                 logNavigation(listened.packageName, outcome)
@@ -126,7 +129,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
                 }
             }
 
-            PostedOutcome.Message, PostedOutcome.Ignored -> Unit
+            PostedOutcome.Call, PostedOutcome.Message, PostedOutcome.Ignored -> Unit
         }
     }
 

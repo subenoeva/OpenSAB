@@ -65,12 +65,13 @@ sealed interface MirrorContent {
         override fun toString(): String = "Weather(type=$type, hours=${hours.size})"
     }
 
-    /** [answerFailed] is a call the rider answered and that goes on ringing. */
+    /** [answerFailed] is a call the rider answered and that goes on ringing, [endFailed] one they ended and that goes on. */
     data class Call(
         val name: String,
         val number: String,
         val status: CallStatus,
-        val answerFailed: Boolean = false
+        val answerFailed: Boolean = false,
+        val endFailed: Boolean = false
     ) : MirrorContent {
         override fun toString(): String = "Call(status=$status)"
     }

@@ -540,6 +540,7 @@
     <string name="riding_muted">Sem som</string>
     <string name="riding_call_ringing">Chamada recebida</string>
     <string name="riding_call_answer_failed">Não foi possível atender. Atende na app de telefone.</string>
+    <string name="riding_call_end_failed">Não foi possível desligar. Desliga na app de telefone.</string>
     <string name="riding_call_active">Em chamada</string>
     <string name="riding_call_ended">Chamada terminada</string>
     <string name="riding_garage_handlebar">Para abrir, confirma no guiador</string>
@@ -768,6 +769,7 @@
     <string name="cluster_empty_navigation">Sem navegação</string>
     <string name="cluster_call_ringing">A receber</string>
     <string name="cluster_call_answer_on_phone">Atende no telemóvel</string>
+    <string name="cluster_call_end_on_phone">Desliga no telemóvel</string>
     <string name="cluster_call_in_call">Em chamada</string>
     <string name="cluster_call_ended">Terminada</string>
     <string name="cluster_call_calling">A ligar...</string>

@@ -1,6 +1,6 @@
 package com.opensab.domain.notifications
 
-import com.opensab.domain.call.CallNotification
+import com.opensab.domain.call.CallAudio
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationEvent
 import com.opensab.domain.call.PendingIntentCallCommands
@@ -17,7 +17,7 @@ import com.opensab.domain.nav.NavigationReaders
 /** What [NotificationDispatcher.onPosted] did, for the listener to log under its own tag. */
 sealed interface PostedOutcome {
 
-    data class Call(val notification: CallNotification) : PostedOutcome
+    data object Call : PostedOutcome
 
     data class Navigation(val arrow: ArrowRecognition, val instruction: NavInstruction) : PostedOutcome
 
@@ -43,6 +43,8 @@ sealed interface PostedOutcome {
  *   Off, a navigation notification is dropped and the maneuver on the cluster is retired.
  * @param sendIntent fires a call intent: `PendingIntent.send()` in production.
  * @param opensScreen whether that call intent starts an activity.
+ * @param isOfThePhone whether the calls that package posts are the phone's own.
+ * @param callAudio what the phone's audio is doing right now.
  * @param sendReply fills the free-form `RemoteInput`s of the action with the text and fires it; the
  *   first argument is the package that posted the notification, for the log.
  */
@@ -54,6 +56,8 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val interceptNavigation: () -> Boolean,
     private val sendIntent: (I) -> Unit,
     private val opensScreen: (I) -> Boolean = { false },
+    private val isOfThePhone: (packageName: String) -> Boolean = { false },
+    private val callAudio: () -> CallAudio = { CallAudio.UNKNOWN },
     private val sendReply: suspend (packageName: String, action: A, text: String) -> Boolean
 ) {
 
@@ -75,9 +79,8 @@ class NotificationDispatcher<I : Any, A : Any>(
 
         return when (route) {
             NotificationRoute.CALL -> {
-                val call = callOf(notification)
-                callBus.post(call)
-                PostedOutcome.Call(call.notification)
+                callBus.post(callOf(notification))
+                PostedOutcome.Call
             }
 
             NotificationRoute.NAVIGATION -> {
@@ -124,8 +127,29 @@ class NotificationDispatcher<I : Any, A : Any>(
     fun callsIn(active: Sequence<ListenedNotification<I, A>>): List<CallNotificationEvent.Posted> =
         active.filter { it.route == NotificationRoute.CALL || it.category == CATEGORY_CALL }.map(::callOf).toList()
 
+    /**
+     * What a notification of a call brings, for the log: what it is and what can be pressed, and nothing
+     * of who calls. `null` if it is not one, nor says it is.
+     */
+    fun describeCall(notification: ListenedNotification<I, A>): String? {
+        if (notification.route != NotificationRoute.CALL && notification.category != CATEGORY_CALL) return null
+        fun I?.describe() = when {
+            this == null -> "no"
+            opensScreen(this) -> "screen"
+            else -> "yes"
+        }
+        val call = notification.toCallNotification()
+        return "callType=${call.callType}, category=${call.category != null}, callStyle=${notification.route == NotificationRoute.CALL}, " +
+            "answer=${notification.answerIntent.describe()}, decline=${notification.declineIntent.describe()}, " +
+            "hangUp=${notification.hangUpIntent.describe()}, actions=${notification.actions.size}, " +
+            "ofThePhone=${isOfThePhone(call.packageName)}, audio=${callAudio()}"
+    }
+
     private fun callOf(notification: ListenedNotification<I, A>) = CallNotificationEvent.Posted(
-        notification = notification.toCallNotification(),
+        notification = notification.toCallNotification().copy(
+            isOfThePhone = isOfThePhone(notification.packageName),
+            audio = callAudio()
+        ),
         commands = PendingIntentCallCommands(
             answerIntent = notification.answerIntent,
             declineIntent = notification.declineIntent,

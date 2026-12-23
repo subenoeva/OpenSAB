@@ -57,8 +57,8 @@ class AnswerCallTest {
     /** Every way tried, in order. */
     private val tried = mutableListOf<String>()
 
-    private inner class Telephony(var allowed: Boolean = true, var takes: Boolean = true) : RingingCallAnswerer {
-        override fun canAnswerCallsOf(packageName: String) = allowed && packageName == "com.google.android.dialer"
+    private inner class Telephony(var allowed: Boolean = true, var takes: Boolean = true) : PhoneCalls {
+        override fun mayActOnCallsOf(packageName: String) = allowed && packageName == "com.google.android.dialer"
         override fun answerRingingCall(): Boolean {
             tried += "phone"
             return takes

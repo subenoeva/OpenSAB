@@ -543,6 +543,7 @@
     <string name="riding_muted">Silenciado</string>
     <string name="riding_call_ringing">Llamada entrante</string>
     <string name="riding_call_answer_failed">No se ha podido contestar. Hazlo en la app de teléfono.</string>
+    <string name="riding_call_end_failed">No se ha podido colgar. Hazlo en la app de teléfono.</string>
     <string name="riding_call_active">En llamada</string>
     <string name="riding_call_ended">Llamada finalizada</string>
     <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
@@ -779,6 +780,7 @@
     <string name="cluster_empty_navigation">Sin navegación</string>
     <string name="cluster_call_ringing">Entrante</string>
     <string name="cluster_call_answer_on_phone">Contesta en el móvil</string>
+    <string name="cluster_call_end_on_phone">Cuelga en el móvil</string>
     <string name="cluster_call_in_call">En llamada</string>
     <string name="cluster_call_ended">Finalizada</string>
     <string name="cluster_call_calling">Llamando...</string>

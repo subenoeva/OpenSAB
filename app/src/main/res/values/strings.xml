@@ -542,6 +542,7 @@
     <string name="riding_muted">Muted</string>
     <string name="riding_call_ringing">Incoming call</string>
     <string name="riding_call_answer_failed">Couldn\'t answer. Do it in the phone app.</string>
+    <string name="riding_call_end_failed">Couldn\'t end the call. Do it in the phone app.</string>
     <string name="riding_call_active">On a call</string>
     <string name="riding_call_ended">Call ended</string>
     <string name="riding_garage_handlebar">To open it, confirm on the handlebar</string>
@@ -778,6 +779,7 @@
     <string name="cluster_empty_navigation">No Navigation</string>
     <string name="cluster_call_ringing">Ringing</string>
     <string name="cluster_call_answer_on_phone">Answer on phone</string>
+    <string name="cluster_call_end_on_phone">End on phone</string>
     <string name="cluster_call_in_call">In Call</string>
     <string name="cluster_call_ended">Ended</string>
     <string name="cluster_call_calling">Calling...</string>

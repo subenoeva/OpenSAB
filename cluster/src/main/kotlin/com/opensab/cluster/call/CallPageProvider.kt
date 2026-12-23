@@ -72,14 +72,18 @@ class CallPageProvider(
                 header = header,
                 callerName = nameOrNumber,
                 statusText = copy.resolve(
-                    if (call.answerFailed) ClusterToken.CALL_ANSWER_ON_PHONE else ClusterToken.CALL_RINGING
+                    when {
+                        call.endFailed -> ClusterToken.CALL_END_ON_PHONE
+                        call.answerFailed -> ClusterToken.CALL_ANSWER_ON_PHONE
+                        else -> ClusterToken.CALL_RINGING
+                    }
                 )
             )
             CallStatus.ACTIVE -> LiveScreenPresets.call(
                 requestId = requestId,
                 header = header,
                 callerName = nameOrNumber,
-                statusText = copy.resolve(ClusterToken.CALL_IN_CALL)
+                statusText = copy.resolve(if (call.endFailed) ClusterToken.CALL_END_ON_PHONE else ClusterToken.CALL_IN_CALL)
             )
             CallStatus.DISCONNECTED -> LiveScreenPresets.call(
                 requestId = requestId,
@@ -152,7 +156,7 @@ class CallPageProvider(
                 )
             ),
             content = activeCall.value
-                ?.let { MirrorContent.Call(it.callerName, it.callerNumber, it.status, it.answerFailed) }
+                ?.let { MirrorContent.Call(it.callerName, it.callerNumber, it.status, it.answerFailed, it.endFailed) }
                 ?: MirrorContent.Lines
         )
     }
@@ -166,8 +170,8 @@ class CallPageProvider(
     override val speech: Flow<List<SpeechRequest>> = activeCall
         .transform { call ->
             if (call?.status == CallStatus.RINGING) {
-                // An answer that did not get through is not another call to announce.
-                val ringing = call.copy(answerFailed = false)
+                // An order that did not get through is not another call to announce.
+                val ringing = call.copy(answerFailed = false, endFailed = false)
                 if (ringing != announcedCall) {
                     announcedCall = ringing
                     val callerName = call.callerName.trim()

@@ -540,6 +540,7 @@
     <string name="riding_muted">Audio disattivato</string>
     <string name="riding_call_ringing">Chiamata in arrivo</string>
     <string name="riding_call_answer_failed">Impossibile rispondere. Fallo dall\'app Telefono.</string>
+    <string name="riding_call_end_failed">Impossibile riagganciare. Fallo dall\'app Telefono.</string>
     <string name="riding_call_active">In chiamata</string>
     <string name="riding_call_ended">Chiamata terminata</string>
     <string name="riding_garage_handlebar">Per aprirlo, conferma dal manubrio</string>
@@ -768,6 +769,7 @@
     <string name="cluster_empty_navigation">Nessuna navigazione</string>
     <string name="cluster_call_ringing">In arrivo</string>
     <string name="cluster_call_answer_on_phone">Rispondi dal telefono</string>
+    <string name="cluster_call_end_on_phone">Chiudi dal telefono</string>
     <string name="cluster_call_in_call">In chiamata</string>
     <string name="cluster_call_ended">Terminata</string>
     <string name="cluster_call_calling">Sto chiamando...</string>

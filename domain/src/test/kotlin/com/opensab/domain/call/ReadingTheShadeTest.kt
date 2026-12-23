@@ -21,8 +21,8 @@ class ReadingTheShadeTest {
     private val bus = CallNotificationBus()
     private val done = CopyOnWriteArrayList<String>()
 
-    private val phone = object : RingingCallAnswerer {
-        override fun canAnswerCallsOf(packageName: String) = true
+    private val phone = object : PhoneCalls {
+        override fun mayActOnCallsOf(packageName: String) = true
         override fun answerRingingCall() = done.add("phone")
     }
     private val buttons = object : CallCommands {

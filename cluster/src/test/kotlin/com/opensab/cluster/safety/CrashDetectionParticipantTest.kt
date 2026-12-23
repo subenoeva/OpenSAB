@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -70,6 +71,7 @@ class CrashDetectionParticipantTest {
             settings = settings,
             accelerometerSource = AccelerometerSource { samples },
             monitorScope = backgroundScope,
+            clock = PhoneClock({ testScheduler.currentTime }, { testScheduler.currentTime }),
             detector = CrashDetector(settleMillis = 1_500L, stillnessWindowMillis = 5_000L),
         )
         val session = newSession()
@@ -133,6 +135,7 @@ class CrashDetectionParticipantTest {
             settings = settings,
             accelerometerSource = source,
             monitorScope = backgroundScope,
+            clock = PhoneClock({ testScheduler.currentTime }, { testScheduler.currentTime }),
         )
         val session = newSession()
 
@@ -149,6 +152,7 @@ class CrashDetectionParticipantTest {
         assertEquals(1, activeCollectors)
 
         participant.onSessionClosing(session)
+        advanceTimeBy(CrashDetectionParticipant.LATE_SAMPLES_MILLIS)
         runCurrent()
         assertEquals(0, activeCollectors)
         session.closeForTest(CloseReason.DISCONNECT)
@@ -179,6 +183,7 @@ class CrashDetectionParticipantTest {
             settings = settings,
             accelerometerSource = AccelerometerSource { samples },
             monitorScope = backgroundScope,
+            clock = PhoneClock({ testScheduler.currentTime }, { testScheduler.currentTime }),
             detector = CrashDetector(settleMillis = 1_500L, stillnessWindowMillis = 5_000L),
         )
         val session = newSession()

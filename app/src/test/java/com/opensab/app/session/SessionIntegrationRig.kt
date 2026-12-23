@@ -206,6 +206,7 @@ internal fun TestScope.sessionIntegrationRig(
             settings = kotlinx.coroutines.flow.flowOf(com.opensab.domain.safety.CrashAlertSettings()),
             accelerometerSource = { kotlinx.coroutines.flow.emptyFlow() },
             monitorScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            clock = com.opensab.cluster.safety.PhoneClock({ 0L }, { 0L }),
         ),
         garageGeofenceParticipant = com.opensab.cluster.garage.GarageGeofenceParticipant(
             controller = com.opensab.cluster.garage.GaragePromptController(

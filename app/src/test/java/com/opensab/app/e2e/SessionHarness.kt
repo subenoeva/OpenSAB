@@ -466,6 +466,7 @@ class SessionHarness(
             settings = settings.settingsFlow.map { it.safety }.distinctUntilChanged(),
             accelerometerSource = { emptyFlow() },
             monitorScope = sessionScope,
+            clock = com.opensab.cluster.safety.PhoneClock({ 0L }, { 0L }),
         ),
         garageGeofenceParticipant = com.opensab.cluster.garage.GarageGeofenceParticipant(
             controller = garagePromptController,

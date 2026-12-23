@@ -54,14 +54,22 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
         telecom?.defaultDialerPackage == packageName || callScreens.getOrPut(packageName) { isCallScreen(packageName) }
 
     /**
-     * Asked of Android and not of a list of names. The permission is only given to apps that come with the
+     * Asked of Android rather than of a list of names. The permission is only given to apps that come with the
      * system, and the service is the one Telecom shows calls through, so no app from a store can have both.
+     * One seen to post the calls of its phones needs only to have come with the system.
      */
     private fun isCallScreen(packageName: String): Boolean {
         val packages = context.packageManager
+        if (packageName in KNOWN_CALL_SCREENS) return packages.isOfTheSystem(packageName)
         val service = Intent(InCallService.SERVICE_INTERFACE).setPackage(packageName)
         return packages.checkPermission(CONTROL_CALLS, packageName) == PackageManager.PERMISSION_GRANTED &&
             packages.queryIntentServices(service, PackageManager.GET_META_DATA).any { it.showsCalls }
+    }
+
+    private fun PackageManager.isOfTheSystem(packageName: String): Boolean = try {
+        getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     private val ResolveInfo.showsCalls: Boolean
@@ -231,6 +239,8 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
     }
 
     private companion object {
+        val KNOWN_CALL_SCREENS = setOf("com.samsung.android.incallui")
+
         /** `Manifest.permission.CONTROL_INCALL_EXPERIENCE`, which is not in the public SDK. */
         const val CONTROL_CALLS = "android.permission.CONTROL_INCALL_EXPERIENCE"
     }

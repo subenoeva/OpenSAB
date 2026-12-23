@@ -104,6 +104,7 @@
         <intent>
             <action android:name="android.telecom.InCallService" />
         </intent>
+        <package android:name="com.samsung.android.incallui" />
         <!-- Standard and Streaming Music Apps -->
         <package android:name="com.spotify.music" />
         <package android:name="com.google.android.apps.youtube.music" />

@@ -1,10 +1,14 @@
 package com.opensab.app.ui.riding
 
 import com.opensab.app.ui.preview.PreviewMockData
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
+import com.opensab.cluster.mirror.MirrorPurpose
+import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.sab.session.projection.PopUpPriority
@@ -15,6 +19,7 @@ import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
@@ -165,11 +170,14 @@ class RidingCoordinatorTest {
 
     @Test
     fun aCallOrAnythingElseThatInterruptsUsesItUp() = runTest {
+        val garage = MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, purpose = MirrorPurpose.TriggerGarage(null))
         fun popUp(priority: PopUpPriority) = MirrorPopUp("id", "Hi", priority, emptyList())
         val interruptions = listOf<Pair<MirrorPage, MirrorPopUp?>>(
             PAGE.copy(content = MirrorContent.Call("Alice", "1", CallStatus.RINGING)) to null,
             PAGE.copy(content = MirrorContent.Call("Alice", "1", CallStatus.ACTIVE)) to null,
             PAGE.copy(content = MirrorContent.Message("Bob", "Chat", null)) to null,
+            PAGE.copy(content = MirrorContent.Lines, actions = listOf(garage)) to null,
+            PAGE.copy(content = MirrorContent.Busy, actions = listOf(garage.copy(enabled = false))) to null,
         ) + PopUpPriority.entries.map { PAGE to popUp(it) }
         for ((page, over) in interruptions) {
             val phone = inFront()

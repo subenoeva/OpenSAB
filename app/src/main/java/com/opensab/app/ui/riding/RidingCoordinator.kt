@@ -3,6 +3,8 @@ package com.opensab.app.ui.riding
 import com.opensab.app.ui.dashboard.isInterruption
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
+import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
@@ -125,4 +127,7 @@ class RidingCoordinator internal constructor(
 private data class Shown(val interrupts: Boolean)
 
 private fun MirrorState.confirmed(): Shown? = (this as? MirrorState.Projecting)?.takeIf { it.delivery == MirrorDelivery.Confirmed }
-    ?.let { Shown(interrupts = isInterruption || it.popUp != null || it.page.content is MirrorContent.Message) }
+    ?.let { Shown(interrupts = isInterruption || it.popUp != null || it.page.content is MirrorContent.Message || it.page.isGarage) }
+
+/** The notice of a door nearby has no content of its own: it is told by what its button does. */
+private val MirrorPage.isGarage: Boolean get() = actions.any { it.purpose is MirrorPurpose.TriggerGarage }

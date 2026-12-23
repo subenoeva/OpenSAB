@@ -171,7 +171,7 @@ class SettingsViewModel @Inject constructor(
     override suspend fun handleIntent(intent: SettingsUiIntent) {
         when (intent) {
             is SettingsUiIntent.UpdateSettings -> {
-                settingsRepository.updateSettings { RidingProfilePolicy.edited(it, intent.transform(it)) }
+                settingsRepository.updateSettings(intent.transform)
                 if (!settingsRepository.getSettings().garage.enabled) {
                     garagePromptController.dismiss()
                 }

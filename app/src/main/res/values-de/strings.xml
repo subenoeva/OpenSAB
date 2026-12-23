@@ -201,7 +201,7 @@
     <string name="riding_profile_question_desc">Damit werden ein paar Einstellungen vorgeschlagen. Du kannst das überspringen und später unter Einstellungen › Motorrad &amp; Verbindung wählen.</string>
     <string name="riding_profile_apply">Anwenden</string>
     <string name="riding_profile_changes">Das ändert sich:</string>
-    <string name="riding_profile_kept">Das bleibt, weil du es selbst eingestellt oder stummgeschaltet hast:</string>
+    <string name="riding_profile_silence_kept">Du hast die Ansagen stummgeschaltet, und kein Profil schaltet sie wieder ein.</string>
     <string name="riding_profile_no_change">Es ändert sich nichts.</string>
     <string name="riding_auto_open_title">Fahrmodus automatisch öffnen</string>
     <string name="riding_auto_open_desc">Einmal pro Verbindung, wenn das Motorrad OpenSAB anzeigt und die App im Tab Motorrad geöffnet ist</string>

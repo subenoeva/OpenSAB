@@ -201,7 +201,7 @@
     <string name="riding_profile_question_desc">Quelques réglages te sont proposés. Tu peux passer et choisir plus tard dans Réglages › Moto et connexion.</string>
     <string name="riding_profile_apply">Appliquer</string>
     <string name="riding_profile_changes">Ceci va changer :</string>
-    <string name="riding_profile_kept">Ceci reste tel quel, car tu l\'as choisi ou coupé :</string>
+    <string name="riding_profile_silence_kept">Tu as coupé la voix, et aucun profil ne la réactive.</string>
     <string name="riding_profile_no_change">Rien ne va changer.</string>
     <string name="riding_auto_open_title">Ouvrir le mode conduite automatiquement</string>
     <string name="riding_auto_open_desc">Une fois par connexion, quand la moto affiche OpenSAB et que l\'appli est ouverte sur l\'onglet Moto</string>

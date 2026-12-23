@@ -203,7 +203,7 @@
     <string name="riding_profile_question_desc">Propone unos pocos ajustes. Puedes omitirlo y elegir más tarde en Ajustes › Moto y conexión.</string>
     <string name="riding_profile_apply">Aplicar</string>
     <string name="riding_profile_changes">Esto cambiará:</string>
-    <string name="riding_profile_kept">Esto se queda como está, porque lo elegiste o silenciaste tú:</string>
+    <string name="riding_profile_silence_kept">Silenciaste la voz, y ningún perfil la vuelve a activar.</string>
     <string name="riding_profile_no_change">No cambiará nada.</string>
     <string name="riding_auto_open_title">Abrir el modo conducción automáticamente</string>
     <string name="riding_auto_open_desc">Una vez por conexión, cuando la moto muestra OpenSAB y tienes la app abierta en la pestaña Moto</string>

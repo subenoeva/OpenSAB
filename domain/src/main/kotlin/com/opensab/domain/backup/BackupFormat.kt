@@ -8,8 +8,6 @@ import com.opensab.domain.ride.store.RideIds
 import com.opensab.domain.ride.store.TrackCodec
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
-import com.opensab.domain.settings.RidingProfilePolicy
-import com.opensab.domain.settings.RidingSetting
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -167,7 +165,7 @@ internal object BackupSettings {
         "safety.enabled", "safety.countdownSeconds", "safety.sensitivity",
         "autoCheckUpdates",
         // The last one goes with the profile: it says what whoever accepted it was shown.
-        "ridingProfile", "autoOpenRiding", "manualRidingSettings", "autoOpenOffered",
+        "ridingProfile", "autoOpenRiding", "autoOpenOffered",
     )
 
     /** Of this phone, and in no backup. */
@@ -213,14 +211,11 @@ internal object BackupSettings {
         }
         val settings = BackupFormat.json.decodeFromJsonElement(AppSettings.serializer(), merged)
         val saysSafety = (imported["safety"] as? JsonObject)?.containsKey("enabled") == true
-        // A backup from before profiles does not say who chose its values, so they are the rider's.
-        val unsaid = if ("manualRidingSettings" in imported) emptyList() else RidingSetting.entries.map { it.key }.filter { it in imported }
         return Merged(
             settings.copy(
                 safety = if (protects(current.safety)) current.safety else safety(settings.safety, sensitive, saysSafety),
                 // With no action to bring, the ones here stay. Its switches come all the same.
                 garage = if (fromBackup(settings, sensitive).isEmpty()) settings.garage.copy(actions = current.garage.actions) else settings.garage,
-                manualRidingSettings = settings.manualRidingSettings + unsaid,
                 ridingProfileAsked = current.ridingProfileAsked,
                 permissionsIntroSeen = current.permissionsIntroSeen,
                 restoredBy = current.restoredBy,
@@ -326,8 +321,6 @@ internal object BackupSettings {
         val undone = undo(tree(current), tree(before), tree(after))
         return BackupFormat.json.decodeFromJsonElement(AppSettings.serializer(), undone)
             .copy(garage = if (garage) before.garage else current.garage, restoredBy = null)
-            // What stays is what the rider changed since.
-            .let { RidingProfilePolicy.edited(before, it) }
     }
 
     private fun tree(settings: AppSettings): JsonObject =

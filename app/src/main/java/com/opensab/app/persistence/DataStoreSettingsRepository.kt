@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
-import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.logging.Log
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -73,7 +71,7 @@ class DataStoreSettingsRepository(
     private fun decodeSettings(raw: String?): AppSettings {
         if (raw.isNullOrBlank()) return AppSettings()
         return try {
-            val normalized = markAsManual(carryOverVoiceVerbosity(normalizeLegacyJson(raw)))
+            val normalized = markAsAsked(carryOverVoiceVerbosity(normalizeLegacyJson(raw)))
             json.decodeFromString<AppSettings>(normalized)
         } catch (e: Exception) {
             // The decoder quotes its input in the message: the emergency contact, the garage addresses.
@@ -118,12 +116,11 @@ class DataStoreSettingsRepository(
         return JsonObject(element + ("voiceVerbosityChoice" to legacy)).toString()
     }
 
-    /** Settings saved before riding profiles: see [RidingProfilePolicy.BEFORE_PROFILES]. Nor is that rider asked, who is no newcomer. */
-    private fun markAsManual(raw: String): String {
+    /** Whoever had settings before there were riding profiles is no newcomer, and is not asked for one. */
+    private fun markAsAsked(raw: String): String {
         val element = json.parseToJsonElement(raw) as? JsonObject ?: return raw
-        if ("manualRidingSettings" in element) return raw
-        val manual = JsonArray(RidingProfilePolicy.BEFORE_PROFILES.map(::JsonPrimitive))
-        return JsonObject(element + ("manualRidingSettings" to manual) + ("ridingProfileAsked" to JsonPrimitive(true))).toString()
+        if ("ridingProfileAsked" in element) return raw
+        return JsonObject(element + ("ridingProfileAsked" to JsonPrimitive(true))).toString()
     }
 
     private companion object {

@@ -192,6 +192,57 @@ class CrashAlertNotifierTest {
         assertEquals(1, poster.screensOpened)
     }
 
+    /** Android may refuse to open it, and does not say so. */
+    @Test
+    fun withoutNotificationsAnAlertNobodySeesTriesTheScreenOnceMoreInTheRetries() = runTest(UnconfinedTestDispatcher()) {
+        poster.allowed = false
+        start()
+        state.value = CrashAlertState.Countdown(2)
+        state.value = CrashAlertState.Countdown(1)
+        state.value = CrashAlertState.SosSending
+        assertEquals(1, poster.screensOpened)
+
+        state.value = CrashAlertState.SosRetryPending
+        assertEquals(2, poster.screensOpened)
+
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        screens.show(app, run)
+        screens.turn(app)
+        screens.show("After the turn", run)
+        screens.leave("After the turn")
+        assertEquals("Not again for another refusal, a turn or a window that leaves", 2, poster.screensOpened)
+    }
+
+    @Test
+    fun withoutNotificationsLosingInARetryTheScreenOpenedInTheCountdownOpensItAgain() = runTest(UnconfinedTestDispatcher()) {
+        poster.allowed = false
+        start()
+        state.value = CrashAlertState.Countdown(30)
+        screens.show(app, run)
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        assertEquals("Not over the alert", 1, poster.screensOpened)
+        screens.leave(app)
+        assertEquals(2, poster.screensOpened)
+    }
+
+    @Test
+    fun withoutNotificationsTheScreenOpenedByALateTurnIsNotTheLastOne() = runTest(UnconfinedTestDispatcher()) {
+        poster.allowed = false
+        start()
+        screens.show(app, run)
+        state.value = CrashAlertState.Countdown(1)
+        screens.turn(app)
+        assertEquals(1, poster.screensOpened)
+        screens.show("The lock screen", run)
+        state.value = CrashAlertState.SosSending
+        state.value = CrashAlertState.SosRetryPending
+        assertEquals("Not over the alert", 1, poster.screensOpened)
+        screens.leave("The lock screen")
+        assertEquals(2, poster.screensOpened)
+    }
+
     @Test
     fun anAlertSeenOnceDoesNotWaitWhenItIsCovered() = runTest(UnconfinedTestDispatcher()) {
         start()

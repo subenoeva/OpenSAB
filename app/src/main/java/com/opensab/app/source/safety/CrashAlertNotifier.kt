@@ -54,6 +54,7 @@ class CrashAlertNotifier(
     private var firstOfRun: AlertSnapshot? = null
     private var seenOnce = false
     private var screenTried = false
+    private var screenTriedInRetries = false
 
     /** An earlier process may have left one. */
     private var maybeUp = true
@@ -101,6 +102,7 @@ class CrashAlertNotifier(
         firstOfRun = alert
         seenOnce = false
         screenTried = false
+        screenTriedInRetries = false
         announced = false
         resultLeft = null
         resultSaid = null
@@ -114,7 +116,7 @@ class CrashAlertNotifier(
         }
         // The alert has just begun and a window is about to draw it. The next second does not wait.
         if (!announced && !seenOnce && alert == firstOfRun && drawn.isNotEmpty()) return
-        if (alert.state.isCancellable) openScreenIfNotificationsAreBlocked()
+        if (alert.state.isCancellable) openScreenIfNotificationsAreBlocked(alert.state)
         if (!maybeUp) again = announced
         maybeUp = true
         poster.showAlert(alert, again)
@@ -138,9 +140,14 @@ class CrashAlertNotifier(
         maybeUp = false
     }
 
-    private fun openScreenIfNotificationsAreBlocked() {
-        if (screenTried || poster.canPost()) return
-        screenTried = true
+    /**
+     * Once in the countdown and once in the retries, which come later: Android may have refused the first
+     * without a word, or the rider may have left the screen it opened.
+     */
+    private fun openScreenIfNotificationsAreBlocked(state: CrashAlertState) {
+        val retrying = state is CrashAlertState.SosRetryPending
+        if ((if (retrying) screenTriedInRetries else screenTried) || poster.canPost()) return
+        if (retrying) screenTriedInRetries = true else screenTried = true
         Log.w("Notifications are blocked: opening the crash alert screen instead")
         poster.openAlertScreen()
     }

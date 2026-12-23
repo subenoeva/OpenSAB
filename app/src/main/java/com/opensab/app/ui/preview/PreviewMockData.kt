@@ -3,6 +3,7 @@ package com.opensab.app.ui.preview
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.DeviceInformation
+import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.ble.ScannedDevice
@@ -49,6 +50,7 @@ object PreviewMockData {
             firmwareRevision = "1.4.2",
             softwareRevision = "1.0.0"
         ),
+        firmwareVersion = FirmwareVersion("01", "07"),
         lastConnectedTimestamp = 1_724_000_000_000L,
         bodyStyle = BodyStyle.SCOOTER,
         clusterDisplay = ClusterDisplay.COLOR

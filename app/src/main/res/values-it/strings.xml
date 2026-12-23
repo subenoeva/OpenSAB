@@ -71,6 +71,7 @@
     <string name="scan_permissions_banner_desc">Serve solo alla ricerca, a nient\'altro nell\'app. È quindi l\'unica cosa che blocca</string>
     <string name="scan_error_permissions_missing">L\'autorizzazione Bluetooth è stata revocata durante la ricerca. Concedila di nuovo dalla schermata delle autorizzazioni.</string>
     <string name="dashboard_open_permissions">Apri autorizzazioni</string>
+    <string name="dashboard_notification_access_missing">Manca l\'accesso alle notifiche</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Ricerca moto</string>
@@ -96,10 +97,6 @@
     <!-- Dashboard Screen -->
     <string name="dashboard_title">Pannello della moto</string>
     <string name="dashboard_model_connected">Serie: %1$s • SAB connesso</string>
-    <string name="dashboard_telemetry_title">Stato della proiezione sul cruscotto</string>
-    <string name="dashboard_firmware_version">Versione firmware</string>
-    <string name="dashboard_switch_type">Tipo di comandi al manubrio</string>
-    <string name="dashboard_destination_id">Mercato di destinazione</string>
     <string name="dashboard_no_media_playing">Nessuna riproduzione</string>
     <string name="dashboard_ready_to_project_audio">Pronto a mostrare la musica</string>
     <string name="dashboard_disconnect_button">Disconnetti dalla moto</string>
@@ -404,6 +401,21 @@
     <string name="vehicle_profile_cluster_color">A colori</string>
     <string name="vehicle_profile_cluster_segment">A segmenti</string>
     <string name="vehicle_profile_cluster_help">Se il cruscotto non mostra colori, scegli A segmenti. Vale dalla prossima connessione.</string>
+    <string name="vehicle_telemetry_title">Dati della moto</string>
+    <string name="cd_vehicle_telemetry">Dati di %1$s</string>
+    <string name="vehicle_telemetry_open">Espanso</string>
+    <string name="vehicle_telemetry_closed">Compresso</string>
+    <string name="vehicle_telemetry_firmware">Versione firmware</string>
+    <string name="vehicle_telemetry_switch_type">Tipo di comandi al manubrio</string>
+    <string name="vehicle_telemetry_type">Tipo %1$s</string>
+    <string name="vehicle_telemetry_market">Mercato di destinazione</string>
+    <string name="vehicle_telemetry_missing">Non disponibile</string>
+    <string name="vehicle_market_default">Predefinito</string>
+    <string name="vehicle_market_europe">Europa</string>
+    <string name="vehicle_market_california">California</string>
+    <string name="vehicle_market_latin_america">America Latina</string>
+    <string name="vehicle_market_gulf">Paesi del Golfo</string>
+    <string name="vehicle_market_type_two">%1$s (tipo 2)</string>
     <string name="body_style_generic">Generica</string>
     <string name="body_style_naked">Naked</string>
     <string name="body_style_sport">Sportiva</string>
@@ -443,7 +455,6 @@
     <string name="cd_sab_compatible">Compatibile con SAB</string>
     <string name="cd_cancel_pairing">Annulla associazione</string>
     <string name="cd_forget_motorcycle">Elimina moto</string>
-    <string name="dashboard_cluster">Cruscotto</string>
 
     <!-- Dashboard mirror: action labels, one per MirrorActionToken -->
     <string name="mirror_action_carousel_previous">Precedente</string>
@@ -485,6 +496,12 @@
     <string name="mirror_state_handover_pending">In attesa del cruscotto…</string>
     <string name="mirror_state_modal_active">C\'è un avviso in primo piano; i comandi della pagina sono inattivi.</string>
     <string name="mirror_state_trail_separator"> › </string>
+    <string name="mirror_indicator_phone">Telefono</string>
+    <string name="mirror_indicator_navigation">Navigazione</string>
+    <string name="mirror_indicator_music">Musica</string>
+    <string name="mirror_indicator_message">Messaggio</string>
+    <string name="mirror_indicator_mute">Audio disattivato</string>
+    <string name="mirror_indicator_no_network">Nessuna rete</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
     <string name="mirror_delivery_in_flight">Invio…</string>

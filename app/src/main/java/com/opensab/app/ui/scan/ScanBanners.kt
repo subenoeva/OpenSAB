@@ -1,7 +1,6 @@
 package com.opensab.app.ui.scan
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -22,33 +20,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
-import com.opensab.app.ui.common.OpenSabCard
 import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.PermissionNotice
 
 @Composable
 internal fun PermissionsBanner(onGrant: () -> Unit) {
-    OpenSabCard {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.scan_permissions_banner_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                text = stringResource(R.string.scan_permissions_banner_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(onClick = onGrant, shape = OpenSabShapes.Control) {
-                Text(stringResource(R.string.permission_grant_button))
-            }
-        }
-    }
+    PermissionNotice(
+        title = stringResource(R.string.scan_permissions_banner_title),
+        body = stringResource(R.string.scan_permissions_banner_desc),
+        action = stringResource(R.string.permission_grant_button),
+        onAction = onGrant
+    )
 }
 
 @Composable

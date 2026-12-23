@@ -514,6 +514,8 @@
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
     <string name="mirror_state_grant_overdue_body">Le tableau de bord n\'a pas cédé son écran. Appuie sur la croix directionnelle au guidon : cela l\'a déjà débloqué, et cela efface l\'avertissement si le tableau de bord en affiche un. Redemande-le ensuite.</string>
+    <string name="mirror_state_refused_body">Le tableau de bord n\'a pas accepté la demande et garde son écran. S\'il affiche un avertissement, appuie sur la croix directionnelle au guidon pour l\'effacer, puis redemande l\'écran.</string>
+    <string name="mirror_state_unanswered_body">Le tableau de bord n\'a pas répondu. Tu peux redemander l\'écran.</string>
     <string name="mirror_state_request_handover">Prendre l\'écran</string>
     <string name="mirror_state_handover_pending">En attente du tableau de bord…</string>
     <string name="mirror_state_trail_separator">\u0020›\u0020</string>
@@ -944,7 +946,7 @@
     <string name="backup_hub_desc">Réglages et trajets dans un seul fichier · GPX</string>
     <string name="backup_cd_back">Retour</string>
     <string name="backup_export_title">Enregistrer une sauvegarde</string>
-    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, avec leurs titres et notes et sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session, les motos associées et les données d\'entretien ne sont pas inclus. Si tu ne coches pas la case ci-dessous, les réponses et messages rapides que tu as écrits et la moto de chaque trajet ne le sont pas non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
+    <string name="backup_export_desc">Un .zip avec tes réglages et tous tes trajets, enregistré où tu veux. Les trajets sont entiers, avec leurs titres et notes et sans la coupe du début et de la fin, et les zones privées sont incluses : garde le fichier en lieu sûr. Les journaux de session, les motos associées, les données d\'entretien et l\'itinéraire GPX que tu suis ne sont pas inclus. Si tu ne coches pas la case ci-dessous, les réponses et messages rapides que tu as écrits et la moto de chaque trajet ne le sont pas non plus : une fois restaurés, les trajets n\'ont aucune moto attribuée.</string>
     <string name="backup_sensitive">Inclure les données sensibles</string>
     <string name="backup_sensitive_desc">Contact d\'urgence, webhooks du garage et leurs jetons, réponses et messages rapides que tu as écrits, ce que ton lecteur joue en premier, ainsi que le nom et l\'adresse Bluetooth de la moto de chaque trajet. Valable pour une seule sauvegarde.</string>
     <string name="backup_sensitive_warning">Le fichier n\'est pas chiffré. Quiconque l\'obtient peut lire le numéro de téléphone et tes phrases, identifier ta moto et utiliser les webhooks, qui ouvrent peut-être ton garage.</string>

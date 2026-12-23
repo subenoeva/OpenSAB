@@ -68,7 +68,6 @@ class ProjectionMirrorTest {
         val ends = mapOf<String, ProjectionMirror.() -> Unit>(
             "page" to { publishPage(page(), emptyList(), Any()) },
             "screen" to { publishClusterOwnsScreen() },
-            "handover" to { publishHandoverDenied() },
             "session" to { clear() },
             "notice" to { publishPopUp(popUp()) }
         )
@@ -211,20 +210,20 @@ class ProjectionMirrorTest {
 
         mirror.publishHandoverDenied()
 
-        assertEquals(MirrorState.ClusterOwnsScreen(handoverPending = false), mirror.state.value)
+        assertEquals(MirrorState.ClusterOwnsScreen(refused = true), mirror.state.value)
+        mirror.publishClusterOwnsScreen()
+        assertEquals("the same mode told again is no news", MirrorState.ClusterOwnsScreen(refused = true), mirror.state.value)
+        mirror.markHandoverRequested()
+        assertEquals("asking again starts over", MirrorState.ClusterOwnsScreen(handoverPending = true), mirror.state.value)
     }
 
-    /**
-     * The watchdog dictating its verdict is as good a reason to fix the state as the mode itself:
-     * a cluster that refuses the screen is a cluster that owns it.
-     */
     @Test
-    fun `publishHandoverDenied puts the screen on the tachometer from any state`() {
+    fun `publishHandoverDenied is dropped where the cluster does not own the screen`() {
         val mirror = ProjectionMirror()
 
         mirror.publishHandoverDenied()
 
-        assertEquals(MirrorState.ClusterOwnsScreen(handoverPending = false), mirror.state.value)
+        assertEquals(MirrorState.Idle, mirror.state.value)
     }
 
     /**

@@ -1,5 +1,11 @@
 package com.opensab.app.ui.settings
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +47,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.AlertDialog
@@ -67,6 +73,10 @@ internal fun SettingsCategory(
         }
     }
 }
+
+/** From here on, what is laid out side by side no longer fits and goes one under the other. */
+private val hasLargeText: Boolean
+    @Composable @ReadOnlyComposable get() = LocalDensity.current.fontScale > 1.3f
 
 @Composable
 internal fun <T> SettingsSegmentedTabSelector(
@@ -95,6 +105,24 @@ internal fun <T> SettingsSegmentedTabSelector(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(10.dp))
+        if (hasLargeText) {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = option == selected, role = Role.RadioButton) { onSelect(option) }
+                            .heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == selected, onClick = null)
+                        Text(optionLabel(option))
+                    }
+                }
+            }
+            return@Column
+        }
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
                 val isSelected = option == selected
@@ -134,6 +162,7 @@ internal fun SettingsSwitchItem(
         modifier = modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
+            .heightIn(min = 64.dp)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -176,6 +205,7 @@ internal fun SettingsValueSelectorItem(
             .clickable(enabled = enabled, onClick = onClick)
             // A row that ignores taps has to look like it does, or it reads as a broken setting.
             .alpha(if (enabled) 1f else 0.5f)
+            .heightIn(min = 64.dp)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -195,18 +225,22 @@ internal fun SettingsValueSelectorItem(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (hasLargeText) SelectedValue(value)
         }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.End,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 136.dp)
-        )
+        if (!hasLargeText) SelectedValue(value, Modifier.widthIn(max = 136.dp), TextAlign.End)
     }
+}
+
+@Composable
+private fun SelectedValue(value: String, modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.Start) {
+    Text(
+        text = value,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = textAlign,
+        modifier = modifier
+    )
 }
 
 /**
@@ -287,6 +321,7 @@ internal fun SettingsActionItem(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .heightIn(min = 64.dp)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

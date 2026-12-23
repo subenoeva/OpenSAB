@@ -8,8 +8,8 @@ import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionKind
-import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.app.ui.permissions.missing
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.session.vehicle.VehicleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -148,8 +148,7 @@ internal class SetupViewModel @Inject constructor(
     private fun lacking(ask: SetupAsk, missing: Set<PermissionId> = missing()): List<PermissionEntry> =
         permissions.filter { it.id in ask.permissions && it.id in missing }
 
-    private fun missing(): Set<PermissionId> =
-        permissions.filter { statusReader.statusOf(it) == PermissionStatus.DENIED }.map { it.id }.toSet()
+    private fun missing(): Set<PermissionId> = statusReader.missing(permissions)
 
     private fun at(page: Int): SetupState? = currentState.assistant?.takeIf { it.page == page }
 

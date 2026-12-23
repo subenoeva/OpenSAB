@@ -109,41 +109,27 @@ class DashboardViewModelTest {
 
     @Test
     fun `disconnect asks the service`() = runTest {
-        val sessions = FakeSabSessions()
         val launcher = RecordingSessionLauncher()
+        val sessions = FakeSabSessions()
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(DashboardUiIntent.Disconnect)
-            // The fake launcher only records the ask; a real one's SabSessionController is what
-            // actually closes the session and moves the state — reproduced here by hand, since
-            // NavigateToScan reacts to that state, not to the intent itself.
-            sessions.emit(SabSessionState.Disconnected)
-
-            assertTrue(awaitItem() is DashboardUiEvent.NavigateToScan)
-            cancelAndIgnoreRemainingEvents()
-        }
+        viewModel.sendIntent(DashboardUiIntent.Disconnect)
 
         assertEquals(listOf(SessionOrigin.DASHBOARD), launcher.stops)
-        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
     }
 
     @Test
-    fun emitsNavigateToScanWhenTheLinkDiesOnItsOwn() = runTest {
-        val sessions = FakeSabSessions()
+    fun aLinkThatDiesOnItsOwnAsksTheServiceForNothing() = runTest {
         val launcher = RecordingSessionLauncher()
+        val sessions = FakeSabSessions()
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.uiEvents.test {
-            sessions.emit(SabSessionState.Disconnected)
+        sessions.emit(SabSessionState.Disconnected)
 
-            assertTrue(awaitItem() is DashboardUiEvent.NavigateToScan)
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        assertEquals("Nothing asked the service to disconnect", emptyList<SessionOrigin>(), launcher.stops)
+        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
     }
 
     @Test

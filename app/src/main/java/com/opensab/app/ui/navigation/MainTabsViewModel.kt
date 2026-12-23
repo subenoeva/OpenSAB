@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import com.opensab.domain.settings.RideDistanceUnit
@@ -54,6 +55,10 @@ class MainTabsViewModel @Inject constructor(
     appUpdateController: AppUpdateController,
     private val rideLibrary: RideLibrary,
 ) : ViewModel() {
+
+    /** Whether there is a motorcycle, from the first frame: it decides the root of its tab. */
+    val connected: StateFlow<Boolean> = sabSessions.state.map { it is SabSessionState.Connected }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, sabSessions.state.value is SabSessionState.Connected)
 
     /** Rides that could not be deleted, joined or split: told from any screen, the one that asked may be gone. */
     val refusedRideEdits: StateFlow<Set<RideRefusal>> = rideLibrary.refused

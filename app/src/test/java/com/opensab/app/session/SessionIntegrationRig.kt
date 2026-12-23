@@ -255,7 +255,8 @@ internal class SessionIntegrationRig(
         parent = parent,
         stallThreshold = null,
         reconnect = ReconnectPolicy.NONE,
-        presence = VehiclePresence.Unknown
+        presence = VehiclePresence.Unknown,
+        alertOngoing = { false }
     )
 
     val state: StateFlow<SabSessionState> get() = controller.state

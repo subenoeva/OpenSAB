@@ -10,6 +10,7 @@ import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SabSessionController
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionCommand
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.SessionPipeline
@@ -44,6 +45,7 @@ import kotlin.coroutines.CoroutineContext
 class UiScenarioSession(
     context: CoroutineContext,
     val vehicles: VehicleRepository = InMemoryVehicleRepository(),
+    alertOngoing: () -> Boolean = { false },
 ) : SabSessions, SessionLauncher {
 
     /** Whether the motorcycle is still linked to the phone, which is what allows a retry. */
@@ -72,15 +74,17 @@ class UiScenarioSession(
         stallThreshold = null,
         reconnect = ReconnectPolicy.DEFAULT,
         presence = VehiclePresence { linked },
+        alertOngoing = alertOngoing,
     )
 
     override val state: StateFlow<SabSessionState> = controller.state
+    override val abandoned = controller.abandoned
 
-    override fun start(macAddress: String, origin: SessionOrigin) =
-        controller.submit(SessionCommand.Start(macAddress, origin, nextStartId.getAndIncrement()))
+    override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) =
+        controller.submit(SessionCommand.Start(macAddress, origin, nextStartId.getAndIncrement(), attempt))
 
-    override fun stop(origin: SessionOrigin) =
-        controller.submit(SessionCommand.Disconnect(origin, nextStartId.getAndIncrement()))
+    override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) =
+        controller.submit(SessionCommand.Disconnect(origin, nextStartId.getAndIncrement(), confirmedFor))
 
     /** Lets the attempt through the stage it is waiting at. Throws if no attempt is waiting. */
     fun advance() = release(Result.success(Unit))

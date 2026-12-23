@@ -45,4 +45,17 @@ class VehicleCardUiTest {
     @Test
     fun aBlankSeriesCodeIsNull() =
         assertNull(VEHICLE.withSeries("").toCardUi().seriesCode)
+
+    @Test
+    fun aNameThatAlreadySaysTheSeriesDoesNotNeedItAgain() {
+        assertNull(VEHICLE.copy(displayName = "Honda RH10").withSeries("RH10").toCardUi().seriesBesidesTitle)
+        assertNull(VEHICLE.copy(displayName = "My rh10").withSeries("RH10").toCardUi().seriesBesidesTitle)
+    }
+
+    @Test
+    fun anyOtherNameKeepsTheSeriesNextToIt() {
+        assertEquals("0536", VEHICLE.toCardUi().seriesBesidesTitle)
+        assertEquals("RH10", VEHICLE.copy(displayName = "Honda RH101").withSeries("RH10").toCardUi().seriesBesidesTitle)
+        assertNull(VEHICLE.withSeries("").toCardUi().seriesBesidesTitle)
+    }
 }

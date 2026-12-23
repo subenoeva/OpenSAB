@@ -110,4 +110,45 @@ class UiScenarioHostTest {
             composeTestRule.onAllNodesWithText(text(R.string.device_pairing_progress)).onFirst().assertExists()
         }
     }
+
+    /** The way there and back, with the motorcycle's part sent in the way the shell sends it. */
+    @Test
+    fun theJourneyGoesFromAnEmptyScanToTheDashboardAndBack() {
+        val name = PreviewMockData.sampleScannedDevices.first().name
+        val intent = Intent(context, DebugGalleryActivity::class.java)
+            .putExtra(DebugGalleryActivity.EXTRA_SCREEN, DebugGalleryActivity.SCREEN_MOTO_JOURNEY)
+        ActivityScenario.launch<DebugGalleryActivity>(intent).use { activity ->
+            fun perform(step: MotoJourney.Step) {
+                activity.onActivity {
+                    it.startActivity(
+                        Intent(it, DebugGalleryActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra(DebugGalleryActivity.EXTRA_STEP, step.name)
+                    )
+                }
+            }
+            fun waitFor(text: String) = composeTestRule.waitUntil(5_000) {
+                composeTestRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            perform(MotoJourney.Step.FIND)
+            waitFor(name)
+            composeTestRule.onNodeWithText(name).performClick()
+            composeTestRule.onNodeWithText(text(R.string.pairing_cluster_color)).performClick()
+            perform(MotoJourney.Step.CONNECT)
+            waitFor(text(R.string.mirror_state_request_handover))
+
+            activity.recreate()
+            composeTestRule.onNodeWithText(text(R.string.dashboard_open_permissions)).assertExists()
+            composeTestRule.onNodeWithText(text(R.string.mirror_state_request_handover)).performClick()
+            waitFor(text(R.string.mirror_state_handover_pending))
+            perform(MotoJourney.Step.CONFIRM)
+            waitFor(text(R.string.dashboard_delivery_confirmed))
+
+            composeTestRule.onNodeWithContentDescription(text(R.string.dashboard_options)).performClick()
+            composeTestRule.onNodeWithText(text(R.string.dashboard_disconnect_button)).performClick()
+            composeTestRule.onNodeWithText(text(R.string.dashboard_disconnect_confirm)).performClick()
+            waitFor(text(R.string.scan_button_start))
+        }
+    }
 }

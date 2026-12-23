@@ -61,6 +61,10 @@ class SabSession(
     var connected: SabSessionState.Connected? = null
         internal set
 
+    /** Written by the controller alone, which hands it over to a START that joins this session. */
+    @Volatile
+    internal var attempt: SessionAttemptId? = null
+
     @Volatile
     var isClosed: Boolean = false
         private set

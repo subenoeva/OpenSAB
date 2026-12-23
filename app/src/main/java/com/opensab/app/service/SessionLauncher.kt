@@ -3,6 +3,7 @@ package com.opensab.app.service
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 
 /**
@@ -10,25 +11,30 @@ import com.opensab.sab.session.SessionOrigin
  * receiver all go through this, never [com.opensab.sab.session.SabSessionController] directly.
  */
 interface SessionLauncher {
-    fun start(macAddress: String, origin: SessionOrigin)
-    fun stop(origin: SessionOrigin)
+    /** [attempt] is what the states of this attempt will carry, for a screen that follows it. */
+    fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId? = null)
+
+    /** With [confirmedFor], only that session ends, and not while an alert is up. */
+    fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId? = null)
 }
 
 class AndroidSessionLauncher(private val context: Context) : SessionLauncher {
 
-    override fun start(macAddress: String, origin: SessionOrigin) {
+    override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
         val intent = Intent(context, SabConnectionService::class.java).apply {
             action = SabConnectionService.ACTION_START_CONNECT
             putExtra(SabConnectionService.EXTRA_MAC_ADDRESS, macAddress)
             putExtra(SabConnectionService.EXTRA_ORIGIN, origin.name)
+            putExtra(SabConnectionService.EXTRA_ATTEMPT, attempt?.value)
         }
         ContextCompat.startForegroundService(context, intent)
     }
 
-    override fun stop(origin: SessionOrigin) {
+    override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
         val intent = Intent(context, SabConnectionService::class.java).apply {
             action = SabConnectionService.ACTION_DISCONNECT
             putExtra(SabConnectionService.EXTRA_ORIGIN, origin.name)
+            putExtra(SabConnectionService.EXTRA_ATTEMPT, confirmedFor?.value)
         }
         context.startService(intent)
     }

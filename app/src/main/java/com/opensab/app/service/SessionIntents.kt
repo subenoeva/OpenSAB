@@ -1,5 +1,6 @@
 package com.opensab.app.service
 
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionCommand
 import com.opensab.sab.session.SessionOrigin
 
@@ -9,7 +10,8 @@ import com.opensab.sab.session.SessionOrigin
  */
 object SessionIntents {
 
-    fun decode(action: String?, macAddress: String?, origin: String?, startId: Int): SessionCommand? {
+    fun decode(action: String?, macAddress: String?, origin: String?, startId: Int, attempt: String? = null): SessionCommand? {
+        val attemptId = attempt?.let(::SessionAttemptId)
         val decodedOrigin = origin?.let { raw ->
             runCatching { SessionOrigin.valueOf(raw) }.getOrNull()
         } ?: SessionOrigin.RECEIVER
@@ -17,9 +19,9 @@ object SessionIntents {
         return when (action) {
             SabConnectionService.ACTION_START_CONNECT -> {
                 if (macAddress == null) null
-                else SessionCommand.Start(macAddress, decodedOrigin, startId)
+                else SessionCommand.Start(macAddress, decodedOrigin, startId, attemptId)
             }
-            SabConnectionService.ACTION_DISCONNECT -> SessionCommand.Disconnect(decodedOrigin, startId)
+            SabConnectionService.ACTION_DISCONNECT -> SessionCommand.Disconnect(decodedOrigin, startId, attemptId)
             else -> null
         }
     }

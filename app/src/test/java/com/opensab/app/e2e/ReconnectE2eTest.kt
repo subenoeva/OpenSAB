@@ -40,7 +40,7 @@ class ReconnectE2eTest {
 
         harness.sessionLauncher.start(SessionHarness.MAC, SessionOrigin.RECEIVER)
         runCurrent()
-        assertEquals(SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY), harness.sessions.state.value)
+        assertEquals(ConnectionStep.WAITING_TO_RETRY, (harness.sessions.state.value as SabSessionState.Connecting).step)
         assertEquals("nothing may reach the BTU from a link that never opened", 0, harness.btu.frames.size)
 
         advanceTimeBy(2_001)

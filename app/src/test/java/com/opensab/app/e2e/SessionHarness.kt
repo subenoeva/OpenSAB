@@ -80,6 +80,7 @@ import com.opensab.sab.session.SabSessionController
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionCommand
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.SessionParticipant
 import com.opensab.sab.session.SessionPipeline
@@ -481,7 +482,8 @@ class SessionHarness(
         parent = sessionScope.coroutineContext,
         stallThreshold = null,
         reconnect = reconnect,
-        presence = SessionModule.provideVehiclePresence(aclPresence)
+        presence = SessionModule.provideVehiclePresence(aclPresence),
+        alertOngoing = { crashAlertController.state.value !is com.opensab.cluster.safety.CrashAlertState.Idle }
     )
 
     val sessions: SabSessions = sessionController
@@ -504,12 +506,10 @@ class SessionHarness(
     ).also { viewModelStore.put(SCAN_KEY, it) }
 
     fun dashboardViewModel(): DashboardViewModel = DashboardViewModel(
-        musicManager = music,
         handoverCoordinator = handoverCoordinator,
         sabSessions = sessions,
         sessionLauncher = sessionLauncher,
         projectionMirror = mirror,
-        inputDispatcher = inputDispatcher,
         crashAlertController = crashAlertController,
         permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),
         permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)
@@ -608,12 +608,12 @@ class SessionHarness(
     class FakeSessionLauncher(private val controller: SabSessionController) : SessionLauncher {
         private val nextStartId = AtomicInteger(1)
 
-        override fun start(macAddress: String, origin: SessionOrigin) {
-            controller.submit(SessionCommand.Start(macAddress, origin, nextStartId.getAndIncrement()))
+        override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
+            controller.submit(SessionCommand.Start(macAddress, origin, nextStartId.getAndIncrement(), attempt))
         }
 
-        override fun stop(origin: SessionOrigin) {
-            controller.submit(SessionCommand.Disconnect(origin, nextStartId.getAndIncrement()))
+        override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
+            controller.submit(SessionCommand.Disconnect(origin, nextStartId.getAndIncrement(), confirmedFor))
         }
     }
 

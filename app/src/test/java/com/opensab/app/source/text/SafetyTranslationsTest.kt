@@ -40,7 +40,7 @@ class SafetyTranslationsTest {
 
     private companion object {
         val STRING = Regex("""<string name="(\w+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
-        val SAFETY = Regex("^(crash_alert_|settings_safety_|settings_hub_safety_|notification_crash_|mirror_action_cancel_alert)")
+        val SAFETY = Regex("^(crash_alert_|settings_safety_|settings_hub_safety_|notification_crash_)")
         val UNPROTECTED = listOf("settings_hub_safety_no_contact", "settings_hub_safety_no_sms")
     }
 }

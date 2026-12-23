@@ -21,10 +21,11 @@ import com.opensab.domain.settings.VoiceVerbosity
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -373,7 +374,8 @@ class DataStoreSettingsRepositoryTest {
 
             assertEquals(VoiceVerbosity.STANDARD, settings.getSettings().voiceVerbosity)
         } finally {
-            scope.cancel()
+            // It may still be tidying up in the folder that goes away after the test.
+            scope.coroutineContext.job.cancelAndJoin()
         }
     }
 

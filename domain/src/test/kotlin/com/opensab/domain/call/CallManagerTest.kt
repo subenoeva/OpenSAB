@@ -436,7 +436,7 @@ class CallManagerTest {
     }
 
     private fun handles(answer: String? = null, decline: String? = null, hangUp: String? = null) =
-        PendingIntentCallCommands(answer, decline, hangUp, fallback = null) {}
+        PendingIntentCallCommands(answer, decline, hangUp) {}
 
     @Test
     fun anActiveCallThatRingsIsAnotherOne() = oneNotification { post ->

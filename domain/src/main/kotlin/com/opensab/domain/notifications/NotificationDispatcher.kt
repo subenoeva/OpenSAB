@@ -42,6 +42,7 @@ sealed interface PostedOutcome {
  * @param interceptNavigation the rider's "Intercept GPS Notifications", read on every notification.
  *   Off, a navigation notification is dropped and the maneuver on the cluster is retired.
  * @param sendIntent fires a call intent: `PendingIntent.send()` in production.
+ * @param opensScreen whether that call intent starts an activity.
  * @param sendReply fills the free-form `RemoteInput`s of the action with the text and fires it; the
  *   first argument is the package that posted the notification, for the log.
  */
@@ -52,6 +53,7 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val arrowReferences: (String) -> Map<String, ArrowBits>,
     private val interceptNavigation: () -> Boolean,
     private val sendIntent: (I) -> Unit,
+    private val opensScreen: (I) -> Boolean = { false },
     private val sendReply: suspend (packageName: String, action: A, text: String) -> Boolean
 ) {
 
@@ -81,7 +83,7 @@ class NotificationDispatcher<I : Any, A : Any>(
                             answerIntent = notification.answerIntent,
                             declineIntent = notification.declineIntent,
                             hangUpIntent = notification.hangUpIntent,
-                            fallback = null,
+                            opensScreen = opensScreen,
                             send = sendIntent
                         )
                     )

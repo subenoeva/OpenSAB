@@ -1,5 +1,6 @@
 package com.opensab.app.ui.settings
 
+import android.Manifest
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,7 @@ internal fun SafetySection(
     var contactName by remember(safety.emergencyContactName) { mutableStateOf(safety.emergencyContactName) }
     var contactPhone by remember(safety.emergencyContactPhone) { mutableStateOf(safety.emergencyContactPhone) }
 
-    val requestSms = rememberSmsPermissionRequest(onAnswered = { onIntent(SettingsUiIntent.RefreshPermissions) })
+    val requestSms = rememberPermissionRequest(Manifest.permission.SEND_SMS) { onIntent(SettingsUiIntent.RefreshPermissions) }
 
     SettingsCategory(
         title = stringResource(R.string.settings_hub_safety_title),

@@ -15,7 +15,7 @@ internal object CallNotificationParser {
         // A missed call is turned down here too: it arrives with `category=missed_call` and no
         // CallStyle at all.
         if (notification.template != CALL_STYLE_TEMPLATE) return null
-        if (notification.category != CATEGORY_CALL) return null
+        if (!isCallCategory(notification.category)) return null
 
         return when (notification.callType) {
             CALL_TYPE_INCOMING -> CallStatus.RINGING
@@ -25,6 +25,12 @@ internal object CallNotificationParser {
             else -> null
         }
     }
+
+    /**
+     * Google Dialer leaves the category out while its own screen is in front, as it is when a call comes
+     * in with the phone locked: the call rings on, under the same key.
+     */
+    fun isCallCategory(category: String?): Boolean = category == null || category == CATEGORY_CALL
 
     fun parse(notification: CallNotification): CallInfo? {
         val status = liveStatus(notification) ?: return null

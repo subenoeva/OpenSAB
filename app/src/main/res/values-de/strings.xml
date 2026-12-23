@@ -43,7 +43,7 @@
     <string name="permission_battery_title">Akku ohne Einschränkung</string>
     <string name="permission_battery_desc">Sonst beendet Android den Verbindungsdienst im Hintergrund, und die automatische Verbindung reagiert nicht mehr, wenn du die Zündung einschaltest.</string>
     <string name="permission_overlay_title">Über anderen Apps einblenden</string>
-    <string name="permission_overlay_desc">Sonst verhindert Android, dass dein Musikplayer im Hintergrund startet, wenn das Handy gesperrt in der Tasche steckt.</string>
+    <string name="permission_overlay_desc">Sonst verhindert Android, dass dein Musikplayer im Hintergrund startet, wenn das Handy gesperrt in der Tasche steckt. Es verhindert auch, einen Anruf anzunehmen, dessen App dafür ihren eigenen Bildschirm öffnet.</string>
     <string name="permission_notifications_title">Benachrichtigungen</string>
     <string name="permission_notifications_desc">Ohne sie läuft der Verbindungsdienst weiter, aber ohne sichtbaren Eintrag zum Antippen. Über die Statusleiste kommst du dann nicht zurück in die App.</string>
     <string name="permission_location_weather_title">Ungefährer Standort</string>
@@ -59,7 +59,7 @@
     <string name="permission_place_calls_title">Anrufe starten</string>
     <string name="permission_place_calls_desc">Zum Anrufen vom Lenker aus. Ohne das zeigt der Telefoneintrag nur einen Anruf, der schon läuft.</string>
     <string name="permission_answer_calls_title">Anrufe annehmen</string>
-    <string name="permission_answer_calls_desc">Eine Reserve für Telefon-Apps, die einen Anruf melden, ohne die Aktionen dafür mitzuliefern. Im Cockpit hängt derzeit nichts davon ab.</string>
+    <string name="permission_answer_calls_desc">Um Anrufe des Telefons vom Lenker oder in OpenSAB anzunehmen. Die Taste mancher Telefon-Apps, etwa der von Google, öffnet einen Bildschirm, und das blockiert Android im Hintergrund.</string>
     <string name="permission_answer_calls_unsupported_desc">Eingehende Anrufe kommen als CallStyle-Benachrichtigung, die es erst seit Android 12 gibt. Dieses Handy ist älter, daher kann das Cockpit gar nicht über Anrufe informiert werden.</string>
     <string name="permission_send_sms_title">SMS senden</string>
     <string name="permission_send_sms_desc">Zum Senden des SOS nach einem Unfall und zum Verfassen von SMS vom Lenker aus. Ohne das wird nach einem Unfall niemand benachrichtigt und das Menü zum Schreiben bleibt geschlossen.</string>
@@ -72,6 +72,7 @@
     <string name="scan_error_permissions_missing">Die Bluetooth-Berechtigung wurde während der Suche entzogen. Erteile sie auf der Seite Berechtigungen neu.</string>
     <string name="dashboard_open_permissions">Berechtigungen öffnen</string>
     <string name="dashboard_notification_access_missing">Zugriff auf Benachrichtigungen fehlt</string>
+    <string name="call_answer_blocked_title">Anrufe können nicht angenommen werden</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Motorradsuche</string>
@@ -533,6 +534,7 @@
     <string name="riding_arrival">Ankunft %1$s</string>
     <string name="riding_muted">Stumm</string>
     <string name="riding_call_ringing">Eingehender Anruf</string>
+    <string name="riding_call_answer_failed">Annehmen fehlgeschlagen. Nimm den Anruf in der Telefon-App an.</string>
     <string name="riding_call_active">Im Gespräch</string>
     <string name="riding_call_ended">Anruf beendet</string>
     <string name="riding_garage_handlebar">Zum Öffnen am Lenker bestätigen</string>
@@ -748,6 +750,7 @@
     <string name="cluster_empty_messages">Keine Nachrichten</string>
     <string name="cluster_empty_navigation">Keine Navigation</string>
     <string name="cluster_call_ringing">Eingehend</string>
+    <string name="cluster_call_answer_on_phone">Am Handy annehmen</string>
     <string name="cluster_call_in_call">Im Gespräch</string>
     <string name="cluster_call_ended">Beendet</string>
     <string name="cluster_call_calling">Rufe an...</string>

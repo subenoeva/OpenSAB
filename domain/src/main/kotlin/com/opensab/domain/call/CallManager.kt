@@ -5,11 +5,14 @@ import com.opensab.domain.audio.AudioFocusKind
 import com.opensab.domain.audio.AudioFocusLease
 import com.opensab.logging.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Publishes the live call state and holds the call's audio focus, and that is all it owns: the
@@ -41,12 +44,17 @@ interface CallManager {
  * with the notification live next to the state they act on: "which call is live" and "how to act on
  * it" cannot drift apart if nobody can hold one without the other.
  *
+ * An answer is not taken as given because it was sent. While the same call goes on ringing the other way
+ * of answering is tried, once, and then the rider is told through [CallInfo.answerFailed].
+ *
  * @param notifications one instance per graph, built by `NotificationModule`.
+ * @param phone the other way of answering, for the calls of the phone itself.
  * @param nowMillis injected so the suite can move it and watch the timestamp not move.
  */
 class DefaultCallManager(
     private val notifications: CallNotificationBus,
     private val audioFocus: AudioFocus,
+    private val phone: RingingCallAnswerer = NoRingingCallAnswerer,
     private val nowMillis: () -> Long = System::currentTimeMillis
 ) : CallManager, TelecomAdapter {
 
@@ -81,9 +89,13 @@ class DefaultCallManager(
     private class LiveCall(
         val call: CallInfo,
         val commands: CallCommands,
+        val packageName: String,
         val keyIsShared: Boolean = false,
         val covered: LiveCall? = null
-    )
+    ) {
+        fun withAnswerFailed(failed: Boolean) =
+            LiveCall(call.copy(answerFailed = failed), commands, packageName, keyIsShared, covered)
+    }
 
     /**
      * What this key is about now. **When in doubt, another call**: a press that gets lost can be made
@@ -106,9 +118,11 @@ class DefaultCallManager(
             call = same?.call?.copy(
                 callerName = parsed.callerName,
                 callerNumber = parsed.callerNumber,
-                status = parsed.status
+                status = parsed.status,
+                answerFailed = same.call.answerFailed && parsed.status == CallStatus.RINGING
             ) ?: parsed.asNewCall(),
             commands = commands,
+            packageName = packageName,
             keyIsShared = keyIsShared || comesInOverIt,
             covered = when {
                 comesInOverIt -> this
@@ -119,6 +133,11 @@ class DefaultCallManager(
     }
 
     private fun CallInfo.asNewCall() = copy(timestamp = nowMillis(), id = ++lastId)
+
+    private var scope: CoroutineScope? = null
+    private var answering: Answering? = null
+
+    private class Answering(val call: CallIdentity, val job: Job)
 
     private var busJob: Job? = null
     private var focusJob: Job? = null
@@ -138,6 +157,7 @@ class DefaultCallManager(
     override fun start(scope: CoroutineScope) {
         stop()
         Log.i("Starting CallManager service")
+        this.scope = scope
 
         busJob = scope.launch {
             notifications.events.collect { onEvent(it) }
@@ -159,6 +179,9 @@ class DefaultCallManager(
         busJob = null
         focusJob?.cancel()
         focusJob = null
+        answering?.job?.cancel()
+        answering = null
+        scope = null
         forget()
         // The collector that owned the focus is gone, so the last release has to be explicit, and
         // without a coroutine: a manager that has stopped can never be asked to give the music back
@@ -179,25 +202,90 @@ class DefaultCallManager(
     }
 
     override fun acceptCall(shown: CallInfo) {
-        stillOn(shown, "Answering")?.takeIf { it.call.status == CallStatus.RINGING }?.commands?.answer()
+        if (stillOn(shown, "Answering")?.call?.status != CallStatus.RINGING) return
+        val ongoing = answering?.takeIf { it.job.isActive }
+        if (ongoing?.call == shown.identity) return
+        ongoing?.job?.cancel()
+        // Undispatched, so that the first try goes out with the press.
+        val job = scope?.launch(start = CoroutineStart.UNDISPATCHED) { answer(shown) } ?: return
+        answering = Answering(shown.identity, job)
+    }
+
+    /** Each way of answering once, and only for as long as that call rings. */
+    private suspend fun answer(shown: CallInfo) {
+        markAnswerFailed(shown, false)
+        val tried = mutableSetOf<AnswerRoute>()
+        while (true) {
+            val live = ringing(shown) ?: return
+            val route = routesFor(live).firstOrNull { it !in tried } ?: break
+            tried += route
+            val sent = when (route) {
+                AnswerRoute.NOTIFICATION -> live.commands.answer()
+                AnswerRoute.PHONE -> phone.answerRingingCall()
+            }
+            Log.i("Answer through %s sent=%s", route, sent)
+            if (sent) delay(ANSWER_GRACE)
+        }
+        Log.w("The call still rings after answering it")
+        markAnswerFailed(shown, true)
+    }
+
+    /**
+     * The notification's own button names its call, so it goes first, unless it has to open a screen:
+     * Android refuses that to an app in the background and says nothing. The phone answers whatever
+     * rings, so it is out when a second call does.
+     */
+    private fun routesFor(live: LiveCall): List<AnswerRoute> {
+        val isOnlyOneRinging = allLive().count { it.call.status == CallStatus.RINGING } == 1
+        return when {
+            !isOnlyOneRinging || !phone.canAnswerCallsOf(live.packageName) -> listOf(AnswerRoute.NOTIFICATION)
+            live.commands.answerOpensScreen -> listOf(AnswerRoute.PHONE, AnswerRoute.NOTIFICATION)
+            else -> listOf(AnswerRoute.NOTIFICATION, AnswerRoute.PHONE)
+        }
+    }
+
+    private enum class AnswerRoute { NOTIFICATION, PHONE }
+
+    private fun ringing(shown: CallInfo): LiveCall? = find(shown)?.takeIf { it.call.status == CallStatus.RINGING }
+
+    private fun markAnswerFailed(shown: CallInfo, failed: Boolean) {
+        val live = ringing(shown)?.takeIf { it.call.answerFailed != failed } ?: return
+        val marked = live.withAnswerFailed(failed)
+        val key = currentKey
+        if (live === current && key != null) {
+            show(key, marked)
+        } else {
+            heldCalls.entries.firstOrNull { it.value === live }?.setValue(marked)
+        }
+    }
+
+    /** Whoever turns a call down no longer wants it answered. */
+    private fun stopAnswering(shown: CallInfo) {
+        if (answering?.call == shown.identity) answering?.job?.cancel()
     }
 
     override fun rejectCall(shown: CallInfo) {
+        stopAnswering(shown)
         val found = stillOn(shown, "Rejecting") ?: return
         // The notification of a call that is up no longer carries the means to decline it.
         if (found.call.status == CallStatus.ACTIVE) found.commands.disconnect() else found.commands.reject()
     }
 
     override fun endCall(shown: CallInfo) {
+        stopAnswering(shown)
         stillOn(shown, "Hanging up")?.commands?.disconnect()
     }
 
     /** That very call as it is now, in front or under another one, or null if it is over. */
     private fun stillOn(shown: CallInfo, what: String): LiveCall? {
-        val found = (listOfNotNull(current) + heldCalls.values).firstOrNull { it.call.isSameCallAs(shown) }
+        val found = find(shown)
         if (found == null) Log.i("%s dropped: that call is over", what) else Log.i("%s the call", what)
         return found
     }
+
+    private fun allLive(): List<LiveCall> = listOfNotNull(current) + heldCalls.values
+
+    private fun find(shown: CallInfo): LiveCall? = allLive().firstOrNull { it.call.isSameCallAs(shown) }
 
     private fun onEvent(event: CallNotificationEvent) = when (event) {
         is CallNotificationEvent.Posted -> onPosted(event)
@@ -227,7 +315,7 @@ class DefaultCallManager(
         } else {
             Log.d("Call from [redacted] (%s)", parsed.status)
             if (previousKey != null && previous != null) heldCalls[previousKey] = previous
-            show(key, LiveCall(parsed.asNewCall(), event.commands))
+            show(key, LiveCall(parsed.asNewCall(), event.commands, event.notification.packageName))
         }
     }
 
@@ -252,5 +340,10 @@ class DefaultCallManager(
         current = null
         heldCalls.clear()
         _activeCall.value = null
+    }
+
+    private companion object {
+        /** Google Dialer takes up to a second and a half to say it was answered. */
+        val ANSWER_GRACE = 2500.milliseconds
     }
 }

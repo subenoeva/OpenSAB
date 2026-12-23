@@ -136,7 +136,7 @@ class CallCommandIdentityTest {
         fun ringsAlike(who: String, label: String) = phone.post(
             callerName = label,
             key = "one",
-            commands = PendingIntentCallCommands("answer", "reject", null, fallback = null) { done.add("$it $who") }
+            commands = PendingIntentCallCommands("answer", "reject", null) { done.add("$it $who") }
         )
 
         private fun post(name: String, key: String, callType: Int, label: String = name) = phone.post(

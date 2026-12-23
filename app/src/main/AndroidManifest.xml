@@ -47,8 +47,9 @@
     <!-- Telephony. The incoming call arrives as a Notification$CallStyle over the listener that
          already exists for media, so none of this needs a dialer role, a call log or a contact
          book: the dialer resolved the name before publishing.
-         The one below is the standby for a dialer that published CallStyle without its intents.
-         No screen requests it today and no such dialer has been observed. -->
+         The one below answers the phone app's calls. The button of Google's opens a screen, which
+         Android does not let an app in the background do. Asked for from the permissions screen and
+         from the calls settings. -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
     <!-- Dictating a reply to a message. Deliberately absent until the row that uses it: a

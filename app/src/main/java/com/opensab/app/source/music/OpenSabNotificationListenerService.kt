@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.os.BundleCompat
 import com.opensab.app.di.InterceptGpsNotifications
+import com.opensab.app.source.backgroundActivityStartOptions
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.message.HistoricMessage
@@ -67,7 +68,8 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             navigationBus = navigationBus,
             arrowReferences = arrowCatalog::references,
             interceptNavigation = { interceptGps.value },
-            sendIntent = { it.send() },
+            sendIntent = { it.sendFromBackground() },
+            opensScreen = { it.opensScreen },
             sendReply = ::sendReply
         )
     }
@@ -235,9 +237,16 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
         val intent = Intent()
         RemoteInput.addResultsToIntent(inputs, intent, results)
         RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
-        target.actionIntent?.send(this, 0, intent)
+        target.actionIntent?.sendFromBackground(intent)
         return true
     }
+
+    private val PendingIntent.opensScreen: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isActivity
+
+    /** Another app's button, which for some opens a screen: without the options Android drops it. */
+    private fun PendingIntent.sendFromBackground(fillIn: Intent? = null) =
+        send(this@OpenSabNotificationListenerService, 0, fillIn, null, null, null, if (opensScreen) backgroundActivityStartOptions() else null)
 
     /** The large icon as [ArrowBits], or `null`; a drawing that throws is logged and read as no arrow. */
     private fun StatusBarNotification.drawArrow(): ArrowBits? = try {

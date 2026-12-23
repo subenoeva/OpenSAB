@@ -13,6 +13,7 @@ import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.NoRingingCallAnswerer
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.MockTelecomAdapter
 import com.opensab.domain.call.TelecomAdapter
@@ -123,7 +124,7 @@ class CapabilitiesWiringTest {
         val indicators = ActiveIndicatorsPublisher(projector)
         val generator = RequestIdGenerator()
         val telecomAdapter = MockTelecomAdapter()
-        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus())
+        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus(), NoRingingCallAnswerer)
 
         val engine = OrchestratorModule.provideBaseStateManager(
             screenProjector = projector,
@@ -182,7 +183,7 @@ class CapabilitiesWiringTest {
         val indicators = ActiveIndicatorsPublisher(projector)
         val generator = RequestIdGenerator()
         val telecomAdapter = MockTelecomAdapter()
-        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus())
+        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus(), NoRingingCallAnswerer)
 
         val engine = OrchestratorModule.provideBaseStateManager(
             screenProjector = projector,

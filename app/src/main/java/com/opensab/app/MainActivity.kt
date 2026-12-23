@@ -3,13 +3,11 @@ package com.opensab.app
 import kotlinx.coroutines.Dispatchers
 import com.opensab.app.source.ride.AndroidDeviceState
 import com.opensab.app.ui.rides.CachedRideExports
-import kotlinx.coroutines.flow.MutableStateFlow
 import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertScreens
 import com.opensab.app.source.update.AppUpdateNotifier
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +30,8 @@ import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.AppStartViewModel
 import com.opensab.app.ui.OpenSabApp
 import com.opensab.app.ui.ScreenOnPolicy
+import com.opensab.app.ui.navigation.OutsideInbox
+import com.opensab.app.ui.navigation.OutsideRequest
 import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.safety.TellAlertIsInFront
 import com.opensab.app.ui.safety.isHandlebarHeard
@@ -85,25 +85,17 @@ class MainActivity : ComponentActivity() {
      */
     private val startViewModel: AppStartViewModel by viewModels()
 
-    /** A ride the saved-ride notice asked to open; cleared once the navigation has shown it. */
-    private val rideToOpen = MutableStateFlow<String?>(null)
-
-    /** The update notice asked to open the update sheet; cleared once the sheet has been opened. */
-    private val openUpdateSheet = MutableStateFlow(false)
-
-    /** The maintenance notice asked to open its screen; cleared once the navigation has shown it. */
-    private val openMaintenance = MutableStateFlow(false)
+    /** What the notices of the app asked to open, until the navigation takes it. */
+    private val inbox = OutsideInbox()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate: this is what swaps the launch theme for postSplashScreenTheme, and
         // it has to happen before the window is created to have anything to swap.
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            rideToOpen.value = intent?.getStringExtra(RideSavedNotifier.EXTRA_RIDE_ID)
-            openUpdateSheet.value = intent?.getBooleanExtra(AppUpdateNotifier.EXTRA_OPEN_UPDATE, false) == true
-            openMaintenance.value = intent?.getBooleanExtra(MaintenanceReminder.EXTRA_OPEN_MAINTENANCE, false) == true
-        }
+        // Coming back through the recent apps repeats the intent of a notification already attended to.
+        val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) intent?.outsideRequest()?.let(inbox::ask)
 
         // The frame in which the start route is not known yet is left blank rather than filled
         // with a guess. The splash covers it: no NavDisplay is composed until DataStore has
@@ -193,17 +185,7 @@ class MainActivity : ComponentActivity() {
                         // the app from ever drawing under the system bars. Every screen below
                         // takes the insets it needs, and decides which of them it wants to scroll
                         // content under.
-                        val ride by rideToOpen.collectAsState()
-                        val updateSheet by openUpdateSheet.collectAsState()
-                        val maintenance by openMaintenance.collectAsState()
-                        OpenSabApp(
-                            openRideId = ride,
-                            onRideOpened = { rideToOpen.value = null },
-                            openUpdateSheet = updateSheet,
-                            onUpdateSheetOpened = { openUpdateSheet.value = false },
-                            openMaintenance = maintenance,
-                            onMaintenanceOpened = { openMaintenance.value = false },
-                        )
+                        OpenSabApp(inbox)
                     }
                 }
             }
@@ -212,9 +194,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(RideSavedNotifier.EXTRA_RIDE_ID)?.let { rideToOpen.value = it }
-        if (intent.getBooleanExtra(AppUpdateNotifier.EXTRA_OPEN_UPDATE, false)) openUpdateSheet.value = true
-        if (intent.getBooleanExtra(MaintenanceReminder.EXTRA_OPEN_MAINTENANCE, false)) openMaintenance.value = true
+        intent.outsideRequest()?.let(inbox::ask)
+    }
+
+    /** Each notice asks for one thing. */
+    private fun Intent.outsideRequest(): OutsideRequest? = when {
+        getBooleanExtra(MaintenanceReminder.EXTRA_OPEN_MAINTENANCE, false) -> OutsideRequest.Maintenance
+        getBooleanExtra(AppUpdateNotifier.EXTRA_OPEN_UPDATE, false) -> OutsideRequest.Update
+        else -> getStringExtra(RideSavedNotifier.EXTRA_RIDE_ID)?.let(OutsideRequest::Ride)
     }
 
     /**

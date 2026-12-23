@@ -45,9 +45,9 @@ abstract class BaseViewModel<UiState, UiIntent, UiEvent>(initialState: UiState) 
      * collected (a route under the back stack, the app in the background) would otherwise grow the
      * queue for as long as it lives and replay the whole backlog when the screen came back.
      *
-     * A refused send is logged as an error, never swallowed: a dropped `NavigateToDashboard` leaves
-     * the rider on the scan screen with a live session, and a full buffer means a runaway emitter or
-     * a screen that never collects.
+     * A refused send is logged as an error, never swallowed: a dropped `NavigateToDetail` leaves
+     * the rider on a list that does not answer, and a full buffer means a runaway emitter or a screen
+     * that never collects.
      */
     protected fun sendEvent(event: UiEvent) {
         val result = _uiEvents.trySend(event)

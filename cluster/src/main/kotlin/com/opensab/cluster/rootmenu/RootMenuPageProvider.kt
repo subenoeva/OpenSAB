@@ -377,7 +377,7 @@ class RootMenuPageProvider(
      */
     private fun subjectOf(item: RootMenuItem): Any = when (item) {
         RootMenuItem.MESSAGE -> item to currentMessage?.value?.subject
-        RootMenuItem.CALL -> item to activeCall?.value?.timestamp
+        RootMenuItem.CALL -> item to activeCall?.value?.identity
         RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
         RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.GARAGE -> item
     }

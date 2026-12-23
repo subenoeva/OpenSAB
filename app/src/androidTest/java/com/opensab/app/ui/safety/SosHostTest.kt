@@ -29,9 +29,12 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
 import com.opensab.app.ui.common.AlertDialog
+import com.opensab.app.ui.common.ObserveAsEvents
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -182,5 +185,22 @@ class SosHostTest {
 
         show(AlertSnapshot.NONE)
         composeTestRule.onNode(hasSetTextAction() and SemanticsMatcher("any") { true }).assertIsNotFocused()
+    }
+
+    /** An export that ends under the alert would open another app over it. */
+    @Test
+    fun whatAScreenAsksForWaitsUntilTheAlertIsOver() {
+        val events = Channel<String>(Channel.BUFFERED)
+        val flow = events.receiveAsFlow()
+        val seen = mutableListOf<String>()
+        host { ObserveAsEvents(flow) { seen += it } }
+
+        show(up)
+        events.trySend("share")
+        composeTestRule.waitForIdle()
+        assertEquals(emptyList<String>(), seen)
+
+        show(AlertSnapshot.NONE)
+        assertEquals(listOf("share"), seen)
     }
 }

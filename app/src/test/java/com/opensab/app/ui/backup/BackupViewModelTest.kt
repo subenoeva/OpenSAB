@@ -81,6 +81,15 @@ class BackupViewModelTest {
             viewModel.sendIntent(intent)
             withTimeout(20_000) { viewModel.uiState.first { !it.busy && until(it) } }
         }
+
+        /**
+         * Until this export ends: right after sending it, the state can still be the one the last export left.
+         * It has to end in a state unlike the one before it, or the flow has nothing new to say.
+         */
+        fun export(document: String): BackupUiState {
+            val last = viewModel.uiState.value.result
+            return send(BackupUiIntent.Export(document)) { it.result != null && it.result !== last }
+        }
     }
 
     @After
@@ -91,8 +100,8 @@ class BackupViewModelTest {
         is BackupLine.Count -> line.id
     }
 
-    private fun old() = Phone(
-        "old",
+    private fun old(name: String = "old") = Phone(
+        name,
         AppSettings(themeMode = ThemeMode.DARK, safety = CrashAlertSettings(emergencyContactName = "Ana", emergencyContactPhone = "555")),
     ).apply {
         store.submit(RideCommand.Open("s", 1, null, null, START, 0))
@@ -164,25 +173,23 @@ class BackupViewModelTest {
     fun theSensitiveBoxIsClearedHoweverTheExportEnds() {
         val huge = "x".repeat(1024 * 1024)
         val ends = mapOf<String, (Phone) -> BackupUiState>(
-            "closing fails" to { phone -> full = true; phone.send(BackupUiIntent.Export("doc")) { it.result != null }.also { full = false } },
-            "never opens" to { phone -> refused = true; phone.send(BackupUiIntent.Export("doc")) { it.result != null }.also { refused = false } },
+            "closing fails" to { phone -> full = true; phone.export("doc").also { full = false } },
+            "never opens" to { phone -> refused = true; phone.export("doc").also { refused = false } },
             "cannot be made" to { phone ->
                 runBlocking { phone.settings.updateSettings { it.copy(quickReplies = listOf(huge)) } }
-                phone.send(BackupUiIntent.Export("doc")) { it.result != null }.also {
+                phone.export("doc").also {
                     runBlocking { phone.settings.updateSettings { it.copy(quickReplies = emptyList()) } }
                 }
             },
-            "cancelled" to { phone ->
-                phone.viewModel.sendIntent(BackupUiIntent.ExportCancelled)
-                phone.send(BackupUiIntent.Cancel) { true }
-            },
+            "cancelled" to { phone -> phone.send(BackupUiIntent.ExportCancelled) { !it.includeSensitive } },
         )
-        val phone = old()
         for ((end, run) in ends) {
+            val phone = old(end)
             phone.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
             assertFalse(end, run(phone).includeSensitive)
-            val next = phone.send(BackupUiIntent.Export(end)) { it.result?.failed == false }
-            assertEquals(end, BackupLine.Text(R.string.backup_done_not_sensitive), next.result!!.lines.last())
+            val next = phone.export(end)
+            assertFalse(end, next.result!!.failed)
+            assertEquals(end, BackupLine.Text(R.string.backup_done_not_sensitive), next.result.lines.last())
             assertFalse(end, "sensitive.json" in documents.getValue(end).decodeToString(throwOnInvalidSequence = false))
         }
     }
@@ -247,7 +254,7 @@ class BackupViewModelTest {
         documents["older"] = "an older backup".toByteArray()
         for (document in listOf("new", "older")) {
             phone.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
-            val state = phone.send(BackupUiIntent.Export(document)) { it.result != null }
+            val state = phone.export(document)
             assertEquals(R.string.backup_error_save_too_large, line(state))
         }
         assertEquals("the empty one goes, the older one stays", setOf("older"), documents.keys)

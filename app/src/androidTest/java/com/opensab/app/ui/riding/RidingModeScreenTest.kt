@@ -184,18 +184,27 @@ class RidingModeScreenTest {
 
     /** The button that hangs up takes the place of the one that answered, under the same finger. */
     @Test
-    fun aFingerStillDownWhenTheCallStartsHangsNothingUp() {
-        for (label in listOf(R.string.mirror_action_accept_call, R.string.riding_hold_reject)) {
-            if (intents.isEmpty() && label == R.string.mirror_action_accept_call) show(ringing()) else state = ringing()
-            val node = if (label == R.string.mirror_action_accept_call) button(label) else hold(label)
-            node.performTouchInput { down(center) }
-            state = active()
-            composeTestRule.waitForIdle()
-            waitOutAHold()
-            hold(R.string.riding_hold_hang_up).performTouchInput { up() }
+    fun aFingerStillDownOnAnswerWhenTheCallStartsHangsNothingUp() {
+        show(ringing())
+        button(R.string.mirror_action_accept_call).performTouchInput { down(center) }
+        state = active()
+        composeTestRule.waitForIdle()
+        waitOutAHold()
+        hold(R.string.riding_hold_hang_up).performTouchInput { up() }
 
-            assertEquals(emptyList<RidingModeUiIntent>(), intents)
-        }
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+    }
+
+    /** Whoever holds Reject wants that call over, also when it is answered on the headset meanwhile. */
+    @Test
+    fun holdingRejectEndsTheCallAlthoughItIsAnsweredMeanwhile() {
+        show(ringing())
+        hold(R.string.riding_hold_reject).performTouchInput { down(center) }
+        state = active()
+        composeTestRule.waitForIdle()
+        waitOutAHold()
+
+        assertEquals(listOf(RidingModeUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
     }
 
     @Test

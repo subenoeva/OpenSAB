@@ -10,8 +10,10 @@ import com.opensab.domain.message.RemoteInputReplyCommands
 import com.opensab.domain.nav.ArrowBits
 import com.opensab.domain.nav.ArrowRecognition
 import com.opensab.domain.nav.ArrowRecognizer
+import com.opensab.domain.nav.DefaultNavigationManager
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.nav.NavigationPresence
 import com.opensab.domain.nav.NavigationReaders
 
 /** What [NotificationDispatcher.onPosted] did, for the listener to log under its own tag. */
@@ -36,7 +38,7 @@ sealed interface PostedOutcome {
  * Posts each listened notification to the call, message and navigation buses. The listener
  * translates and logs; every decision about where a notification goes is taken here.
  *
- * **Owner of [arrowsByPackage], [activeNavigationKey] and [unreadableKeys].**
+ * **Owner of [arrowsByPackage], [activeNavigationKey], [onCluster], [guidingApps] and [unreadableKeys].**
  * One dispatcher serves one listener and is fed from its main thread only.
  *
  * @param interceptNavigation the rider's "Intercept GPS Notifications", read on every notification.
@@ -60,6 +62,23 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val arrowsByPackage = mutableMapOf<String, ArrowRecognizer>()
     private var activeNavigationKey: String? = null
 
+    /** What the maneuver on the cluster was read from, to read it again: see [readAgain]. */
+    private var onCluster: Guidance<I, A>? = null
+
+    /**
+     * The notification each app is guiding with, in the order they started. With two apps at once the
+     * cluster keeps to the last to start, instead of swapping maneuvers with every update.
+     */
+    private val guidingApps = LinkedHashMap<String, Guiding>()
+
+    private data class Guiding(val key: String, val lastPostMillis: Long)
+
+    private class Guidance<I : Any, A : Any>(
+        val notification: ListenedNotification<I, A>,
+        val arrow: String?,
+        val timesOff: Int
+    )
+
     /** [drawArrow] is called only for a navigation notification: drawing the large icon costs. */
     fun onPosted(notification: ListenedNotification<I, A>, drawArrow: () -> ArrowBits?): PostedOutcome =
         onPosted(notification, navigationBus.timesOff, drawArrow)
@@ -70,6 +89,8 @@ class NotificationDispatcher<I : Any, A : Any>(
         if (route != NotificationRoute.CALL) {
             callBus.post(CallNotificationEvent.Removed(notification.key))
         }
+
+        if (route != NotificationRoute.NAVIGATION) stoppedGuiding(notification)
 
         return when (route) {
             NotificationRoute.CALL -> {
@@ -91,22 +112,32 @@ class NotificationDispatcher<I : Any, A : Any>(
 
             NotificationRoute.NAVIGATION -> {
                 if (!interceptNavigation()) {
-                    activeNavigationKey = null
-                    navigationBus.post(null)
+                    guidingApps.clear()
+                    clearCluster()
                     return PostedOutcome.Ignored
                 }
                 val packageName = notification.packageName
                 val reader = NavigationReaders.readerFor(packageName) ?: return PostedOutcome.Ignored
+                when (reader.presence(notification.toNavigationNotification(arrow = null))) {
+                    NavigationPresence.GUIDING -> Unit
+                    NavigationPresence.NOTHING_NEW -> return PostedOutcome.Ignored
+                    NavigationPresence.NOT_GUIDING -> {
+                        stoppedGuiding(notification)
+                        return PostedOutcome.Ignored
+                    }
+                }
+                if (givesWay(notification)) return PostedOutcome.Ignored
                 val arrows = arrowsByPackage.getOrPut(packageName) {
                     ArrowRecognizer { arrowReferences(packageName) }
                 }
-                val arrow = arrows.recognize(drawArrow())
+                val arrow = if (reader.arrowDrawables.isEmpty()) ArrowRecognition.NoArrow else arrows.recognize(drawArrow())
                 val name = (arrow as? ArrowRecognition.Known)?.match?.name
-                val instruction = reader.read(notification.toNavigationNotification(name))
-                    ?.copy(timestamp = notification.postTimeMillis, sourcePackage = packageName)
+                val instruction = read(notification, name)
                     ?: return PostedOutcome.UnreadableNavigation(arrow, unreadableKeys.add(notification.key))
                 if (!navigationBus.post(instruction, timesOff)) return PostedOutcome.Ignored
                 activeNavigationKey = notification.key
+                onCluster = Guidance(notification, name, timesOff)
+                guidingApps[packageName] = Guiding(notification.key, notification.postTimeMillis)
                 PostedOutcome.Navigation(arrow, instruction)
             }
 
@@ -126,15 +157,59 @@ class NotificationDispatcher<I : Any, A : Any>(
         }
     }
 
+    private fun read(notification: ListenedNotification<I, A>, arrow: String?): NavInstruction? =
+        NavigationReaders.readerFor(notification.packageName)
+            ?.read(notification.toNavigationNotification(arrow))
+            ?.copy(timestamp = notification.postTimeMillis, sourcePackage = notification.packageName)
+
+    /**
+     * Reads again what [packageName] has on the cluster, now that more is known about the app. It is
+     * always its latest notification, so nothing newer is replaced; once retired, or with another app
+     * on the cluster, there is nothing to read.
+     */
+    fun readAgain(packageName: String) {
+        val guidance = onCluster?.takeIf { it.notification.packageName == packageName } ?: return
+        if (!interceptNavigation()) return
+        read(guidance.notification, guidance.arrow)?.let { navigationBus.post(it, guidance.timesOff) }
+    }
+
+    /** Only the notification an app guides with ends its guidance: the others it posts do not count. */
+    private fun stoppedGuiding(notification: ListenedNotification<I, A>) {
+        if (guidingApps[notification.packageName]?.key == notification.key) guidingApps.remove(notification.packageName)
+        if (notification.key == activeNavigationKey) clearCluster()
+    }
+
+    private fun clearCluster() {
+        activeNavigationKey = null
+        onCluster = null
+        navigationBus.post(null)
+    }
+
+    /** `true` while another app that started guiding after this one is still at it. */
+    private fun givesWay(notification: ListenedNotification<I, A>): Boolean {
+        val packageName = notification.packageName
+        val postTimeMillis = notification.postTimeMillis
+        val lastPost = guidingApps[packageName]?.lastPostMillis ?: return false
+        val (leader, leading) = guidingApps.entries.last()
+        if (leader == packageName) return false
+        val silent = DefaultNavigationManager.APP_SILENT_MILLIS
+        if (postTimeMillis - leading.lastPostMillis < silent && postTimeMillis - lastPost < silent) {
+            guidingApps[packageName] = Guiding(notification.key, postTimeMillis)
+            return true
+        }
+        guidingApps.remove(packageName)
+        return false
+    }
+
     /** Returns the route the removed notification had, for the listener's log. */
     fun onRemoved(notification: ListenedNotification<I, A>): NotificationRoute {
         val route = notification.route
         callBus.post(CallNotificationEvent.Removed(notification.key))
         unreadableKeys.remove(notification.key)
         when (route) {
-            NotificationRoute.NAVIGATION -> if (activeNavigationKey == null || activeNavigationKey == notification.key) {
-                activeNavigationKey = null
-                navigationBus.post(null)
+            NotificationRoute.NAVIGATION -> {
+                if (activeNavigationKey == null) navigationBus.post(null)
+                stoppedGuiding(notification)
             }
             NotificationRoute.MESSAGE -> messageBus.post(MessageNotificationEvent.Removed(notification.key))
             NotificationRoute.CALL, NotificationRoute.IGNORE -> Unit
@@ -162,8 +237,8 @@ class NotificationDispatcher<I : Any, A : Any>(
     fun onListenerDisconnected() {
         unreadableKeys.clear()
         arrowsByPackage.clear()
-        activeNavigationKey = null
-        navigationBus.post(null)
+        guidingApps.clear()
+        clearCluster()
         messageBus.post(MessageNotificationEvent.ListenerDisconnected)
         callBus.post(CallNotificationEvent.ListenerDisconnected)
     }

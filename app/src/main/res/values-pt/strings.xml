@@ -252,7 +252,7 @@
 
     <string name="settings_category_navigation">Navegação e GPS (indicações)</string>
     <string name="settings_intercept_gps_title">Ler notificações de GPS</string>
-    <string name="settings_intercept_gps_desc">Leva para o painel as indicações do Google Maps, Organic Maps e CoMaps</string>
+    <string name="settings_intercept_gps_desc">Leva para o painel as indicações do Google Maps, Organic Maps, CoMaps e OsmAnd</string>
     <string name="gpx_route_title">Seguir um percurso GPX</string>
     <string name="gpx_route_desc">Escolhe um ficheiro .gpx e o painel mostra a distância e o rumo até ao ponto seguinte, sem outra app. Não indica as curvas, e uma app de navegação que esteja a guiar tem prioridade.</string>
     <string name="gpx_route_pick">Escolher ficheiro</string>

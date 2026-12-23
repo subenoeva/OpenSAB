@@ -9,6 +9,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import com.opensab.domain.nav.ArrowBits
+import com.opensab.domain.nav.IconPixels
 import com.opensab.domain.nav.NavigationApp
 import com.opensab.domain.nav.NavigationReaders
 import com.opensab.logging.Log
@@ -41,13 +42,15 @@ class MapsArrowCatalog(private val context: Context) {
     }
 
     /** The same rasterisation as the references: a 126×126 ARGB canvas. */
-    fun arrowOf(drawable: Drawable): ArrowBits? {
+    fun arrowOf(drawable: Drawable): ArrowBits? = pixelsOf(drawable).let { ArrowBits.of(it.width, it.height, it.argb) }
+
+    fun pixelsOf(drawable: Drawable): IconPixels {
         val bitmap = createBitmap(SIZE, SIZE)
         drawable.setBounds(0, 0, SIZE, SIZE)
         drawable.draw(Canvas(bitmap))
         val pixels = IntArray(SIZE * SIZE)
         bitmap.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
-        return ArrowBits.of(SIZE, SIZE, pixels)
+        return IconPixels(SIZE, SIZE, pixels)
     }
 
     private fun build(packageName: String, versionName: String, names: Set<String>): Map<String, ArrowBits> {

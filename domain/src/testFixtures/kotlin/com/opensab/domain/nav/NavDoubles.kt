@@ -41,7 +41,8 @@ class RecordingNavigationManager : NavigationManager {
 class MockNavigationLauncher(
     var installedApps: Set<NavigationApp> = setOf(NavigationApp.GOOGLE_MAPS),
     var succeeds: Boolean = true,
-    var deviceLocked: Boolean = false
+    var deviceLocked: Boolean = false,
+    var block: GuidanceBlock? = null
 ) : NavigationLauncher {
 
     val launchedQueries = mutableListOf<Pair<String, NavigationApp>>()
@@ -50,6 +51,8 @@ class MockNavigationLauncher(
     val totalCalls: Int get() = launchCalls
 
     override fun isAppInstalled(app: NavigationApp): Boolean = installedApps.contains(app)
+
+    override fun guidanceBlock(app: NavigationApp): GuidanceBlock? = block
 
     override fun launchNavigation(query: String, preferredApp: NavigationApp): NavigationLaunch {
         if (!isAppInstalled(preferredApp)) return NavigationLaunch.NotStarted

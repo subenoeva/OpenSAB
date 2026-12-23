@@ -98,16 +98,7 @@
     <string name="dashboard_disconnect_button">Disconnetti dalla moto</string>
     <string name="dashboard_status_connected">Connessa</string>
     <string name="dashboard_status_disconnected">Non connessa</string>
-    <string name="dashboard_delivery_in_flight">Invio in corso</string>
-    <string name="dashboard_delivery_confirmed">Consegna confermata</string>
-    <string name="dashboard_delivery_unconfirmed">Cessione non confermata</string>
-    <string name="dashboard_delivery_rejected">Frame rifiutato</string>
-    <string name="dashboard_delivery_timed_out">Nessuna risposta</string>
-    <string name="dashboard_previous_vehicle">Ultima moto</string>
-    <string name="dashboard_series">Serie %1$s</string>
     <string name="dashboard_options">Opzioni della moto</string>
-    <string name="dashboard_preparing">Preparazione dello schermo</string>
-    <string name="dashboard_notice">Avviso sul cruscotto</string>
     <string name="dashboard_disconnect_title">Vuoi disconnetterti da %1$s?</string>
     <string name="dashboard_disconnect_desc">Il cruscotto non mostrerà più OpenSAB finché non ti riconnetti.</string>
     <string name="dashboard_disconnect_confirm">Disconnetti</string>
@@ -203,8 +194,6 @@
     <string name="riding_profile_changes">Questo cambierà:</string>
     <string name="riding_profile_silence_kept">Hai silenziato la voce, e nessun profilo la riattiva.</string>
     <string name="riding_profile_no_change">Non cambierà nulla.</string>
-    <string name="riding_auto_open_title">Apri automaticamente la modalità guida</string>
-    <string name="riding_auto_open_desc">Una volta per connessione, quando la moto mostra OpenSAB e l\'app è aperta nella scheda Moto</string>
     <string name="settings_sab_mode_wait_title">Attesa dello schermo del cruscotto</string>
     <string name="settings_sab_mode_wait_desc">Quanto aspetta l\'app che il cruscotto ceda lo schermo prima di segnalare che non l\'ha fatto</string>
     <string name="settings_reset_keys_title">Reimposta le chiavi di sessione</string>
@@ -216,8 +205,7 @@
 
     <string name="settings_category_display">Schermo e cruscotto</string>
     <string name="settings_keep_screen_on_title">Schermo acceso durante la guida</string>
-    <string name="settings_keep_screen_on_desc">Evita che lo schermo del telefono si spenga quando è montato sul manubrio</string>
-    <string name="settings_keep_screen_on_riding_desc">Tiene acceso lo schermo del telefono con la modalità guida aperta e la moto connessa</string>
+    <string name="settings_keep_screen_on_desc">Tiene acceso lo schermo del telefono finché il menu è in vista e la moto è connessa</string>
     <string name="settings_show_on_lock_screen_title">Mostra sulla schermata di blocco</string>
     <string name="settings_show_on_lock_screen_desc">Mostra il pannello in tempo reale senza sbloccare il telefono sul manubrio</string>
     <string name="settings_root_menu_title">Menu del cruscotto</string>
@@ -513,12 +501,11 @@
     <string name="mirror_action_dismiss">Ignora</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Premi la croce direzionale sul manubrio: altre volte lo ha sbloccato, e chiude l\'avviso se il cruscotto ne sta mostrando uno. Poi richiedilo di nuovo.</string>
+    <string name="mirror_state_grant_overdue_body">Il cruscotto non ha ceduto lo schermo. Se sta mostrando un avviso, premi la croce direzionale sul manubrio per chiuderlo, poi richiedi di nuovo lo schermo.</string>
     <string name="mirror_state_refused_body">Il cruscotto non ha accettato la richiesta e mantiene la sua schermata. Se sta mostrando un avviso, premi la croce direzionale sul manubrio per chiuderlo, poi richiedi di nuovo lo schermo.</string>
     <string name="mirror_state_unanswered_body">Il cruscotto non ha risposto. Puoi richiedere di nuovo lo schermo.</string>
     <string name="mirror_state_request_handover">Prendi lo schermo</string>
     <string name="mirror_state_handover_pending">In attesa del cruscotto…</string>
-    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Telefono</string>
     <string name="mirror_indicator_navigation">Navigazione</string>
     <string name="mirror_indicator_music">Musica</string>
@@ -527,28 +514,20 @@
     <string name="mirror_indicator_no_network">Nessuna rete</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
-    <string name="mirror_delivery_in_flight">Invio…</string>
-    <string name="mirror_delivery_confirmed">Visibile sul cruscotto</string>
-    <string name="mirror_delivery_handover_unconfirmed">Inviato, ma il cruscotto non ha confermato di aver ceduto lo schermo</string>
-    <string name="mirror_delivery_rejected">Rifiutato dal cruscotto, che mostra ancora la schermata precedente</string>
-    <string name="mirror_delivery_timed_out">Nessuna risposta dal cruscotto: potrebbe mostrare ancora la schermata precedente</string>
 
     <!-- Dashboard mirror: content descriptions -->
     <string name="cd_mirror_action">%1$s. Invia la pressione al cruscotto.</string>
     <string name="cd_mirror_action_disabled">%1$s. Al momento non disponibile.</string>
 
-    <!-- Riding mode -->
-    <string name="riding_open">Modalità guida</string>
-    <string name="riding_title">Menu di OpenSAB</string>
-    <string name="riding_subtitle">Si muove insieme alla croce sul manubrio</string>
-    <string name="riding_close">Chiudi la modalità guida</string>
+    <!-- The menu of the motorcycle -->
     <string name="riding_disconnected_title">Nessuna moto connessa</string>
     <string name="riding_disconnected_body">Il menu torna da solo quando si ristabilisce la connessione.</string>
     <string name="riding_connecting_title">Connessione…</string>
     <string name="riding_connecting_body">Il menu si aprirà appena la moto sarà pronta.</string>
     <string name="riding_dash_screen_title">Il cruscotto mostra la propria schermata</string>
-    <string name="riding_dash_screen_body">Richiedi lo schermo per usare il menu di OpenSAB da qui e dal manubrio.</string>
+    <string name="riding_dash_screen_body">Richiedi lo schermo per usare qui il menu di OpenSAB.</string>
     <string name="riding_waiting_body">Il menu si apre quando il cruscotto cede lo schermo.</string>
+    <string name="riding_dash_from_handlebar">Oppure tieni premuta la destra sul manubrio per qualche secondo per entrare in OpenSAB</string>
     <string name="riding_dash_unconfirmed">Il cruscotto non ha confermato che sta mostrando questo menu</string>
     <string name="riding_dash_behind">Il cruscotto potrebbe mostrare ancora la pagina precedente</string>
     <string name="riding_arrival">Arrivo %1$s</string>
@@ -557,7 +536,6 @@
     <string name="riding_call_active">In chiamata</string>
     <string name="riding_call_ended">Chiamata terminata</string>
     <string name="riding_garage_handlebar">Per aprirlo, conferma dal manubrio</string>
-    <string name="riding_back_to_phone">Torna al telefono</string>
     <string name="riding_hold_reject">Tieni premuto per rifiutare</string>
     <string name="riding_confirm_reject">Tocca ancora per rifiutare</string>
     <string name="riding_hold_hang_up">Tieni premuto per riagganciare</string>
@@ -671,6 +649,10 @@
     <string name="speech_nav_ambiguous_query_help">Premi %2$s per uscire.</string>
     <string name="speech_nav_unlock_phone">Sblocca il telefono per avviare il percorso</string>
     <string name="speech_nav_unlock_phone_help">Premi %2$s per uscire.</string>
+    <string name="speech_nav_no_notification_access">OpenSAB ha bisogno dell\'accesso alle notifiche per mostrare il percorso. Attivalo nelle impostazioni del telefono</string>
+    <string name="speech_nav_no_notification_access_help">Premi %2$s per uscire.</string>
+    <string name="speech_nav_app_notifications_off">Google Maps non può inviare notifiche e il percorso non arriva alla moto. Attivale nelle impostazioni del telefono</string>
+    <string name="speech_nav_app_notifications_off_help">Premi %2$s per uscire.</string>
 
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Premi %2$s per annullare.</string>
@@ -795,6 +777,8 @@
     <string name="cluster_nav_voice_no_app">Nessun navigatore</string>
     <string name="cluster_nav_voice_ambiguous">Scegli sul telefono</string>
     <string name="cluster_nav_voice_unlock_phone">Sblocca il telefono</string>
+    <string name="cluster_nav_voice_no_notification_access">Consenti accesso notifiche</string>
+    <string name="cluster_nav_voice_app_notifications_off">Attiva notifiche di Maps</string>
     <string name="cluster_listen_nothing_understood">Non ho capito</string>
     <string name="cluster_listen_no_permission">Microfono negato</string>
     <string name="cluster_listen_no_recognizer">Nessun input vocale</string>

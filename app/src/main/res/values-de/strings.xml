@@ -98,16 +98,7 @@
     <string name="dashboard_disconnect_button">Vom Motorrad trennen</string>
     <string name="dashboard_status_connected">Verbunden</string>
     <string name="dashboard_status_disconnected">Nicht verbunden</string>
-    <string name="dashboard_delivery_in_flight">Senden</string>
-    <string name="dashboard_delivery_confirmed">Zustellung bestätigt</string>
-    <string name="dashboard_delivery_unconfirmed">Übergabe nicht bestätigt</string>
-    <string name="dashboard_delivery_rejected">Frame abgelehnt</string>
-    <string name="dashboard_delivery_timed_out">Keine Antwort</string>
-    <string name="dashboard_previous_vehicle">Letztes Motorrad</string>
-    <string name="dashboard_series">Baureihe %1$s</string>
     <string name="dashboard_options">Motorradoptionen</string>
-    <string name="dashboard_preparing">Anzeige wird vorbereitet</string>
-    <string name="dashboard_notice">Hinweis im Cockpit</string>
     <string name="dashboard_disconnect_title">Von %1$s trennen?</string>
     <string name="dashboard_disconnect_desc">Das Cockpit zeigt OpenSAB erst wieder, wenn du dich neu verbindest.</string>
     <string name="dashboard_disconnect_confirm">Trennen</string>
@@ -203,8 +194,6 @@
     <string name="riding_profile_changes">Das ändert sich:</string>
     <string name="riding_profile_silence_kept">Du hast die Ansagen stummgeschaltet, und kein Profil schaltet sie wieder ein.</string>
     <string name="riding_profile_no_change">Es ändert sich nichts.</string>
-    <string name="riding_auto_open_title">Fahrmodus automatisch öffnen</string>
-    <string name="riding_auto_open_desc">Einmal pro Verbindung, wenn das Motorrad OpenSAB anzeigt und die App im Tab Motorrad geöffnet ist</string>
     <string name="settings_sab_mode_wait_title">Auf das Cockpit-Display warten</string>
     <string name="settings_sab_mode_wait_desc">Wie lange die App wartet, bis das Cockpit sein Display übergibt, bevor sie meldet, dass es das nicht getan hat</string>
     <string name="settings_reset_keys_title">Sitzungsschlüssel zurücksetzen</string>
@@ -216,8 +205,7 @@
 
     <string name="settings_category_display">Display &amp; Cockpit</string>
     <string name="settings_keep_screen_on_title">Display beim Fahren anlassen</string>
-    <string name="settings_keep_screen_on_desc">Verhindert, dass sich das Handydisplay in der Lenkerhalterung ausschaltet</string>
-    <string name="settings_keep_screen_on_riding_desc">Lässt das Handydisplay an, solange der Fahrmodus offen und das Motorrad verbunden ist</string>
+    <string name="settings_keep_screen_on_desc">Lässt das Handydisplay an, solange das Menü zu sehen und das Motorrad verbunden ist</string>
     <string name="settings_show_on_lock_screen_title">Auf dem Sperrbildschirm anzeigen</string>
     <string name="settings_show_on_lock_screen_desc">Zeigt das Live-Dashboard in der Lenkerhalterung, ohne das Handy zu entsperren</string>
     <string name="settings_root_menu_title">Cockpit-Menü</string>
@@ -513,12 +501,11 @@
     <string name="mirror_action_dismiss">Verwerfen</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Drück das Steuerkreuz am Lenker: Das hat es schon öfter freigegeben und blendet eine Warnung aus, falls das Cockpit gerade eine zeigt. Fordere das Display danach neu an.</string>
+    <string name="mirror_state_grant_overdue_body">Das Cockpit hat sein Display nicht übergeben. Falls es eine Warnung zeigt, blende sie mit dem Steuerkreuz am Lenker aus und fordere das Display neu an.</string>
     <string name="mirror_state_refused_body">Das Cockpit hat die Anfrage nicht angenommen und behält seine Anzeige. Falls es eine Warnung zeigt, blende sie mit dem Steuerkreuz am Lenker aus und fordere das Display neu an.</string>
     <string name="mirror_state_unanswered_body">Das Cockpit hat nicht geantwortet. Du kannst das Display neu anfordern.</string>
     <string name="mirror_state_request_handover">Display übernehmen</string>
     <string name="mirror_state_handover_pending">Warten auf das Cockpit…</string>
-    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Telefon</string>
     <string name="mirror_indicator_navigation">Navigation</string>
     <string name="mirror_indicator_music">Musik</string>
@@ -527,28 +514,20 @@
     <string name="mirror_indicator_no_network">Kein Netz</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
-    <string name="mirror_delivery_in_flight">Senden…</string>
-    <string name="mirror_delivery_confirmed">Im Cockpit zu sehen</string>
-    <string name="mirror_delivery_handover_unconfirmed">Gesendet, aber das Cockpit hat die Übergabe des Displays nicht bestätigt</string>
-    <string name="mirror_delivery_rejected">Vom Cockpit abgelehnt – es zeigt noch die vorige Seite</string>
-    <string name="mirror_delivery_timed_out">Keine Antwort vom Cockpit – es zeigt vielleicht noch die vorige Seite</string>
 
     <!-- Dashboard mirror: content descriptions -->
     <string name="cd_mirror_action">%1$s. Sendet den Tastendruck ans Cockpit.</string>
     <string name="cd_mirror_action_disabled">%1$s. Gerade nicht verfügbar.</string>
 
-    <!-- Riding mode -->
-    <string name="riding_open">Fahrmodus</string>
-    <string name="riding_title">OpenSAB-Menü</string>
-    <string name="riding_subtitle">Bewegt sich mit dem Steuerkreuz am Lenker</string>
-    <string name="riding_close">Fahrmodus schließen</string>
+    <!-- The menu of the motorcycle -->
     <string name="riding_disconnected_title">Kein Motorrad verbunden</string>
     <string name="riding_disconnected_body">Das Menü kommt von selbst zurück, sobald die Verbindung wieder steht.</string>
     <string name="riding_connecting_title">Verbinden…</string>
     <string name="riding_connecting_body">Das Menü öffnet sich, sobald das Motorrad bereit ist.</string>
     <string name="riding_dash_screen_title">Das Cockpit zeigt seine eigene Anzeige</string>
-    <string name="riding_dash_screen_body">Fordere das Display an, um das OpenSAB-Menü hier und am Lenker zu bedienen.</string>
+    <string name="riding_dash_screen_body">Fordere das Display an, um das OpenSAB-Menü hier zu bedienen.</string>
     <string name="riding_waiting_body">Das Menü öffnet sich, wenn das Cockpit sein Display übergibt.</string>
+    <string name="riding_dash_from_handlebar">Oder halte am Lenker einige Sekunden rechts gedrückt, um OpenSAB zu öffnen</string>
     <string name="riding_dash_unconfirmed">Das Cockpit hat nicht bestätigt, dass es dieses Menü zeigt</string>
     <string name="riding_dash_behind">Das Cockpit zeigt vielleicht noch die vorige Seite</string>
     <string name="riding_arrival">Ankunft %1$s</string>
@@ -557,7 +536,6 @@
     <string name="riding_call_active">Im Gespräch</string>
     <string name="riding_call_ended">Anruf beendet</string>
     <string name="riding_garage_handlebar">Zum Öffnen am Lenker bestätigen</string>
-    <string name="riding_back_to_phone">Zurück zum Handy</string>
     <string name="riding_hold_reject">Zum Ablehnen halten</string>
     <string name="riding_confirm_reject">Zum Ablehnen noch mal tippen</string>
     <string name="riding_hold_hang_up">Zum Auflegen halten</string>
@@ -671,6 +649,10 @@
     <string name="speech_nav_ambiguous_query_help">Drück %2$s zum Verlassen.</string>
     <string name="speech_nav_unlock_phone">Entsperre dein Handy, um die Route zu starten</string>
     <string name="speech_nav_unlock_phone_help">Drück %2$s zum Verlassen.</string>
+    <string name="speech_nav_no_notification_access">OpenSAB braucht Zugriff auf Benachrichtigungen, um die Route zu zeigen. Aktiviere ihn in den Einstellungen des Handys</string>
+    <string name="speech_nav_no_notification_access_help">Drück %2$s zum Verlassen.</string>
+    <string name="speech_nav_app_notifications_off">Google Maps darf keine Benachrichtigungen senden, deshalb kommt die Route nicht am Motorrad an. Aktiviere sie in den Einstellungen des Handys</string>
+    <string name="speech_nav_app_notifications_off_help">Drück %2$s zum Verlassen.</string>
 
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Drück %2$s zum Abbrechen.</string>
@@ -795,6 +777,8 @@
     <string name="cluster_nav_voice_no_app">Keine Navi-App</string>
     <string name="cluster_nav_voice_ambiguous">Am Handy auswählen</string>
     <string name="cluster_nav_voice_unlock_phone">Handy entsperren</string>
+    <string name="cluster_nav_voice_no_notification_access">Benachrichtigungszugriff an</string>
+    <string name="cluster_nav_voice_app_notifications_off">Maps-Meldungen aktivieren</string>
     <string name="cluster_listen_nothing_understood">Nicht verstanden</string>
     <string name="cluster_listen_no_permission">Mikrofon nicht erlaubt</string>
     <string name="cluster_listen_no_recognizer">Keine Spracheingabe</string>

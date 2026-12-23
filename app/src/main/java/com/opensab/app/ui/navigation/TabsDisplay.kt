@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,6 @@ import com.opensab.app.ui.motion.transform
 /**
  * The tabs of [navigator] and the screen on top of the active one, which [provider] draws.
  *
- * The bar is gone from the very frame riding mode is in front, because that is read from the route.
  * [immersive] is for the screens that ask for it once they are up.
  */
 @Composable
@@ -75,7 +75,6 @@ fun TabsDisplay(
     val reduced = isMotionReduced()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val tabShift = with(LocalDensity.current) { 18.dp.roundToPx() }
-    val ridingKey = provider(AppRoute.RidingMode).contentKey
     val dashboardKey = provider(AppRoute.Dashboard).contentKey
     val scanKey = provider(AppRoute.Scan).contentKey
 
@@ -84,7 +83,6 @@ fun TabsDisplay(
         return MotionPlace(
             tab = entries.filterValues { stack -> stack.any { it.contentKey == key } }.keys.singleOrNull(),
             screen = when (key) {
-                ridingKey -> MotionPlace.Screen.RIDING
                 dashboardKey -> MotionPlace.Screen.DASHBOARD
                 scanKey -> MotionPlace.Screen.SCAN
                 else -> MotionPlace.Screen.OTHER
@@ -105,7 +103,9 @@ fun TabsDisplay(
         landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp },
         onSelect = { navigator.dispatch(TabAction.Select(it)) },
         modifier = modifier,
-        immersive = immersive || navigator.isRiding,
+        immersive = immersive,
+        // The menu is always dark, and a light bar next to it would be the brightest thing at night.
+        darkBar = navigator.isMenuInFront || isSystemInDarkTheme(),
     ) { contentModifier ->
         NavDisplay(
             entries = entries.getValue(tabs.active),

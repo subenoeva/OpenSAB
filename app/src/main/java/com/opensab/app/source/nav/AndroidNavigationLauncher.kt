@@ -1,12 +1,17 @@
 package com.opensab.app.source.nav
 
+import android.Manifest
 import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
+import com.opensab.app.source.music.MediaAccess
+import com.opensab.domain.nav.GuidanceBlock
 import com.opensab.domain.nav.NavigationApp
 import com.opensab.domain.nav.NavigationLaunch
 import com.opensab.domain.nav.NavigationLauncher
@@ -36,6 +41,19 @@ class AndroidNavigationLauncher(
             false
         }
     }
+
+    /** Before Android 13 there is no permission to ask about, and another app's switch cannot be read. */
+    override fun guidanceBlock(app: NavigationApp): GuidanceBlock? = when {
+        !MediaAccess.isGranted(context) -> GuidanceBlock.NO_NOTIFICATION_ACCESS
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !mayPostNotifications(app) ->
+            GuidanceBlock.APP_NOTIFICATIONS_OFF
+        else -> null
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun mayPostNotifications(app: NavigationApp): Boolean =
+        context.packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, app.packageName) ==
+            PackageManager.PERMISSION_GRANTED
 
     override fun launchNavigation(query: String, preferredApp: NavigationApp): NavigationLaunch {
         if (query.isBlank()) {

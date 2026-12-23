@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.AlertDialog
-import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
@@ -36,7 +35,6 @@ import com.opensab.domain.settings.RidingSetting
 internal fun RidingProfileItems(
     settings: AppSettings,
     onIntent: (SettingsUiIntent) -> Unit,
-    offered: List<RidingSetting> = RidingModeAccess.settings,
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     SettingsValueSelectorItem(
@@ -45,14 +43,6 @@ internal fun RidingProfileItems(
         subtitle = stringResource(R.string.riding_profile_desc),
         onClick = { choosing = true },
     )
-    if (RidingSetting.AUTO_OPEN in offered) {
-        SettingsSwitchItem(
-            title = stringResource(R.string.riding_auto_open_title),
-            subtitle = stringResource(R.string.riding_auto_open_desc),
-            checked = settings.autoOpenRiding,
-            onCheckedChange = { checked -> onIntent(SettingsUiIntent.UpdateSettings { it.copy(autoOpenRiding = checked, autoOpenOffered = true) }) },
-        )
-    }
     if (choosing) {
         RidingProfileDialog(
             settings = settings,
@@ -62,7 +52,6 @@ internal fun RidingProfileItems(
                 onIntent(SettingsUiIntent.ApplyRidingProfile(it, settings))
             },
             onDismiss = { choosing = false },
-            offered = offered,
         )
     }
 }
@@ -74,7 +63,6 @@ internal fun RidingProfileDialog(
     isQuestion: Boolean,
     onApply: (RidingProfile?) -> Unit,
     onDismiss: () -> Unit,
-    offered: List<RidingSetting> = RidingModeAccess.settings,
 ) {
     var selected by rememberSaveable { mutableStateOf(settings.ridingProfile) }
     AlertDialog(
@@ -88,7 +76,7 @@ internal fun RidingProfileDialog(
                         ProfileOption(profile, selected == profile) { selected = profile }
                     }
                 }
-                if (selected != null) Outcome(settings, selected, offered)
+                if (selected != null) Outcome(settings, selected)
             }
         },
         confirmButton = {
@@ -105,7 +93,7 @@ internal fun RidingProfileDialog(
 }
 
 @Composable
-internal fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelect: () -> Unit) {
+private fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -128,12 +116,12 @@ internal fun ProfileOption(profile: RidingProfile?, isSelected: Boolean, onSelec
 }
 
 @Composable
-internal fun Outcome(settings: AppSettings, profile: RidingProfile?, offered: List<RidingSetting>) {
-    val changes = RidingProfilePolicy.changes(settings, profile, offered)
+private fun Outcome(settings: AppSettings, profile: RidingProfile?) {
+    val changes = RidingProfilePolicy.changes(settings, profile)
     if (changes.isEmpty()) {
         Text(stringResource(R.string.riding_profile_no_change))
     } else {
-        val after = RidingProfilePolicy.apply(settings, profile, offered, shown = settings)
+        val after = RidingProfilePolicy.apply(settings, profile, shown = settings)
         Text(stringResource(R.string.riding_profile_changes), style = MaterialTheme.typography.labelLarge)
         for (change in changes) {
             Text(
@@ -142,7 +130,7 @@ internal fun Outcome(settings: AppSettings, profile: RidingProfile?, offered: Li
             )
         }
     }
-    if (RidingProfilePolicy.keepsSilence(settings, profile, offered)) Text(stringResource(R.string.riding_profile_silence_kept))
+    if (RidingProfilePolicy.keepsSilence(settings, profile)) Text(stringResource(R.string.riding_profile_silence_kept))
 }
 
 @Composable
@@ -157,7 +145,6 @@ private fun RidingProfile?.label(): String = stringResource(
 @Composable
 private fun RidingSetting.label(): String = stringResource(
     when (this) {
-        RidingSetting.AUTO_OPEN -> R.string.riding_auto_open_title
         RidingSetting.SCREEN_ON -> R.string.settings_keep_screen_on_title
         RidingSetting.VOICE -> R.string.settings_voice_verbosity_title
     }
@@ -168,7 +155,6 @@ private fun RidingSetting.valueIn(settings: AppSettings): String {
     @Composable
     fun switch(on: Boolean) = stringResource(if (on) R.string.settings_mode_on else R.string.settings_mode_off)
     return when (this) {
-        RidingSetting.AUTO_OPEN -> switch(settings.autoOpenRiding)
         RidingSetting.SCREEN_ON -> switch(settings.keepScreenOnWhileRiding)
         RidingSetting.VOICE -> settings.voiceVerbosity.localizedLabel()
     }

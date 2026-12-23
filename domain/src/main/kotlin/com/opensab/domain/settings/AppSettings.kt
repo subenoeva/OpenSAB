@@ -152,12 +152,8 @@ data class AppSettings(
 
     /** How the rider carries the phone, or null if they never said. See [RidingProfilePolicy]. */
     val ridingProfile: RidingProfile? = null,
-    /** Whether riding mode opens by itself, once per session, when the motorcycle shows OpenSAB. */
-    val autoOpenRiding: Boolean = false,
     /** Whether the first-run question about the profile has been answered or skipped. */
     val ridingProfileAsked: Boolean = false,
-    /** Whether the rider has had [autoOpenRiding] in front: among what a profile proposed, or by its switch. */
-    val autoOpenOffered: Boolean = false,
 ) {
     override fun toString(): String =
         "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +

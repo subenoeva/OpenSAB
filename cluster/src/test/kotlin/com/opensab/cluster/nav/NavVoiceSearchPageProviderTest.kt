@@ -8,9 +8,11 @@ import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.nav.FakeDeviceUnlockSource
+import com.opensab.domain.nav.GuidanceBlock
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.NavigationApp
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.RecognitionFailure
 import com.opensab.domain.speech.SpeechArg
@@ -134,7 +136,8 @@ class NavVoiceSearchPageProviderTest {
                 title = "In 100m",
                 streetName = "Gran Vía",
                 distanceFormatted = "100m",
-                maneuver = ManeuverType.STRAIGHT
+                maneuver = ManeuverType.STRAIGHT,
+                sourcePackage = NavigationApp.GOOGLE_MAPS.packageName
             )
             runCurrent()
 
@@ -247,7 +250,8 @@ class NavVoiceSearchPageProviderTest {
             title = "Old",
             streetName = "Old",
             distanceFormatted = "0m",
-            maneuver = ManeuverType.STRAIGHT
+            maneuver = ManeuverType.STRAIGHT,
+            sourcePackage = NavigationApp.GOOGLE_MAPS.packageName
         )
         instructionFlow.value = staleInstruction
 
@@ -271,7 +275,8 @@ class NavVoiceSearchPageProviderTest {
             title = "New",
             streetName = "New",
             distanceFormatted = "500m",
-            maneuver = ManeuverType.TURN_LEFT
+            maneuver = ManeuverType.TURN_LEFT,
+            sourcePackage = NavigationApp.GOOGLE_MAPS.packageName
         )
         instructionFlow.value = newInstruction
         runCurrent()
@@ -530,11 +535,15 @@ class NavVoiceSearchPageProviderTest {
         return page to workJob
     }
 
-    private fun newInstruction(title: String) = NavInstruction(
+    private fun newInstruction(
+        title: String,
+        from: String = NavigationApp.GOOGLE_MAPS.packageName
+    ) = NavInstruction(
         title = title,
         streetName = title,
         distanceFormatted = "",
-        maneuver = ManeuverType.DEPART
+        maneuver = ManeuverType.DEPART,
+        sourcePackage = from
     )
 
     @Test
@@ -618,6 +627,91 @@ class NavVoiceSearchPageProviderTest {
         runCurrent()
 
         assertEquals(NavVoiceState.AmbiguousQuery("Santiago de Compostela"), page.state.value)
+        workJob.cancelAndJoin()
+    }
+
+    @Test
+    fun `with the navigation app's notifications off the watchdog blames them, not the destination`() = runTest {
+        launcher.block = GuidanceBlock.APP_NOTIFICATIONS_OFF
+
+        assertWatchdogBlames(SpeechToken.NAV_APP_NOTIFICATIONS_OFF, "Turn on Maps notifications")
+    }
+
+    @Test
+    fun `without notification access the watchdog says so, even if the phone was locked`() = runTest {
+        launcher.block = GuidanceBlock.NO_NOTIFICATION_ACCESS
+        launcher.deviceLocked = true
+
+        assertWatchdogBlames(SpeechToken.NAV_NO_NOTIFICATION_ACCESS, "Allow notification access")
+    }
+
+    private suspend fun TestScope.assertWatchdogBlames(spoken: SpeechToken, line: String) {
+        val (page, workJob) = launchedPage()
+
+        page.speech.test {
+            advanceTimeBy(16.seconds)
+            runCurrent()
+
+            assertEquals(listOf(SpeechRequest(spoken)), expectMostRecentItem())
+        }
+        assertEquals(line, (page.render(4) as ProjectionFrame.LiveScreen).contentTextLine1)
+        assertEquals(listOf(MirrorActionToken.GO_BACK), page.mirror().actions.filter { it.slot == MirrorSlot.LEFT }.map { it.token })
+        assertEquals(NavigationAction.Pop, page.onInput(FunctionId.SELECT))
+        assertEquals(NavigationAction.Pop, page.onInput(FunctionId.BACK))
+        workJob.cancelAndJoin()
+    }
+
+    /** The first route makes Maps ask for the permission: the block only counts if it outlives the wait. */
+    @Test
+    fun `notifications allowed while waiting are not blamed`() = runTest {
+        launcher.block = GuidanceBlock.APP_NOTIFICATIONS_OFF
+        val (page, workJob) = launchedPage()
+        advanceTimeBy(5.seconds)
+        runCurrent()
+        assertTrue(page.state.value is NavVoiceState.Launching)
+
+        launcher.block = null
+        advanceTimeBy(11.seconds)
+        runCurrent()
+
+        assertTrue(page.state.value is NavVoiceState.AmbiguousQuery)
+        workJob.cancelAndJoin()
+    }
+
+    @Test
+    fun `guidance that arrives once the notifications are on replaces with the live page`() = runTest {
+        launcher.block = GuidanceBlock.APP_NOTIFICATIONS_OFF
+        var action: NavigationAction? = null
+        val (_, workJob) = launchedPage { action = it }
+        advanceTimeBy(16.seconds)
+        runCurrent()
+
+        instructionFlow.value = newInstruction("Head south")
+        runCurrent()
+
+        assertEquals(NavigationAction.Replace(livePage), action)
+        workJob.cancelAndJoin()
+    }
+
+    @Test
+    fun `another app's guidance neither covers the notice nor ends the wait for Maps`() = runTest {
+        launcher.block = GuidanceBlock.APP_NOTIFICATIONS_OFF
+        var action: NavigationAction? = null
+        val (page, workJob) = launchedPage { action = it }
+        instructionFlow.value = newInstruction("Already guiding", from = "app.organicmaps")
+        advanceTimeBy(16.seconds)
+        runCurrent()
+
+        instructionFlow.value = newInstruction("Turn left", from = "app.organicmaps")
+        runCurrent()
+
+        assertEquals(null, action)
+        assertEquals(NavVoiceState.GuidanceBlocked(GuidanceBlock.APP_NOTIFICATIONS_OFF), page.state.value)
+
+        instructionFlow.value = newInstruction("Head south")
+        runCurrent()
+
+        assertEquals(NavigationAction.Replace(livePage), action)
         workJob.cancelAndJoin()
     }
 

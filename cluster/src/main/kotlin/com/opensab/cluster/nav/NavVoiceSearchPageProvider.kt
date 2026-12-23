@@ -24,6 +24,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.GuidanceAwaiter
+import com.opensab.domain.nav.GuidanceBlock
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavRelaunchPolicy
 import com.opensab.domain.nav.NavigationLaunch
@@ -61,7 +62,7 @@ import kotlin.time.Duration.Companion.seconds
  * - [onInput] is synchronous and dispatches no coroutine.
  * - Action icons match the audio cues: retry on the left, accept on the right.
  * - Shows a loading state while waiting for the first turn-by-turn instruction, with a watchdog
- *   for queries the navigation app found ambiguous. The wait outlives the watchdog, and each unlock
+ *   for queries the navigation app found ambiguous and for guidance that cannot get here. The wait outlives the watchdog, and each unlock
  *   of the phone re-sends the route, as [NavRelaunchPolicy] allows.
  * - No error screen traps the rider: BACK always pops to the menu.
  */
@@ -99,6 +100,14 @@ internal class NavVoiceSearchPageProvider(
                 NavVoiceState.NoAppAvailable -> listOf(SpeechRequest(SpeechToken.NAV_NO_APP_AVAILABLE))
                 is NavVoiceState.AmbiguousQuery -> listOf(SpeechRequest(SpeechToken.NAV_AMBIGUOUS_QUERY))
                 is NavVoiceState.UnlockPhone -> listOf(SpeechRequest(SpeechToken.NAV_UNLOCK_PHONE))
+                is NavVoiceState.GuidanceBlocked -> listOf(
+                    SpeechRequest(
+                        when (face.block) {
+                            GuidanceBlock.NO_NOTIFICATION_ACCESS -> SpeechToken.NAV_NO_NOTIFICATION_ACCESS
+                            GuidanceBlock.APP_NOTIFICATIONS_OFF -> SpeechToken.NAV_APP_NOTIFICATIONS_OFF
+                        }
+                    )
+                )
                 NavVoiceState.Listening,
                 is NavVoiceState.Launching -> emptyList()
             }
@@ -142,7 +151,8 @@ internal class NavVoiceSearchPageProvider(
             is NavVoiceState.Failed,
             NavVoiceState.NoAppAvailable,
             is NavVoiceState.AmbiguousQuery,
-            is NavVoiceState.UnlockPhone -> Unit
+            is NavVoiceState.UnlockPhone,
+            is NavVoiceState.GuidanceBlocked -> Unit
         }
     }
 
@@ -187,10 +197,12 @@ internal class NavVoiceSearchPageProvider(
             val guidance = async { guidanceAwaiter.await(query, policy) }
             if (withTimeoutOrNull(tbtWatchdogTimeout) { guidance.await() } == null) {
                 _cues.tryEmit(Cue.FAILURE)
-                _state.value = if (launch.deviceLocked) {
-                    NavVoiceState.UnlockPhone(query)
-                } else {
-                    NavVoiceState.AmbiguousQuery(query)
+                val block = launcher.guidanceBlock()
+                Log.w("No guidance after launch: locked=%s, block=%s", launch.deviceLocked, block)
+                _state.value = when {
+                    block != null -> NavVoiceState.GuidanceBlocked(block)
+                    launch.deviceLocked -> NavVoiceState.UnlockPhone(query)
+                    else -> NavVoiceState.AmbiguousQuery(query)
                 }
                 guidance.await()
             }
@@ -278,6 +290,20 @@ internal class NavVoiceSearchPageProvider(
                 contentIconId = IconId.NAVIGATION,
                 leftActionIcon = IconId.LIVE_CANCEL_ONE_BUTTON
             )
+
+            is NavVoiceState.GuidanceBlocked -> LiveScreenPresets.navVoice(
+                requestId = requestId,
+                header = header,
+                line1 = copy.resolve(
+                    when (face.block) {
+                        GuidanceBlock.NO_NOTIFICATION_ACCESS -> ClusterToken.NAV_VOICE_NO_NOTIFICATION_ACCESS
+                        GuidanceBlock.APP_NOTIFICATIONS_OFF -> ClusterToken.NAV_VOICE_APP_NOTIFICATIONS_OFF
+                    }
+                ),
+                line2 = "",
+                contentIconId = IconId.NAVIGATION,
+                leftActionIcon = IconId.LIVE_CANCEL_ONE_BUTTON
+            )
         }
     }
 
@@ -346,7 +372,8 @@ internal class NavVoiceSearchPageProvider(
 
         NavVoiceState.NoAppAvailable,
         is NavVoiceState.AmbiguousQuery,
-        is NavVoiceState.UnlockPhone -> listOf(
+        is NavVoiceState.UnlockPhone,
+        is NavVoiceState.GuidanceBlocked -> listOf(
             MirrorAction(
                 token = MirrorActionToken.GO_BACK,
                 functionId = FunctionId.BACK,
@@ -364,6 +391,7 @@ internal class NavVoiceSearchPageProvider(
             NavVoiceState.NoAppAvailable,
             is NavVoiceState.AmbiguousQuery,
             is NavVoiceState.UnlockPhone,
+            is NavVoiceState.GuidanceBlocked,
             is NavVoiceState.Launching -> NavigationAction.Pop
 
             is NavVoiceState.Confirming -> {
@@ -386,7 +414,8 @@ internal class NavVoiceSearchPageProvider(
 
             NavVoiceState.NoAppAvailable,
             is NavVoiceState.AmbiguousQuery,
-            is NavVoiceState.UnlockPhone -> NavigationAction.Pop
+            is NavVoiceState.UnlockPhone,
+            is NavVoiceState.GuidanceBlocked -> NavigationAction.Pop
 
             NavVoiceState.Listening,
             is NavVoiceState.Launching -> NavigationAction.None

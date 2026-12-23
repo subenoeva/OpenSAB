@@ -1,6 +1,5 @@
 package com.opensab.app.ui.settings
 
-import com.opensab.cluster.cancelShown
 import app.cash.turbine.test
 import com.opensab.app.R
 import com.opensab.app.logging.JournalUsageSource
@@ -14,6 +13,7 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.cluster.cancelShown
 import com.opensab.domain.music.FakeMediaLibraryBrowser
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaControllerAdapter
@@ -21,12 +21,12 @@ import com.opensab.domain.music.MediaLibraryBrowser
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.music.MockMediaControllerAdapter
 import com.opensab.domain.settings.AppSettings
-import com.opensab.domain.settings.VoiceVerbosity
-import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.MuteAction
+import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.ThemeMode
+import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.logging.journal.ExportRequest
 import com.opensab.logging.journal.JournalReader
 import com.opensab.logging.journal.JournalUsage
@@ -34,11 +34,16 @@ import com.opensab.logging.journal.SessionListing
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.SabSessionState
+import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.crypto.InMemorySecureKeyStore
+import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.vehicle.BodyStyle
 import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.InMemoryVehicleRepository
 import com.opensab.sab.session.vehicle.KnownVehicle
+import java.io.File
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -53,11 +58,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import com.opensab.sab.session.crypto.SecuritySession
-import com.opensab.sab.session.SabSessions
-import com.opensab.sab.session.SabSessionState
-import java.io.File
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -1337,18 +1337,18 @@ class SettingsViewModelTest {
 
     @Test
     fun aProfileChangesOnlyWhatItsDialogShowed() = runTest {
-        val mount = AppSettings(autoOpenRiding = true, voiceVerbosity = VoiceVerbosity.STANDARD)
+        val mount = AppSettings(keepScreenOnWhileRiding = true, voiceVerbosity = VoiceVerbosity.STANDARD)
         val repository = HeldSettings(mount)
         val viewModel = createViewModel(settingsRepository = repository)
         repository.hold()
-        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it.copy(autoOpenRiding = false) })
+        viewModel.sendIntent(SettingsUiIntent.UpdateSettings { it.copy(keepScreenOnWhileRiding = false) })
         runCurrent()
         val shown = viewModel.uiState.value.settings
-        assertTrue("the screen has not heard yet", shown.autoOpenRiding)
+        assertTrue("the screen has not heard yet", shown.keepScreenOnWhileRiding)
         viewModel.sendIntent(SettingsUiIntent.ApplyRidingProfile(RidingProfile.MOUNT, shown))
         repository.release()
         runCurrent()
-        assertFalse("it said nothing would change", viewModel.uiState.value.settings.autoOpenRiding)
+        assertFalse("it said nothing would change", viewModel.uiState.value.settings.keepScreenOnWhileRiding)
         assertEquals(RidingProfile.MOUNT, viewModel.uiState.value.settings.ridingProfile)
     }
 

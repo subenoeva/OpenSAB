@@ -62,6 +62,8 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.NAV_VOICE_NO_APP -> R.string.cluster_nav_voice_no_app
     ClusterToken.NAV_VOICE_AMBIGUOUS -> R.string.cluster_nav_voice_ambiguous
     ClusterToken.NAV_VOICE_UNLOCK_PHONE -> R.string.cluster_nav_voice_unlock_phone
+    ClusterToken.NAV_VOICE_NO_NOTIFICATION_ACCESS -> R.string.cluster_nav_voice_no_notification_access
+    ClusterToken.NAV_VOICE_APP_NOTIFICATIONS_OFF -> R.string.cluster_nav_voice_app_notifications_off
     ClusterToken.LISTEN_NOTHING_UNDERSTOOD -> R.string.cluster_listen_nothing_understood
     ClusterToken.LISTEN_NO_PERMISSION -> R.string.cluster_listen_no_permission
     ClusterToken.LISTEN_NO_RECOGNIZER -> R.string.cluster_listen_no_recognizer

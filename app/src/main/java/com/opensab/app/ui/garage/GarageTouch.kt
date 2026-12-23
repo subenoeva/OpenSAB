@@ -94,7 +94,7 @@ class GarageTouch(
             )
         }.distinctUntilChanged().onCompletion { takeBack() }
 
-    /** For riding mode, about what the cluster is showing. Away from a page [onPage] there is nothing to tell. */
+    /** For the menu, about what the cluster is showing. Away from a page [onPage] there is nothing to tell. */
     fun riding(onPage: Flow<Boolean>): Flow<RidingGarage> = combine(around, gate.view, feedback, gate.result, onPage) { around, view, said, result, here ->
         if (!here) {
             rider.value = Rider(around.session, read = result)

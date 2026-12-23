@@ -99,16 +99,7 @@
     <string name="dashboard_disconnect_button">Disconnect from Motorcycle</string>
     <string name="dashboard_status_connected">Connected</string>
     <string name="dashboard_status_disconnected">Not connected</string>
-    <string name="dashboard_delivery_in_flight">Sending</string>
-    <string name="dashboard_delivery_confirmed">Delivery confirmed</string>
-    <string name="dashboard_delivery_unconfirmed">Handover not confirmed</string>
-    <string name="dashboard_delivery_rejected">Frame rejected</string>
-    <string name="dashboard_delivery_timed_out">No answer</string>
-    <string name="dashboard_previous_vehicle">Last motorcycle</string>
-    <string name="dashboard_series">Series %1$s</string>
     <string name="dashboard_options">Motorcycle options</string>
-    <string name="dashboard_preparing">Preparing the screen</string>
-    <string name="dashboard_notice">Notice on the dash</string>
     <string name="dashboard_disconnect_title">Disconnect from %1$s?</string>
     <string name="dashboard_disconnect_desc">The dash stops showing OpenSAB until you connect again.</string>
     <string name="dashboard_disconnect_confirm">Disconnect</string>
@@ -204,8 +195,6 @@
     <string name="riding_profile_changes">This will change:</string>
     <string name="riding_profile_silence_kept">You silenced the voice, and no profile turns it back on.</string>
     <string name="riding_profile_no_change">Nothing will change.</string>
-    <string name="riding_auto_open_title">Open riding mode automatically</string>
-    <string name="riding_auto_open_desc">Once per connection, when the motorcycle shows OpenSAB, if you have the app open on the Bike tab</string>
     <string name="settings_sab_mode_wait_title">Wait for the Cluster Screen</string>
     <string name="settings_sab_mode_wait_desc">How long the app waits for the cluster to hand over its screen before saying it has not</string>
     <string name="settings_reset_keys_title">Reset Session Keys</string>
@@ -217,8 +206,7 @@
 
     <string name="settings_category_display">Display &amp; Motorcycle Cluster</string>
     <string name="settings_keep_screen_on_title">Keep Screen On While Riding</string>
-    <string name="settings_keep_screen_on_desc">Prevents phone screen from turning off when mounted on handlebar</string>
-    <string name="settings_keep_screen_on_riding_desc">Keeps the phone screen on while riding mode is open and the motorcycle is connected</string>
+    <string name="settings_keep_screen_on_desc">Keeps the phone screen on while the menu is in view and the motorcycle is connected</string>
     <string name="settings_show_on_lock_screen_title">Show Over Lock Screen</string>
     <string name="settings_show_on_lock_screen_desc">Displays live dashboard without unlocking phone in handlebar mount</string>
     <string name="settings_root_menu_title">Cluster menu</string>
@@ -515,12 +503,11 @@
     <string name="mirror_action_dismiss">Dismiss</string>
 
     <!-- Dashboard mirror: the screen the cluster keeps, and its status icons -->
-    <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. Press the d-pad on the handlebar: that has released it before, and it dismisses a warning if the cluster is showing one. Then ask again.</string>
+    <string name="mirror_state_grant_overdue_body">The cluster has not handed over its screen. If it is showing a warning, press the d-pad on the handlebar to dismiss it, then ask again.</string>
     <string name="mirror_state_refused_body">The dash did not accept the request and keeps its own screen. If it is showing a warning, press the d-pad on the handlebar to dismiss it, then ask again.</string>
     <string name="mirror_state_unanswered_body">The dash has not answered. You can ask for the screen again.</string>
     <string name="mirror_state_request_handover">Take the screen</string>
     <string name="mirror_state_handover_pending">Waiting for the cluster…</string>
-    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Phone</string>
     <string name="mirror_indicator_navigation">Navigation</string>
     <string name="mirror_indicator_music">Music</string>
@@ -529,28 +516,20 @@
     <string name="mirror_indicator_no_network">No network</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
-    <string name="mirror_delivery_in_flight">Sending…</string>
-    <string name="mirror_delivery_confirmed">Showing on the cluster</string>
-    <string name="mirror_delivery_handover_unconfirmed">Sent, but the cluster has not confirmed it handed over the screen</string>
-    <string name="mirror_delivery_rejected">The cluster rejected it and still shows the previous screen</string>
-    <string name="mirror_delivery_timed_out">No answer from the cluster — it may still show the previous screen</string>
 
     <!-- Dashboard mirror: content descriptions -->
     <string name="cd_mirror_action">%1$s. Sends the press to the cluster.</string>
     <string name="cd_mirror_action_disabled">%1$s. Not available right now.</string>
 
-    <!-- Riding mode -->
-    <string name="riding_open">Riding mode</string>
-    <string name="riding_title">OpenSAB menu</string>
-    <string name="riding_subtitle">Moves together with your handlebar</string>
-    <string name="riding_close">Close riding mode</string>
+    <!-- The menu of the motorcycle -->
     <string name="riding_disconnected_title">No motorcycle connected</string>
     <string name="riding_disconnected_body">The menu comes back by itself when the connection does.</string>
     <string name="riding_connecting_title">Connecting…</string>
     <string name="riding_connecting_body">The menu will open as soon as the motorcycle is ready.</string>
     <string name="riding_dash_screen_title">The dash is showing its own screen</string>
-    <string name="riding_dash_screen_body">Ask for the screen to use the OpenSAB menu from here and from the handlebar.</string>
+    <string name="riding_dash_screen_body">Ask for the screen to use the OpenSAB menu here.</string>
     <string name="riding_waiting_body">The menu opens when the dash hands over its screen.</string>
+    <string name="riding_dash_from_handlebar">Or hold right on the handlebar for a few seconds to enter OpenSAB</string>
     <string name="riding_dash_unconfirmed">The dash has not confirmed it is showing this menu</string>
     <string name="riding_dash_behind">The dash may still be showing the previous page</string>
     <string name="riding_arrival">Arrival %1$s</string>
@@ -559,7 +538,6 @@
     <string name="riding_call_active">On a call</string>
     <string name="riding_call_ended">Call ended</string>
     <string name="riding_garage_handlebar">To open it, confirm on the handlebar</string>
-    <string name="riding_back_to_phone">Back to phone</string>
     <string name="riding_hold_reject">Hold to reject</string>
     <string name="riding_confirm_reject">Tap again to reject</string>
     <string name="riding_hold_hang_up">Hold to hang up</string>
@@ -673,6 +651,10 @@
     <string name="speech_nav_ambiguous_query_help">Press %2$s to exit.</string>
     <string name="speech_nav_unlock_phone">Unlock your phone to start the route</string>
     <string name="speech_nav_unlock_phone_help">Press %2$s to exit.</string>
+    <string name="speech_nav_no_notification_access">OpenSAB needs notification access to show the route. Turn it on in the phone settings</string>
+    <string name="speech_nav_no_notification_access_help">Press %2$s to exit.</string>
+    <string name="speech_nav_app_notifications_off">Google Maps can\'t send notifications, so the route doesn\'t reach the motorcycle. Turn them on in the phone settings</string>
+    <string name="speech_nav_app_notifications_off_help">Press %2$s to exit.</string>
 
     <!-- Button help. %1$s select, %2$s back, %3$s how to reach the menu, %4$s the buttons as a whole -->
     <string name="speech_music_loading_help">Press %2$s to cancel.</string>
@@ -805,6 +787,8 @@
     <string name="cluster_nav_voice_no_app">No navigation app</string>
     <string name="cluster_nav_voice_ambiguous">Select on phone</string>
     <string name="cluster_nav_voice_unlock_phone">Unlock your phone</string>
+    <string name="cluster_nav_voice_no_notification_access">Allow notification access</string>
+    <string name="cluster_nav_voice_app_notifications_off">Turn on Maps notifications</string>
     <string name="cluster_listen_nothing_understood">I didn\'t catch that</string>
     <string name="cluster_listen_no_permission">Microphone denied</string>
     <string name="cluster_listen_no_recognizer">No voice input</string>

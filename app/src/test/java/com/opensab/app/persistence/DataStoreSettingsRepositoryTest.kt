@@ -8,14 +8,14 @@ import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.MuteAction
-import com.opensab.domain.settings.SettingsRepository
-import com.opensab.domain.settings.TemperatureUnit
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
-import com.opensab.domain.settings.RidingSetting
+import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.settings.TemperatureUnit
 import com.opensab.domain.settings.ThemeMode
 import com.opensab.domain.settings.Tunable
 import com.opensab.domain.settings.VoiceVerbosity
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -27,7 +27,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 class DataStoreSettingsRepositoryTest {
 
@@ -476,9 +475,16 @@ class DataStoreSettingsRepositoryTest {
         for (when_ in listOf("read", "saved")) {
             val settings = repo.getSettings()
             assertEquals(when_, null, settings.ridingProfile)
-            assertFalse(when_, settings.autoOpenRiding)
-            assertFalse("$when_: not a newcomer", RidingProfilePolicy.asks(settings.copy(permissionsIntroSeen = true), RidingSetting.entries))
+            assertFalse("$when_: not a newcomer", RidingProfilePolicy.asks(settings.copy(permissionsIntroSeen = true)))
             repo.updateSettings { it.copy(autoDisconnect = false) }
+        }
+    }
+
+    @Test
+    fun whatWasSavedAboutOpeningByItselfIsLeftBehind() = runBlocking {
+        for (value in listOf("true", "5")) {
+            val repo = repositoryHolding("""{"themeMode":"DARK","ridingProfile":"MOUNT","autoOpenRiding":$value,"autoOpenOffered":$value}""")
+            assertEquals(ThemeMode.DARK to RidingProfile.MOUNT, repo.getSettings().run { themeMode to ridingProfile })
         }
     }
 
@@ -488,15 +494,15 @@ class DataStoreSettingsRepositoryTest {
             val repo = repositoryHolding("""{"themeMode":"DARK","keepScreenOnWhileRiding":false,"ridingProfileAsked":false,"permissionsIntroSeen":true,"manualRidingSettings":$manual}""")
             val settings = repo.getSettings()
             assertEquals(ThemeMode.DARK, settings.themeMode)
-            assertTrue("$manual: still to be asked", RidingProfilePolicy.asks(settings, RidingSetting.entries))
-            assertTrue(RidingProfilePolicy.apply(settings, RidingProfile.MOUNT, RidingSetting.entries, shown = settings).keepScreenOnWhileRiding)
+            assertTrue("$manual: still to be asked", RidingProfilePolicy.asks(settings))
+            assertTrue(RidingProfilePolicy.apply(settings, RidingProfile.MOUNT, shown = settings).keepScreenOnWhileRiding)
         }
     }
 
     @Test
     fun aProfileAcceptedOnANewPhoneSurvivesARestart() = runBlocking {
         val store = FakePreferencesDataStore()
-        DataStoreSettingsRepository(store).updateSettings { RidingProfilePolicy.apply(it, RidingProfile.POCKET, RidingSetting.entries, shown = it) }
+        DataStoreSettingsRepository(store).updateSettings { RidingProfilePolicy.apply(it, RidingProfile.POCKET, shown = it) }
         val settings = DataStoreSettingsRepository(store).getSettings()
         assertEquals(RidingProfile.POCKET, settings.ridingProfile)
         assertFalse(settings.keepScreenOnWhileRiding)

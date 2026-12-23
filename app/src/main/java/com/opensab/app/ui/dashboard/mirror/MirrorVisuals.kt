@@ -21,8 +21,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
-import com.opensab.app.ui.common.signalGreen
-import com.opensab.app.ui.dashboard.DeliveryTone
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.ActiveIndicator
 
@@ -30,15 +28,6 @@ import com.opensab.sab.protocol.projection.ActiveIndicator
 internal fun ColorId.toComposeColor(): Color {
     val (red, green, blue) = defaultRgb
     return Color(red = red, green = green, blue = blue)
-}
-
-/** Never the only sign of it: whoever uses it has the words next to it. */
-@Composable
-internal fun DeliveryTone.color(): Color = when (this) {
-    DeliveryTone.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
-    DeliveryTone.SHOWN -> MaterialTheme.colorScheme.signalGreen
-    DeliveryTone.UNSURE -> MaterialTheme.colorScheme.tertiary
-    DeliveryTone.FAILED -> MaterialTheme.colorScheme.error
 }
 
 /** The status icons of the cluster's top bar, in the order the cluster has them. */

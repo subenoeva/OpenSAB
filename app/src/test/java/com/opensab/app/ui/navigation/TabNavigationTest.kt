@@ -105,14 +105,21 @@ class TabNavigationTest {
         assertEquals(false, TabNavigation.backAtTabRoot(start.then(TabAction.Select(TopLevelTab.RIDES)).then(TabAction.Push(AppRoute.RideDetail("a")))!!))
     }
 
+    /** An earlier version had another screen over the dashboard. What it kept starts over instead of failing. */
+    @Test
+    fun aKeptStateWithAScreenThatIsGoneIsNotRestored() {
+        val kept = TabNavigation.encode(TabNavigation.initial(AppRoute.Dashboard).then(Push(AppRoute.Maintenance))!!)
+        assertNull(TabNavigation.decode(kept.replace("Maintenance", "RidingMode")))
+    }
+
     /** Two quick taps on the way out of a screen: the second one finds another screen, or the app itself. */
     @Test
     fun aRouteThatIsNoLongerOnTopClosesNothing() {
-        val riding = TabNavigation.initial(AppRoute.Dashboard).then(Push(AppRoute.RidingMode))
-        val closed = riding.then(TabAction.Close(AppRoute.RidingMode))!!
+        val open = TabNavigation.initial(AppRoute.Dashboard).then(Push(AppRoute.Permissions()))
+        val closed = open.then(TabAction.Close(AppRoute.Permissions()))!!
 
         assertEquals(listOf<AppRoute>(AppRoute.Dashboard), closed.current)
-        assertEquals("It must not leave the app", closed, closed.then(TabAction.Close(AppRoute.RidingMode)))
+        assertEquals("It must not leave the app", closed, closed.then(TabAction.Close(AppRoute.Permissions())))
     }
 
     @Test

@@ -22,7 +22,7 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.app.ui.preview.PreviewMockData
-import com.opensab.app.ui.riding.RidingModeUiState
+import com.opensab.app.ui.riding.RidingMenuUiState
 import com.opensab.app.ui.riding.RidingStage
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -92,7 +92,7 @@ private fun DashboardScenario() {
                 mirrorState = MirrorState.ClusterOwnsScreen(),
                 mediaAccessGranted = false,
             ),
-            menu = RidingModeUiState(RidingStage.DashKeepsScreen(overdue = false)),
+            menu = RidingMenuUiState(RidingStage.DashKeepsScreen(overdue = false)),
             onMenuIntent = { lastEvent = it.toString() },
             // Coming to the foreground reads the permissions again, and nobody touched anything.
             onIntent = { if (it != DashboardUiIntent.RefreshPermissions) lastEvent = it.toString() },

@@ -41,7 +41,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.AlertDialog
@@ -49,6 +48,7 @@ import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.PermissionNotice
 import com.opensab.app.ui.common.toCardUi
 import com.opensab.app.ui.garage.GarageHoldCard
+import com.opensab.app.ui.motion.SlidingText
 
 @Composable
 private fun DashboardUiState.vehicleName(): String =
@@ -58,22 +58,18 @@ private fun DashboardUiState.vehicleName(): String =
 @Composable
 internal fun DashboardTitle(state: DashboardUiState) {
     Column {
-        Text(
+        SlidingText(
             text = state.vehicleName(),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() }
         )
         // The bar does not grow with the font, so with a large one the name has it to itself.
         if (LocalDensity.current.fontScale <= 1.3f) {
-            Text(
+            SlidingText(
                 text = stringResource(sessionStatusOf(state.sessionState)),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -107,11 +103,9 @@ internal fun MissingAccessLine(onOpen: () -> Unit) {
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            SlidingText(
                 text = stringResource(R.string.dashboard_notification_access_missing),
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)

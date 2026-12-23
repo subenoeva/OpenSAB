@@ -98,16 +98,7 @@
     <string name="dashboard_disconnect_button">Se déconnecter de la moto</string>
     <string name="dashboard_status_connected">Connectée</string>
     <string name="dashboard_status_disconnected">Non connectée</string>
-    <string name="dashboard_delivery_in_flight">Envoi en cours</string>
-    <string name="dashboard_delivery_confirmed">Envoi confirmé</string>
-    <string name="dashboard_delivery_unconfirmed">Cession non confirmée</string>
-    <string name="dashboard_delivery_rejected">Trame refusée</string>
-    <string name="dashboard_delivery_timed_out">Pas de réponse</string>
-    <string name="dashboard_previous_vehicle">Dernière moto</string>
-    <string name="dashboard_series">Série %1$s</string>
     <string name="dashboard_options">Options de la moto</string>
-    <string name="dashboard_preparing">Préparation de l\'écran</string>
-    <string name="dashboard_notice">Avis sur le tableau de bord</string>
     <string name="dashboard_disconnect_title">Te déconnecter de %1$s ?</string>
     <string name="dashboard_disconnect_desc">Le tableau de bord n\'affichera plus OpenSAB jusqu\'à ta prochaine connexion.</string>
     <string name="dashboard_disconnect_confirm">Déconnecter</string>
@@ -203,8 +194,6 @@
     <string name="riding_profile_changes">Ceci va changer :</string>
     <string name="riding_profile_silence_kept">Tu as coupé la voix, et aucun profil ne la réactive.</string>
     <string name="riding_profile_no_change">Rien ne va changer.</string>
-    <string name="riding_auto_open_title">Ouvrir le mode conduite automatiquement</string>
-    <string name="riding_auto_open_desc">Une fois par connexion, quand la moto affiche OpenSAB et que l\'appli est ouverte sur l\'onglet Moto</string>
     <string name="settings_sab_mode_wait_title">Attente de l\'écran de la moto</string>
     <string name="settings_sab_mode_wait_desc">Temps d\'attente avant que l\'appli signale que le tableau de bord n\'a pas cédé son écran</string>
     <string name="settings_reset_keys_title">Réinitialiser les clés de session</string>
@@ -216,8 +205,7 @@
 
     <string name="settings_category_display">Écran et tableau de bord</string>
     <string name="settings_keep_screen_on_title">Garder l\'écran allumé en roulant</string>
-    <string name="settings_keep_screen_on_desc">Empêche l\'écran du téléphone de s\'éteindre quand il est fixé au guidon</string>
-    <string name="settings_keep_screen_on_riding_desc">Garde l\'écran du téléphone allumé quand le mode conduite est ouvert et la moto connectée</string>
+    <string name="settings_keep_screen_on_desc">Garde l\'écran du téléphone allumé tant que le menu est visible et la moto connectée</string>
     <string name="settings_show_on_lock_screen_title">Afficher sur l\'écran verrouillé</string>
     <string name="settings_show_on_lock_screen_desc">Affiche l\'écran en direct sans déverrouiller le téléphone fixé au guidon</string>
     <string name="settings_root_menu_title">Menu du tableau de bord</string>
@@ -518,7 +506,6 @@
     <string name="mirror_state_unanswered_body">Le tableau de bord n\'a pas répondu. Tu peux redemander l\'écran.</string>
     <string name="mirror_state_request_handover">Prendre l\'écran</string>
     <string name="mirror_state_handover_pending">En attente du tableau de bord…</string>
-    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Téléphone</string>
     <string name="mirror_indicator_navigation">Navigation</string>
     <string name="mirror_indicator_music">Musique</string>
@@ -527,21 +514,12 @@
     <string name="mirror_indicator_no_network">Pas de réseau</string>
 
     <!-- Dashboard mirror: fate of the last frame written to the cluster -->
-    <string name="mirror_delivery_in_flight">Envoi…</string>
-    <string name="mirror_delivery_confirmed">Affiché sur le tableau de bord</string>
-    <string name="mirror_delivery_handover_unconfirmed">Envoyé, mais le tableau de bord n\'a pas confirmé qu\'il cédait l\'écran</string>
-    <string name="mirror_delivery_rejected">Refusé par le tableau de bord, qui affiche encore l\'écran précédent</string>
-    <string name="mirror_delivery_timed_out">Pas de réponse du tableau de bord : il affiche peut-être encore l\'écran précédent</string>
 
     <!-- Dashboard mirror: content descriptions -->
     <string name="cd_mirror_action">%1$s. Envoie l\'appui au tableau de bord.</string>
     <string name="cd_mirror_action_disabled">%1$s. Indisponible pour le moment.</string>
 
-    <!-- Riding mode -->
-    <string name="riding_open">Mode conduite</string>
-    <string name="riding_title">Menu OpenSAB</string>
-    <string name="riding_subtitle">Suit la croix directionnelle du guidon</string>
-    <string name="riding_close">Fermer le mode conduite</string>
+    <!-- The menu of the motorcycle -->
     <string name="riding_disconnected_title">Aucune moto connectée</string>
     <string name="riding_disconnected_body">Le menu revient tout seul dès que la connexion est rétablie.</string>
     <string name="riding_connecting_title">Connexion…</string>
@@ -557,7 +535,6 @@
     <string name="riding_call_active">En communication</string>
     <string name="riding_call_ended">Appel terminé</string>
     <string name="riding_garage_handlebar">Pour l\'ouvrir, confirme au guidon</string>
-    <string name="riding_back_to_phone">Retour au téléphone</string>
     <string name="riding_hold_reject">Maintiens pour refuser</string>
     <string name="riding_confirm_reject">Appuie encore pour refuser</string>
     <string name="riding_hold_hang_up">Maintiens pour raccrocher</string>

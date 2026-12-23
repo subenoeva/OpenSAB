@@ -12,7 +12,7 @@ import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
 
-/** What riding mode is showing: the page the engine has mounted, or why there is none. */
+/** What the menu is showing: the page the engine has mounted, or why there is none. */
 sealed interface RidingStage {
 
     data object Disconnected : RidingStage
@@ -50,7 +50,9 @@ internal fun ridingStageOf(session: SabSessionState, mirror: MirrorState): Ridin
 /** What the system back gesture does. */
 internal sealed interface RidingBack {
     data class Press(val functionId: FunctionId, val renderToken: Long) : RidingBack
-    data object Close : RidingBack
+
+    /** Nothing of its own to leave: the gesture is the app's. */
+    data object Leave : RidingBack
 
     /** Taken and ignored: leaving by accident would hide what the rider has to answer. */
     data object Stay : RidingBack
@@ -70,18 +72,18 @@ private val leavingTokens = setOf(
  *
  * Chosen by what the action means and not by the BACK button: BACK pauses the music, hangs up a call
  * and cancels a crash alert, and the gesture must do none of them. On an alert or a live call it does
- * nothing at all. A page with no way out of its own goes to the menu, and the root of the carousel
- * closes the screen.
+ * nothing at all. A page with no way out of its own goes to the menu, and at the
+ * root of the carousel the gesture is the app's.
  */
 internal fun RidingStage.back(alertUp: Boolean = false): RidingBack {
     if (alertUp) return RidingBack.Stay
-    val mirror = (this as? RidingStage.Live)?.mirror ?: return RidingBack.Close
+    val mirror = (this as? RidingStage.Live)?.mirror ?: return RidingBack.Leave
     if (mirror.page.alertRun != null) return RidingBack.Stay
     if (mirror.popUp == null && mirror.page.content.isLiveCall) return RidingBack.Stay
     val leave = (mirror.popUp?.actions ?: mirror.page.actions)
         .firstOrNull { it.enabled && it.purpose == MirrorPurpose.Ordinary && it.token in leavingTokens }
         ?: mirror.menuAction()
-        ?: return RidingBack.Close
+        ?: return RidingBack.Leave
     return RidingBack.Press(leave.functionId, mirror.renderToken)
 }
 

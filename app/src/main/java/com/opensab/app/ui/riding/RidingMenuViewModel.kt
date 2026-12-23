@@ -4,13 +4,10 @@ import androidx.lifecycle.viewModelScope
 import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.dashboard.mirror.actionOn
 import com.opensab.app.ui.garage.GarageTouch
-import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
-import com.opensab.cluster.safety.CrashAlertController
-import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.InputDispatcher
@@ -24,20 +21,18 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Riding mode holds no cursor and no page of its own: it paints what the engine mirrors and sends
+ * The menu holds no cursor and no page of its own: it paints what the engine mirrors and sends
  * back presses and selections, through the same dispatcher the handlebar arrives by. Each one is
  * checked again here against what is mounted now, and once more by the engine.
  */
 @HiltViewModel
-class RidingModeViewModel @Inject constructor(
+class RidingMenuViewModel @Inject constructor(
     private val sabSessions: SabSessions,
     private val projectionMirror: ProjectionMirror,
     private val inputDispatcher: InputDispatcher,
-    private val crashAlertController: CrashAlertController,
-    private val handoverCoordinator: ClusterHandoverCoordinator,
     private val garage: GarageTouch
-) : BaseViewModel<RidingModeUiState, RidingModeUiIntent, RidingModeUiEvent>(
-    RidingModeUiState(ridingStageOf(sabSessions.state.value, projectionMirror.state.value))
+) : BaseViewModel<RidingMenuUiState, RidingMenuUiIntent, Nothing>(
+    RidingMenuUiState(ridingStageOf(sabSessions.state.value, projectionMirror.state.value))
 ) {
 
     private val stages: Flow<RidingStage> = combine(sabSessions.state, projectionMirror.state, ::ridingStageOf)
@@ -53,44 +48,28 @@ class RidingModeViewModel @Inject constructor(
         }
     }
 
-    /**
-     * A handover the motorcycle has not answered yet does not hold up the way out. An alert nobody has
-     * drawn yet does stop it, because it was meant for what the alert covers. Neither does it hold up a
-     * door, which would open once the rider has given up on it.
-     */
-    override fun handleAtOnce(intent: RidingModeUiIntent): Boolean {
-        when (intent) {
-            RidingModeUiIntent.Close -> if (!isAlertUp()) sendEvent(RidingModeUiEvent.Close)
-            is RidingModeUiIntent.ConfirmGarage -> {
-                val mounted = ridingStageOf(sabSessions.state.value, projectionMirror.state.value).garagePurpose
-                if (mounted?.reference === intent.offer.reference) garage.confirm(intent.offer)
-            }
-            else -> return false
-        }
+    /** A door must not wait behind anything: it would open once the rider has given up on it. */
+    override fun handleAtOnce(intent: RidingMenuUiIntent): Boolean {
+        if (intent !is RidingMenuUiIntent.ConfirmGarage) return false
+        val mounted = ridingStageOf(sabSessions.state.value, projectionMirror.state.value).garagePurpose
+        if (mounted?.reference === intent.offer.reference) garage.confirm(intent.offer)
         return true
     }
 
-    override suspend fun handleIntent(intent: RidingModeUiIntent) {
+    override suspend fun handleIntent(intent: RidingMenuUiIntent) {
         when (intent) {
-            is RidingModeUiIntent.Press -> press(intent.functionId, intent.renderToken, intent.pressedAt)
+            is RidingMenuUiIntent.Press -> press(intent.functionId, intent.renderToken, intent.pressedAt)
 
-            is RidingModeUiIntent.Select -> {
+            is RidingMenuUiIntent.Select -> {
                 val mirror = mirrorAt(intent.renderToken) ?: return
                 val items = mirror.page.content as? MirrorContent.Items ?: return
                 if (mirror.popUp != null || intent.index !in items.entries.indices) return
                 inputDispatcher.injectMirrorSelection(intent.index, intent.renderToken, intent.pressedAt).logRefusal()
             }
 
-            RidingModeUiIntent.Close, is RidingModeUiIntent.ConfirmGarage -> Unit // Done in handleAtOnce.
-
-            RidingModeUiIntent.RequestHandover ->
-                handoverCoordinator.requestClusterHandover().onFailure { error ->
-                    Timber.w(error, "Could not ask the cluster for the screen")
-                }
+            is RidingMenuUiIntent.ConfirmGarage -> Unit // Done in handleAtOnce.
         }
     }
-
-    private fun isAlertUp(): Boolean = crashAlertController.alert.value.state !is CrashAlertState.Idle
 
     private suspend fun press(functionId: FunctionId, renderToken: Long, pressedAt: Long) {
         val action = mirrorAt(renderToken)?.actionOn(functionId) ?: return
@@ -105,6 +84,6 @@ class RidingModeViewModel @Inject constructor(
 
     /** A touch that crossed with the cluster taking its screen back: the new state already says so. */
     private fun Result<Unit>.logRefusal() {
-        onFailure { Timber.w(it, "Riding mode input refused") }
+        onFailure { Timber.w(it, "Menu input refused") }
     }
 }

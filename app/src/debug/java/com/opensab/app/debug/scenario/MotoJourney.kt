@@ -16,7 +16,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.ui.dashboard.DashboardLiveScreen
-import com.opensab.app.ui.dashboard.DashboardUiEvent
 import com.opensab.app.ui.dashboard.DashboardViewModel
 import com.opensab.app.ui.garage.GarageTouch
 import com.opensab.app.ui.permissions.PermissionCatalog
@@ -25,8 +24,7 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.app.ui.preview.PreviewMockData
-import com.opensab.app.ui.riding.RidingModeScreen
-import com.opensab.app.ui.riding.RidingModeViewModel
+import com.opensab.app.ui.riding.RidingMenuViewModel
 import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -173,14 +171,10 @@ class MotoJourney : ViewModel() {
         garage = GarageTouch(gate, doors, crash.state, MutableStateFlow(null)),
     )
 
-    internal val riding = RidingModeViewModel(
+    internal val riding = RidingMenuViewModel(
         sabSessions = session,
         projectionMirror = mirror,
         inputDispatcher = FakeInputDispatcher(),
-        crashAlertController = crash,
-        handoverCoordinator = object : ClusterHandoverCoordinator {
-            override suspend fun requestClusterHandover(): Result<Unit> = Result.success(Unit)
-        },
         garage = GarageTouch(gate, doors, crash.state, MutableStateFlow(null)),
     )
 

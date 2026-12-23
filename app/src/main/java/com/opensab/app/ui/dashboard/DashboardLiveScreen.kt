@@ -9,13 +9,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.opensab.app.ui.common.LocalSosShown
-import com.opensab.app.ui.riding.RidingModeScreen
-import com.opensab.app.ui.riding.RidingModeUiIntent
-import com.opensab.app.ui.riding.RidingModeUiState
+import com.opensab.app.ui.riding.RidingMenuScreen
+import com.opensab.app.ui.riding.RidingMenuUiIntent
+import com.opensab.app.ui.riding.RidingMenuUiState
 import com.opensab.app.ui.riding.ridingStageOf
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.session.SabSessionState
@@ -30,9 +29,9 @@ import com.opensab.sab.session.SabSessionState
 @Composable
 fun DashboardLiveScreen(
     state: DashboardUiState,
-    menu: RidingModeUiState,
+    menu: RidingMenuUiState,
     onIntent: (DashboardUiIntent) -> Unit,
-    onMenuIntent: (RidingModeUiIntent) -> Unit,
+    onMenuIntent: (RidingMenuUiIntent) -> Unit,
     modifier: Modifier = Modifier,
     rideLine: (@Composable () -> Unit)? = null,
     rideChip: @Composable () -> Unit = {},
@@ -54,11 +53,10 @@ fun DashboardLiveScreen(
         !state.mediaAccessGranted -> { -> MissingAccessLine { onIntent(DashboardUiIntent.OpenPermissions) } }
         else -> rideLine
     }
-    RidingModeScreen(
+    RidingMenuScreen(
         state = menu,
-        onIntent = { intent ->
-            if (intent == RidingModeUiIntent.RequestHandover) onIntent(DashboardUiIntent.RequestHandover) else onMenuIntent(intent)
-        },
+        onIntent = onMenuIntent,
+        onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) },
         modifier = modifier,
         title = { DashboardTitle(state) },
         options = { if (canOpen) OptionsButton(optionsOpen, onClick = { optionsOpen = !optionsOpen }) },
@@ -77,7 +75,7 @@ private fun DashboardLiveScreenPreview(
 ) {
     DashboardLiveScreen(
         state = state,
-        menu = RidingModeUiState(ridingStageOf(state.sessionState, state.mirrorState)),
+        menu = RidingMenuUiState(ridingStageOf(state.sessionState, state.mirrorState)),
         onIntent = {},
         onMenuIntent = {},
     )

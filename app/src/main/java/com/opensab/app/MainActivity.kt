@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
 
         keepScreenOnWhile(
             combine(settingsRepository.settingsFlow, sabSessions.state, menuInFront) { settings, session, menu ->
-                ScreenOnPolicy.shouldKeepScreenOn(settings, session, menu, ridingOffered = true)
+                ScreenOnPolicy.shouldKeepScreenOn(settings, session, menu)
             }
         )
 

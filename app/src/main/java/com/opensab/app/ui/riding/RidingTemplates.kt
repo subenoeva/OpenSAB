@@ -63,6 +63,7 @@ import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
 import com.opensab.app.ui.common.touchInstant
 import com.opensab.app.ui.dashboard.mirror.toComposeColor
+import com.opensab.app.ui.motion.SlidingText
 import com.opensab.app.ui.motion.isMotionReduced
 import com.opensab.app.ui.motion.motionOf
 import com.opensab.cluster.mirror.MirrorContent
@@ -87,9 +88,9 @@ internal fun RidingPage(
         is MirrorContent.Items -> EntryList(content, turned, onTurn, canTapEntry, onTapEntry, modifier)
 
         is MirrorContent.Music -> Template(Icons.Filled.MusicNote, accent, modifier) {
-            Headline(content.title.ifBlank { page.title.orEmpty() })
-            Detail(content.artist)
-            Detail(content.album.orEmpty(), faded = true)
+            HeadlineRow(content.title.ifBlank { page.title.orEmpty() })
+            DetailRow(content.artist)
+            DetailRow(content.album.orEmpty(), faded = true)
         }
 
         is MirrorContent.Navigation -> Template(content.maneuver.ridingIcon(), accent, modifier) {
@@ -107,14 +108,14 @@ internal fun RidingPage(
         }
 
         is MirrorContent.Call -> Template(Icons.Filled.Call, accent, modifier) {
-            Headline(content.name.ifBlank { content.number.ifBlank { page.title.orEmpty() } })
-            if (content.name.isNotBlank()) Detail(content.number)
-            content.status.labelRes()?.let { Detail(stringResource(it), faded = true) }
+            HeadlineRow(content.name.ifBlank { content.number.ifBlank { page.title.orEmpty() } })
+            if (content.name.isNotBlank()) DetailRow(content.number)
+            content.status.labelRes()?.let { DetailRow(stringResource(it), faded = true) }
         }
 
         is MirrorContent.Message -> Template(Icons.AutoMirrored.Filled.Chat, accent, modifier) {
-            Headline(content.sender.ifBlank { page.title.orEmpty() })
-            Detail(content.appName.orEmpty(), faded = true)
+            HeadlineRow(content.sender.ifBlank { page.title.orEmpty() })
+            DetailRow(content.appName.orEmpty(), faded = true)
             content.body?.let { Body(it) }
         }
 
@@ -259,17 +260,16 @@ private fun Entry(
         ) {
             entry.icon.ridingIcon()?.let { AccentIcon(it, accent, size = if (active) 64 else 44) }
             Column {
-                Text(
-                    text = entry.title,
-                    style = if (active) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                val style = if (active) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge
+                if (active && entry.lines.isEmpty()) {
                     // A phrase about to be sent has nothing under it, and gets that room to be read.
-                    maxLines = if (active && entry.lines.isEmpty()) 2 else 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    Text(entry.title, style = style, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else {
+                    SlidingText(entry.title, style = style, fontWeight = FontWeight.Bold)
+                }
                 if (active) {
                     entry.lines.take(maxLines).forEach { line ->
-                        Text(line, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        SlidingText(line, style = MaterialTheme.typography.titleLarge)
                     }
                 }
             }
@@ -334,6 +334,22 @@ private fun Detail(text: String, faded: Boolean = false) {
         color = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis
+    )
+}
+
+/** A name, which is one line however long it is. */
+@Composable
+private fun HeadlineRow(text: String) {
+    if (text.isNotBlank()) SlidingText(text, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun DetailRow(text: String, faded: Boolean = false) {
+    if (text.isBlank()) return
+    SlidingText(
+        text = text,
+        style = MaterialTheme.typography.headlineSmall,
+        color = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     )
 }
 

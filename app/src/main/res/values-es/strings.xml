@@ -100,16 +100,7 @@
     <string name="dashboard_disconnect_button">Desconectar de la motocicleta</string>
     <string name="dashboard_status_connected">Conectada</string>
     <string name="dashboard_status_disconnected">Sin conexión</string>
-    <string name="dashboard_delivery_in_flight">Enviando</string>
-    <string name="dashboard_delivery_confirmed">Entrega confirmada</string>
-    <string name="dashboard_delivery_unconfirmed">Cesión sin confirmar</string>
-    <string name="dashboard_delivery_rejected">Trama rechazada</string>
-    <string name="dashboard_delivery_timed_out">Sin respuesta</string>
-    <string name="dashboard_previous_vehicle">Última motocicleta</string>
-    <string name="dashboard_series">Serie %1$s</string>
     <string name="dashboard_options">Opciones de la motocicleta</string>
-    <string name="dashboard_preparing">Preparando la pantalla</string>
-    <string name="dashboard_notice">Aviso en el cuadro</string>
     <string name="dashboard_disconnect_title">¿Desconectar de %1$s?</string>
     <string name="dashboard_disconnect_desc">El cuadro dejará de mostrar OpenSAB hasta que vuelvas a conectar.</string>
     <string name="dashboard_disconnect_confirm">Desconectar</string>
@@ -205,8 +196,6 @@
     <string name="riding_profile_changes">Esto cambiará:</string>
     <string name="riding_profile_silence_kept">Silenciaste la voz, y ningún perfil la vuelve a activar.</string>
     <string name="riding_profile_no_change">No cambiará nada.</string>
-    <string name="riding_auto_open_title">Abrir el modo conducción automáticamente</string>
-    <string name="riding_auto_open_desc">Una vez por conexión, cuando la moto muestra OpenSAB y tienes la app abierta en la pestaña Moto</string>
     <string name="settings_sab_mode_wait_title">Espera a la pantalla del cuadro</string>
     <string name="settings_sab_mode_wait_desc">Cuánto espera la app a que el cuadro ceda su pantalla antes de avisar de que no lo ha hecho</string>
     <string name="settings_reset_keys_title">Restablecer claves de sesión</string>
@@ -218,8 +207,7 @@
 
     <string name="settings_category_display">Pantalla y cuadro de mandos</string>
     <string name="settings_keep_screen_on_title">Mantener pantalla encendida en ruta</string>
-    <string name="settings_keep_screen_on_desc">Evita que la pantalla del móvil se apague cuando está en el soporte de manillar</string>
-    <string name="settings_keep_screen_on_riding_desc">Mantiene encendida la pantalla del móvil con el modo conducción abierto y la moto conectada</string>
+    <string name="settings_keep_screen_on_desc">Mantiene encendida la pantalla del móvil mientras el menú está a la vista y la moto conectada</string>
     <string name="settings_show_on_lock_screen_title">Mostrar sobre pantalla de bloqueo</string>
     <string name="settings_show_on_lock_screen_desc">Muestra el panel en vivo sin desbloquear el móvil en soporte</string>
     <string name="settings_root_menu_title">Menú del cuadro</string>
@@ -521,7 +509,6 @@
     <string name="mirror_state_unanswered_body">El cuadro no ha respondido. Puedes volver a pedir la pantalla.</string>
     <string name="mirror_state_request_handover">Tomar la pantalla</string>
     <string name="mirror_state_handover_pending">Esperando al cuadro…</string>
-    <string name="mirror_state_trail_separator">\u0020›\u0020</string>
     <string name="mirror_indicator_phone">Teléfono</string>
     <string name="mirror_indicator_navigation">Navegación</string>
     <string name="mirror_indicator_music">Música</string>
@@ -530,21 +517,12 @@
     <string name="mirror_indicator_no_network">Sin red</string>
 
     <!-- Espejo del cuadro: destino del último frame escrito en el cuadro -->
-    <string name="mirror_delivery_in_flight">Enviando…</string>
-    <string name="mirror_delivery_confirmed">Visible en el cuadro</string>
-    <string name="mirror_delivery_handover_unconfirmed">Enviado, pero el cuadro no ha confirmado que cedió la pantalla</string>
-    <string name="mirror_delivery_rejected">El cuadro la ha rechazado y sigue mostrando la pantalla anterior</string>
-    <string name="mirror_delivery_timed_out">Sin respuesta del cuadro: puede seguir mostrando la pantalla anterior</string>
 
     <!-- Espejo del cuadro: descripciones de contenido -->
     <string name="cd_mirror_action">%1$s. Envía la pulsación al cuadro.</string>
     <string name="cd_mirror_action_disabled">%1$s. No disponible ahora mismo.</string>
 
-    <!-- Modo conducción -->
-    <string name="riding_open">Modo conducción</string>
-    <string name="riding_title">Menú de OpenSAB</string>
-    <string name="riding_subtitle">Se mueve a la vez que la cruceta</string>
-    <string name="riding_close">Cerrar el modo conducción</string>
+    <!-- Menú de la moto -->
     <string name="riding_disconnected_title">No hay ninguna moto conectada</string>
     <string name="riding_disconnected_body">El menú vuelve solo en cuanto se recupere la conexión.</string>
     <string name="riding_connecting_title">Conectando…</string>
@@ -560,7 +538,6 @@
     <string name="riding_call_active">En llamada</string>
     <string name="riding_call_ended">Llamada finalizada</string>
     <string name="riding_garage_handlebar">Para abrirla, confirma con la cruceta</string>
-    <string name="riding_back_to_phone">Volver al móvil</string>
     <string name="riding_hold_reject">Mantén para rechazar</string>
     <string name="riding_confirm_reject">Toca otra vez para rechazar</string>
     <string name="riding_hold_hang_up">Mantén para colgar</string>

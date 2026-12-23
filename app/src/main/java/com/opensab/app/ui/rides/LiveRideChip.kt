@@ -19,11 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.motion.SlidingText
 import com.opensab.domain.ride.LiveRide
 import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.settings.RideDistanceUnit
@@ -92,12 +92,10 @@ private fun Pill(text: String, dot: Color, warning: Boolean, modifier: Modifier)
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.size(10.dp).background(dot, CircleShape))
             Spacer(Modifier.width(8.dp))
-            Text(
+            SlidingText(
                 text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -122,7 +120,7 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
                 )
             )
             Spacer(Modifier.width(8.dp))
-            Text(
+            SlidingText(
                 when (text) {
                     is LiveChipText.Recording -> stringResource(R.string.rides_live_recording, text.distance, text.clock)
                     LiveChipText.WaitingForFix -> stringResource(R.string.rides_live_waiting)
@@ -131,8 +129,6 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
                 },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
             )
         }

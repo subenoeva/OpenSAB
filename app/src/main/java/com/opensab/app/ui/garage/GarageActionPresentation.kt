@@ -43,7 +43,7 @@ data class GaragePanel(
     val feedback: GarageFeedback? = null
 )
 
-/** The garage in riding mode, where the page of the cluster says which action it is. */
+/** The garage in the menu, where the page of the cluster says which action it is. */
 data class RidingGarage(val offer: GarageView? = null, val feedback: GarageFeedback? = null)
 
 /** Null while nothing has been asked for. */

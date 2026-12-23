@@ -74,7 +74,7 @@ import com.opensab.app.ui.rides.map.rememberMapLayerPicker
 import com.opensab.app.ui.rides.RidesUiEvent
 import com.opensab.app.ui.rides.RidesViewModel
 import com.opensab.app.ui.rides.ShareRide
-import com.opensab.app.ui.riding.RidingModeViewModel
+import com.opensab.app.ui.riding.RidingMenuViewModel
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -278,7 +278,7 @@ private fun OpenSabNavigation(
                 }
             }
 
-            val menuViewModel: RidingModeViewModel = hiltViewModel()
+            val menuViewModel: RidingMenuViewModel = hiltViewModel()
             val menu by menuViewModel.uiState.collectAsStateWithLifecycle()
             val rideChip = RideChipState.of(chip.live, chip.enabled, precise.need == PreciseLocationNeed.NONE)
 

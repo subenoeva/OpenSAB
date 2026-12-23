@@ -39,14 +39,6 @@ class MotionPolicyTest {
     }
 
     @Test
-    fun ridingModeFadesInAndOut() {
-        val riding = MotionPlace(MOTO, Screen.RIDING)
-        assertEquals(ScreenMotion.Fade, screens(MotionPlace(MOTO, Screen.DASHBOARD), riding))
-        assertEquals(ScreenMotion.Fade, screens(riding.copy(tab = null), MotionPlace(MOTO, Screen.DASHBOARD)))
-        assertEquals(ScreenMotion.Fade, screens(riding.copy(tab = null), MotionPlace(MOTO, Screen.SCAN)))
-    }
-
-    @Test
     fun losingTheMotorcycleIsShownAtOnce() {
         assertEquals(ScreenMotion.None, screens(MotionPlace(null, Screen.DASHBOARD), MotionPlace(MOTO, Screen.SCAN)))
         assertEquals(ScreenMotion.Within, screens(MotionPlace(null, Screen.SCAN), MotionPlace(MOTO, Screen.DASHBOARD)))
@@ -59,7 +51,7 @@ class MotionPolicyTest {
         assertEquals(0, page(menu, music, reduced = true))
     }
 
-    // region The pages of riding mode
+    // region The pages of the menu
 
     private fun projecting(content: MirrorContent, vararg trail: String) =
         MirrorState.Projecting(MirrorPage(trail.last(), null, emptyList(), ColorId.BLUE, emptyList(), content), trail = trail.toList(), mount = Any())

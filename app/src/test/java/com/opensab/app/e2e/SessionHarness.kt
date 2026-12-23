@@ -330,7 +330,7 @@ class SessionHarness(
 
     private val garageActions = com.opensab.app.di.GarageModule.provideGarageActions(settings, sessionScope)
 
-    val garageGate = com.opensab.app.di.GarageModule.provideGarageExecutionGate(
+    val garageGate = com.opensab.app.di.GarageModule.garageExecutionGate(
         webhookClient = { action, _ ->
             garageRequests += action
             garageAnswer()
@@ -338,6 +338,7 @@ class SessionHarness(
         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
         cuePlayer = wrappedCuePlayer,
         settingsRepository = settings,
+        clockMillis = { System.nanoTime() / 1_000_000 },
     )
 
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
@@ -512,7 +513,8 @@ class SessionHarness(
         projectionMirror = mirror,
         crashAlertController = crashAlertController,
         permissionEntries = PermissionCatalog.entriesFor(sdkInt = 36),
-        permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED)
+        permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.GRANTED),
+        garage = com.opensab.app.di.GarageModule.provideGarageTouch(garageGate, garageActions, crashAlertController, calls)
     ).also { viewModelStore.put(DASHBOARD_KEY, it) }
 
     // --- Driving the session -------------------------------------------------------------------

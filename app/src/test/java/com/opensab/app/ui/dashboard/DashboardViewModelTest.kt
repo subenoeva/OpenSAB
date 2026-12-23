@@ -3,6 +3,7 @@ package com.opensab.app.ui.dashboard
 import app.cash.turbine.test
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.app.ui.garage.garageTouch
 import com.opensab.app.ui.permissions.FakePermissionStatusReader
 import com.opensab.app.ui.permissions.PermissionCatalog
 import com.opensab.app.ui.permissions.PermissionEntry
@@ -374,7 +375,8 @@ class DashboardViewModelTest {
             projectionMirror = projectionMirror,
             crashAlertController = crashAlertController,
             permissionEntries = permissionEntries,
-            permissionStatusReader = permissionStatusReader
+            permissionStatusReader = permissionStatusReader,
+            garage = garageTouch()
         )
     ).also { viewModel ->
         backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.uiState.collect {} }

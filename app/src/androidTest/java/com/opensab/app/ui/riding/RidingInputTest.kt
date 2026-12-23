@@ -23,6 +23,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
+import com.opensab.app.ui.garage.RidingGarage
+import com.opensab.cluster.garage.GarageReference
+import com.opensab.cluster.garage.GarageStatus
+import com.opensab.cluster.garage.GarageView
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
@@ -321,6 +325,22 @@ class RidingInputTest {
         composeTestRule.onNodeWithText("Crash? Cancel").assertDoesNotExist()
         pad(R.string.mirror_action_dismiss).assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.riding_close)).assertExists()
+    }
+
+    @Test
+    fun aDoorIsHeldOnlyWhileItsOfferIsTheOneOnThePage() {
+        val offer = GarageView(GarageReference(), "Door", null, GarageStatus.READY)
+        val garage = action(MirrorActionToken.OPEN, MirrorPurpose.TriggerGarage(offer.reference))
+        show(live(garage).copy(garage = RidingGarage(offer)))
+        val label = context.getString(R.string.garage_hold, "Door")
+
+        composeTestRule.onNodeWithContentDescription(label).performTouchInput { down(center); advanceEventTime(300); up() }
+        assertEquals(emptyList<RidingModeUiIntent>(), intents)
+
+        state = state.copy(garage = RidingGarage(offer.copy(reference = GarageReference())))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription(label).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.riding_garage_handlebar)).assertExists()
     }
 
     @Test

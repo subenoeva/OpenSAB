@@ -8,10 +8,22 @@ package com.opensab.domain.audio
  */
 enum class CueChannel {
     NOTIFICATION,
-    MEDIA;
+    MEDIA,
+
+    /** For the crash alert and nothing else: the silent mode of the phone does not mute it. */
+    ALARM;
 
     companion object {
         fun forRoute(headsetConnected: Boolean): CueChannel =
             if (headsetConnected) MEDIA else NOTIFICATION
+
+        /**
+         * Where the tones and the voice of a crash alert go: into the helmet when they would be heard
+         * there, and otherwise as an alarm. Android plays an alarm on the speaker as well as on the
+         * headset, and during a call where the call is, so it is also the way in with the music at zero
+         * or a conversation going on.
+         */
+        fun forAlert(headsetConnected: Boolean, mediaSilenced: Boolean, inCall: Boolean): CueChannel =
+            if (headsetConnected && !mediaSilenced && !inCall) MEDIA else ALARM
     }
 }

@@ -613,6 +613,18 @@
     <string name="speech_music_loading">Ouverture de la musique</string>
     <string name="speech_music_error">L\'appli de musique ne répond pas</string>
     <string name="speech_music_error_help">Appuie sur %2$s pour revenir.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Accident détecté. Appuie sur n\'importe quel bouton du guidon pour annuler.</string>
+    <string name="speech_crash_started_phone">Accident détecté. Annule depuis le téléphone.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">Il reste %1$d secondes.</string>
+    <string name="speech_crash_cancelled">Alerte annulée.</string>
+    <string name="speech_crash_test_over">C\'était un test. Rien n\'a été envoyé.</string>
+    <string name="speech_crash_sent">SOS envoyé.</string>
+    <string name="speech_crash_not_sent">SOS non envoyé. Appelle à l\'aide.</string>
+    <string name="speech_crash_retrying">SOS non envoyé. Un nouvel essai va suivre.</string>
+    <string name="speech_crash_unconfirmed">On ne sait pas si le SOS a été envoyé. Appelle à l\'aide.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">%5$s pour monter, %6$s pour baisser. Appuie sur %1$s pour couper le son, ou sur %2$s pour revenir.</string>
     <string name="speech_volume_muted">Volume, muet</string>

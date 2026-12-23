@@ -615,6 +615,18 @@
     <string name="speech_music_loading">Opening music</string>
     <string name="speech_music_error">Music app is not responding</string>
     <string name="speech_music_error_help">Press %2$s to go back.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Crash detected. Press any handlebar button to cancel.</string>
+    <string name="speech_crash_started_phone">Crash detected. Cancel it on your phone.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">%1$d seconds left.</string>
+    <string name="speech_crash_cancelled">Alert cancelled.</string>
+    <string name="speech_crash_test_over">That was a test. Nothing was sent.</string>
+    <string name="speech_crash_sent">SOS sent.</string>
+    <string name="speech_crash_not_sent">SOS not sent. Call for help.</string>
+    <string name="speech_crash_retrying">SOS not sent. It will be tried again.</string>
+    <string name="speech_crash_unconfirmed">The SOS may not have been sent. Call for help.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">%5$s is louder, %6$s is quieter. Press %1$s to mute, or %2$s to go back.</string>
     <string name="speech_volume_muted">Volume, muted</string>

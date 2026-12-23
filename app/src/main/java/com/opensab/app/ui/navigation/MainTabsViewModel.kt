@@ -20,10 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import com.opensab.app.ui.rides.LastRide
 import com.opensab.app.ui.rides.LastRidePresentation
-import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RideDistanceUnit
-import com.opensab.domain.settings.RidingProfile
-import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.SettingsRepository
 import kotlinx.coroutines.launch
 
@@ -48,9 +45,12 @@ data class TabBadges(
 
 /**
  * What the live screen's ride chip and the precise-location prompts need, besides the permission the
- * screen reads itself. [introSeen] is false until the settings are read.
+ * screen reads itself. [setupSeen] is false until the settings are read.
  */
-data class RideChipInput(val live: LiveRide?, val enabled: Boolean, val unit: RideDistanceUnit, val introSeen: Boolean = false)
+data class RideChipInput(val live: LiveRide?, val enabled: Boolean, val unit: RideDistanceUnit, val setupSeen: Boolean = false)
+
+/** The setup assistant, seen from outside. [isDue] is that the rider has neither finished nor closed it. */
+data class SetupProgress(val isDue: Boolean = false, val isHalfway: Boolean = false)
 
 @HiltViewModel
 class MainTabsViewModel @Inject constructor(
@@ -71,7 +71,7 @@ class MainTabsViewModel @Inject constructor(
     fun onRefusedRideEditsShown(told: Set<RideRefusal>) = rideLibrary.refusalsShown(told)
 
     val rideChip: StateFlow<RideChipInput> = combine(rideRecorder.live, settingsRepository.settingsFlow) { live, settings ->
-        RideChipInput(live, settings.rides.enabled, settings.rides.distanceUnit, settings.permissionsIntroSeen)
+        RideChipInput(live, settings.rides.enabled, settings.rides.distanceUnit, settings.setupSeen)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RideChipInput(null, true, RideDistanceUnit.KILOMETERS))
 
     /** Null while the log has no rides. */
@@ -84,20 +84,8 @@ class MainTabsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.updateSettings { it.copy(rides = it.rides.copy(enabled = enabled)) } }
     }
 
-    /** The settings the question about the riding profile is asked with, or null when it is not. */
-    val profileQuestion: StateFlow<AppSettings?> = settingsRepository.settingsFlow.map { settings -> settings.takeIf { RidingProfilePolicy.asks(it) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun skipProfileQuestion() {
-        viewModelScope.launch { settingsRepository.updateSettings { RidingProfilePolicy.skip(it) } }
-    }
-
-    /** [shown] is the settings whose changes were on screen as the rider accepted. */
-    fun acceptProfile(profile: RidingProfile?, shown: AppSettings) {
-        viewModelScope.launch {
-            settingsRepository.updateSettings { RidingProfilePolicy.apply(it, profile, shown) }
-        }
-    }
+    val setup: StateFlow<SetupProgress> = settingsRepository.settingsFlow.map { SetupProgress(isDue = !it.setupSeen, isHalfway = it.setupPage != null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SetupProgress())
 
     val badges: StateFlow<TabBadges> = combine(
         sabSessions.state,

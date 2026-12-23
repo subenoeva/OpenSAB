@@ -5,15 +5,11 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,13 +17,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -69,25 +63,17 @@ fun PermissionsScreen(
                     )
                 },
                 navigationIcon = {
-                    // No back arrow on the first run: there is nothing behind this screen yet.
-                    if (!state.isIntro) {
-                        IconButton(onClick = { onIntent(PermissionsUiIntent.NavigateBack) }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_back)
-                            )
-                        }
+                    IconButton(onClick = { onIntent(PermissionsUiIntent.NavigateBack) }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             )
-        },
-        bottomBar = {
-            if (state.isIntro) {
-                PermissionsFooter(onContinue = { onIntent(PermissionsUiIntent.Continue) })
-            }
         },
         // safeDrawing rather than the default systemBars, so a display cutout in landscape is
         // counted too and the rows do not run under the notch.
@@ -112,9 +98,6 @@ fun PermissionsScreen(
                 bottom = paddingValues.calculateBottomPadding() + 24.dp
             )
         ) {
-            if (state.isIntro) {
-                item(key = "intro") { PermissionsIntroHeader() }
-            }
             item(key = "summary") { PermissionsSummaryCard(rows = state.rows) }
 
             permissionGroup(
@@ -157,23 +140,6 @@ private fun LazyListScope.permissionGroup(
 }
 
 @Composable
-private fun PermissionsIntroHeader(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(top = 8.dp, bottom = 8.dp)) {
-        Text(
-            text = stringResource(R.string.permission_intro_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.permission_intro_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun PermissionGroupHeader(
     @StringRes titleRes: Int,
     @StringRes captionRes: Int,
@@ -191,44 +157,6 @@ private fun PermissionGroupHeader(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-/**
- * No "Skip" beside "Continue": both would do the same thing.
- *
- * The navigation-bar padding is the footer's own: the app is edge to edge, and `Scaffold` leaves a
- * hand-rolled bottom bar to consume that inset itself.
- */
-@Composable
-private fun PermissionsFooter(
-    onContinue: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.permission_intro_footnote),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = onContinue,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.permission_continue))
-            }
-        }
     }
 }
 

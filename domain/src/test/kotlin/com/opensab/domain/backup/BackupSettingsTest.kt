@@ -86,7 +86,7 @@ class BackupSettingsTest {
         val sensitive = SensitiveSettings("x", "112", there.getValue("garage").jsonObject, settings = BackupSettings.sensitive(there))
         val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive)
         val expected = json.decodeFromJsonElement(AppSettings.serializer(), there).let {
-            it.copy(safety = it.safety.copy(emergencyContactPhone = "112"), permissionsIntroSeen = false, restoredBy = null, ridingProfileAsked = false)
+            it.copy(safety = it.safety.copy(emergencyContactPhone = "112"), setupSeen = false, setupPage = null, restoredBy = null)
         }
         assertEquals(expected, merged.settings)
         assertEquals(0, merged.omitted)

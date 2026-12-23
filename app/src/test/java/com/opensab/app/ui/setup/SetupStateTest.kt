@@ -1,11 +1,11 @@
-package com.opensab.app.debug.setup
+package com.opensab.app.ui.setup
 
 import com.opensab.app.ui.permissions.PermissionId
-import com.opensab.domain.nav.NavigationApp
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.SosProblem
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
+import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.VoiceVerbosity
 import org.junit.Assert.assertEquals
@@ -27,7 +27,7 @@ class SetupStateTest {
     )
 
     private fun start(settings: AppSettings = AppSettings(), granted: Set<PermissionId> = emptySet()) =
-        SetupState.start(settings, granted, sdk = 36)
+        SetupState.start(settings, missing = everything - granted)
 
     private fun SetupState.toSummary() = generateSequence(this) { it.next() }.first { it.isSummary }
 
@@ -57,29 +57,22 @@ class SetupStateTest {
     fun `what is already granted is not asked for, and what only asks has no page then`() {
         val state = start(granted = everything)
 
-        assertEquals(listOf(SetupStep.PHONE, SetupStep.MUSIC, SetupStep.CALLS, SetupStep.CRASH), state.steps)
+        assertEquals(listOf(SetupStep.PHONE, SetupStep.MUSIC, SetupStep.NAVIGATION, SetupStep.CALLS, SetupStep.CRASH), state.steps)
         assertEquals(emptyList<SetupAsk>(), state.steps.flatMap { state.asks(it) })
         assertEquals(SetupStep.CONNECTION, start().steps.first())
-    }
-
-    @Test
-    fun `choosing the navigation app only appears once there are two`() {
-        assertFalse(SetupStep.NAVIGATION in start().steps)
-        val two = SetupState.start(AppSettings(), emptySet(), 36, List(2) { NavigationApp.GOOGLE_MAPS })
-        assertTrue(SetupStep.NAVIGATION in two.steps)
     }
 
     @Test
     fun `a refused permission lets the step go on, and the next one that needs it knows`() {
         val state = start().open(SetupStep.MUSIC).answer(SetupAsk.MUSIC_ACCESS, isGranted = false).next()
 
-        assertEquals(SetupStep.CALLS, state.step)
+        assertEquals(SetupStep.NAVIGATION, state.step)
         assertTrue(state.isRefused(SetupAsk.CALLS_ACCESS))
     }
 
     @Test
     fun `what was granted in a step stays there as granted and is not asked for again`() {
-        val state = start().open(SetupStep.RIDES).answer(SetupAsk.RIDES, isGranted = true)
+        val state = start(granted = SetupAsk.RIDES.permissions - PermissionId.LOCATION_RIDES).open(SetupStep.RIDES).copy(missing = everything - SetupAsk.RIDES.permissions).answer(SetupAsk.RIDES, isGranted = true)
         assertEquals(listOf(SetupAsk.RIDES), state.asks(SetupStep.RIDES))
 
         val crash = state.next().edit { it.copy(safety = it.safety.copy(enabled = true)) }
@@ -88,7 +81,7 @@ class SetupStateTest {
 
     @Test
     fun `the summary only misses what something in force needs, the worst first`() {
-        assertEquals(listOf(SetupAsk.BLUETOOTH, SetupAsk.MUSIC_ACCESS), start().toSummary().pending)
+        assertEquals(listOf(SetupAsk.BLUETOOTH, SetupAsk.MUSIC_ACCESS, SetupAsk.ANSWERING), start().toSummary().pending)
         assertEquals(
             listOf(SetupAsk.BLUETOOTH, SetupAsk.SOS, SetupAsk.SOS_PLACE, SetupAsk.MUSIC_ACCESS, SetupAsk.MUSIC_START),
             start(customized).toSummary().pending,
@@ -123,5 +116,52 @@ class SetupStateTest {
         val silent = phone.choose(VoiceVerbosity.NONE).choose(RidingProfile.POCKET).next()
         assertEquals(VoiceVerbosity.NONE, silent.saved.voiceVerbosity)
         assertFalse(silent.saved.keepScreenOnWhileRiding)
+    }
+
+    @Test
+    fun `answering calls is asked for while they are shown, and missed only if nothing else will do`() {
+        val calls = start().open(SetupStep.CALLS)
+        assertTrue(SetupAsk.ANSWERING in calls.asks(SetupStep.CALLS))
+        assertFalse(SetupAsk.ANSWERING in calls.edit { it.copy(inboundCallMode = InboundCallMode.IGNORE) }.asks(SetupStep.CALLS))
+        assertFalse(SetupAsk.ANSWERING in start(granted = setOf(PermissionId.DRAW_OVERLAYS)).toSummary().pending)
+    }
+
+    @Test
+    fun `it goes on from the page it was left on, or from the next one that has something to say`() {
+        val pages = generateSequence(start()) { it.next() }.take(start().steps.size + 2).toList()
+        for (page in pages) assertEquals(page.page, start().at(page.placeName).page)
+        assertEquals("granted meanwhile", SetupStep.PHONE, start(granted = everything).at("CONNECTION").step)
+        assertEquals("granted meanwhile", SetupStep.CRASH, start(granted = everything).at("RIDES").step)
+        assertEquals("of another version", 0, start().at("GARAGE").page)
+    }
+
+    @Test
+    fun `what changes elsewhere is taken without losing what was touched here`() {
+        val touched = start().open(SetupStep.CALLS).edit { it.copy(inboundCallMode = InboundCallMode.IGNORE) }
+        val now = touched.settingsAre(AppSettings(autoConnect = false, inboundMessageMode = InboundMessageMode.IGNORE))
+
+        assertEquals(InboundCallMode.ALERT, now.saved.inboundCallMode)
+        assertEquals(AppSettings(autoConnect = false, inboundMessageMode = InboundMessageMode.IGNORE, inboundCallMode = InboundCallMode.IGNORE), now.next().saved)
+    }
+
+    @Test
+    fun `every setting it can change is told apart by itself`() {
+        val here = AppSettings(autoConnect = false, quickReplies = listOf("On my way"))
+        val changes = listOf<(AppSettings) -> AppSettings>(
+            { it.copy(ridingProfile = RidingProfile.POCKET) },
+            { it.copy(keepScreenOnWhileRiding = false) },
+            { it.copy(voiceVerbosity = VoiceVerbosity.NONE) },
+            { it.copy(favoriteMediaPackage = "com.example.player") },
+            { it.copy(autoResumeMusicOnConnect = !it.autoResumeMusicOnConnect) },
+            { it.copy(interceptGpsNotifications = !it.interceptGpsNotifications) },
+            { it.copy(inboundMessageMode = InboundMessageMode.IGNORE) },
+            { it.copy(inboundCallMode = InboundCallMode.IGNORE) },
+            { it.copy(safety = it.safety.copy(enabled = true)) },
+            { it.copy(safety = it.safety.copy(emergencyContactName = "Ana")) },
+            { it.copy(safety = it.safety.copy(emergencyContactPhone = "112")) },
+        )
+        for ((index, change) in changes.withIndex()) {
+            assertEquals("change $index", change(here), here.with(shown = AppSettings(), chosen = change(AppSettings())))
+        }
     }
 }

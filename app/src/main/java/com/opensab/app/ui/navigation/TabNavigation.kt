@@ -23,8 +23,8 @@ data class TabsState(
 
     val current: List<AppRoute> get() = stack(active)
 
-    /** Hidden only while the first-run permissions intro is on screen. */
-    val barVisible: Boolean get() = current.lastOrNull() != AppRoute.Permissions(isIntro = true)
+    /** Hidden only while the setup assistant is on screen. */
+    val barVisible: Boolean get() = current.lastOrNull() != AppRoute.Setup
 }
 
 /** Somewhere the rider asked to go from outside the app. */
@@ -55,9 +55,6 @@ sealed interface TabAction {
      * on top: the second of two quick taps must not close the screen behind it, nor the app.
      */
     data class Close(val route: AppRoute) : TabAction
-
-    /** [route] becomes the root of [tab], under whatever is open there and without switching to it. */
-    data class ReplaceRoot(val tab: TopLevelTab, val route: AppRoute) : TabAction
 }
 
 /**
@@ -68,10 +65,11 @@ object TabNavigation {
 
     private val json = Json
 
-    fun initial(start: AppRoute): TabsState = TabsState(
-        active = TopLevelTab.MOTO,
-        stacks = TopLevelTab.entries.associateWith { listOf(if (it == TopLevelTab.MOTO) start else it.root) },
-    )
+    /** The setup assistant is no root: the scan is under it, for when it is done. */
+    fun initial(start: AppRoute): TabsState {
+        val moto = if (start == AppRoute.Setup) listOf(AppRoute.Scan, start) else listOf(start)
+        return TabsState(TopLevelTab.MOTO, TopLevelTab.entries.associateWith { if (it == TopLevelTab.MOTO) moto else listOf(it.root) })
+    }
 
     /** The next state, or null when back leaves the app. */
     fun reduce(state: TabsState, action: TabAction): TabsState? = when (action) {
@@ -89,7 +87,6 @@ object TabNavigation {
             state.active != TopLevelTab.MOTO -> state.copy(active = TopLevelTab.MOTO)
             else -> null
         }
-        is TabAction.ReplaceRoot -> state.withRoot(action.tab, action.route)
     }
 
     /**

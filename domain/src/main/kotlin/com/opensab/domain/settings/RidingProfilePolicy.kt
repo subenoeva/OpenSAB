@@ -32,14 +32,7 @@ object RidingProfilePolicy {
         changes(shown, profile)
             .filter { !isSilence(settings, it) && !differs(it, settings, shown) }
             .fold(settings) { changed, setting -> changed.with(setting, profile!!) }
-            .copy(ridingProfile = profile).let(::skip)
-
-    /** The question put aside: the profile and every value stay, and it is not asked again. */
-    fun skip(settings: AppSettings): AppSettings = settings.copy(ridingProfileAsked = true)
-
-    /** The first-run question, once and after the introduction. */
-    fun asks(settings: AppSettings): Boolean =
-        settings.permissionsIntroSeen && settings.ridingProfile == null && !settings.ridingProfileAsked
+            .copy(ridingProfile = profile)
 
     private fun isSilence(settings: AppSettings, setting: RidingSetting): Boolean =
         setting == RidingSetting.VOICE && settings.voiceVerbosity == VoiceVerbosity.NONE

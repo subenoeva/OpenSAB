@@ -28,7 +28,7 @@ object PreciseLocationPrompt {
     fun blocked(asked: Boolean, upgradeAsked: Boolean, fine: Boolean, coarse: Boolean, rationale: Boolean): Boolean =
         (if (coarse) upgradeAsked else asked) && !fine && !rationale
 
-    /** Once, to a rider who updated past the intro that now asks for it. */
-    fun showUpdateNotice(need: PreciseLocationNeed, introSeen: Boolean, noticeShown: Boolean): Boolean =
-        need != PreciseLocationNeed.NONE && introSeen && !noticeShown
+    /** Once, to a rider who was done with the setup assistant before the ride log needed it. */
+    fun showUpdateNotice(need: PreciseLocationNeed, setupSeen: Boolean, noticeShown: Boolean): Boolean =
+        need != PreciseLocationNeed.NONE && setupSeen && !noticeShown
 }

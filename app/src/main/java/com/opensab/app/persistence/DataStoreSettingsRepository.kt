@@ -71,7 +71,7 @@ class DataStoreSettingsRepository(
     private fun decodeSettings(raw: String?): AppSettings {
         if (raw.isNullOrBlank()) return AppSettings()
         return try {
-            val normalized = markAsAsked(carryOverVoiceVerbosity(normalizeLegacyJson(raw)))
+            val normalized = carryOverVoiceVerbosity(normalizeLegacyJson(raw))
             json.decodeFromString<AppSettings>(normalized)
         } catch (e: Exception) {
             // The decoder quotes its input in the message: the emergency contact, the garage addresses.
@@ -113,13 +113,6 @@ class DataStoreSettingsRepository(
         if ("voiceVerbosityChoice" in element) return raw
         val legacy = element["voiceVerbosity"] as? JsonPrimitive ?: JsonPrimitive(VoiceVerbosity.STANDARD.name)
         return JsonObject(element + ("voiceVerbosityChoice" to legacy)).toString()
-    }
-
-    /** Whoever had settings before there were riding profiles is no newcomer, and is not asked for one. */
-    private fun markAsAsked(raw: String): String {
-        val element = json.parseToJsonElement(raw) as? JsonObject ?: return raw
-        if ("ridingProfileAsked" in element) return raw
-        return JsonObject(element + ("ridingProfileAsked" to JsonPrimitive(true))).toString()
     }
 
     private companion object {

@@ -35,15 +35,15 @@ class RidingProfileSectionTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private var settings by mutableStateOf(AppSettings(permissionsIntroSeen = true))
+    private var settings by mutableStateOf(AppSettings())
     private val answers = mutableListOf<RidingProfile?>()
 
     private fun text(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
     private fun line(title: Int, before: Int, after: Int) = "• ${text(title)}: ${text(before)} → ${text(after)}"
     private fun inDialog(id: Int) = composeTestRule.onNode(hasText(text(id)) and hasAnyAncestor(isDialog()))
 
-    private fun question() = composeTestRule.setContent {
-        RidingProfileDialog(settings, isQuestion = true, onApply = { answers += it }, onDismiss = { answers += null })
+    private fun dialog() = composeTestRule.setContent {
+        RidingProfileDialog(settings, onApply = { answers += it }, onDismiss = {})
     }
 
     private fun items() = composeTestRule.setContent {
@@ -59,16 +59,8 @@ class RidingProfileSectionTest {
     }
 
     @Test
-    fun theQuestionCanBeSkippedAndNothingIsChosenBeforehand() {
-        question()
-        composeTestRule.onNodeWithText(text(R.string.riding_profile_apply)).assertIsNotEnabled()
-        composeTestRule.onNodeWithText(text(R.string.rides_precise_not_now)).performClick()
-        assertEquals(listOf<RidingProfile?>(null), answers)
-    }
-
-    @Test
     fun choosingShowsWhatWouldChangeAndOnlyAcceptingDoesIt() {
-        question()
+        dialog()
         composeTestRule.onNodeWithText(text(R.string.riding_profile_mount)).performClick()
         composeTestRule.onNodeWithText(line(R.string.settings_voice_verbosity_title, R.string.settings_voice_verbosity_advanced_label, R.string.settings_voice_verbosity_standard_label)).performScrollTo().assertIsDisplayed()
         assertEquals(emptyList<RidingProfile?>(), answers)

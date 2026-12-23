@@ -1,4 +1,4 @@
-package com.opensab.app.debug.setup
+package com.opensab.app.ui.setup
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.opensab.app.R
 import com.opensab.app.source.speech.HandlebarNames
 import com.opensab.app.source.speech.helpString
 import com.opensab.app.source.speech.phrases
@@ -84,7 +85,14 @@ import com.opensab.sab.protocol.projection.ProjectionFrame
 internal fun DashView(scene: DashScene, countdownSeconds: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val texts = remember(context) { ResourceClusterTextResolver(context) }
-    val frame = remember(scene.page, countdownSeconds, texts) { frameOf(scene.page, countdownSeconds, texts, texts) }
+    val samples = DashSamples(
+        message = stringResource(R.string.setup_sample_message),
+        turn = stringResource(R.string.setup_sample_turn),
+        street = stringResource(R.string.setup_sample_street),
+    )
+    // Not keyed by the words: a new language brings a new activity.
+    val frame = remember(scene.page, countdownSeconds, texts) { frameOf(scene.page, countdownSeconds, samples, texts, texts) }
+    val description = stringResource(R.string.setup_dash_description, frame.words.joinToString(", "))
     Column(
         modifier
             .fillMaxWidth()
@@ -94,7 +102,7 @@ internal fun DashView(scene: DashScene, countdownSeconds: Int, modifier: Modifie
             .clip(RoundedCornerShape(12.dp))
             .background(Graphite0)
             .clearAndSetSemantics {
-                contentDescription = "En el cuadro: " + frame.words.joinToString(", ")
+                contentDescription = description
                 liveRegion = LiveRegionMode.Polite
             }
     ) {
@@ -233,7 +241,7 @@ private fun IconId.drawing(): ImageVector? = when (this) {
 internal fun CaptionLine(scene: DashScene) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         scene.key?.let { HandlebarDpad(it, scene.gesture, Modifier.size(56.dp)) }
-        Text(scene.caption, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(scene.caption), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -249,7 +257,8 @@ internal fun SpokenLine(request: SpeechRequest, verbosity: VoiceVerbosity) {
             modifier = Modifier.size(20.dp),
         )
         Text(
-            text = if (isSilent) "No se oye nada" else "Se oye: «${request.words(withHelp = verbosity == VoiceVerbosity.ADVANCED)}»",
+            text = if (isSilent) stringResource(R.string.setup_heard_nothing)
+            else stringResource(R.string.setup_heard, request.words(withHelp = verbosity == VoiceVerbosity.ADVANCED)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

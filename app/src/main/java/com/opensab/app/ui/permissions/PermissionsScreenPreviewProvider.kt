@@ -11,8 +11,7 @@ class PermissionsScreenPreviewProvider : PreviewParameterProvider<PermissionsUiS
 
     override val values: Sequence<PermissionsUiState> = sequenceOf(
         PermissionsUiState(
-            rows = rows(sdkInt = 36) { PermissionStatus.DENIED },
-            isIntro = true
+            rows = rows(sdkInt = 36) { PermissionStatus.DENIED }
         ),
         PermissionsUiState(
             rows = rows(sdkInt = 36) { id ->
@@ -21,8 +20,7 @@ class PermissionsScreenPreviewProvider : PreviewParameterProvider<PermissionsUiS
                 } else {
                     PermissionStatus.GRANTED
                 }
-            },
-            isIntro = false
+            }
         ),
         PermissionsUiState(
             rows = rows(sdkInt = 30) { id ->
@@ -31,8 +29,7 @@ class PermissionsScreenPreviewProvider : PreviewParameterProvider<PermissionsUiS
                     PermissionId.BLUETOOTH -> PermissionStatus.GRANTED
                     else -> PermissionStatus.DENIED
                 }
-            },
-            isIntro = false
+            }
         )
     )
 

@@ -43,10 +43,10 @@ class PreciseLocationPromptTest {
 
     @Test
     fun theUpdateNoticeShowsOnceToARiderPastTheIntroWhoLacksPreciseLocation() {
-        assertTrue(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, introSeen = true, noticeShown = false))
-        assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, introSeen = true, noticeShown = true))
-        assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, introSeen = false, noticeShown = false))
-        assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.NONE, introSeen = true, noticeShown = false))
+        assertTrue(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, setupSeen = true, noticeShown = false))
+        assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, setupSeen = true, noticeShown = true))
+        assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.UPGRADE, setupSeen = false, noticeShown = false))
+        assertFalse(PreciseLocationPrompt.showUpdateNotice(PreciseLocationNeed.NONE, setupSeen = true, noticeShown = false))
     }
 
     /** Android 12 and later still offer to go from approximate to precise, and show no rationale before the first offer. */

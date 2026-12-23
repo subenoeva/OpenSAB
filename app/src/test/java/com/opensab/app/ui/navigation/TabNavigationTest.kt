@@ -2,7 +2,6 @@ package com.opensab.app.ui.navigation
 
 import com.opensab.app.ui.navigation.TabAction.Pop
 import com.opensab.app.ui.navigation.TabAction.Push
-import com.opensab.app.ui.navigation.TabAction.ReplaceRoot
 import com.opensab.app.ui.navigation.TabAction.Select
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +41,7 @@ class TabNavigationTest {
 
     @Test
     fun backPopsInsideTheTab() {
-        val state = start.then(Push(AppRoute.Permissions())).then(Pop)!!
+        val state = start.then(Push(AppRoute.Permissions)).then(Pop)!!
 
         assertEquals(listOf<AppRoute>(AppRoute.Scan), state.current)
     }
@@ -59,27 +58,19 @@ class TabNavigationTest {
     }
 
     @Test
-    fun aConnectionWhileLookingAtRidesChangesTheBikeRootButNotTheTab() {
-        val state = start.then(Select(TopLevelTab.RIDES)).then(ReplaceRoot(TopLevelTab.MOTO, AppRoute.Dashboard))!!
-
-        assertEquals(TopLevelTab.RIDES, state.active)
-        assertEquals(listOf<AppRoute>(AppRoute.Dashboard), state.stack(TopLevelTab.MOTO))
-    }
-
-    @Test
     fun aRepeatedPushDoesNotStackDuplicates() {
-        val state = start.then(Push(AppRoute.Permissions())).then(Push(AppRoute.Permissions()))!!
+        val state = start.then(Push(AppRoute.Permissions)).then(Push(AppRoute.Permissions))!!
 
         assertEquals(2, state.current.size)
     }
 
     @Test
-    fun theBarHidesDuringTheFirstRunIntro() {
-        val intro = TabNavigation.initial(AppRoute.Permissions(isIntro = true))
+    fun theBarHidesDuringTheAssistantAndTheScanIsUnderIt() {
+        val setup = TabNavigation.initial(AppRoute.Setup)
 
-        assertFalse(intro.barVisible)
-        assertTrue(intro.then(ReplaceRoot(TopLevelTab.MOTO, AppRoute.Scan))!!.barVisible)
-        assertTrue(start.then(Push(AppRoute.Permissions()))!!.barVisible)
+        assertFalse(setup.barVisible)
+        assertEquals(start, setup.then(TabAction.Close(AppRoute.Setup)))
+        assertTrue(start.then(Push(AppRoute.Permissions))!!.barVisible)
     }
 
     @Test
@@ -115,11 +106,11 @@ class TabNavigationTest {
     /** Two quick taps on the way out of a screen: the second one finds another screen, or the app itself. */
     @Test
     fun aRouteThatIsNoLongerOnTopClosesNothing() {
-        val open = TabNavigation.initial(AppRoute.Dashboard).then(Push(AppRoute.Permissions()))
-        val closed = open.then(TabAction.Close(AppRoute.Permissions()))!!
+        val open = TabNavigation.initial(AppRoute.Dashboard).then(Push(AppRoute.Permissions))
+        val closed = open.then(TabAction.Close(AppRoute.Permissions))!!
 
         assertEquals(listOf<AppRoute>(AppRoute.Dashboard), closed.current)
-        assertEquals("It must not leave the app", closed, closed.then(TabAction.Close(AppRoute.Permissions())))
+        assertEquals("It must not leave the app", closed, closed.then(TabAction.Close(AppRoute.Permissions)))
     }
 
     @Test
@@ -127,13 +118,6 @@ class TabNavigationTest {
         val state = start.then(Select(TopLevelTab.RIDES)).then(Push(AppRoute.RideDetail("b")))!!
 
         assertEquals(state, state.then(TabAction.Close(AppRoute.RideDetail("a"))))
-    }
-
-    @Test
-    fun replacingARootKeepsWhatIsOpenOverIt() {
-        val state = start.then(Push(AppRoute.Permissions())).then(ReplaceRoot(TopLevelTab.MOTO, AppRoute.Dashboard))!!
-
-        assertEquals(listOf(AppRoute.Dashboard, AppRoute.Permissions()), state.current)
     }
 
     @Test

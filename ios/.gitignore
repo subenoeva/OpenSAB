@@ -1,0 +1,20 @@
+# Generate locally from project.yml with XcodeGen.
+OpenSAB.xcodeproj/
+/App/Info.plist
+/TourWidget/Info.plist
+*.xcuserstate
+xcuserdata/
+DerivedData/
+*.xcresult
+.build/
+.swiftpm/
+.kotlin/
+.gradle/
+build/
+*.mobileprovision
+*.p12
+*.cer
+*.xcconfig
+*.shortcut
+__pycache__/
+.DS_Store

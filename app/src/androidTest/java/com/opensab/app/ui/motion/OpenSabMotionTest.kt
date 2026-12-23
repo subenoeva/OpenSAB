@@ -1,12 +1,19 @@
 package com.opensab.app.ui.motion
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.AppRoute
 import com.opensab.app.ui.navigation.TabAction
@@ -290,6 +298,52 @@ class OpenSabMotionTest {
             assertTrue(isShown("Band $token"))
             assertFalse("it started over", start.sameAs(picture(long)))
         }
+    }
+
+    @Test
+    fun aLineUnderACrashAlertStays() {
+        var covered by mutableStateOf(false)
+        clock.autoAdvance = false
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalSosShown provides covered) { SlidingText(long, Modifier.width(200.dp)) }
+        }
+        twoFrames()
+        val start = picture(long)
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        assertFalse(start.sameAs(picture(long)))
+        move { covered = true }
+        twoFrames()
+        val under = picture(long)
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        assertTrue(under.sameAs(picture(long)))
+    }
+
+    /** Out of the column it is in, which is not the end of the window. It is read from its start on coming back. */
+    @Test
+    fun aLineScrolledAwayWaitsToBeSeenAgain() {
+        val scroll = ScrollState(0)
+        clock.autoAdvance = false
+        composeTestRule.setContent {
+            Column(Modifier.size(200.dp, 100.dp).verticalScroll(scroll)) {
+                SlidingText(long)
+                Spacer(Modifier.height(300.dp))
+            }
+        }
+        twoFrames()
+        val start = picture(long)
+        move { scroll.dispatchRawDelta(10f) }
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        move { scroll.dispatchRawDelta(-10f) }
+        twoFrames()
+        assertFalse("part of it is still in sight", start.sameAs(picture(long)))
+
+        move { scroll.dispatchRawDelta(Float.MAX_VALUE) }
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        move { scroll.dispatchRawDelta(-Float.MAX_VALUE) }
+        twoFrames()
+        assertTrue(start.sameAs(picture(long)))
+        clock.advanceTimeBy(SLIDE_PAUSE_MILLIS + 1_500L)
+        assertFalse(start.sameAs(picture(long)))
     }
 
     @Test

@@ -56,7 +56,7 @@ fun DashboardLiveScreen(
     RidingMenuScreen(
         state = menu,
         onIntent = onMenuIntent,
-        onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover) },
+        onRequestHandover = { onIntent(DashboardUiIntent.RequestHandover(state.sessionGeneration)) },
         modifier = modifier,
         title = { DashboardTitle(state) },
         options = { if (canOpen) OptionsButton(optionsOpen, onClick = { optionsOpen = !optionsOpen }) },

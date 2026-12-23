@@ -242,7 +242,7 @@ class DashboardLiveScreenTest {
     fun requestHandoverButtonEmitsRequestHandover() {
         show()
         onText(R.string.mirror_state_request_handover).performClick()
-        assertEquals(listOf(DashboardUiIntent.RequestHandover), intents)
+        assertEquals(listOf(DashboardUiIntent.RequestHandover(sessionGeneration = 3)), intents)
     }
 
     /** The last frame of a link that went. */

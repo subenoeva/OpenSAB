@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.MainTabsViewModel
+import com.opensab.app.ui.navigation.OutsideInbox
 import com.opensab.app.ui.navigation.OutsideRequests
 import com.opensab.app.ui.navigation.TabAction
 import com.opensab.app.ui.navigation.TabsDisplay
@@ -109,13 +110,8 @@ import dagger.hilt.components.SingletonComponent
  */
 @Composable
 fun OpenSabApp(
+    inbox: OutsideInbox,
     modifier: Modifier = Modifier,
-    openRideId: String? = null,
-    onRideOpened: () -> Unit = {},
-    openUpdateSheet: Boolean = false,
-    onUpdateSheetOpened: () -> Unit = {},
-    openMaintenance: Boolean = false,
-    onMaintenanceOpened: () -> Unit = {},
 ) {
     val startViewModel: AppStartViewModel = hiltViewModel()
     val startRoute: AppRoute? by startViewModel.startRoute.collectAsStateWithLifecycle()
@@ -127,12 +123,7 @@ fun OpenSabApp(
         null -> Unit
         else -> OpenSabNavigation(
             route = route,
-            openRideId = openRideId,
-            onRideOpened = onRideOpened,
-            openUpdateSheet = openUpdateSheet,
-            onUpdateSheetOpened = onUpdateSheetOpened,
-            openMaintenance = openMaintenance,
-            onMaintenanceOpened = onMaintenanceOpened,
+            inbox = inbox,
             modifier = modifier,
         )
     }
@@ -145,12 +136,7 @@ fun OpenSabApp(
 @Composable
 private fun OpenSabNavigation(
     route: AppRoute,
-    openRideId: String?,
-    onRideOpened: () -> Unit,
-    openUpdateSheet: Boolean,
-    onUpdateSheetOpened: () -> Unit,
-    openMaintenance: Boolean,
-    onMaintenanceOpened: () -> Unit,
+    inbox: OutsideInbox,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -170,16 +156,6 @@ private fun OpenSabNavigation(
     LaunchedEffect(Unit) {
         updateViewModel.checkOnStartupIfEligible()
     }
-    OutsideRequests(
-        navigator = navigator,
-        openRideId = openRideId,
-        onRideOpened = onRideOpened,
-        openUpdateSheet = openUpdateSheet,
-        onUpdateSheetOpened = onUpdateSheetOpened,
-        openMaintenance = openMaintenance,
-        onMaintenanceOpened = onMaintenanceOpened,
-        showUpdate = updateViewModel::openSheetFromNotification,
-    )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         updateViewModel.refreshInstallPermission()
     }
@@ -209,7 +185,9 @@ private fun OpenSabNavigation(
     }
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }
-    if (!navigator.isBusy && PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
+    OutsideRequests(navigator, inbox, showUpdate = updateViewModel::openSheetFromNotification) {
+        val isDue = PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)
+        if (!isDue || updateState.isSheetOpen) return@OutsideRequests
         fun done() {
             precise.memory.noticeShown = true
             preciseNoticeShown = true

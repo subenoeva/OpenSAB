@@ -3,13 +3,16 @@ package com.opensab.app.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.opensab.app.ui.common.LocalSosShown
 
 /**
@@ -35,6 +38,9 @@ class AppNavigator internal constructor(
 
     /** What a notification asked for and can be shown now. */
     val due: OutsideRequest? get() = SessionNavigationPolicy.due(tabs, sosShown.value)
+
+    /** Whether the app may bring up a notice of its own. */
+    val hasRoomForNotice: Boolean get() = SessionNavigationPolicy.hasRoomForNotice(tabs, sosShown.value)
 
     fun dispatch(action: TabAction) {
         val next = TabNavigation.reduce(tabs, action)
@@ -72,40 +78,38 @@ fun rememberAppNavigator(start: AppRoute, connected: State<Boolean>, exit: () ->
 }
 
 /**
- * Takes what a notification asked the activity for, so that a rotation keeps it, and shows it once
- * nothing is in the way. The update sheet is not a route: [showUpdate] opens it.
+ * The one way in for what the notifications ask the activity for. There is room for one: the last
+ * thing the rider touched is where they want to go, whatever they touched before.
+ */
+@Stable
+class OutsideInbox {
+    var asked: OutsideRequest? by mutableStateOf(null)
+        private set
+
+    fun ask(request: OutsideRequest) {
+        asked = request
+    }
+
+    internal fun take(): OutsideRequest? = asked.also { asked = null }
+}
+
+/**
+ * Moves what is in [inbox] to [navigator], so that a rotation keeps it, and shows it once nothing is in
+ * the way. The update sheet is not a route: [showUpdate] opens it.
+ *
+ * [notice] is what the app says without being asked. It is drawn when nobody asked for anything else
+ * and what they asked for is no longer in front.
  */
 @Composable
-fun OutsideRequests(
-    navigator: AppNavigator,
-    openRideId: String?,
-    onRideOpened: () -> Unit,
-    openUpdateSheet: Boolean,
-    onUpdateSheetOpened: () -> Unit,
-    openMaintenance: Boolean,
-    onMaintenanceOpened: () -> Unit,
-    showUpdate: () -> Unit,
-) {
-    LaunchedEffect(openRideId) {
-        navigator.request(OutsideRequest.Ride(openRideId ?: return@LaunchedEffect))
-        onRideOpened()
-    }
-    LaunchedEffect(openUpdateSheet) {
-        if (!openUpdateSheet) return@LaunchedEffect
-        navigator.request(OutsideRequest.Update)
-        onUpdateSheetOpened()
-    }
-    LaunchedEffect(openMaintenance) {
-        if (!openMaintenance) return@LaunchedEffect
-        navigator.request(OutsideRequest.Maintenance)
-        onMaintenanceOpened()
-    }
+fun OutsideRequests(navigator: AppNavigator, inbox: OutsideInbox, showUpdate: () -> Unit, notice: @Composable () -> Unit) {
+    if (inbox.asked != null) SideEffect { inbox.take()?.let(navigator::request) }
     LaunchedEffect(navigator.due) {
         when (navigator.meetDue()) {
             OutsideRequest.Update -> showUpdate()
             is OutsideRequest.Ride, OutsideRequest.Maintenance, null -> Unit
         }
     }
+    if (inbox.asked == null && navigator.hasRoomForNotice) notice()
 }
 
 private val TabsStateSaver = Saver<TabsState, String>(

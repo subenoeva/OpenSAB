@@ -158,5 +158,50 @@ class SessionNavigationPolicyTest {
         )
     }
 
+    @Test
+    fun ofWhatTheNoticesAskForOnlyTheLastOneIsTakenAndOnce() {
+        val requests = listOf(OutsideRequest.Maintenance, OutsideRequest.Update, OutsideRequest.Ride("a"))
+        for (first in requests) for (last in requests) {
+            val inbox = OutsideInbox()
+            inbox.ask(first)
+            inbox.ask(last)
+
+            assertEquals(last, inbox.asked)
+            assertEquals(last, inbox.take())
+            assertNull(inbox.take())
+
+            inbox.ask(last)
+            assertEquals("Asked for again", last, inbox.take())
+        }
+    }
+
+    // endregion
+
+    // region What the app says without being asked
+
+    private fun TabsState.hasRoomForNotice(sosShown: Boolean = false) = SessionNavigationPolicy.hasRoomForNotice(this, sosShown)
+
+    @Test
+    fun aNoticeWaitsForWhatWasAskedForAndForWhatItOpened() {
+        for (request in listOf(OutsideRequest.Ride("a"), OutsideRequest.Maintenance, OutsideRequest.Update)) {
+            assertFalse("$request", moto(Dashboard).copy(waiting = request).hasRoomForNotice())
+        }
+        val ride = SessionNavigationPolicy.openRide(moto(Dashboard).copy(waiting = OutsideRequest.Ride("a")), "a")
+        assertFalse(ride.hasRoomForNotice())
+        assertFalse("After a rotation", TabNavigation.decode(TabNavigation.encode(ride))!!.hasRoomForNotice())
+        assertTrue("Once it is closed", ride.then(TabAction.Close(RideDetail("a"))).hasRoomForNotice())
+        assertTrue("In another tab", ride.then(TabAction.Select(MOTO)).hasRoomForNotice())
+
+        assertFalse(SessionNavigationPolicy.openMaintenance(moto(Dashboard)).hasRoomForNotice())
+    }
+
+    @Test
+    fun aNoticeNeverComesUpOverAnAlertNorOverRidingMode() {
+        assertTrue(moto(Dashboard).hasRoomForNotice())
+        assertTrue("Where the ride log is turned on", rides(Rides, RideSettings).hasRoomForNotice())
+        assertFalse(moto(Dashboard).hasRoomForNotice(sosShown = true))
+        assertFalse(moto(Dashboard, RidingMode).hasRoomForNotice())
+    }
+
     // endregion
 }

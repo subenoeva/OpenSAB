@@ -82,7 +82,10 @@ class BackupViewModelTest {
             withTimeout(20_000) { viewModel.uiState.first { !it.busy && until(it) } }
         }
 
-        /** Until this export ends: right after sending it, the state can still be the one the last export left. */
+        /**
+         * Until this export ends: right after sending it, the state can still be the one the last export left.
+         * It has to end in a state unlike the one before it, or the flow has nothing new to say.
+         */
         fun export(document: String): BackupUiState {
             val last = viewModel.uiState.value.result
             return send(BackupUiIntent.Export(document)) { it.result != null && it.result !== last }
@@ -97,8 +100,8 @@ class BackupViewModelTest {
         is BackupLine.Count -> line.id
     }
 
-    private fun old() = Phone(
-        "old",
+    private fun old(name: String = "old") = Phone(
+        name,
         AppSettings(themeMode = ThemeMode.DARK, safety = CrashAlertSettings(emergencyContactName = "Ana", emergencyContactPhone = "555")),
     ).apply {
         store.submit(RideCommand.Open("s", 1, null, null, START, 0))
@@ -180,12 +183,13 @@ class BackupViewModelTest {
             },
             "cancelled" to { phone -> phone.send(BackupUiIntent.ExportCancelled) { !it.includeSensitive } },
         )
-        val phone = old()
         for ((end, run) in ends) {
+            val phone = old(end)
             phone.send(BackupUiIntent.SetIncludeSensitive(true)) { it.includeSensitive }
             assertFalse(end, run(phone).includeSensitive)
             val next = phone.export(end)
-            assertEquals(end, BackupLine.Text(R.string.backup_done_not_sensitive), next.result!!.lines.last())
+            assertFalse(end, next.result!!.failed)
+            assertEquals(end, BackupLine.Text(R.string.backup_done_not_sensitive), next.result.lines.last())
             assertFalse(end, "sensitive.json" in documents.getValue(end).decodeToString(throwOnInvalidSequence = false))
         }
     }

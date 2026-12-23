@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.opensab.app.source.safety.CrashAlertScreens
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
@@ -36,6 +37,9 @@ class CrashAlertActivity : ComponentActivity() {
     lateinit var controller: CrashAlertController
 
     @Inject
+    lateinit var screens: CrashAlertScreens
+
+    @Inject
     lateinit var sabSessions: SabSessions
 
     @Inject
@@ -56,6 +60,7 @@ class CrashAlertActivity : ComponentActivity() {
         setContent {
             val handlebarHeard by handlebar.collectAsStateWithLifecycle(initialValue = false)
             val alert by controller.alert.collectAsStateWithLifecycle()
+            TellAlertIsInFront(screens, alert)
             LaunchedEffect(alert) { if (alert.state is CrashAlertState.Idle) finish() }
             OpenSABTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = SosBackground) {

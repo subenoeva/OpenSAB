@@ -1211,6 +1211,8 @@
     <string name="settings_safety_cancel_real_countdown">Cancelar SOS de emergência (%d s)</string>
     <string name="crash_alert_channel_name">Alertas de acidente</string>
     <string name="crash_alert_channel_desc">A contagem decrescente antes do SMS de emergência, com um botão para a cancelar</string>
+    <string name="crash_alert_again_channel_name">Alertas de acidente já anunciados</string>
+    <string name="crash_alert_again_channel_desc">A mesma contagem decrescente quando volta a aparecer no topo, sem repetir o som</string>
     <string name="crash_alert_title">Acidente detetado</string>
     <string name="crash_alert_title_test">Teste do alerta de acidente</string>
     <string name="crash_alert_countdown">SMS de emergência em %d s. Cancela se estiveres bem.</string>

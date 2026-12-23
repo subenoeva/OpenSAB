@@ -1238,6 +1238,8 @@
     <string name="settings_safety_cancel_real_countdown">Cancelar SOS de emergencia (%ds)</string>
     <string name="crash_alert_channel_name">Alertas de caída</string>
     <string name="crash_alert_channel_desc">La cuenta atrás previa al SMS de emergencia, con un botón para cancelarla</string>
+    <string name="crash_alert_again_channel_name">Alertas de caída ya anunciadas</string>
+    <string name="crash_alert_again_channel_desc">La misma cuenta atrás cuando vuelve a aparecer arriba, sin repetir el sonido</string>
     <string name="crash_alert_title">Caída detectada</string>
     <string name="crash_alert_title_test">Prueba de alerta de caída</string>
     <string name="crash_alert_countdown">SMS de emergencia en %ds. Cancela si estás bien.</string>

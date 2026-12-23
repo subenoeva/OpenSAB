@@ -1211,6 +1211,8 @@
     <string name="settings_safety_cancel_real_countdown">Notfall-SOS abbrechen (%d s)</string>
     <string name="crash_alert_channel_name">Unfallalarme</string>
     <string name="crash_alert_channel_desc">Der Countdown vor der Notfall-SMS, mit einer Taste zum Abbrechen</string>
+    <string name="crash_alert_again_channel_name">Unfallalarme, bereits gemeldet</string>
+    <string name="crash_alert_again_channel_desc">Derselbe Countdown, wenn er wieder oben erscheint, ohne den Ton zu wiederholen</string>
     <string name="crash_alert_title">Unfall erkannt</string>
     <string name="crash_alert_title_test">Test des Unfallalarms</string>
     <string name="crash_alert_countdown">Notfall-SMS in %d s. Brich ab, wenn es dir gut geht.</string>

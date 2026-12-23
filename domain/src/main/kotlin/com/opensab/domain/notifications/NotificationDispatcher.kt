@@ -103,7 +103,7 @@ class NotificationDispatcher<I : Any, A : Any>(
                 val arrow = arrows.recognize(drawArrow())
                 val name = (arrow as? ArrowRecognition.Known)?.match?.name
                 val instruction = reader.read(notification.toNavigationNotification(name))
-                    ?.copy(timestamp = notification.postTimeMillis)
+                    ?.copy(timestamp = notification.postTimeMillis, sourcePackage = packageName)
                     ?: return PostedOutcome.UnreadableNavigation(arrow, unreadableKeys.add(notification.key))
                 if (!navigationBus.post(instruction, timesOff)) return PostedOutcome.Ignored
                 activeNavigationKey = notification.key

@@ -64,7 +64,7 @@ class DebugNavLaunchReceiver : BroadcastReceiver() {
         run = scope.launch {
             val instructions = navigationBus.instructions.stateIn(this, SharingStarted.Eagerly, navigationBus.instructions.replayCache.lastOrNull())
             val launch = launcher.launchNavigation(query)
-            Log.i("DebugNavLaunch: launched '%s': %s", query, launch)
+            Log.i("DebugNavLaunch: launched: %s", launch)
             if (launch !is NavigationLaunch.Started) return@launch
 
             val awaiter = GuidanceAwaiter(launcher, unlockSource, instructions)
@@ -72,7 +72,7 @@ class DebugNavLaunchReceiver : BroadcastReceiver() {
             if (withTimeoutOrNull(PAGE_WATCHDOG) { guidance.await() } == null) {
                 Log.i("DebugNavLaunch: watchdog, face=%s", launcher.guidanceBlock() ?: if (launch.deviceLocked) "UnlockPhone" else "AmbiguousQuery")
             }
-            Log.i("DebugNavLaunch: guidance started: %s", guidance.await().title)
+            Log.i("DebugNavLaunch: guidance started: %s", guidance.await())
             coroutineContext.cancelChildren()
         }
     }

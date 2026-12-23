@@ -6,11 +6,12 @@ import org.junit.Test
 
 class NavRelaunchPolicyTest {
 
-    private fun instruction(title: String) = NavInstruction(
+    private fun instruction(title: String, from: String? = MAPS) = NavInstruction(
         title = title,
         streetName = title,
         distanceFormatted = "",
-        maneuver = ManeuverType.DEPART
+        maneuver = ManeuverType.DEPART,
+        sourcePackage = from
     )
 
     @Test
@@ -43,5 +44,18 @@ class NavRelaunchPolicyTest {
         val stale = instruction("Same")
 
         assertTrue(NavRelaunchPolicy(baseline = stale).startsGuidance(stale.copy()))
+    }
+
+    @Test
+    fun `only the app the route was sent to starts its guidance`() {
+        val policy = NavRelaunchPolicy(baseline = null)
+
+        assertTrue(policy.startsGuidance(instruction("Head south", from = MAPS)))
+        assertFalse(policy.startsGuidance(instruction("Head south", from = "app.organicmaps")))
+        assertFalse(policy.startsGuidance(instruction("Head south", from = null)))
+    }
+
+    private companion object {
+        val MAPS = NavigationApp.GOOGLE_MAPS.packageName
     }
 }

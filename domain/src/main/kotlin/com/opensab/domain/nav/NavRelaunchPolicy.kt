@@ -11,20 +11,22 @@ package com.opensab.domain.nav
  * Guidance is the first instruction that is not [baseline], the one held when the route was
  * launched: compared by identity, since every notification the listener reads is a new object.
  *
- * OpenSAB's own route is not guidance the launched app started, so it never counts.
+ * Only [app], the one the route was sent to, can start it: another app already guiding, or OpenSAB's
+ * own route, never counts.
  *
  * **Owner: the one voice search that launched the route**, and it lives as long as that search.
  */
 data class NavRelaunchPolicy(
     private val baseline: NavInstruction?,
-    private val relaunches: Int = 0
+    private val relaunches: Int = 0,
+    private val app: NavigationApp = NavigationApp.GOOGLE_MAPS
 ) {
     val mayRelaunch: Boolean get() = relaunches < MAX_RELAUNCHES
 
     fun relaunched(): NavRelaunchPolicy = copy(relaunches = relaunches + 1)
 
     fun startsGuidance(instruction: NavInstruction?): Boolean =
-        instruction != null && !instruction.fromOwnRoute && instruction !== baseline
+        instruction != null && instruction.sourcePackage == app.packageName && instruction !== baseline
 
     companion object {
         const val MAX_RELAUNCHES: Int = 2

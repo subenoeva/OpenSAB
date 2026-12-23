@@ -24,7 +24,8 @@ class GuidanceAwaiterTest {
         title = title,
         streetName = title,
         distanceFormatted = "",
-        maneuver = ManeuverType.DEPART
+        maneuver = ManeuverType.DEPART,
+        sourcePackage = NavigationApp.GOOGLE_MAPS.packageName
     )
 
     @Test

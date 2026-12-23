@@ -23,6 +23,7 @@ import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.app.ui.preview.PreviewMockData
+import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanViewModel
 import com.opensab.cluster.ClusterHandoverCoordinator
@@ -94,7 +95,7 @@ class MotoJourney : ViewModel() {
             }
     }
 
-    private val crash = CrashAlertController(
+    internal val crash = CrashAlertController(
         alertScope = viewModelScope,
         smsSender = object : SmsSender {
             override suspend fun send(recipientNumber: String, text: String) = true
@@ -193,16 +194,24 @@ fun MotoJourneyHost(journey: MotoJourney) {
     val link by journey.link.collectAsStateWithLifecycle()
     val scan by journey.scan.uiState.collectAsStateWithLifecycle()
     val dashboard by journey.dashboard.uiState.collectAsStateWithLifecycle()
+    val alert by journey.crash.alert.collectAsStateWithLifecycle()
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .semantics { contentDescription = lastEventDescription(lastEvent) }
+    SosHost(
+        alert = alert,
+        handlebarHeard = false,
+        onCancel = { runId, isSimulation -> journey.crash.cancelIfCurrent(runId, simulationOnly = isSimulation) },
+        onDismiss = { runId -> journey.crash.dismissIfCurrent(runId) },
     ) {
-        if (link is SabSessionState.Connected) {
-            DashboardLiveScreen(state = dashboard, onIntent = journey.dashboard::sendIntent)
-        } else {
-            VehicleScanScreen(state = scan, onIntent = journey.scan::sendIntent)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = lastEventDescription(lastEvent) }
+        ) {
+            if (link is SabSessionState.Connected) {
+                DashboardLiveScreen(state = dashboard, onIntent = journey.dashboard::sendIntent)
+            } else {
+                VehicleScanScreen(state = scan, onIntent = journey.scan::sendIntent)
+            }
         }
     }
 }

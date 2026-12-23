@@ -96,26 +96,12 @@ class VehicleScanViewModel @Inject constructor(
             }
         }
 
-        // The single source of NavigateToDashboard, whoever opened the session: the rider tapping
-        // a row here, or the service auto-connecting in the background. Emitting it from the
-        // connect path as well raced (the observer can resume after the attempt has finished) and
-        // the screen navigated twice.
-        //
-        // Deliberately NOT whileSubscribed(): this is what gets the app off the scan screen when
-        // something else connects.
-        //
-        // It also settles this screen's own pending request ([attempt]): a start
-        // through SessionLauncher is fire-and-forget, so this is the only place that learns how it
-        // went. Saving the paired vehicle is owned by `KnownVehicleParticipant`, not this screen.
+        // Settles this screen's own pending request ([attempt]): a start through SessionLauncher is
+        // fire-and-forget, so this is the only place that learns how it went. Leaving for the
+        // dashboard is the navigation's, which reads the same state. Saving the paired vehicle is
+        // owned by `KnownVehicleParticipant`, not this screen.
         viewModelScope.launch {
-            var wasConnected = false
             sabSessions.state.collect { state ->
-                val connected = state is SabSessionState.Connected
-                if (connected && !wasConnected) {
-                    sendEvent(VehicleScanUiEvent.NavigateToDashboard)
-                }
-                wasConnected = connected
-
                 // What is left of a cancelled attempt can still arrive once the next one is asked for.
                 if (attempt != null && state.attempt == attempt) {
                     when (state) {

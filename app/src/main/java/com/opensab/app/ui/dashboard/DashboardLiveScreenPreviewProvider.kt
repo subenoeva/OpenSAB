@@ -7,9 +7,6 @@ import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
-import com.opensab.cluster.safety.AlertRunId
-import com.opensab.cluster.safety.AlertSnapshot
-import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.session.ConnectionStep
@@ -32,8 +29,6 @@ class DashboardLiveScreenPreviewProvider : PreviewParameterProvider<DashboardUiS
         // The link went down and is being rebuilt, with the last motorcycle still in sight.
         connected(music(MirrorDelivery.Confirmed))
             .copy(sessionState = SabSessionState.Connecting(ConnectionStep.ESTABLISHING_SECURITY)),
-        connected(MirrorState.ClusterOwnsScreen())
-            .copy(alert = AlertSnapshot(AlertRunId("preview"), CrashAlertState.Countdown(secondsRemaining = 12))),
     )
 
     private companion object {

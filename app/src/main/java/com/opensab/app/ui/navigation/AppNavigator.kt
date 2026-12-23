@@ -1,0 +1,114 @@
+package com.opensab.app.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.opensab.app.ui.common.LocalSosShown
+
+/**
+ * **Sole owner of the three tab stacks and the active tab.** Screens move by events, which end here as
+ * a [TabAction] through [TabNavigation.reduce].
+ *
+ * [tabs] is what was kept with the root of the bike tab put right by the link, so there is no frame in
+ * which the two disagree.
+ */
+@Stable
+class AppNavigator internal constructor(
+    private val kept: MutableState<TabsState>,
+    private val connected: State<Boolean>,
+    private val sosShown: State<Boolean>,
+    private val exit: () -> Unit,
+) {
+    val tabs: TabsState get() = SessionNavigationPolicy.settle(kept.value, connected.value)
+
+    /** While true nothing opens by itself: no notice, no sheet, no screen a notification asked for. */
+    val isBusy: Boolean get() = sosShown.value || isRiding
+
+    val isRiding: Boolean get() = SessionNavigationPolicy.isRiding(tabs)
+
+    /** What a notification asked for and can be shown now. */
+    val due: OutsideRequest? get() = SessionNavigationPolicy.due(tabs, sosShown.value)
+
+    fun dispatch(action: TabAction) {
+        val next = TabNavigation.reduce(tabs, action)
+        if (next == null) exit() else kept.value = next
+    }
+
+    fun openRiding() {
+        kept.value = SessionNavigationPolicy.openRiding(tabs)
+    }
+
+    /** Keeps [request] until it is [due]. Only the last one counts. */
+    fun request(request: OutsideRequest) {
+        kept.value = tabs.copy(waiting = request)
+    }
+
+    /** Meets what is [due], once, and says what it was. If it was a route, it is open by then. */
+    fun meetDue(): OutsideRequest? {
+        val request = due ?: return null
+        kept.value = when (request) {
+            is OutsideRequest.Ride -> SessionNavigationPolicy.openRide(tabs, request.rideId)
+            OutsideRequest.Maintenance -> SessionNavigationPolicy.openMaintenance(tabs)
+            OutsideRequest.Update -> tabs.copy(waiting = null)
+        }
+        return request
+    }
+}
+
+/** [start] is where the bike tab begins, decided once and never re-evaluated. */
+@Composable
+fun rememberAppNavigator(start: AppRoute, connected: State<Boolean>, exit: () -> Unit): AppNavigator {
+    val kept = rememberSaveable(stateSaver = TabsStateSaver) { mutableStateOf(TabNavigation.initial(start)) }
+    val sosShown = rememberUpdatedState(LocalSosShown.current)
+    val latestExit = rememberUpdatedState(exit)
+    return remember(kept, connected) { AppNavigator(kept, connected, sosShown) { latestExit.value() } }
+}
+
+/**
+ * Takes what a notification asked the activity for, so that a rotation keeps it, and shows it once
+ * nothing is in the way. The update sheet is not a route: [showUpdate] opens it.
+ */
+@Composable
+fun OutsideRequests(
+    navigator: AppNavigator,
+    openRideId: String?,
+    onRideOpened: () -> Unit,
+    openUpdateSheet: Boolean,
+    onUpdateSheetOpened: () -> Unit,
+    openMaintenance: Boolean,
+    onMaintenanceOpened: () -> Unit,
+    showUpdate: () -> Unit,
+) {
+    LaunchedEffect(openRideId) {
+        navigator.request(OutsideRequest.Ride(openRideId ?: return@LaunchedEffect))
+        onRideOpened()
+    }
+    LaunchedEffect(openUpdateSheet) {
+        if (!openUpdateSheet) return@LaunchedEffect
+        navigator.request(OutsideRequest.Update)
+        onUpdateSheetOpened()
+    }
+    LaunchedEffect(openMaintenance) {
+        if (!openMaintenance) return@LaunchedEffect
+        navigator.request(OutsideRequest.Maintenance)
+        onMaintenanceOpened()
+    }
+    LaunchedEffect(navigator.due) {
+        when (navigator.meetDue()) {
+            OutsideRequest.Update -> showUpdate()
+            is OutsideRequest.Ride, OutsideRequest.Maintenance, null -> Unit
+        }
+    }
+}
+
+private val TabsStateSaver = Saver<TabsState, String>(
+    save = { TabNavigation.encode(it) },
+    restore = { TabNavigation.decode(it) },
+)

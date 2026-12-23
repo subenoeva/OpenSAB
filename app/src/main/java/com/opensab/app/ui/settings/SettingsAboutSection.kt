@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
 import com.opensab.app.debug.ClusterLabLauncher
 import com.opensab.app.debug.NoOpClusterLabLauncher
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.settings.AppSettings
 
 @Composable
@@ -87,6 +87,7 @@ internal fun ResetDefaultsDialog(
 ) {
     AlertDialog(
         onDismissRequest = { onDismiss() },
+        destructive = true,
         title = { Text(stringResource(R.string.dialog_reset_defaults_title)) },
         text = { Text(stringResource(R.string.dialog_reset_defaults_desc)) },
         confirmButton = {

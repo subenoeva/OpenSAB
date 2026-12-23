@@ -1,7 +1,6 @@
 package com.opensab.app.ui.riding
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,9 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,11 +59,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import com.opensab.app.R
-import com.opensab.app.source.safety.CrashAlertText
 import com.opensab.app.theme.Graphite30
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.common.LightSystemBarIcons
+import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.TouchInstant
 import com.opensab.app.ui.common.touchInstant
@@ -81,8 +77,6 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
-import com.opensab.cluster.safety.AlertSnapshot
-import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 
@@ -98,8 +92,9 @@ fun RidingModeScreen(
 ) {
     // Settled here, on what is drawn as the gesture is made: whatever comes up later is not what the
     // rider wanted to leave.
+    val sosShown = LocalSosShown.current
     BackHandler {
-        when (val back = state.stage.back(alertUp = state.alert.state !is CrashAlertState.Idle)) {
+        when (val back = state.stage.back(alertUp = sosShown)) {
             is RidingBack.Press -> onIntent(RidingModeUiIntent.Press(back.functionId, back.renderToken, System.nanoTime()))
             RidingBack.Close -> onIntent(RidingModeUiIntent.Close)
             RidingBack.Stay -> Unit
@@ -112,11 +107,7 @@ fun RidingModeScreen(
         Surface(modifier = modifier.fillMaxSize().countingFingers(fingers), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val live = (state.stage as? RidingStage.Live)?.mirror
-                // An alert leaves one thing to do: nothing else may be within reach of a glove. It does
-                // not wait for the cluster to show it, nor does it go when the motorcycle is lost.
-                if (state.alert.state !is CrashAlertState.Idle) {
-                    AlertPage(state.alert, wide = maxWidth > maxHeight, onIntent)
-                } else if (live != null && live.page.alertRun == null) {
+                if (live != null && live.page.alertRun == null) {
                     LivePage(live, maxWidth, maxHeight, severalFingers = { fingers.intValue > 1 }, onIntent)
                 } else {
                     Column {
@@ -139,7 +130,7 @@ fun RidingModeScreen(
                             RidingStage.WaitingForDash ->
                                 Notice(R.string.mirror_state_handover_pending, R.string.riding_waiting_body)
 
-                            // The page of an alert that is over, until the cluster gets the next one.
+                            // The page of a crash alert, which SosEmergencyOverlay covers while it lasts.
                             is RidingStage.Live -> Unit
                         }
                     }
@@ -226,67 +217,6 @@ private fun Header(
 
             null -> Unit
         }
-    }
-}
-
-/**
- * A crash alert, in the words of its notification, and the one button that ends it. The button is
- * there only while cancelling prevents something, and belongs to the run it was drawn for: the
- * seconds passing keep it, and a finger that came down on one alert lifts on nothing in the next.
- */
-@Composable
-private fun AlertPage(alert: AlertSnapshot, wide: Boolean, onIntent: (RidingModeUiIntent) -> Unit) {
-    val words = @Composable { modifier: Modifier -> AlertText(alert.state, modifier) }
-    val runId = alert.runId?.takeIf { alert.state.isCancellable }
-    val cancel = @Composable { modifier: Modifier ->
-        if (runId != null) key(runId) {
-            Button(
-                onClick = { onIntent(RidingModeUiIntent.CancelAlert(runId)) },
-                shape = OpenSabShapes.Card,
-                modifier = modifier.heightIn(min = 120.dp)
-            ) {
-                Text(
-                    text = stringResource(
-                        if (alert.state.isSimulationState()) R.string.riding_cancel_test else R.string.riding_cancel_sos
-                    ),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-    if (wide) {
-        Row(horizontalArrangement = Arrangement.spacedBy(PaneGap), verticalAlignment = Alignment.CenterVertically) {
-            words(Modifier.weight(1f).fillMaxHeight())
-            cancel(Modifier.weight(1f))
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(PaneGap)) {
-            words(Modifier.weight(1f).fillMaxWidth())
-            cancel(Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun AlertText(state: CrashAlertState, modifier: Modifier) {
-    val context = LocalContext.current
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = CrashAlertText.title(context, state),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        if (state is CrashAlertState.Countdown) {
-            Text("${state.secondsRemaining}", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
-        }
-        Text(CrashAlertText.body(context, state), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
     }
 }
 
@@ -687,24 +617,6 @@ private const val LargeFont = 1.3f
 
 /** Under this width, at the normal font size, a button has its words below the icon. */
 private val StackedWidth = 150.dp
-
-/** The screen is dark under a light theme too, so the clock and the battery have to turn white. */
-@Composable
-private fun LightSystemBarIcons() {
-    val window = LocalActivity.current?.window ?: return
-    val view = LocalView.current
-    DisposableEffect(window, view) {
-        val controller = WindowCompat.getInsetsController(window, view)
-        val status = controller.isAppearanceLightStatusBars
-        val navigation = controller.isAppearanceLightNavigationBars
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        onDispose {
-            controller.isAppearanceLightStatusBars = status
-            controller.isAppearanceLightNavigationBars = navigation
-        }
-    }
-}
 
 @Preview(name = "Portrait", widthDp = 412, heightDp = 892)
 @Preview(name = "Landscape", widthDp = 892, heightDp = 412)

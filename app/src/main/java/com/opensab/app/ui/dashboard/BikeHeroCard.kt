@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +35,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
+import com.opensab.app.ui.common.AlertDialog
 import com.opensab.app.ui.common.OpenSabCard
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.icon
@@ -152,6 +152,7 @@ private fun DisconnectDialog(name: String, onConfirm: () -> Unit, onDismiss: () 
     }
     AlertDialog(
         onDismissRequest = { once(onDismiss) },
+        destructive = true,
         title = { Text(stringResource(R.string.dashboard_disconnect_title, name)) },
         text = { Text(stringResource(R.string.dashboard_disconnect_desc)) },
         // The prominent one is the one that changes nothing.

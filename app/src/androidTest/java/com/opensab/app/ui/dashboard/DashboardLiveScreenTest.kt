@@ -2,6 +2,7 @@ package com.opensab.app.ui.dashboard
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
+import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
@@ -172,6 +174,25 @@ class DashboardLiveScreenTest {
         question().assertDoesNotExist()
         options().assertDoesNotExist()
         composeTestRule.onNodeWithText("Alice").assertDoesNotExist()
+    }
+
+    /** Nobody should find it waiting for a last tap once the alert is over. */
+    @Test
+    fun aCrashAlertClosesTheQuestionForGood() {
+        var sosShown by mutableStateOf(false)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalSosShown provides sosShown) {
+                DashboardLiveScreen(state = state, onIntent = ::record)
+            }
+        }
+        askToDisconnect()
+
+        composeTestRule.runOnIdle { sosShown = true }
+        question().assertDoesNotExist()
+        composeTestRule.runOnIdle { sosShown = false }
+
+        question().assertDoesNotExist()
+        assertEquals(emptyList<DashboardUiIntent>(), intents)
     }
 
     @Test

@@ -10,30 +10,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.MainTabsViewModel
+import com.opensab.app.ui.navigation.OutsideRequests
 import com.opensab.app.ui.navigation.TabAction
-import com.opensab.app.ui.navigation.TabNavigation
-import com.opensab.app.ui.navigation.TabScaffold
-import com.opensab.app.ui.navigation.TabsState
+import com.opensab.app.ui.navigation.TabsDisplay
 import com.opensab.app.ui.navigation.TopLevelTab
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import com.opensab.app.ui.navigation.rememberAppNavigator
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,11 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberDecoratedNavEntries
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.opensab.app.R
 import com.opensab.app.ui.common.ObserveAsEvents
@@ -151,9 +139,8 @@ fun OpenSabApp(
 }
 
 /**
- * The host proper, composed only once the first route is known. **Sole owner of the three tab
- * stacks and the active tab**, kept as one saveable [TabsState]; every move is a [TabAction]
- * through [TabNavigation.reduce]. The start route is decided once and never re-evaluated.
+ * The host proper, composed only once the first route is known, which is decided once and never
+ * re-evaluated. What is open belongs to its [AppNavigator]; the screens here only send it their events.
  */
 @Composable
 private fun OpenSabNavigation(
@@ -168,8 +155,13 @@ private fun OpenSabNavigation(
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    var tabs by rememberSaveable(stateSaver = TabsStateSaver) { mutableStateOf(TabNavigation.initial(route)) }
     val tabsViewModel: MainTabsViewModel = hiltViewModel()
+    val navigator = rememberAppNavigator(
+        start = route,
+        // Also in the background, so that coming back never shows the root of a link that is gone.
+        connected = tabsViewModel.connected.collectAsState(),
+        exit = { activity?.finish() },
+    )
     val badges by tabsViewModel.badges.collectAsStateWithLifecycle()
     val chip by tabsViewModel.rideChip.collectAsStateWithLifecycle()
     val updateViewModel: AppUpdateViewModel = hiltViewModel()
@@ -178,13 +170,16 @@ private fun OpenSabNavigation(
     LaunchedEffect(Unit) {
         updateViewModel.checkOnStartupIfEligible()
     }
-    // The update notice opens the sheet over whatever tab is showing.
-    LaunchedEffect(openUpdateSheet) {
-        if (openUpdateSheet) {
-            updateViewModel.openSheetFromNotification()
-            onUpdateSheetOpened()
-        }
-    }
+    OutsideRequests(
+        navigator = navigator,
+        openRideId = openRideId,
+        onRideOpened = onRideOpened,
+        openUpdateSheet = openUpdateSheet,
+        onUpdateSheetOpened = onUpdateSheetOpened,
+        openMaintenance = openMaintenance,
+        onMaintenanceOpened = onMaintenanceOpened,
+        showUpdate = updateViewModel::openSheetFromNotification,
+    )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         updateViewModel.refreshInstallPermission()
     }
@@ -207,14 +202,14 @@ private fun OpenSabNavigation(
         }
     }
     val refusedEdits by tabsViewModel.refusedRideEdits.collectAsStateWithLifecycle()
-    LaunchedEffect(refusedEdits) {
-        if (refusedEdits.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(refusedEdits, navigator.isBusy) {
+        if (refusedEdits.isEmpty() || navigator.isBusy) return@LaunchedEffect
         refusedEdits.forEach { Toast.makeText(context, it.messageRes(), Toast.LENGTH_LONG).show() }
         tabsViewModel.onRefusedRideEditsShown(refusedEdits)
     }
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }
-    if (PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
+    if (!navigator.isBusy && PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
         fun done() {
             precise.memory.noticeShown = true
             preciseNoticeShown = true
@@ -229,33 +224,11 @@ private fun OpenSabNavigation(
         )
     }
 
-    fun dispatch(action: TabAction) {
-        val next = TabNavigation.reduce(tabs, action)
-        if (next == null) activity?.finish() else tabs = next
-    }
-
-    val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-
-    // The saved-ride notice opens its ride on the rides tab, over whatever that tab was showing.
-    LaunchedEffect(openRideId) {
-        val rideId = openRideId ?: return@LaunchedEffect
-        if (tabs.active != TopLevelTab.RIDES) dispatch(TabAction.Select(TopLevelTab.RIDES))
-        dispatch(TabAction.Push(AppRoute.RideDetail(rideId)))
-        onRideOpened()
-    }
-
-    // The maintenance notice opens its screen on the settings tab.
-    LaunchedEffect(openMaintenance) {
-        if (!openMaintenance) return@LaunchedEffect
-        if (tabs.active != TopLevelTab.SETTINGS) dispatch(TabAction.Select(TopLevelTab.SETTINGS))
-        dispatch(TabAction.Push(AppRoute.Maintenance))
-        onMaintenanceOpened()
-    }
+    val dispatch = navigator::dispatch
 
     // Owned here, set by the ride detail while it is open: the tab bar steps aside for its map.
     // Held by the entry that asked, so one detail leaving never clears what another one set.
     var immersiveOwner by remember { mutableStateOf<Any?>(null) }
-    BackHandler(enabled = TabNavigation.backAtTabRoot(tabs)) { dispatch(TabAction.Pop) }
 
     val provider: (AppRoute) -> NavEntry<AppRoute> = entryProvider {
         entry<AppRoute.Scan> {
@@ -264,8 +237,6 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    is VehicleScanUiEvent.NavigateToDashboard ->
-                        dispatch(TabAction.ReplaceRoot(TopLevelTab.MOTO, AppRoute.Dashboard))
                     is VehicleScanUiEvent.NavigateToPermissions ->
                         dispatch(TabAction.Push(AppRoute.Permissions()))
                     is VehicleScanUiEvent.ShowError ->
@@ -299,12 +270,9 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    is DashboardUiEvent.NavigateToScan ->
-                        dispatch(TabAction.ReplaceRoot(TopLevelTab.MOTO, AppRoute.Scan))
                     is DashboardUiEvent.NavigateToPermissions ->
                         dispatch(TabAction.Push(AppRoute.Permissions()))
-                    is DashboardUiEvent.NavigateToRidingMode ->
-                        dispatch(TabAction.Push(AppRoute.RidingMode))
+                    is DashboardUiEvent.NavigateToRidingMode -> navigator.openRiding()
                     is DashboardUiEvent.ShowToast ->
                         Toast.makeText(context, event.messageResId, Toast.LENGTH_SHORT).show()
                 }
@@ -343,13 +311,10 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    RidingModeUiEvent.Close -> dispatch(TabAction.Pop)
+                    RidingModeUiEvent.Close -> dispatch(TabAction.Close(AppRoute.RidingMode))
                 }
             }
 
-            val owner = remember { Any() }
-            LaunchedEffect(Unit) { immersiveOwner = owner }
-            DisposableEffect(Unit) { onDispose { if (immersiveOwner === owner) immersiveOwner = null } }
             RidingModeScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
         entry<AppRoute.RootMenuSettings> {
@@ -358,7 +323,7 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    RootMenuSettingsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                    RootMenuSettingsUiEvent.NavigateBack -> dispatch(TabAction.Close(AppRoute.RootMenuSettings))
                 }
             }
 
@@ -375,23 +340,25 @@ private fun OpenSabNavigation(
                 onNavigateToScan = { dispatch(TabAction.ReplaceRoot(TopLevelTab.MOTO, AppRoute.Scan)) },
                 // Reached from Settings, from the scan banner or from the dashboard card it was
                 // an ordinary push, and the arrow goes back.
-                onNavigateBack = { dispatch(TabAction.Pop) },
+                onNavigateBack = { dispatch(TabAction.Close(key)) },
                 modifier = Modifier.fillMaxSize()
             )
         }
         entry<AppRoute.Settings> {
             SettingsRoute(
-                dispatch = { dispatch(it) },
+                route = AppRoute.Settings,
+                dispatch = dispatch,
                 context = context,
                 onOpenUpdates = updateViewModel::openSheet,
             )
         }
         entry<AppRoute.AiSettings> {
             SettingsRoute(
-                dispatch = { dispatch(it) },
+                route = AppRoute.AiSettings,
+                dispatch = dispatch,
                 context = context,
                 initialSubScreen = SettingsSubScreen.LOCAL_AI,
-                onExitSubScreen = { dispatch(TabAction.Pop) },
+                onExitSubScreen = { dispatch(TabAction.Close(AppRoute.AiSettings)) },
                 onOpenUpdates = updateViewModel::openSheet,
             )
         }
@@ -427,7 +394,7 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    RideDetailUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                    RideDetailUiEvent.NavigateBack -> dispatch(TabAction.Close(key))
                     is RideDetailUiEvent.Share -> ShareRide.launch(context, event.file, event.mime, event.action)
                     RideDetailUiEvent.ExportFailed ->
                         Toast.makeText(context, R.string.rides_export_failed, Toast.LENGTH_SHORT).show()
@@ -459,7 +426,7 @@ private fun OpenSabNavigation(
             AllRidesMapScreen(
                 scene = state.scene,
                 backdrop = rememberMapBackdrop(state.scene.bounds),
-                onBack = { dispatch(TabAction.Pop) },
+                onBack = { dispatch(TabAction.Close(AppRoute.RideMapAll)) },
                 modifier = Modifier.fillMaxSize(),
                 rides = state.rides,
                 unit = state.unit,
@@ -475,7 +442,7 @@ private fun OpenSabNavigation(
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
                     is RideStatsUiEvent.NavigateToDetail -> dispatch(TabAction.Push(AppRoute.RideDetail(event.rideId)))
-                    RideStatsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                    RideStatsUiEvent.NavigateBack -> dispatch(TabAction.Close(AppRoute.RideStats))
                     RideStatsUiEvent.NavigateToMap -> dispatch(TabAction.Push(AppRoute.RideMapAll))
                 }
             }
@@ -488,7 +455,7 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    RideSettingsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                    RideSettingsUiEvent.NavigateBack -> dispatch(TabAction.Close(AppRoute.RideSettings))
                 }
             }
 
@@ -500,14 +467,14 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    MaintenanceUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                    MaintenanceUiEvent.NavigateBack -> dispatch(TabAction.Close(AppRoute.Maintenance))
                 }
             }
 
             MaintenanceScreen(state = state, onIntent = viewModel::sendIntent, modifier = Modifier.fillMaxSize())
         }
         entry<AppRoute.Backup> {
-            BackupRoute(onBack = { dispatch(TabAction.Pop) }, modifier = Modifier.fillMaxSize())
+            BackupRoute(onBack = { dispatch(TabAction.Close(AppRoute.Backup)) }, modifier = Modifier.fillMaxSize())
         }
         entry<AppRoute.Sessions> {
             val viewModel: SessionsViewModel = hiltViewModel()
@@ -515,7 +482,7 @@ private fun OpenSabNavigation(
 
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
-                    SessionsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+                    SessionsUiEvent.NavigateBack -> dispatch(TabAction.Close(AppRoute.Sessions))
                     SessionsUiEvent.ExportFailed ->
                         Toast.makeText(context, R.string.sessions_export_failed, Toast.LENGTH_SHORT).show()
                     is SessionsUiEvent.Share -> ShareZip.launch(context, event.zip)
@@ -530,53 +497,15 @@ private fun OpenSabNavigation(
         }
     }
 
-    // One set of decorated entries per tab, all kept composed: an entry's ViewModel and saved state
-    // live while it is on its tab's stack, not while its tab is on screen. A single stack handed to
-    // the display would clear the other tabs' ViewModels on every switch, and with them the
-    // dashboard's watch on the link. Without the ViewModelStore decorator every entry would resolve
-    // its ViewModel against the Activity, so a popped screen would keep observing the orchestrator
-    // and replay its buffered navigation events the next time it was shown.
-    val entries = TopLevelTab.entries.associateWith { tab ->
-        key(tab) {
-            rememberDecoratedNavEntries(
-                backStack = tabs.stack(tab),
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-                entryProvider = provider,
-            )
-        }
-    }
-
-    TabScaffold(
-        tabs = tabs,
+    TabsDisplay(
+        navigator = navigator,
         badges = badges,
-        landscape = landscape,
-        onSelect = { dispatch(TabAction.Select(it)) },
+        provider = provider,
         modifier = modifier.fillMaxSize(),
         immersive = immersiveOwner != null,
-    ) { contentModifier ->
-        NavDisplay(
-            entries = entries.getValue(tabs.active),
-            modifier = contentModifier,
-            onBack = { dispatch(TabAction.Pop) },
-            transitionSpec = {
-                (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 14 } + fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -it / 24 } + fadeOut(tween(150)))
-            },
-            popTransitionSpec = {
-                (slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 24 } + fadeIn(tween(180))) togetherWith
-                    (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 14 } + fadeOut(tween(150)))
-            },
-            predictivePopTransitionSpec = {
-                (slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 24 } + fadeIn(tween(180))) togetherWith
-                    (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 14 } + fadeOut(tween(150)))
-            },
-        )
-    }
+    )
 
-    if (updateState.isSheetOpen) {
+    if (updateState.isSheetOpen && !navigator.isRiding) {
         AppUpdateSheet(
             state = updateState,
             onDismiss = updateViewModel::closeSheet,
@@ -598,6 +527,7 @@ internal interface ClusterLabEntryPoint {
 
 @Composable
 private fun SettingsRoute(
+    route: AppRoute,
     dispatch: (TabAction) -> Unit,
     context: android.content.Context,
     initialSubScreen: SettingsSubScreen? = null,
@@ -612,7 +542,7 @@ private fun SettingsRoute(
 
     ObserveAsEvents(viewModel.uiEvents) { event ->
         when (event) {
-            is SettingsUiEvent.NavigateBack -> dispatch(TabAction.Pop)
+            is SettingsUiEvent.NavigateBack -> dispatch(TabAction.Close(route))
             is SettingsUiEvent.NavigateToPermissions ->
                 dispatch(TabAction.Push(AppRoute.Permissions()))
             is SettingsUiEvent.RequestLocalNetwork ->
@@ -646,8 +576,3 @@ private fun SettingsRoute(
         gpxRoute = { GpxRouteRoute() },
     )
 }
-
-private val TabsStateSaver = Saver<TabsState, String>(
-    save = { TabNavigation.encode(it) },
-    restore = { TabNavigation.decode(it) },
-)

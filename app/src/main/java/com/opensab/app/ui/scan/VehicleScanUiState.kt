@@ -75,6 +75,5 @@ sealed interface VehicleScanUiIntent {
 sealed interface VehicleScanUiEvent {
     /** Surfaces [error] as a toast, for a rider who is not looking at the banner. */
     data class ShowError(val error: ScanError) : VehicleScanUiEvent
-    data object NavigateToDashboard : VehicleScanUiEvent
     data object NavigateToPermissions : VehicleScanUiEvent
 }

@@ -1,6 +1,7 @@
 package com.opensab.cluster.safety
 
 import com.opensab.cluster.cancelShown
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSendResult
@@ -292,5 +293,112 @@ class CrashCancelIdentityTest {
 
         assertEquals(CrashAlertState.SosFailed, rig.state)
         assertEquals(0, rig.sent)
+    }
+
+    private val outcomes = mapOf(
+        SmsSendResult.SENT to CrashAlertState.SosSent(),
+        SmsSendResult.UNCERTAIN to CrashAlertState.SosUnconfirmed,
+    )
+
+    @Test
+    fun theOutcomeCanBeDismissedOnceItIsAllOver() = runTest {
+        for ((result, outcome) in outcomes) {
+            val rig = Rig(this, result)
+            rig.controller.startCountdown()
+            advanceTimeBy(15_001)
+            runCurrent()
+            assertEquals(outcome, rig.state)
+            val shown = rig.controller.alert.value.runId!!
+            assertFalse("It is not a cancel", rig.controller.cancelIfCurrent(shown))
+
+            assertTrue(rig.controller.dismissIfCurrent(shown))
+
+            assertEquals(CrashAlertState.Idle, rig.state)
+            assertEquals(1, rig.sent)
+        }
+    }
+
+    @Test
+    fun aFailureForGoodCanBeDismissed() = runTest {
+        val rig = Rig(this, phone = "")
+        rig.controller.startCountdown()
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertEquals(CrashAlertState.SosFailed, rig.state)
+
+        assertTrue(rig.controller.dismissIfCurrent(rig.controller.alert.value.runId!!))
+
+        assertEquals(CrashAlertState.Idle, rig.state)
+    }
+
+    @Test
+    fun dismissingNeverCancels() = runTest {
+        val rig = Rig(this, SmsSendResult.FAILED)
+        var whileSending: Boolean? = null
+        rig.afterCommit = { whileSending = rig.controller.dismissIfCurrent(rig.controller.alert.value.runId!!) }
+        rig.controller.startCountdown()
+        runCurrent()
+        val run = rig.controller.alert.value.runId!!
+
+        assertFalse("Counting down", rig.controller.dismissIfCurrent(run))
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertEquals("Sending", false, whileSending)
+        assertEquals(CrashAlertState.SosRetryPending, rig.state)
+        assertFalse("Waiting to try again", rig.controller.dismissIfCurrent(run))
+        assertEquals(CrashAlertState.SosRetryPending, rig.state)
+    }
+
+    /** A dismissal drawn for the outcome of a test, when a real alert has already taken its place. */
+    @Test
+    fun aLateDismissDoesNotTouchTheNextAlert() = runTest {
+        val rig = Rig(this)
+        rig.controller.startCountdown(isSimulation = true)
+        advanceTimeBy(15_001)
+        runCurrent()
+        val old = rig.controller.alert.value.runId!!
+        rig.controller.startCountdown()
+        runCurrent()
+
+        assertFalse(rig.controller.dismissIfCurrent(old))
+
+        assertEquals(CrashAlertState.Countdown(15), rig.state)
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertFalse(rig.controller.dismissIfCurrent(old))
+        assertEquals(CrashAlertState.SosSent(), rig.state)
+        assertEquals(1, rig.sent)
+    }
+
+    @Test
+    fun dismissingTheOutcomeKeepsTheCooldown() = runTest {
+        val rig = Rig(this)
+        rig.controller.startCountdown()
+        advanceTimeBy(15_001)
+        runCurrent()
+        rig.controller.dismissIfCurrent(rig.controller.alert.value.runId!!)
+
+        rig.controller.startCountdown()
+        advanceTimeBy(15_001)
+        runCurrent()
+
+        assertEquals(1, rig.sent)
+    }
+
+    @Test
+    fun theMirrorOffersToDismissOnlyWhatIsOver() = runTest {
+        val rig = Rig(this)
+        val page = CrashCountdownPageProvider(rig.controller)
+        rig.afterCommit = { assertFalse(page.mirror().actions.single().enabled) }
+        rig.controller.startCountdown()
+        runCurrent()
+        assertEquals(MirrorPurpose.CancelCrash, page.mirror().actions.single().purpose)
+
+        advanceTimeBy(15_001)
+        runCurrent()
+
+        val action = page.mirror().actions.single()
+        assertEquals(MirrorPurpose.DismissCrash, action.purpose)
+        assertTrue(action.enabled)
     }
 }

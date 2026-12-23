@@ -13,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import com.opensab.app.debug.scenario.MotoJourney
 import com.opensab.app.debug.scenario.MotoJourneyHost
+import com.opensab.app.debug.scenario.SosScenario
+import com.opensab.app.debug.scenario.SosScenarioHost
 import com.opensab.app.debug.scenario.UiScenario
 import com.opensab.app.debug.scenario.UiScenarioHost
 import com.opensab.app.theme.OpenSABTheme
@@ -23,8 +25,8 @@ import com.opensab.app.ui.settings.VehicleProfileDialog
 
 /**
  * Shows one composable on a real device, for the screens a Preview cannot put on an emulator.
- * Picked by the `screen` extra: `icons`, `cluster_question`, `profile_dialog`, `moto_journey` or a
- * [UiScenario.id]. The journey moves with the `step` extra of a later intent to the same activity,
+ * Picked by the `screen` extra: `icons`, `cluster_question`, `profile_dialog`, `moto_journey`, a
+ * [UiScenario.id] or a [SosScenario.id]. The journey moves with the `step` extra of a later intent to the same activity,
  * which is the name of a [MotoJourney.Step].
  */
 class DebugGalleryActivity : ComponentActivity() {
@@ -54,10 +56,11 @@ class DebugGalleryActivity : ComponentActivity() {
                         SCREEN_MOTO_JOURNEY -> MotoJourneyHost(journey)
                         else -> {
                             val scenario = UiScenario.byId(screen)
-                            if (scenario != null) {
-                                UiScenarioHost(scenario)
-                            } else {
-                                Text("Unknown screen: $screen", modifier = Modifier.safeDrawingPadding())
+                            val sos = SosScenario.byId(screen)
+                            when {
+                                scenario != null -> UiScenarioHost(scenario)
+                                sos != null -> SosScenarioHost(sos)
+                                else -> Text("Unknown screen: $screen", modifier = Modifier.safeDrawingPadding())
                             }
                         }
                     }

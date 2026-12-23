@@ -138,10 +138,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -198,6 +196,8 @@ import java.util.Locale
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.draw.drawWithCache
+import com.opensab.app.ui.common.AlertDialog
+import com.opensab.app.ui.common.DropdownMenu
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.RideSummary
 import java.time.ZoneId
@@ -528,6 +528,7 @@ fun RideDetailScreen(
     state.zoneRemoval?.let { removal ->
         AlertDialog(
             onDismissRequest = { onIntent(RideDetailUiIntent.DismissZoneRemoval) },
+            destructive = true,
             title = { Text(stringResource(R.string.rides_zone_remove_title)) },
             text = {
                 val body = pluralStringResource(R.plurals.rides_zone_remove_body, removal.zones, removal.zones)
@@ -564,6 +565,7 @@ fun RideDetailScreen(
         )
         DetailDialog.DELETE -> AlertDialog(
             onDismissRequest = { dialog = null },
+            destructive = true,
             title = { Text(stringResource(R.string.rides_delete_single_title)) },
             text = { Text(stringResource(R.string.rides_delete_body)) },
             confirmButton = {

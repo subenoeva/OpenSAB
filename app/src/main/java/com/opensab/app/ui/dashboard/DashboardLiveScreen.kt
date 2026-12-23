@@ -29,12 +29,11 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.opensab.app.BuildConfig
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.PermissionNotice
-import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.sab.session.SabSessionState
 
 /**
@@ -50,8 +49,7 @@ fun DashboardLiveScreen(
     rideChip: @Composable () -> Unit = {},
     /** Self-updater banner, never shown while actively connected to the motorcycle. */
     updateBanner: @Composable () -> Unit = {},
-    /** Riding mode has not been tried on a motorcycle yet, so only debug builds lead to it. */
-    offersRidingMode: Boolean = BuildConfig.DEBUG,
+    offersRidingMode: Boolean = RidingModeAccess.isOffered,
 ) {
     // The rider grants it on the permissions screen or in Android's settings, so coming back to
     // the foreground is the one reliable moment to read it again.
@@ -64,11 +62,6 @@ fun DashboardLiveScreen(
         color = MaterialTheme.colorScheme.background
     ) {
         BoxWithConstraints(Modifier.safeDrawingPadding().padding(16.dp)) {
-            // An alert leaves one thing to do, and takes any open dialog of the dashboard with it.
-            if (state.alert.state !is CrashAlertState.Idle) {
-                DashboardAlert(state.alert, onCancel = { onIntent(DashboardUiIntent.CancelCrashAlert(it)) })
-                return@BoxWithConstraints
-            }
             val twoColumns = maxWidth >= TwoColumnsFrom && maxWidth > maxHeight
             Row(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),

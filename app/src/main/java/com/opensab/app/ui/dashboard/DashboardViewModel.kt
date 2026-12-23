@@ -33,9 +33,7 @@ class DashboardViewModel @Inject constructor(
     private val crashAlertController: CrashAlertController,
     private val permissionEntries: List<PermissionEntry>,
     private val permissionStatusReader: PermissionStatusReader
-) : BaseViewModel<DashboardUiState, DashboardUiIntent, DashboardUiEvent>(
-    DashboardUiState(alert = crashAlertController.alert.value)
-) {
+) : BaseViewModel<DashboardUiState, DashboardUiIntent, DashboardUiEvent>(DashboardUiState()) {
 
     /** The connection [DashboardUiState.sessionGeneration] counts, told apart by identity. */
     private var shownSession: SabSessionState.Connected? = null
@@ -46,13 +44,8 @@ class DashboardViewModel @Inject constructor(
     init {
         refreshPermissions()
 
-        // Deliberately NOT whileSubscribed(): this observer navigates back to the scan screen when
-        // the link dies on its own. Stopping it while nothing is subscribed would strand the rider
-        // on a dashboard that is no longer talking to anything.
         viewModelScope.launch {
-            var wasConnected = false
             sabSessions.state.collect { session ->
-                val connected = session is SabSessionState.Connected
                 val isNew = session is SabSessionState.Connected && session !== shownSession
                 shownSession = session as? SabSessionState.Connected
                 updateState {
@@ -65,17 +58,11 @@ class DashboardViewModel @Inject constructor(
                             ?: activeVehicle
                     )
                 }
-                // Covers the rider disconnecting and the link dying on its own alike, so the
-                // Disconnect intent does not have to emit the event itself.
-                if (wasConnected && !connected) {
-                    sendEvent(DashboardUiEvent.NavigateToScan)
-                }
-                wasConnected = connected
             }
         }
 
-        // Unlike the session observer, this one only paints and navigates nowhere, so there is no
-        // point in it running with the screen in the background.
+        // It only paints, so it idles with the screen in the background. The session does not: a
+        // disconnect is checked against it.
         viewModelScope.launch {
             projectionMirror.state.whileSubscribed().collect { mirror ->
                 updateState { copy(mirrorState = mirror) }
@@ -83,26 +70,17 @@ class DashboardViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            crashAlertController.alert.collect { alert ->
+            crashAlertController.state.collect { alert ->
                 // The controller of the session drops a disconnect that an alert overtook, and then the
                 // rider has to be able to ask again.
-                if (alert.state !is CrashAlertState.Idle) disconnectedGeneration = null
-                updateState { copy(alert = alert) }
+                if (alert !is CrashAlertState.Idle) disconnectedGeneration = null
             }
         }
-    }
-
-    /** Straight to the alert: a pending handover or a cluster that took its screen back cannot stop it. */
-    override fun handleAtOnce(intent: DashboardUiIntent): Boolean {
-        if (intent !is DashboardUiIntent.CancelCrashAlert) return false
-        crashAlertController.cancelIfCurrent(intent.runId)
-        return true
     }
 
     override suspend fun handleIntent(intent: DashboardUiIntent) {
         when (intent) {
             is DashboardUiIntent.Disconnect -> disconnect(intent.sessionGeneration)
-            is DashboardUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> requestHandover()
             is DashboardUiIntent.RefreshPermissions -> {
                 refreshPermissions()

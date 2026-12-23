@@ -15,7 +15,6 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.safety.CrashAlertController
-import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.safety.CrashAlertSettings
@@ -37,7 +36,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -94,41 +92,27 @@ class DashboardViewModelTest {
 
     @Test
     fun `disconnect asks the service`() = runTest {
-        val sessions = FakeSabSessions()
         val launcher = RecordingSessionLauncher()
+        val sessions = FakeSabSessions()
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
-            // The fake launcher only records the ask; a real one's SabSessionController is what
-            // actually closes the session and moves the state — reproduced here by hand, since
-            // NavigateToScan reacts to that state, not to the intent itself.
-            sessions.emit(SabSessionState.Disconnected)
-
-            assertTrue(awaitItem() is DashboardUiEvent.NavigateToScan)
-            cancelAndIgnoreRemainingEvents()
-        }
+        viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
 
         assertEquals(listOf(SessionOrigin.DASHBOARD), launcher.stops)
-        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
     }
 
     @Test
-    fun emitsNavigateToScanWhenTheLinkDiesOnItsOwn() = runTest {
-        val sessions = FakeSabSessions()
+    fun aLinkThatDiesOnItsOwnAsksTheServiceForNothing() = runTest {
         val launcher = RecordingSessionLauncher()
+        val sessions = FakeSabSessions()
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
         sessions.emitConnected(mac)
 
-        viewModel.uiEvents.test {
-            sessions.emit(SabSessionState.Disconnected)
+        sessions.emit(SabSessionState.Disconnected)
 
-            assertTrue(awaitItem() is DashboardUiEvent.NavigateToScan)
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        assertEquals("Nothing asked the service to disconnect", emptyList<SessionOrigin>(), launcher.stops)
+        assertEquals(SabSessionState.Disconnected, viewModel.uiState.value.sessionState)
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
     }
 
     /** The session that was confirmed is over, and the service only knows how to stop the current one. */
@@ -473,90 +457,4 @@ class DashboardViewModelTest {
         clockMillis = { testScheduler.currentTime },
         currentSettings = { CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222", countdownSeconds = 15) },
     )
-
-    /** The handover waits for the motorcycle, and the cluster takes its screen back right after the tap. */
-    @Test
-    fun cancellingDependsOnNeitherTheHandoverNorTheMode() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val mirror = ProjectionMirror()
-        val neverAnswered = object : ClusterHandoverCoordinator {
-            override suspend fun requestClusterHandover(): Result<Unit> = awaitCancellation()
-        }
-        val viewModel = createViewModel(
-            handoverCoordinator = neverAnswered,
-            projectionMirror = mirror,
-            crashAlertController = crash,
-        )
-        viewModel.sendIntent(DashboardUiIntent.RequestHandover)
-        runCurrent()
-        crash.startCountdown()
-        val drawn = viewModel.uiState.value.alert.runId!!
-
-        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
-        mirror.publishClusterOwnsScreen()
-        advanceTimeBy(20_000)
-        runCurrent()
-
-        assertEquals(0, sms.sendCount)
-    }
-
-    /** The motorcycle is still on its own screen, so nothing of this comes from the mirror. */
-    @Test
-    fun anAlertIsShownWhateverTheClusterShowsAndTheSecondsKeepIt() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val mirror = ProjectionMirror().apply { publishClusterOwnsScreen() }
-        val viewModel = createViewModel(projectionMirror = mirror, crashAlertController = crash)
-        crash.startCountdown()
-        runCurrent()
-        val drawn = viewModel.uiState.value.alert
-        assertTrue(drawn.state is CrashAlertState.Countdown)
-
-        advanceTimeBy(5_000)
-        runCurrent()
-        assertTrue(viewModel.uiState.value.alert != drawn)
-        assertEquals(drawn.runId, viewModel.uiState.value.alert.runId)
-
-        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn.runId!!))
-        advanceTimeBy(20_000)
-        runCurrent()
-        assertEquals(0, sms.sendCount)
-        assertEquals(CrashAlertState.Idle, viewModel.uiState.value.alert.state)
-    }
-
-    /** What became of the message is said by the alert it was sent for. */
-    @Test
-    fun theOutcomeKeepsTheAlertItBelongsTo() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val viewModel = createViewModel(crashAlertController = crash)
-        crash.startCountdown()
-        runCurrent()
-        val drawn = viewModel.uiState.value.alert.runId!!
-
-        advanceTimeBy(15_001)
-        runCurrent()
-
-        assertEquals(1, sms.sendCount)
-        assertEquals(drawn, viewModel.uiState.value.alert.runId)
-        assertFalse(viewModel.uiState.value.alert.state.isCancellable)
-    }
-
-    @Test
-    fun cancellingDoesNotReachTheNextAlert() = runTest {
-        val sms = MockSmsSender()
-        val crash = crashController(sms)
-        val viewModel = createViewModel(crashAlertController = crash)
-        crash.startCountdown(isSimulation = true)
-        runCurrent()
-        val drawn = viewModel.uiState.value.alert.runId!!
-        crash.startCountdown()
-
-        viewModel.sendIntent(DashboardUiIntent.CancelCrashAlert(drawn))
-        advanceTimeBy(20_000)
-        runCurrent()
-
-        assertEquals(1, sms.sendCount)
-    }
 }

@@ -96,7 +96,7 @@ class DashboardViewModel @Inject constructor(
             is DashboardUiIntent.Disconnect -> disconnect(intent.sessionGeneration)
             is DashboardUiIntent.ChooseGarage -> garage.choose(intent.id)
             is DashboardUiIntent.ConfirmGarage -> Unit // Done in handleAtOnce.
-            is DashboardUiIntent.RequestHandover -> requestHandover()
+            is DashboardUiIntent.RequestHandover -> requestHandover(intent.sessionGeneration)
             is DashboardUiIntent.RefreshPermissions -> {
                 refreshPermissions()
             }
@@ -106,11 +106,19 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /** The session the rider was looking at, or null once it is over. */
+    private fun sessionOf(generation: Long): SabSessionState.Connected? =
+        shownSession?.takeIf { sabSessions.state.value === it && generation == currentState.sessionGeneration }
+
     /**
      * One at a time, whoever made the one that is out. It runs beside the other intents: the answer can
      * take as long as the motorcycle wants, and a confirmed disconnect must not wait for it.
      */
-    private fun requestHandover() {
+    private fun requestHandover(generation: Long) {
+        if (sessionOf(generation) == null) {
+            Timber.i("Handover request dropped: that session is over")
+            return
+        }
         val pending = (projectionMirror.state.value as? MirrorState.ClusterOwnsScreen)?.handoverPending == true
         if (pending || handover?.isActive == true) {
             Timber.i("Handover request dropped: one is already out")
@@ -128,8 +136,8 @@ class DashboardViewModel @Inject constructor(
      * the controller, which checks again as it closes.
      */
     private fun disconnect(generation: Long) {
-        val shown = shownSession
-        if (shown == null || sabSessions.state.value !== shown || generation != currentState.sessionGeneration) {
+        val shown = sessionOf(generation)
+        if (shown == null) {
             Timber.i("Disconnect dropped: that session is over")
             return
         }

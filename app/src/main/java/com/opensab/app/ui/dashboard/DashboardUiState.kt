@@ -30,8 +30,8 @@ sealed interface DashboardUiIntent {
     /** Confirmed for the session with this [sessionGeneration], and void for any other. */
     data class Disconnect(val sessionGeneration: Long) : DashboardUiIntent
 
-    /** The rider asking the cluster to hand the screen over. Never implicit. */
-    data object RequestHandover : DashboardUiIntent
+    /** The rider asking the cluster of the session with this [sessionGeneration], and no other, for the screen. Never implicit. */
+    data class RequestHandover(val sessionGeneration: Long) : DashboardUiIntent
 
     data class ChooseGarage(val id: String) : DashboardUiIntent
 

@@ -24,4 +24,3 @@ sealed interface RidingMenuUiIntent {
     data class ConfirmGarage(val offer: GarageView) : RidingMenuUiIntent
 
 }
-

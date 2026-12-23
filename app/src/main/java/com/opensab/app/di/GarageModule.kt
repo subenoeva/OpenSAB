@@ -6,10 +6,11 @@ import com.opensab.app.source.garage.AndroidLocalNetworkAccess
 import com.opensab.app.source.garage.KeystoreGarageSecretStore
 import com.opensab.app.source.garage.LocalNetworkAccess
 import com.opensab.app.source.garage.OkHttpGarageWebhookClient
-import com.opensab.cluster.garage.GarageActionRunner
+import com.opensab.cluster.garage.GarageExecutionGate
 import com.opensab.cluster.garage.GarageGeofenceParticipant
 import com.opensab.cluster.garage.GarageInterruptSource
 import com.opensab.cluster.garage.GaragePromptController
+import com.opensab.cluster.garage.GarageRoute
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageSecretStore
@@ -57,24 +58,6 @@ object GarageModule {
 
     @Provides
     @Singleton
-    fun provideGaragePromptController(
-        webhookClient: GarageWebhookClient,
-        secretStore: GarageSecretStore,
-        cuePlayer: CuePlayer,
-        settingsRepository: SettingsRepository,
-    ): GaragePromptController = GaragePromptController(
-        webhookClient = webhookClient,
-        secretStore = secretStore,
-        cuePlayer = cuePlayer,
-        isActionStillValid = { prompted ->
-            val garage = settingsRepository.getSettings().garage
-            garage.enabled && garage.actions.any { it == prompted }
-        },
-        clockMillis = SystemClock::elapsedRealtime,
-    )
-
-    @Provides
-    @Singleton
     @GarageActions
     fun provideGarageActions(
         settingsRepository: SettingsRepository,
@@ -85,21 +68,29 @@ object GarageModule {
 
     /**
      * Asks the repository and not [GarageActions], whose copy can still hold an action already edited
-     * or deleted. `garage.enabled` is not looked at: it governs only the proximity prompts.
+     * or deleted. `garage.enabled` governs only the proximity prompts.
      */
     @Provides
     @Singleton
-    fun provideGarageActionRunner(
+    fun provideGarageExecutionGate(
         webhookClient: GarageWebhookClient,
         secretStore: GarageSecretStore,
         cuePlayer: CuePlayer,
         settingsRepository: SettingsRepository,
-    ): GarageActionRunner = GarageActionRunner(
+    ): GarageExecutionGate = GarageExecutionGate(
         webhookClient = webhookClient,
         secretStore = secretStore,
         cuePlayer = cuePlayer,
-        isActionStillValid = { action -> action in settingsRepository.getSettings().garage.actions },
+        isStillValid = { route, action ->
+            val garage = settingsRepository.getSettings().garage
+            action in garage.actions && (route != GarageRoute.PROMPT || garage.enabled)
+        },
+        clockMillis = SystemClock::elapsedRealtime,
     )
+
+    @Provides
+    @Singleton
+    fun provideGaragePromptController(gate: GarageExecutionGate): GaragePromptController = GaragePromptController(gate)
 
     @Provides
     @Singleton

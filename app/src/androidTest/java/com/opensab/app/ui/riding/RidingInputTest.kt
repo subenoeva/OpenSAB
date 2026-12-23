@@ -272,7 +272,7 @@ class RidingInputTest {
 
     @Test
     fun aDoorHasNoButtonAndSendsTheRiderToTheHandlebar() {
-        val garage = action(MirrorActionToken.OPEN, MirrorPurpose.TriggerGarage("a"))
+        val garage = action(MirrorActionToken.OPEN, MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()))
         show(live(garage))
 
         pad(R.string.mirror_action_open).assertDoesNotExist()

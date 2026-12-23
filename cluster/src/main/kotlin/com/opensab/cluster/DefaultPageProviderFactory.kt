@@ -6,8 +6,9 @@ import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.call.callEntryPage
-import com.opensab.cluster.garage.GarageActionRunner
+import com.opensab.cluster.garage.GarageExecutionGate
 import com.opensab.cluster.garage.GarageMenuPageProvider
+import com.opensab.cluster.garage.GarageRoute
 import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessageMenuPageProvider
@@ -93,7 +94,7 @@ class DefaultPageProviderFactory(
     private val musicAutoReturnTimeout: StateFlow<Duration?>,
     /** Every configured webhook action, whether or not the carousel shows them; the graph owns it. */
     private val garageActions: StateFlow<List<GarageAction>>,
-    private val garageRunner: GarageActionRunner,
+    private val garageGate: GarageExecutionGate,
     /** What holding ▼ does; the graph owns it. */
     private val holdDownAction: StateFlow<HoldDownAction>,
     private val inboundCallMode: Flow<InboundCallMode>,
@@ -232,8 +233,10 @@ class DefaultPageProviderFactory(
     private val garagePageInstance: GarageMenuPageProvider by lazy {
         GarageMenuPageProvider(
             actions = garageActions,
-            run = garageRunner.run,
-            fire = { garageRunner.fire(it) },
+            shown = garageGate.shownOn(GarageRoute.MENU),
+            present = { garageGate.present(GarageRoute.MENU, it) },
+            withdraw = { garageGate.withdraw(it) },
+            submit = { garageGate.submit(it) },
             copy = presentation.text
         )
     }

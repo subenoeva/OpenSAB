@@ -209,15 +209,17 @@ internal fun TestScope.sessionIntegrationRig(
         ),
         garageGeofenceParticipant = com.opensab.cluster.garage.GarageGeofenceParticipant(
             controller = com.opensab.cluster.garage.GaragePromptController(
-                webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
-                secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
-                cuePlayer = NoCuePlayer,
+                com.opensab.cluster.garage.garageGate(
+                    webhookClient = { _, _ -> com.opensab.domain.garage.GarageTriggerResult.Success(200) },
+                    secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
+                    cuePlayer = NoCuePlayer,
+                )
             ),
             settings = kotlinx.coroutines.flow.flowOf(com.opensab.domain.garage.GarageSettings()),
             locationGranted = kotlinx.coroutines.flow.MutableStateFlow(false),
             positionSource = { kotlinx.coroutines.flow.emptyFlow() },
         ),
-        garageActionRunner = com.opensab.cluster.garage.inertGarageRunner(),
+        garageExecutionGate = com.opensab.cluster.garage.garageGate(),
     )
     return SessionIntegrationRig(pipeline, coordinator, participants, backgroundScope.coroutineContext, testScheduler)
 }

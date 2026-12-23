@@ -4,8 +4,9 @@ import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.garage.GarageMenuPageProvider
-import com.opensab.cluster.garage.GarageRun
-import com.opensab.cluster.garage.GarageRunStatus
+import com.opensab.cluster.garage.GaragePresentation
+import com.opensab.cluster.garage.GarageReference
+import com.opensab.cluster.garage.GarageStatus
 import com.opensab.cluster.message.MessageComposePageProvider
 import com.opensab.cluster.message.MessageContactSelectPageProvider
 import com.opensab.cluster.message.MessageMenuPageProvider
@@ -430,7 +431,7 @@ class PageProviderMirrorContractTest {
             // Any counted double does as the witness that SELECT fired.
             val fired = RecordingVolumeSource()
             MirrorProbe(
-                provider = garageMenu(run = null) { fired.raise() },
+                provider = garageMenu(GarageStatus.READY) { fired.raise() },
                 doubles = RecordingDoubles(volume = fired)
             )
         },
@@ -438,7 +439,7 @@ class PageProviderMirrorContractTest {
         MirrorScenario("GarageMenuPageProvider / sending") {
             val fired = RecordingVolumeSource()
             MirrorProbe(
-                provider = garageMenu(run = GarageRunStatus.SENDING) { fired.raise() },
+                provider = garageMenu(GarageStatus.SENDING) { fired.raise() },
                 doubles = RecordingDoubles(volume = fired)
             )
         },
@@ -835,14 +836,17 @@ class PageProviderMirrorContractTest {
         )
     )
 
-    private fun garageMenu(run: GarageRunStatus?, fire: () -> Unit): GarageMenuPageProvider {
+    private fun garageMenu(status: GarageStatus, fire: () -> Unit): GarageMenuPageProvider {
         val door = GarageAction("door", "Door", "https://ha.local/door")
+        val shown = MutableStateFlow(GaragePresentation(GarageReference(), door, status))
         return GarageMenuPageProvider(
             actions = MutableStateFlow(listOf(door)),
-            run = MutableStateFlow(run?.let { GarageRun(door, it) }),
-            fire = { fire() },
+            shown = shown,
+            present = {},
+            withdraw = {},
+            submit = { if (it === shown.value.reference) fire() },
             copy = englishClusterText
-        ).also { it.render(1) } // A press fires what was drawn, so it has to have been.
+        )
     }
 
     private fun incomingCall(): CallInfo = CallInfo(

@@ -335,7 +335,7 @@
     <string name="settings_voice_verbosity_standard_label">Normal</string>
     <string name="settings_voice_verbosity_standard_desc">Só o essencial (chamadas, mensagens, meteorologia)</string>
     <string name="settings_voice_verbosity_advanced_label">Detalhado</string>
-    <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã. É o modo predefinido</string>
+    <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã</string>
 
     <string name="settings_category_time">Servidor de hora (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronização do relógio da mota</string>

@@ -2,10 +2,9 @@ package com.opensab.app.ui.riding
 
 import app.cash.turbine.test
 import com.opensab.app.ui.MainDispatcherRule
-import com.opensab.app.ui.garage.garageTouch
 import com.opensab.app.ui.garage.GarageOutcome
+import com.opensab.app.ui.garage.garageTouch
 import com.opensab.app.ui.preview.PreviewMockData
-import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.garage.GarageReference
 import com.opensab.cluster.garage.GarageRoute
 import com.opensab.cluster.garage.garageGate
@@ -35,7 +34,6 @@ import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.PopUpPriority
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -48,7 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class RidingModeViewModelTest {
+class RidingMenuViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -58,7 +56,6 @@ class RidingModeViewModelTest {
     )
     private val mirror = ProjectionMirror()
     private val input = FakeInputDispatcher()
-    private var handovers = 0
     private lateinit var crash: CrashAlertController
 
     private val door = GarageAction("door", "Door", "https://ha.local/door")
@@ -69,24 +66,14 @@ class RidingModeViewModelTest {
         GarageTriggerResult.Success(200)
     })
 
-    /** What the motorcycle answers when it is asked for its screen, if it does. */
-    private var handoverAnswer: suspend () -> Result<Unit> = { Result.success(Unit) }
-
     private val viewModel by lazy {
         mainDispatcherRule.register(
-            RidingModeViewModel(
+            RidingMenuViewModel(
                 sabSessions = object : SabSessions {
                     override val state = session
                 },
                 projectionMirror = mirror,
                 inputDispatcher = input,
-                crashAlertController = crash,
-                handoverCoordinator = object : ClusterHandoverCoordinator {
-                    override suspend fun requestClusterHandover(): Result<Unit> {
-                        handovers++
-                        return handoverAnswer()
-                    }
-                },
                 garage = garageTouch(garage, actions, crash.state)
             )
         )
@@ -134,8 +121,8 @@ class RidingModeViewModelTest {
         input.enterMode(DashboardMode.SAB_MODE)
         val token = mount(open, content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
@@ -150,9 +137,9 @@ class RidingModeViewModelTest {
         val token = mount(open, content = items)
 
         input.events.test {
-            viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+            viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
             assertEquals(7L, (awaitItem() as HandlebarEvent.ButtonPressed).pressedAt)
-            viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 8L))
+            viewModel.sendIntent(RidingMenuUiIntent.Select(index = 2, renderToken = token, pressedAt = 8L))
             assertEquals(8L, (awaitItem() as HandlebarEvent.ItemSelected).pressedAt)
         }
     }
@@ -165,8 +152,8 @@ class RidingModeViewModelTest {
         val old = mount(open, content = items)
         mount(open, content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
@@ -180,8 +167,8 @@ class RidingModeViewModelTest {
         val old = mount(open, content = items)
         mirror.publishPage((mirror.state.value as MirrorState.Projecting).page, emptyList(), mount = "another")
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, old, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Select(index = 2, renderToken = old, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -193,10 +180,10 @@ class RidingModeViewModelTest {
         input.enterMode(DashboardMode.SAB_MODE)
         val token = mount(open.copy(enabled = false), content = items)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 3, renderToken = token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Select(index = 3, renderToken = token, pressedAt = 7L))
         mirror.publishPopUp(MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList()))
-        viewModel.sendIntent(RidingModeUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -209,7 +196,7 @@ class RidingModeViewModelTest {
         val token = mount(open)
         session.value = SabSessionState.Disconnected
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -222,7 +209,7 @@ class RidingModeViewModelTest {
         crash.startCountdown()
 
         for (purpose in listOf(MirrorPurpose.TriggerGarage(com.opensab.cluster.garage.GarageReference()), MirrorPurpose.CancelCrash)) {
-            viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose)), pressedAt = 7L))
+            viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, mount(open.copy(purpose = purpose)), pressedAt = 7L))
         }
         runCurrent()
 
@@ -238,7 +225,7 @@ class RidingModeViewModelTest {
         crash.startCountdown()
         val token = mirror.publishPage(CrashCountdownPageProvider(crash).mirror(), emptyList())
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -253,7 +240,7 @@ class RidingModeViewModelTest {
         mirror.clear()
         mount(open)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         runCurrent()
 
         assertNothingReachedTheMotorcycle()
@@ -265,7 +252,7 @@ class RidingModeViewModelTest {
         observe()
         val token = mount(open)
 
-        viewModel.sendIntent(RidingModeUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
+        viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         runCurrent()
 
         assertEquals(listOf(FunctionId.SELECT), input.injectedPresses)
@@ -277,81 +264,16 @@ class RidingModeViewModelTest {
         assertEquals(emptyList<Int>(), input.injectedSelections)
     }
 
-    @Test
-    fun `the close button leaves the motorcycle where it was`() = runTest {
-        observe()
-        mount(MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT))
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Close)
-
-            assertEquals(RidingModeUiEvent.Close, awaitItem())
-            assertEquals(emptyList<FunctionId>(), input.injectedPresses)
-        }
-    }
-
-    /** Back was meant for the dash that kept its screen, and a message has the screen since. */
-    @Test
-    fun `leaving does not wait for a handover and touches nothing that comes up meanwhile`() = runTest {
-        observe()
-        val answer = CompletableDeferred<Unit>()
-        handoverAnswer = { answer.await(); Result.success(Unit) }
-        mirror.publishClusterOwnsScreen()
-        viewModel.sendIntent(RidingModeUiIntent.RequestHandover)
-        runCurrent()
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Close)
-            assertEquals(RidingModeUiEvent.Close, awaitItem())
-
-            input.enterMode(DashboardMode.SAB_MODE)
-            mount(MirrorAction(MirrorActionToken.DISMISS_MESSAGE, FunctionId.BACK, MirrorSlot.LEFT))
-            answer.complete(Unit)
-            runCurrent()
-            expectNoEvents()
-        }
-        assertNothingReachedTheMotorcycle()
-    }
-
-    /** Whatever was on the screen when the rider left it, it was not the alert. */
-    @Test
-    fun `an alert the rider has not seen yet is not left behind`() = runTest {
-        observe()
-        crash.startCountdown()
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(RidingModeUiIntent.Close)
-            runCurrent()
-            expectNoEvents()
-        }
-        assertTrue(crash.state.value is CrashAlertState.Countdown)
-    }
-
-    @Test
-    fun `the screen is asked for only when the rider asks`() = runTest {
-        observe()
-        mirror.publishClusterOwnsScreen()
-        assertEquals(0, handovers)
-
-        viewModel.sendIntent(RidingModeUiIntent.RequestHandover)
-        runCurrent()
-
-        assertEquals(1, handovers)
-    }
-
     private fun doorPage(reference: GarageReference?) = mount(open.copy(purpose = MirrorPurpose.TriggerGarage(reference)))
 
-    /** Asking for the screen can take as long as the motorcycle wants, and a door must not open then. */
     @Test
-    fun `a door is held for the page that is up and does not wait for anything`() = runTest {
+    fun `a door is held for the page that is up`() = runTest {
         observe()
         garage.open(backgroundScope)
-        handoverAnswer = { CompletableDeferred<Result<Unit>>().await() }
-        viewModel.sendIntent(RidingModeUiIntent.RequestHandover)
         doorPage(garage.present(GarageRoute.MENU, door))
         runCurrent()
 
-        viewModel.sendIntent(RidingModeUiIntent.ConfirmGarage(requireNotNull(viewModel.uiState.value.garage.offer)))
+        viewModel.sendIntent(RidingMenuUiIntent.ConfirmGarage(requireNotNull(viewModel.uiState.value.garage.offer)))
         runCurrent()
 
         assertEquals(listOf(door), opened)
@@ -378,7 +300,7 @@ class RidingModeViewModelTest {
             runCurrent()
             val held = garage.shownOn(GarageRoute.MENU).value!!.view
             change()
-            viewModel.sendIntent(RidingModeUiIntent.ConfirmGarage(held))
+            viewModel.sendIntent(RidingMenuUiIntent.ConfirmGarage(held))
             runCurrent()
             assertTrue(opened.isEmpty())
         }

@@ -2,7 +2,6 @@ package com.opensab.domain.settings
 
 import com.opensab.domain.settings.RidingProfile.MOUNT
 import com.opensab.domain.settings.RidingProfile.POCKET
-import com.opensab.domain.settings.RidingSetting.AUTO_OPEN
 import com.opensab.domain.settings.RidingSetting.SCREEN_ON
 import com.opensab.domain.settings.RidingSetting.VOICE
 import kotlinx.serialization.json.Json
@@ -16,15 +15,15 @@ class RidingProfilePolicyTest {
     private val all = RidingSetting.entries
     private val fresh = AppSettings(permissionsIntroSeen = true)
 
-    private fun AppSettings.with(profile: RidingProfile?, offered: Collection<RidingSetting> = all) = RidingProfilePolicy.apply(this, profile, offered, shown = this)
-    private fun AppSettings.values() = Triple(autoOpenRiding, keepScreenOnWhileRiding, voiceVerbosity)
+    private fun AppSettings.with(profile: RidingProfile?) = RidingProfilePolicy.apply(this, profile, shown = this)
+    private fun AppSettings.values() = keepScreenOnWhileRiding to voiceVerbosity
 
     @Test
     fun eachProfileProposesItsOwnAndCanBeSwitched() {
         val mount = fresh.with(MOUNT)
-        assertEquals(Triple(true, true, VoiceVerbosity.STANDARD), mount.values())
+        assertEquals(true to VoiceVerbosity.STANDARD, mount.values())
         val pocket = mount.with(POCKET)
-        assertEquals(Triple(false, false, VoiceVerbosity.ADVANCED), pocket.values())
+        assertEquals(false to VoiceVerbosity.ADVANCED, pocket.values())
         assertEquals(POCKET, pocket.ridingProfile)
         assertEquals("again", mount, pocket.with(MOUNT))
     }
@@ -35,8 +34,8 @@ class RidingProfilePolicyTest {
         for (profile in RidingProfile.entries) {
             val after = own.with(profile)
             val rest = after.copy(
-                autoOpenRiding = own.autoOpenRiding, keepScreenOnWhileRiding = own.keepScreenOnWhileRiding, voiceVerbosity = own.voiceVerbosity,
-                ridingProfile = null, ridingProfileAsked = false, autoOpenOffered = false,
+                keepScreenOnWhileRiding = own.keepScreenOnWhileRiding, voiceVerbosity = own.voiceVerbosity,
+                ridingProfile = null, ridingProfileAsked = false,
             )
             assertEquals(own, rest)
         }
@@ -44,9 +43,9 @@ class RidingProfilePolicyTest {
 
     @Test
     fun whatIsShownIsWhatChanges() {
-        assertEquals(listOf(AUTO_OPEN, VOICE), RidingProfilePolicy.changes(fresh, MOUNT, all))
-        assertEquals(listOf(SCREEN_ON), RidingProfilePolicy.changes(fresh, POCKET, all))
-        assertEquals("nothing left to change", emptyList<RidingSetting>(), RidingProfilePolicy.changes(fresh.with(MOUNT), MOUNT, all))
+        assertEquals(listOf(VOICE), RidingProfilePolicy.changes(fresh, MOUNT))
+        assertEquals(listOf(SCREEN_ON), RidingProfilePolicy.changes(fresh, POCKET))
+        assertEquals("nothing left to change", emptyList<RidingSetting>(), RidingProfilePolicy.changes(fresh.with(MOUNT), MOUNT))
     }
 
     /** Settings saved by an earlier version say what the rider had set by hand, which used to shield it. */
@@ -56,18 +55,18 @@ class RidingProfilePolicyTest {
             """{"permissionsIntroSeen":true,"autoOpenRiding":false,"keepScreenOnWhileRiding":false,"voiceVerbosityChoice":"ADVANCED",
                 "manualRidingSettings":["autoOpenRiding","keepScreenOnWhileRiding","voiceVerbosityChoice"]}""",
         )
-        assertEquals("and it is shown", all, RidingProfilePolicy.changes(saved, MOUNT, all))
+        assertEquals("and it is shown", all, RidingProfilePolicy.changes(saved, MOUNT))
         val mount = saved.with(MOUNT)
-        assertEquals(Triple(true, true, VoiceVerbosity.STANDARD), mount.values())
-        assertEquals(Triple(false, false, VoiceVerbosity.ADVANCED), mount.with(POCKET).values())
+        assertEquals(true to VoiceVerbosity.STANDARD, mount.values())
+        assertEquals(false to VoiceVerbosity.ADVANCED, mount.with(POCKET).values())
     }
 
     @Test
     fun onlyWhatWasShownChangesAndOnlyFromTheValueShown() {
-        fun AppSettings.accept(profile: RidingProfile, shown: AppSettings) = RidingProfilePolicy.apply(this, profile, all, shown)
+        fun AppSettings.accept(profile: RidingProfile, shown: AppSettings) = RidingProfilePolicy.apply(this, profile, shown)
 
         val mount = fresh.with(MOUNT)
-        val off = mount.copy(autoOpenRiding = false)
+        val off = mount.copy(keepScreenOnWhileRiding = false)
         assertEquals("nothing was shown to change", off, off.accept(MOUNT, shown = mount))
 
         val moved = mount.copy(keepScreenOnWhileRiding = false, voiceVerbosity = VoiceVerbosity.ADVANCED)
@@ -75,70 +74,49 @@ class RidingProfilePolicyTest {
         assertEquals("already as the rider wants them", mount, after)
 
         val pocket = mount.copy(voiceVerbosity = VoiceVerbosity.NONE).accept(POCKET, shown = mount)
-        assertEquals("silenced since", Triple(false, false, VoiceVerbosity.NONE), pocket.values())
+        assertEquals("silenced since", false to VoiceVerbosity.NONE, pocket.values())
         assertEquals("speaking since", VoiceVerbosity.STANDARD, mount.accept(POCKET, shown = mount.copy(voiceVerbosity = VoiceVerbosity.NONE)).voiceVerbosity)
     }
 
     @Test
     fun aSilencedVoiceIsNeverTurnedOn() {
-        assertFalse("nothing to say", RidingProfilePolicy.keepsSilence(fresh, POCKET, all))
+        assertFalse("nothing to say", RidingProfilePolicy.keepsSilence(fresh, POCKET))
         val silent = fresh.copy(voiceVerbosity = VoiceVerbosity.NONE)
         for (profile in RidingProfile.entries) {
             assertEquals(VoiceVerbosity.NONE, silent.with(profile).voiceVerbosity)
-            assertFalse(VOICE in RidingProfilePolicy.changes(silent, profile, all))
-            assertTrue("and it is said", RidingProfilePolicy.keepsSilence(silent, profile, all))
+            assertFalse(VOICE in RidingProfilePolicy.changes(silent, profile))
+            assertTrue("and it is said", RidingProfilePolicy.keepsSilence(silent, profile))
         }
-    }
-
-    /** What the rider was not shown, they did not accept. */
-    @Test
-    fun aSettingThatIsNotOfferedIsNotChanged() {
-        val offered = all - AUTO_OPEN
-        assertEquals(listOf(VOICE), RidingProfilePolicy.changes(fresh, MOUNT, offered))
-        assertFalse(fresh.with(MOUNT, offered).autoOpenRiding)
-        assertEquals("until it is", listOf(AUTO_OPEN), RidingProfilePolicy.changes(fresh.with(MOUNT, offered), MOUNT, all))
     }
 
     @Test
     fun choosingNoneChangesNoValue() {
         val mount = fresh.with(MOUNT)
         assertEquals(mount.copy(ridingProfile = null), mount.with(null))
-        assertEquals(emptyList<RidingSetting>(), RidingProfilePolicy.changes(mount, null, all))
+        assertEquals(emptyList<RidingSetting>(), RidingProfilePolicy.changes(mount, null))
     }
 
     @Test
     fun theQuestionIsAskedOnceAndAfterTheIntroduction() {
-        assertFalse(RidingProfilePolicy.asks(AppSettings(), all))
-        assertTrue(RidingProfilePolicy.asks(fresh, all))
-        assertFalse("answered", RidingProfilePolicy.asks(fresh.with(POCKET), all))
-        assertFalse("skipped", RidingProfilePolicy.asks(fresh.with(null), all))
-        assertFalse("brought by a backup", RidingProfilePolicy.asks(fresh.copy(ridingProfile = MOUNT, autoOpenOffered = true), all))
+        assertFalse(RidingProfilePolicy.asks(AppSettings()))
+        assertTrue(RidingProfilePolicy.asks(fresh))
+        assertFalse("answered", RidingProfilePolicy.asks(fresh.with(POCKET)))
+        assertFalse("skipped", RidingProfilePolicy.asks(fresh.with(null)))
+        assertFalse("brought by a backup", RidingProfilePolicy.asks(fresh.copy(ridingProfile = MOUNT)))
     }
 
+    /** An earlier version could open a screen by itself. What it saved about that is read and says nothing. */
     @Test
-    fun whoAcceptedAProfileWithoutSeeingTheAutomaticOpeningIsOfferedItOnce() {
-        val unseen = all - AUTO_OPEN
-        val accepted = fresh.with(MOUNT, unseen)
-        assertFalse("not yet", RidingProfilePolicy.asks(accepted, unseen))
-        assertTrue(RidingProfilePolicy.asks(accepted, all))
-        assertFalse("taken", RidingProfilePolicy.asks(accepted.with(MOUNT), all))
-
-        val declined = RidingProfilePolicy.skip(accepted, all)
-        assertFalse(RidingProfilePolicy.asks(declined, all))
-        assertEquals("and the profile stays", accepted.copy(autoOpenOffered = true), declined)
-    }
-
-    @Test
-    fun itIsNotOfferedToWhoHasNothingToGainFromIt() {
-        val unseen = all - AUTO_OPEN
-        assertFalse("in a pocket", RidingProfilePolicy.asks(fresh.with(POCKET, unseen), all))
-        assertFalse("no profile", RidingProfilePolicy.asks(RidingProfilePolicy.skip(fresh, unseen), all))
-        val own = fresh.with(MOUNT, unseen).copy(autoOpenOffered = true)
-        assertFalse("already decided", RidingProfilePolicy.asks(own, all))
+    fun whatWasSavedAboutOpeningByItselfIsIgnored() {
+        val before = Json { ignoreUnknownKeys = true }.decodeFromString<AppSettings>(
+            """{"permissionsIntroSeen":true,"ridingProfile":"MOUNT","autoOpenRiding":true,"autoOpenOffered":false,"voiceVerbosityChoice":"STANDARD"}""",
+        )
+        assertEquals(fresh.copy(ridingProfile = MOUNT, voiceVerbosity = VoiceVerbosity.STANDARD), before)
+        assertFalse("nor is there anything to ask again", RidingProfilePolicy.asks(before))
     }
 
     @Test
     fun skippingTheQuestionChangesNoValue() {
-        assertEquals(fresh.copy(ridingProfileAsked = true, autoOpenOffered = true), RidingProfilePolicy.skip(fresh, all))
+        assertEquals(fresh.copy(ridingProfileAsked = true), RidingProfilePolicy.skip(fresh))
     }
 }

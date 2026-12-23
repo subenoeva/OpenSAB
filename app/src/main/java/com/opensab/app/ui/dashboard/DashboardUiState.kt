@@ -41,11 +41,9 @@ sealed interface DashboardUiIntent {
     /** Sent on ON_RESUME. */
     data object RefreshPermissions : DashboardUiIntent
     data object OpenPermissions : DashboardUiIntent
-    data object OpenRidingMode : DashboardUiIntent
 }
 
 sealed interface DashboardUiEvent {
     data object NavigateToPermissions : DashboardUiEvent
-    data object NavigateToRidingMode : DashboardUiEvent
     data class ShowToast(@StringRes val messageResId: Int) : DashboardUiEvent
 }

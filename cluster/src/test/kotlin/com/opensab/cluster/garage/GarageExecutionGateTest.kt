@@ -10,8 +10,10 @@ import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.InMemoryGarageSecretStore
 import com.opensab.logging.Log
 import com.opensab.logging.LogSink
+import com.opensab.sab.session.CloseReason
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionOrigin
+import com.opensab.sab.session.closeForTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -19,6 +21,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -251,6 +254,28 @@ class GarageExecutionGateTest {
         assertNull(gate.statusOn(GarageRoute.PROMPT))
     }
 
+    /** Checking what is saved takes time, and the reference can run out in the middle of it. */
+    @Test
+    fun `a reference that expires while it is being checked is not sent and goes away`() = runTest {
+        for (route in GarageRoute.entries) {
+            now = 0L
+            val checked = CompletableDeferred<Boolean>()
+            val gate = gate(valid = { checked.await() })
+            gate.onSessionStarted(newSession())
+            val reference = requireNotNull(gate.present(route, door, lifetimeMillis = 100L))
+            assertEquals(GarageAdmission.ACCEPTED, gate.submit(reference))
+            runCurrent()
+
+            now = 101L
+            checked.complete(true)
+            runCurrent()
+
+            assertTrue("$route", sent.isEmpty())
+            assertNull("$route", gate.statusOn(route))
+            assertEquals(GarageAdmission.EXPIRED, gate.submit(reference))
+        }
+    }
+
     // --- What is saved -------------------------------------------------------------------------
 
     @Test
@@ -358,6 +383,27 @@ class GarageExecutionGateTest {
         assertEquals(GarageAdmission.ACCEPTED, gate.submit(next))
         runCurrent()
         assertEquals(listOf(door, street), sent.map { it.first })
+    }
+
+    /** Closing waits for what runs in the session, and this can take as long as the network does. */
+    @Test
+    fun `closing the session does not wait for a request that is still out`() = runTest {
+        val pending = CompletableDeferred<GarageTriggerResult>()
+        answer = { withContext(NonCancellable) { pending.await() } }
+        val session = newSession()
+        val gate = gate()
+        gate.onSessionStarted(session)
+        session.onClose("gate") { gate.onSessionClosing(session) }
+        gate.submit(gate.offer(door))
+        runCurrent()
+
+        val before = currentTime
+        session.closeForTest(CloseReason.DISCONNECT)
+
+        assertEquals(before, currentTime)
+        gate.onSessionStarted(newSession())
+        assertEquals("but the request keeps its place", GarageAdmission.BUSY, gate.submit(gate.offer(door)))
+        pending.complete(GarageTriggerResult.Success(200))
     }
 
     // --- How it went ---------------------------------------------------------------------------

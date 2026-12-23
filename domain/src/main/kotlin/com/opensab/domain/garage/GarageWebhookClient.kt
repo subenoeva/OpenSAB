@@ -41,7 +41,13 @@ sealed interface GarageTriggerResult {
     data class Failure(val reason: GarageFailureReason, val httpCode: Int? = null) : GarageTriggerResult
 }
 
-/** Executes a rider-configured HTTP webhook. Pure contract; platform client lives in `:app`. */
+/**
+ * Executes a rider-configured HTTP webhook. Pure contract; platform client lives in `:app`.
+ *
+ * [trigger] ends when its request has really ended, and not before, also when it is cancelled: it
+ * asks the request to stop, waits until it has, and only then throws. Whoever sends one request at a
+ * time counts on that to know there is none left. It must end in a bounded time by itself.
+ */
 fun interface GarageWebhookClient {
     suspend fun trigger(action: GarageAction, bearerToken: String?): GarageTriggerResult
 }

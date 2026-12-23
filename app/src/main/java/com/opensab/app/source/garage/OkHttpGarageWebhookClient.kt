@@ -6,9 +6,12 @@ import com.opensab.domain.garage.GarageHttpMethod
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.garage.GarageWebhookClient
 import com.opensab.logging.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
@@ -31,7 +34,6 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLException
-import kotlin.coroutines.resume
 
 /**
  * [GarageWebhookClient] backed by OkHttp.
@@ -45,8 +47,8 @@ import kotlin.coroutines.resume
  * Without [LocalNetworkAccess] a local destination is refused before anything is sent; Android would
  * otherwise let it run into a timeout.
  * Attaches optional `Authorization: Bearer <token>` headers without ever logging the token,
- * cancels the in-flight HTTP call if the caller coroutine is cancelled, and enforces bounded
- * timeouts so a stalled LAN endpoint never hangs the session scope.
+ * cancels the in-flight HTTP call if the caller coroutine is cancelled and waits for it to end, and
+ * enforces bounded timeouts so a stalled LAN endpoint never holds the next request up for long.
  */
 class OkHttpGarageWebhookClient(
     client: OkHttpClient = defaultClient(),
@@ -127,36 +129,42 @@ class OkHttpGarageWebhookClient(
 
             val requestClient = if (parsedUrl.scheme == "http") cleartextClient else client
             val call = requestClient.newCall(builder.build())
-            suspendCancellableCoroutine<GarageTriggerResult> { cont ->
-                cont.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onResponse(call: Call, response: Response) {
-                        val result = response.use { res ->
-                            val code = res.code
-                            if (res.isSuccessful) {
-                                Log.i("Triggered garage action id=%s -> HTTP %d", action.id, code)
-                                GarageTriggerResult.Success(code)
-                            } else {
-                                Log.w("Garage action id=%s returned HTTP %d", action.id, code)
-                                GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, httpCode = code)
-                            }
+            val ended = CompletableDeferred<GarageTriggerResult>()
+            ensureActive()
+            call.enqueue(object : Callback {
+                override fun onResponse(call: Call, response: Response) {
+                    val result = response.use { res ->
+                        val code = res.code
+                        if (res.isSuccessful) {
+                            Log.i("Triggered garage action id=%s -> HTTP %d", action.id, code)
+                            GarageTriggerResult.Success(code)
+                        } else {
+                            Log.w("Garage action id=%s returned HTTP %d", action.id, code)
+                            GarageTriggerResult.Failure(GarageFailureReason.HTTP_STATUS, httpCode = code)
                         }
-                        if (cont.isActive) cont.resume(result)
                     }
+                    ended.complete(result)
+                }
 
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (!cont.isActive || call.isCanceled()) return
-                        val marker = call.request().tag(SentMarker::class.java)
-                        val code = marker?.answeredCode
-                        val reason = when {
-                            code != null -> GarageFailureReason.HTTP_STATUS
-                            marker?.sent?.get() == true -> GarageFailureReason.ANSWER_LOST
-                            else -> reasonFor(e)
-                        }
-                        Log.w("Garage action id=%s failed: %s (HTTP %s)", action.id, reason, code ?: "-")
-                        cont.resume(GarageTriggerResult.Failure(reason, code))
+                override fun onFailure(call: Call, e: IOException) {
+                    val marker = call.request().tag(SentMarker::class.java)
+                    val code = marker?.answeredCode
+                    val reason = when {
+                        code != null -> GarageFailureReason.HTTP_STATUS
+                        marker?.sent?.get() == true -> GarageFailureReason.ANSWER_LOST
+                        else -> reasonFor(e)
                     }
-                })
+                    Log.w("Garage action id=%s failed: %s (HTTP %s)", action.id, reason, code ?: "-")
+                    ended.complete(GarageTriggerResult.Failure(reason, code))
+                }
+            })
+            try {
+                ended.await()
+            } catch (e: CancellationException) {
+                // OkHttp only marks the call here; the thread that runs it stops some time later.
+                call.cancel()
+                withContext(NonCancellable) { ended.await() }
+                throw e
             }
         }
 
@@ -249,6 +257,7 @@ class OkHttpGarageWebhookClient(
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()

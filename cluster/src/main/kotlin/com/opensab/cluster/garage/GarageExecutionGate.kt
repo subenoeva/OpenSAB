@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /** Where an action is offered. The hold-down shortcut opens the garage page, so it is [MENU] too. */
@@ -131,6 +132,7 @@ class GarageExecutionGate(
     }
 
     fun submit(reference: GarageReference): GarageAdmission {
+        val session: Job
         val job = synchronized(lock) {
             val scope = activeScope() ?: return GarageAdmission.NO_SESSION
             if (reference.hasExpired()) {
@@ -142,11 +144,22 @@ class GarageExecutionGate(
             val offered = here.value?.takeIf { it.status == GarageStatus.READY && inFlight == null }
                 ?: return GarageAdmission.BUSY
             here.value = offered.copy(status = GarageStatus.SENDING)
-            scope.launch(start = CoroutineStart.LAZY) { run(route, offered) }
-                .also { inFlight = InFlight(reference, it) }
+            // Not a child of the session, which waits for its children to close: a client that is slow to
+            // let go keeps its place here and holds up nobody else.
+            CoroutineScope(scope.coroutineContext + Job()).launch(start = CoroutineStart.LAZY) { run(route, offered) }
+                .also {
+                    inFlight = InFlight(reference, it)
+                    session = scope.coroutineContext.job
+                }
         }
-        // Also when it is cancelled before it starts, or by a scope that dies without telling.
+        // For a session that dies without telling: [close] is what normally cancels it.
+        val withSession = session.invokeOnCompletion {
+            synchronized(lock) { clear(reference) }
+            job.cancel()
+        }
+        // Also when it is cancelled before it starts.
         job.invokeOnCompletion {
+            withSession.dispose()
             synchronized(lock) {
                 release(reference)
                 clear(reference)
@@ -157,7 +170,8 @@ class GarageExecutionGate(
     }
 
     private suspend fun run(route: GarageRoute, offered: GaragePresentation) {
-        val status = send(route, offered.action)
+        // Expired while it was being checked: it goes away as if nobody had answered it.
+        val status = send(route, offered) ?: return
         // A prompt for something that is no longer so just goes away. On the page the rider asked for it.
         if (status == GarageStatus.INVALID && route == GarageRoute.PROMPT) return
         val stillShown = synchronized(lock) {
@@ -169,7 +183,8 @@ class GarageExecutionGate(
         delay(resultDisplayMillis)
     }
 
-    private suspend fun send(route: GarageRoute, action: GarageAction): GarageStatus {
+    private suspend fun send(route: GarageRoute, offered: GaragePresentation): GarageStatus? {
+        val action = offered.action
         var asked = false
         return try {
             if (!isStillValid(route, action)) return changed(action)
@@ -177,6 +192,10 @@ class GarageExecutionGate(
             // Asked last, with nothing between the answer and the request. It may suspend, and a session
             // that closes meanwhile cancels it there, so the request is never made.
             if (!isStillValid(route, action)) return changed(action)
+            if (offered.reference.hasExpired()) {
+                Log.i("Garage action id=%s expired before it was sent", action.id)
+                return null
+            }
             asked = true
             when (val result = webhookClient.trigger(action, token)) {
                 is GarageTriggerResult.Success -> GarageStatus.DONE

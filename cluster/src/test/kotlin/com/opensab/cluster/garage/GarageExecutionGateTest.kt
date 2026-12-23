@@ -18,7 +18,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -404,6 +408,36 @@ class GarageExecutionGateTest {
         gate.onSessionStarted(newSession())
         assertEquals("but the request keeps its place", GarageAdmission.BUSY, gate.submit(gate.offer(door)))
         pending.complete(GarageTriggerResult.Success(200))
+    }
+
+    /** A session cancelled from above is not over until its children are, and nobody has closed the gate. */
+    @Test
+    fun `a cancelled session that is still waiting for a child sends nothing`() = runTest {
+        for (route in GarageRoute.entries) {
+            val session = newSession()
+            val child = CompletableDeferred<Unit>()
+            session.scope.launch {
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { child.await() }
+                }
+            }
+            val checked = CompletableDeferred<Boolean>()
+            val gate = gate(valid = { checked.await() })
+            gate.onSessionStarted(session)
+            gate.submit(gate.offer(door, route))
+            runCurrent()
+
+            session.scope.cancel()
+            assertFalse(session.scope.isActive)
+            checked.complete(true)
+            runCurrent()
+
+            assertTrue("$route", sent.isEmpty())
+            assertNull("$route", gate.statusOn(route))
+            child.complete(Unit)
+        }
     }
 
     // --- How it went ---------------------------------------------------------------------------

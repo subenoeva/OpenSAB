@@ -146,7 +146,7 @@ class GarageExecutionGate(
             here.value = offered.copy(status = GarageStatus.SENDING)
             // Not a child of the session, which waits for its children to close: a client that is slow to
             // let go keeps its place here and holds up nobody else.
-            CoroutineScope(scope.coroutineContext + Job()).launch(start = CoroutineStart.LAZY) { run(route, offered) }
+            CoroutineScope(scope.coroutineContext + Job()).launch(start = CoroutineStart.LAZY) { run(route, offered, scope) }
                 .also {
                     inFlight = InFlight(reference, it)
                     session = scope.coroutineContext.job
@@ -169,9 +169,9 @@ class GarageExecutionGate(
         return GarageAdmission.ACCEPTED
     }
 
-    private suspend fun run(route: GarageRoute, offered: GaragePresentation) {
-        // Expired while it was being checked: it goes away as if nobody had answered it.
-        val status = send(route, offered) ?: return
+    private suspend fun run(route: GarageRoute, offered: GaragePresentation, session: CoroutineScope) {
+        // It expired or its session ended while it was being checked: it goes away as if nobody had answered it.
+        val status = send(route, offered, session) ?: return
         // A prompt for something that is no longer so just goes away. On the page the rider asked for it.
         if (status == GarageStatus.INVALID && route == GarageRoute.PROMPT) return
         val stillShown = synchronized(lock) {
@@ -183,7 +183,7 @@ class GarageExecutionGate(
         delay(resultDisplayMillis)
     }
 
-    private suspend fun send(route: GarageRoute, offered: GaragePresentation): GarageStatus? {
+    private suspend fun send(route: GarageRoute, offered: GaragePresentation, session: CoroutineScope): GarageStatus? {
         val action = offered.action
         var asked = false
         return try {
@@ -196,6 +196,8 @@ class GarageExecutionGate(
                 Log.i("Garage action id=%s expired before it was sent", action.id)
                 return null
             }
+            // Cancelled but waiting for a child, it has not told anyone yet.
+            if (!session.isActive) return null
             asked = true
             when (val result = webhookClient.trigger(action, token)) {
                 is GarageTriggerResult.Success -> GarageStatus.DONE

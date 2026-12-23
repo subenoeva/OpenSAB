@@ -46,7 +46,8 @@ sealed interface GarageTriggerResult {
  *
  * [trigger] ends when its request has really ended, and not before, also when it is cancelled: it
  * asks the request to stop, waits until it has, and only then throws. Whoever sends one request at a
- * time counts on that to know there is none left. It must end in a bounded time by itself.
+ * time counts on that to know there is none left. Its connection and its answer must have a time limit.
+ * A name lookup may not have one, as it is up to the system: until it returns, [trigger] does not end.
  */
 fun interface GarageWebhookClient {
     suspend fun trigger(action: GarageAction, bearerToken: String?): GarageTriggerResult

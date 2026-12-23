@@ -335,7 +335,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Nur das Wichtigste (Anrufe, Nachrichten, Wetter)</string>
     <string name="settings_voice_verbosity_advanced_label">Ausführlich</string>
-    <string name="settings_voice_verbosity_advanced_desc">Das Wichtigste und was jede Taste auf der jeweiligen Seite macht. Das ist die Voreinstellung</string>
+    <string name="settings_voice_verbosity_advanced_desc">Das Wichtigste und was jede Taste auf der jeweiligen Seite macht</string>
 
     <string name="settings_category_time">Zeitserver (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Uhr des Motorrads synchronisieren</string>

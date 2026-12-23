@@ -12,7 +12,7 @@ enum class VoiceVerbosity {
 
     /**
      * Essential information and then what the buttons do on this page
-     * (e.g. "Press right to reply, or left to close it."). The default.
+     * (e.g. "Press right to reply, or left to close it."). What a new installation starts with.
      */
     ADVANCED
 }

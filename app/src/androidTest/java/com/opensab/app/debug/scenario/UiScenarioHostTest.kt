@@ -139,11 +139,11 @@ class UiScenarioHostTest {
             waitFor(text(R.string.mirror_state_request_handover))
 
             activity.recreate()
-            composeTestRule.onNodeWithText(text(R.string.dashboard_open_permissions)).assertExists()
+            composeTestRule.onNodeWithText(text(R.string.dashboard_notification_access_missing)).assertExists()
             composeTestRule.onNodeWithText(text(R.string.mirror_state_request_handover)).performClick()
             waitFor(text(R.string.mirror_state_handover_pending))
             perform(MotoJourney.Step.CONFIRM)
-            waitFor(text(R.string.dashboard_delivery_confirmed))
+            waitFor("Highway to Hell")
 
             composeTestRule.onNodeWithContentDescription(text(R.string.dashboard_options)).performClick()
             composeTestRule.onNodeWithText(text(R.string.dashboard_disconnect_button)).performClick()

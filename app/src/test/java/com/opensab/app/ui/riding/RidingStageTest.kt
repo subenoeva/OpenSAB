@@ -116,8 +116,8 @@ class RidingStageTest {
     }
 
     @Test
-    fun `back at the root of the carousel closes the screen`() {
-        assertEquals(RidingBack.Close, RidingStage.Live(live(open, menu, trail = listOf("RootMenu"))).back())
+    fun `back at the root of the carousel is the app's`() {
+        assertEquals(RidingBack.Leave, RidingStage.Live(live(open, menu, trail = listOf("RootMenu"))).back())
     }
 
     /** On the music page BACK is play/pause, which is not a way out. */
@@ -168,9 +168,9 @@ class RidingStageTest {
 
     @Test
     fun `back never traps the rider`() {
-        assertEquals(RidingBack.Close, RidingStage.Live(live()).back())
-        assertEquals(RidingBack.Close, RidingStage.Disconnected.back())
-        assertEquals(RidingBack.Close, RidingStage.WaitingForDash.back())
+        assertEquals(RidingBack.Leave, RidingStage.Live(live()).back())
+        assertEquals(RidingBack.Leave, RidingStage.Disconnected.back())
+        assertEquals(RidingBack.Leave, RidingStage.WaitingForDash.back())
     }
 
     // --- Touching an entry of a list ---

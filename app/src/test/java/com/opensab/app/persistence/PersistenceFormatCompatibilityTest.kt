@@ -20,6 +20,7 @@ import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.vehicle.KnownVehicle
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,7 +40,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * Pins the on-disk preferences format written by the four DataStore adapters.
@@ -197,9 +197,7 @@ class PersistenceFormatCompatibilityTest {
             "rootMenuHidden",
             "restoredBy",
             "ridingProfile",
-            "autoOpenRiding",
             "ridingProfileAsked",
-            "autoOpenOffered",
             "sessionLogLimitMb",
             "sessionJournalEnabled",
             "muteAction",

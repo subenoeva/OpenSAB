@@ -12,7 +12,7 @@
 
 <p><b>En el móvil</b></p>
 <ul>
-<li><b>Modo conducción:</b> el menú del cuadro, también en el teléfono y con botones grandes.</li>
+<li><b>El menú, también en el móvil:</b> al conectar la moto, la pestaña Moto es el menú del cuadro, con botones grandes.</li>
 <li><b>Diario de rutas:</b> graba cada salida en local con desnivel, curvas, inclinación, mapas de calles/satélite, zonas privadas y exportación GPX/GeoJSON/CSV.</li>
 <li><b>IA local opcional:</b> resume mensajes largos, sugiere respuestas rápidas contextuales y redacta crónicas de ruta sin conexión en móviles ARM64 compatibles.</li>
 <li><b>Detección de caídas (eCall):</b> vigilancia opcional por acelerómetro con cuenta atrás cancelable y SMS de emergencia.</li>

@@ -31,10 +31,10 @@ class AppNavigator internal constructor(
 ) {
     val tabs: TabsState get() = SessionNavigationPolicy.settle(kept.value, connected.value)
 
-    /** While true nothing opens by itself: no notice, no sheet, no screen a notification asked for. */
-    val isBusy: Boolean get() = sosShown.value || isRiding
+    /** While true nothing comes up by itself. */
+    val isBusy: Boolean get() = sosShown.value || isMenuInFront
 
-    val isRiding: Boolean get() = SessionNavigationPolicy.isRiding(tabs)
+    val isMenuInFront: Boolean get() = SessionNavigationPolicy.isMenuInFront(tabs)
 
     /** What a notification asked for and can be shown now. */
     val due: OutsideRequest? get() = SessionNavigationPolicy.due(tabs, sosShown.value)
@@ -49,17 +49,8 @@ class AppNavigator internal constructor(
         if (next == null) exit() else kept.value = next
     }
 
-    fun openRiding() {
-        kept.value = SessionNavigationPolicy.openRiding(tabs)
-    }
-
     fun openLastRide(rideId: String) {
         kept.value = SessionNavigationPolicy.openLastRide(tabs, rideId)
-    }
-
-    /** Riding mode without the rider asking for it, which gives way to anything else. */
-    fun openRidingByItself() {
-        if (SessionNavigationPolicy.hasRoomForRiding(tabs, sosShown.value)) openRiding()
     }
 
     /** Keeps [request] until it is [due]. Only the last one counts. */

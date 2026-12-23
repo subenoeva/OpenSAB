@@ -9,10 +9,10 @@ import com.opensab.cluster.text.TextBudget
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WmoCaption
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * What the compiler cannot see about the string tables: the exhaustive `when`s only check
@@ -47,7 +47,7 @@ class StringResourcesTest {
     fun everyRideLogLabelIsTranslated() = assertParity("rides_", floor = 20)
 
     @Test
-    fun everyRidingModeLabelIsTranslated() = assertParity("riding_", floor = 15)
+    fun everyRidingMenuLabelIsTranslated() = assertParity("riding_", floor = 15)
 
     @Test
     fun everyBackupLabelIsTranslated() = assertParity("backup_", floor = 40)

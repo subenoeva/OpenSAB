@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -80,6 +81,7 @@ internal fun SafeHoldButton(
     drawing: Long = 0L,
     about: Any? = null,
     showIcon: Boolean = true,
+    stacked: Boolean = false,
     holdMillis: Long = HOLD_MILLIS,
     interrupted: () -> Boolean = { false },
     clock: () -> Long = SystemClock::elapsedRealtime
@@ -148,6 +150,17 @@ internal fun SafeHoldButton(
                 }
             }
     ) {
+        val words = @Composable { modifier: Modifier ->
+            Text(
+                text = if (asked) confirmLabel else label,
+                style = if (showIcon && !stacked) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = modifier
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -156,16 +169,15 @@ internal fun SafeHoldButton(
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (showIcon) Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp))
-            Text(
-                text = if (asked) confirmLabel else label,
-                style = if (showIcon) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
+            if (showIcon && stacked) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
+                    words(Modifier)
+                }
+            } else {
+                if (showIcon) Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp))
+                words(Modifier.weight(1f, fill = false))
+            }
         }
     }
 }

@@ -57,7 +57,6 @@ internal val Immediately: ContentTransform get() = EnterTransition.None together
 internal fun ScreenMotion.transform(tabShift: Int, within: ContentTransform): ContentTransform = when (this) {
     ScreenMotion.None -> Immediately
     ScreenMotion.Within -> within
-    ScreenMotion.Fade -> fadeIn(tween(160)) togetherWith fadeOut(tween(120))
     is ScreenMotion.Tab ->
         (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { sign * tabShift } + fadeIn(tween(180))) togetherWith
             (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -sign * tabShift } + fadeOut(tween(140)))

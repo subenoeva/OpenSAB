@@ -1,13 +1,5 @@
 package com.opensab.app.ui.navigation
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -35,9 +27,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,6 +51,7 @@ fun TabScaffold(
     onSelect: (TopLevelTab) -> Unit,
     modifier: Modifier = Modifier,
     immersive: Boolean = false,
+    darkBar: Boolean = isSystemInDarkTheme(),
     content: @Composable (Modifier) -> Unit,
 ) {
     if (!tabs.barVisible) {
@@ -70,17 +63,7 @@ fun TabScaffold(
     if (landscape) {
         Row(modifier) {
             if (!immersive) {
-                NavigationRail(modifier = Modifier.fillMaxHeight()) {
-                    Spacer(Modifier.height(8.dp))
-                    for (tab in TopLevelTab.entries) {
-                        NavigationRailItem(
-                            selected = tab == tabs.active,
-                            onClick = { onSelect(tab) },
-                            icon = { TabIcon(tab, badges) },
-                            label = { Text(stringResource(tab.label)) },
-                        )
-                    }
-                }
+                OpenSABTheme(darkTheme = darkBar) { Rail(tabs, badges, onSelect) }
             }
             content(
                 Modifier.weight(1f).fillMaxHeight()
@@ -93,17 +76,37 @@ fun TabScaffold(
             content(Modifier.weight(1f).fillMaxWidth().then(if (immersive) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)))
             // Drop immediately in immersive mode so MapView and RideSheet enter at their final height on frame 0.
             if (!immersive) {
-                NavigationBar {
-                    for (tab in TopLevelTab.entries) {
-                        NavigationBarItem(
-                            selected = tab == tabs.active,
-                            onClick = { onSelect(tab) },
-                            icon = { TabIcon(tab, badges) },
-                            label = { Text(stringResource(tab.label)) },
-                        )
-                    }
-                }
+                OpenSABTheme(darkTheme = darkBar) { Bar(tabs, badges, onSelect) }
             }
+        }
+    }
+}
+
+@Composable
+private fun Rail(tabs: TabsState, badges: TabBadges, onSelect: (TopLevelTab) -> Unit) {
+    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+        Spacer(Modifier.height(8.dp))
+        for (tab in TopLevelTab.entries) {
+            NavigationRailItem(
+                selected = tab == tabs.active,
+                onClick = { onSelect(tab) },
+                icon = { TabIcon(tab, badges) },
+                label = { Text(stringResource(tab.label)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Bar(tabs: TabsState, badges: TabBadges, onSelect: (TopLevelTab) -> Unit) {
+    NavigationBar {
+        for (tab in TopLevelTab.entries) {
+            NavigationBarItem(
+                selected = tab == tabs.active,
+                onClick = { onSelect(tab) },
+                icon = { TabIcon(tab, badges) },
+                label = { Text(stringResource(tab.label)) },
+            )
         }
     }
 }

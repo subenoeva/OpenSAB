@@ -92,6 +92,20 @@ enum class ClusterToken(val budget: TextBudget) {
 
     /** Sent, but no answer came back: the door may have moved, so it must not read as a failure. */
     GARAGE_UNCERTAIN(TextBudget.LINE),
+    GARAGE_OPEN(TextBudget.LINE),
+
+    // ── Crash alert ─────────────────────────────────────────────────────────
+    /** The header of the countdown. How it ended goes under "SOS", which says what was sent or not. */
+    CRASH_TITLE(TextBudget.LINE),
+    CRASH_CANCEL(TextBudget.LINE),
+    CRASH_SENDING(TextBudget.LINE),
+    CRASH_SENT(TextBudget.LINE),
+    CRASH_FAILED(TextBudget.LINE),
+    CRASH_RETRYING(TextBudget.LINE),
+
+    /** The phone could not tell whether the SMS went out, so it must not read as sent. */
+    CRASH_UNCONFIRMED(TextBudget.LINE),
+    CRASH_TEST(TextBudget.LINE),
 
     // ── Navigation voice search ─────────────────────────────────────────────
     NAV_MENU_VOICE_SEARCH(TextBudget.LINE),

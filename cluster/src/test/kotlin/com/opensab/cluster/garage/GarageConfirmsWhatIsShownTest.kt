@@ -4,6 +4,9 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.ReadyClusterText
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -136,11 +139,58 @@ class GarageConfirmsWhatIsShownTest {
         assertEquals(listOf("b"), rig.sent)
     }
 
+    @Test
+    fun aChangeOfLanguageDoesNotEatTheFirstPress() = runTest {
+        val rig = rigShowingA()
+        rig.openInRiderLanguage = "¿Abrir?"
+        rig.words.refresh()
+        runCurrent()
+        assertEquals("¿Abrir?", (rig.recording.frames.last() as ProjectionFrame.LiveScreen).contentTextLine2)
+
+        rig.input.press(FunctionId.SELECT)
+        runCurrent()
+
+        assertEquals(listOf("a"), rig.sent)
+    }
+
+    @Test
+    fun aLanguageNotDrawnYetDoesNotEatThePressEither() = runTest {
+        val rig = rigShowingA()
+
+        rig.openInRiderLanguage = "¿Abrir?"
+        rig.input.press(FunctionId.SELECT)
+        runCurrent()
+
+        assertEquals("the rider was reading A, in the words it was drawn with", listOf("a"), rig.sent)
+    }
+
+    @Test
+    fun aPressWhileTheOtherLanguageAwaitsItsReceiptFiresNothing() = runTest {
+        val rig = rigShowingA()
+        val receipt = CompletableDeferred<Unit>()
+        rig.projector.holdUntil = receipt
+        rig.openInRiderLanguage = "¿Abrir?"
+        rig.words.refresh()
+        runCurrent()
+
+        rig.input.press(FunctionId.SELECT)
+        runCurrent()
+        receipt.complete(Unit)
+        runCurrent()
+
+        assertEquals("the new page had not been accepted yet", emptyList<String>(), rig.sent)
+    }
+
     private inner class Rig(scope: TestScope) {
         val sent = mutableListOf<String>()
         val recording = RecordingScreenProjector()
         val projector = HoldingProjector(recording)
         val input = FakeInputDispatcher()
+        var openInRiderLanguage = "Open?"
+        val words = ReadyClusterText(
+            { if (it == ClusterToken.GARAGE_OPEN) openInRiderLanguage else englishClusterText.resolve(it) },
+            scope.backgroundScope,
+        )
         val controller = GaragePromptController(
             garageGate(
                 webhookClient = { action, _ ->
@@ -163,7 +213,7 @@ class GarageConfirmsWhatIsShownTest {
                 capabilities = VehicleCapabilitiesHolder(),
                 activeIndicators = ActiveIndicatorsPublisher(projector),
                 projectionMirror = ProjectionMirror(),
-                interruptSource = GarageInterruptSource(controller),
+                interruptSource = GarageInterruptSource(controller, words),
                 pageVoice = null,
                 cuePlayer = NoCuePlayer,
             ).start(input, scope.backgroundScope)

@@ -1328,6 +1328,15 @@
     <string name="cluster_garage_done">Fertig</string>
     <string name="cluster_garage_failed">Fehler</string>
     <string name="cluster_garage_uncertain">Tor prüfen</string>
+    <string name="cluster_garage_open">Öffnen?</string>
+    <string name="cluster_crash_title">Unfall</string>
+    <string name="cluster_crash_cancel">Abbrechen?</string>
+    <string name="cluster_crash_sending">Sende jetzt</string>
+    <string name="cluster_crash_sent">Gesendet</string>
+    <string name="cluster_crash_failed">Fehler</string>
+    <string name="cluster_crash_retrying">Neuversuch</string>
+    <string name="cluster_crash_unconfirmed">Unklar</string>
+    <string name="cluster_crash_test">Test</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Drück %1$s, um eine Aktion zu wählen.</string>
     <string name="speech_garage_action">%1$s</string>

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
@@ -95,6 +96,8 @@ private fun Pill(text: String, dot: Color, warning: Boolean, modifier: Modifier)
                 text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -128,11 +131,21 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
                 },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
+
+/** What of [state] is worth a line over the menu. That it is off, or about to begin, is not. */
+fun rideLineOf(state: RideChipState, unit: RideDistanceUnit, nowMillis: @Composable () -> Long, onAllow: () -> Unit): (@Composable () -> Unit)? =
+    when (state) {
+        is RideChipState.Live -> { -> LiveRideChip(state.ride, unit, nowMillis()) }
+        RideChipState.NeedsPrecise -> { -> RideChip(state, unit, nowMillis = 0, onToggle = {}, onAllow = onAllow) }
+        RideChipState.Starting, RideChipState.Off -> null
+    }
 
 @Preview(showBackground = true)
 @Composable

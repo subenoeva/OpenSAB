@@ -30,8 +30,6 @@ import com.opensab.app.ui.OpenSabApp
 import com.opensab.app.ui.ScreenOnPolicy
 import com.opensab.app.ui.navigation.OutsideInbox
 import com.opensab.app.ui.navigation.OutsideRequest
-import com.opensab.app.ui.riding.RidingCoordinator
-import com.opensab.app.ui.riding.RidingModeAccess
 import com.opensab.app.ui.riding.keepScreenOnWhile
 import com.opensab.app.ui.safety.SosHost
 import com.opensab.app.ui.safety.TellAlertIsInFront
@@ -42,6 +40,7 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.session.SabSessions
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -67,8 +66,8 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var projectionMirror: ProjectionMirror
 
-    @Inject
-    lateinit var ridingCoordinator: RidingCoordinator
+    /** Whether what is on screen is the menu of the motorcycle, as the navigation tells it. */
+    private val menuInFront = MutableStateFlow(false)
 
     @Inject
     lateinit var foregroundPromoter: ForegroundPromoter
@@ -128,8 +127,8 @@ class MainActivity : ComponentActivity() {
         }
 
         keepScreenOnWhile(
-            combine(settingsRepository.settingsFlow, sabSessions.state, ridingCoordinator.isRidingVisible) { settings, session, riding ->
-                ScreenOnPolicy.shouldKeepScreenOn(settings, session, riding, RidingModeAccess.isOffered)
+            combine(settingsRepository.settingsFlow, sabSessions.state, menuInFront) { settings, session, menu ->
+                ScreenOnPolicy.shouldKeepScreenOn(settings, session, menu, ridingOffered = true)
             }
         )
 
@@ -167,7 +166,7 @@ class MainActivity : ComponentActivity() {
                         // the app from ever drawing under the system bars. Every screen below
                         // takes the insets it needs, and decides which of them it wants to scroll
                         // content under.
-                        OpenSabApp(inbox)
+                        OpenSabApp(inbox, onMenuInFront = { menuInFront.value = it })
                     }
                 }
             }

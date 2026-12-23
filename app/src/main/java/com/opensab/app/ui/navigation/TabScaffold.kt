@@ -35,6 +35,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,7 @@ fun TabScaffold(
     onSelect: (TopLevelTab) -> Unit,
     modifier: Modifier = Modifier,
     immersive: Boolean = false,
+    darkBar: Boolean = isSystemInDarkTheme(),
     content: @Composable (Modifier) -> Unit,
 ) {
     if (!tabs.barVisible) {
@@ -70,7 +72,7 @@ fun TabScaffold(
     if (landscape) {
         Row(modifier) {
             if (!immersive) {
-                NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                OpenSABTheme(darkTheme = darkBar) { NavigationRail(modifier = Modifier.fillMaxHeight()) {
                     Spacer(Modifier.height(8.dp))
                     for (tab in TopLevelTab.entries) {
                         NavigationRailItem(
@@ -80,7 +82,7 @@ fun TabScaffold(
                             label = { Text(stringResource(tab.label)) },
                         )
                     }
-                }
+                } }
             }
             content(
                 Modifier.weight(1f).fillMaxHeight()
@@ -93,7 +95,7 @@ fun TabScaffold(
             content(Modifier.weight(1f).fillMaxWidth().then(if (immersive) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)))
             // Drop immediately in immersive mode so MapView and RideSheet enter at their final height on frame 0.
             if (!immersive) {
-                NavigationBar {
+                OpenSABTheme(darkTheme = darkBar) { NavigationBar {
                     for (tab in TopLevelTab.entries) {
                         NavigationBarItem(
                             selected = tab == tabs.active,
@@ -102,7 +104,7 @@ fun TabScaffold(
                             label = { Text(stringResource(tab.label)) },
                         )
                     }
-                }
+                } }
             }
         }
     }

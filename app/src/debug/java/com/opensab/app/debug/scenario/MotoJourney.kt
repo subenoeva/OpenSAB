@@ -268,14 +268,9 @@ class MotoJourney : ViewModel() {
 @Composable
 fun MotoJourneyHost(journey: MotoJourney) {
     var lastEvent by rememberSaveable { mutableStateOf("none") }
-    var riding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(journey) {
         launch { journey.scan.uiEvents.collect { lastEvent = it.toString() } }
-        launch { journey.riding.uiEvents.collect { riding = false } }
-        launch { journey.dashboard.uiEvents.collect {
-                lastEvent = it.toString()
-                if (it == DashboardUiEvent.NavigateToRidingMode) riding = true
-            } }
+        launch { journey.dashboard.uiEvents.collect { lastEvent = it.toString() } }
     }
     val link by journey.link.collectAsStateWithLifecycle()
     val scan by journey.scan.uiState.collectAsStateWithLifecycle()
@@ -294,11 +289,9 @@ fun MotoJourneyHost(journey: MotoJourney) {
                 .fillMaxSize()
                 .semantics { contentDescription = listOfNotNull(lastEventDescription(lastEvent), "Garage requests: $requests".takeIf { requests > 0 }).joinToString() }
         ) {
-            if (link is SabSessionState.Connected && riding) {
-                val state by journey.riding.uiState.collectAsStateWithLifecycle()
-                RidingModeScreen(state = state, onIntent = journey.riding::sendIntent)
-            } else if (link is SabSessionState.Connected) {
-                DashboardLiveScreen(state = dashboard, onIntent = journey.dashboard::sendIntent)
+            if (link is SabSessionState.Connected) {
+                val menu by journey.riding.uiState.collectAsStateWithLifecycle()
+                DashboardLiveScreen(dashboard, menu, journey.dashboard::sendIntent, journey.riding::sendIntent)
             } else {
                 VehicleScanScreen(state = scan, onIntent = journey.scan::sendIntent)
             }

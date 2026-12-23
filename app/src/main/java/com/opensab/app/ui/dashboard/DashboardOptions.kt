@@ -1,0 +1,212 @@
+package com.opensab.app.ui.dashboard
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.opensab.app.R
+import com.opensab.app.ui.common.AlertDialog
+import com.opensab.app.ui.common.OpenSabShapes
+import com.opensab.app.ui.common.PermissionNotice
+import com.opensab.app.ui.common.toCardUi
+import com.opensab.app.ui.garage.GarageHoldCard
+
+@Composable
+private fun DashboardUiState.vehicleName(): String =
+    activeVehicle?.toCardUi()?.title?.ifBlank { null } ?: stringResource(R.string.device_honda_motorcycle)
+
+/** Which motorcycle and how its link is doing. What the dash makes of the page is said over the page. */
+@Composable
+internal fun DashboardTitle(state: DashboardUiState) {
+    Column {
+        Text(
+            text = state.vehicleName(),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() }
+        )
+        // The bar does not grow with the font, so with a large one the name has it to itself.
+        if (LocalDensity.current.fontScale <= 1.3f) {
+            Text(
+                text = stringResource(sessionStatusOf(state.sessionState)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+internal fun OptionsButton(open: Boolean, onClick: () -> Unit) {
+    val folding = stringResource(if (open) R.string.vehicle_telemetry_open else R.string.vehicle_telemetry_closed)
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(64.dp).semantics { stateDescription = folding }) {
+        Icon(
+            imageVector = if (open) Icons.Default.Close else Icons.Default.MoreVert,
+            contentDescription = stringResource(R.string.dashboard_options),
+            modifier = Modifier.size(32.dp)
+        )
+    }
+}
+
+/** Music, calls, messages and directions all come through this access, so what is missing is said once. */
+@Composable
+internal fun MissingAccessLine(onOpen: () -> Unit) {
+    Surface(
+        shape = OpenSabShapes.Control,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .clickable(onClickLabel = stringResource(R.string.dashboard_open_permissions), onClick = onOpen)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.dashboard_notification_access_missing),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+    }
+}
+
+/**
+ * What is not for every moment of a ride: what is missing, the ride log, the garage and the way to end
+ * the session. Disconnecting takes three deliberate touches.
+ */
+@Composable
+internal fun DashboardOptions(
+    state: DashboardUiState,
+    onIntent: (DashboardUiIntent) -> Unit,
+    rideChip: @Composable () -> Unit,
+    severalFingers: () -> Boolean
+) {
+    var confirming by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (!state.mediaAccessGranted) {
+                PermissionNotice(
+                    title = stringResource(R.string.dashboard_notification_access_missing),
+                    body = stringResource(R.string.permission_notification_access_desc),
+                    action = stringResource(R.string.dashboard_open_permissions),
+                    onAction = { onIntent(DashboardUiIntent.OpenPermissions) }
+                )
+            }
+            rideChip()
+            state.garage?.let { panel ->
+                GarageHoldCard(
+                    panel = panel,
+                    onChoose = { onIntent(DashboardUiIntent.ChooseGarage(it)) },
+                    onConfirm = { onIntent(DashboardUiIntent.ConfirmGarage(it)) },
+                    severalFingers = severalFingers
+                )
+            }
+            OutlinedButton(
+                onClick = { confirming = true },
+                shape = OpenSabShapes.Control,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            ) {
+                Icon(Icons.Default.PowerSettingsNew, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.dashboard_disconnect_button), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+
+    if (confirming) {
+        DisconnectDialog(
+            name = state.vehicleName(),
+            onConfirm = {
+                confirming = false
+                onIntent(DashboardUiIntent.Disconnect(state.sessionGeneration))
+            },
+            onDismiss = { confirming = false }
+        )
+    }
+}
+
+@Composable
+private fun DisconnectDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    // The window is still there for a moment after it is dismissed, and takes a second touch.
+    var answered by remember { mutableStateOf(false) }
+    fun once(answer: () -> Unit) {
+        if (answered) return
+        answered = true
+        answer()
+    }
+    AlertDialog(
+        onDismissRequest = { once(onDismiss) },
+        destructive = true,
+        title = { Text(stringResource(R.string.dashboard_disconnect_title, name)) },
+        text = { Text(stringResource(R.string.dashboard_disconnect_desc)) },
+        // The prominent one is the one that changes nothing.
+        confirmButton = {
+            OutlinedButton(
+                onClick = { once(onConfirm) },
+                shape = OpenSabShapes.Control,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.heightIn(min = 64.dp)
+            ) { Text(stringResource(R.string.dashboard_disconnect_confirm)) }
+        },
+        dismissButton = {
+            Button(onClick = { once(onDismiss) }, shape = OpenSabShapes.Control, modifier = Modifier.heightIn(min = 64.dp)) {
+                Text(stringResource(R.string.dialog_action_cancel))
+            }
+        }
+    )
+}

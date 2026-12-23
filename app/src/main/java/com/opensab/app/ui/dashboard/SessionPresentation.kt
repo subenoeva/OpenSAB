@@ -79,6 +79,14 @@ internal data class SessionStatus(
 /** [trail] is the way to the page in the words of the menu, empty when some step has none. */
 internal data class DeliveryDetail(@param:StringRes val textRes: Int, val trail: List<Int>)
 
+/** How the link is doing, in one line. */
+@StringRes
+internal fun sessionStatusOf(session: SabSessionState): Int = when (session) {
+    SabSessionState.Disconnected, is SabSessionState.Error -> R.string.dashboard_status_disconnected
+    is SabSessionState.Connecting -> session.step.labelRes()
+    is SabSessionState.Connected -> R.string.dashboard_status_connected
+}
+
 /** The session goes first: what the mirror kept from a link that dropped says nothing about this one. */
 internal fun sessionStatusOf(session: SabSessionState, mirror: MirrorState): SessionStatus = when (session) {
     SabSessionState.Disconnected, is SabSessionState.Error ->

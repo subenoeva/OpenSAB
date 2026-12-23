@@ -24,12 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -88,23 +86,31 @@ import com.opensab.sab.protocol.assignment.FunctionId
 
 /**
  * OpenSAB's own menu at arm's length, for a phone on the handlebar. It is always dark, whatever the
- * theme of the app, and it says whose menu it is: the dash shows the same page in its own way.
+ * theme of the app.
+ *
+ * @param title what the bar says after the way back to the menu, where there is room for words.
+ * @param options the end of the bar.
+ * @param line one line over the page, or in the bar when the screen is on its side. Dropped where the page has
+ * something more urgent or no room.
+ * @param panel what takes the place of the page while the rider has it open.
  */
 @Composable
 fun RidingModeScreen(
     state: RidingModeUiState,
     onIntent: (RidingModeUiIntent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: @Composable () -> Unit = {},
+    options: @Composable () -> Unit = {},
+    line: (@Composable () -> Unit)? = null,
+    panel: (@Composable (severalFingers: () -> Boolean) -> Unit)? = null
 ) {
     // Settled here, on what is drawn as the gesture is made: whatever comes up later is not what the
     // rider wanted to leave.
     val sosShown = LocalSosShown.current
-    BackHandler {
-        when (val back = state.stage.back(alertUp = sosShown)) {
-            is RidingBack.Press -> onIntent(RidingModeUiIntent.Press(back.functionId, back.renderToken, System.nanoTime()))
-            RidingBack.Close -> onIntent(RidingModeUiIntent.Close)
-            RidingBack.Stay -> Unit
-        }
+    val back = state.stage.back(alertUp = sosShown)
+    // With nothing of its own to leave, the gesture is the app's.
+    BackHandler(enabled = back != RidingBack.Close) {
+        if (back is RidingBack.Press) onIntent(RidingModeUiIntent.Press(back.functionId, back.renderToken, System.nanoTime()))
     }
 
     OpenSABTheme(darkTheme = true) {
@@ -113,12 +119,23 @@ fun RidingModeScreen(
         Surface(modifier = modifier.fillMaxSize().countingFingers(fingers), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val live = (state.stage as? RidingStage.Live)?.mirror
-                if (live != null && live.page.alertRun == null) {
-                    LivePage(live, state.garage, maxWidth, maxHeight, severalFingers = { fingers.intValue > 1 }, onIntent)
+                val severalFingers = { fingers.intValue > 1 }
+                val beside = maxWidth > maxHeight
+                val header = @Composable { menu: ((Long) -> Unit)?, narrow: Boolean, line: (@Composable () -> Unit)? ->
+                    Header(menu, narrow, title, options, line)
+                    Spacer(Modifier.height(HeaderGap))
+                }
+                if (panel != null) {
+                    Column {
+                        header(null, false, null)
+                        panel(severalFingers)
+                    }
+                } else if (live != null && live.page.alertRun == null) {
+                    LivePage(live, state.garage, maxWidth, maxHeight, severalFingers, header, line, onIntent)
                 } else {
                     Column {
-                        Header(menu = null, exit = Exit.Close, onIntent = onIntent)
-                        Spacer(Modifier.height(HeaderGap))
+                        header(null, false, line.takeIf { beside && live == null })
+                        if (live == null && !beside) line?.let { Box(Modifier.padding(bottom = HeaderGap)) { it() } }
                         when (val stage = state.stage) {
                             RidingStage.Disconnected ->
                                 Notice(R.string.riding_disconnected_title, R.string.riding_disconnected_body)
@@ -164,22 +181,18 @@ internal fun Modifier.countingFingers(fingers: MutableIntState): Modifier = poin
     }
 }
 
-/** Out of riding mode. Neither of them touches the session or the call. */
-private enum class Exit { Close, BackToPhone }
-
 /**
- * [menu] is what pressing the menu button does, when there is a menu to go to. [narrow] when the
- * buttons leave the title no room to be read, and then it is not there at all.
+ * [menu] is what pressing the menu button does, when there is a menu to go to. [narrow] when that
+ * button leaves no room for words. The bar does not grow with the font.
  */
 @Composable
 private fun Header(
     menu: ((pressedAt: Long) -> Unit)?,
-    exit: Exit?,
-    narrow: Boolean = false,
-    onIntent: (RidingModeUiIntent) -> Unit
+    narrow: Boolean,
+    title: @Composable () -> Unit,
+    options: @Composable () -> Unit,
+    line: (@Composable () -> Unit)?
 ) {
-    val largeFont = LocalDensity.current.fontScale > LargeFont
-    val titled = !(narrow || largeFont) || (menu == null && exit != Exit.BackToPhone)
     Row(
         modifier = Modifier.height(HeaderHeight),
         verticalAlignment = Alignment.CenterVertically,
@@ -195,43 +208,11 @@ private fun Header(
                 onPress = { _, pressedAt -> menu(pressedAt) }
             )
         }
-        if (!titled) Spacer(Modifier.weight(1f)) else Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.riding_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            // The bar does not grow with the font, so with a large one the title has it to itself.
-            if (!largeFont) {
-                Text(
-                    text = stringResource(R.string.riding_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Box(Modifier.weight(1f)) {
+            if (menu == null || !(narrow || LocalDensity.current.fontScale > LargeFont)) title()
         }
-        when (exit) {
-            Exit.Close -> FilledTonalIconButton(
-                onClick = { onIntent(RidingModeUiIntent.Close) },
-                modifier = Modifier.size(HeaderHeight)
-            ) {
-                Icon(Icons.Filled.Close, stringResource(R.string.riding_close), Modifier.size(32.dp))
-            }
-
-            Exit.BackToPhone -> PadButton(
-                label = stringResource(R.string.riding_back_to_phone),
-                icon = null,
-                modifier = Modifier.widthIn(min = 132.dp).fillMaxHeight(),
-                colors = ButtonDefaults.buttonColors(containerColor = Graphite30, contentColor = Color.White),
-                onPress = { _, _ -> onIntent(RidingModeUiIntent.Close) }
-            )
-
-            null -> Unit
-        }
+        if (line != null) Box(Modifier.widthIn(max = LineWidth)) { line() }
+        options()
     }
 }
 
@@ -246,6 +227,8 @@ private fun LivePage(
     width: Dp,
     height: Dp,
     severalFingers: () -> Boolean,
+    header: @Composable (menu: ((pressedAt: Long) -> Unit)?, narrow: Boolean, line: (@Composable () -> Unit)?) -> Unit,
+    line: (@Composable () -> Unit)?,
     onIntent: (RidingModeUiIntent) -> Unit
 ) {
     // Where the rider has turned the list to, until the cursor or the list itself changes. The names tell
@@ -262,23 +245,25 @@ private fun LivePage(
     val short = wide && height < ShortHeight
     val belowHeader = height - HeaderHeight - HeaderGap
     val padWidth = if (wide) (width - PaneGap) * 0.52f else width
-    val leastContent = if (RidingStage.Live(mirror).garagePurpose == null) LeastContent else LeastContent + PadGap + DoorHeight
+    val calm = line?.takeUnless { short || mirror.popUp != null || mirror.page.content.isLiveCall }
+    val leastContent = LeastContent +
+        (if (RidingStage.Live(mirror).garagePurpose == null) 0.dp else PadGap + DoorHeight) +
+        (if (calm == null || wide) 0.dp else LineHeight)
     val padHeight = if (short) height else if (wide) belowHeader else belowHeader - PadGap - leastContent
     val layout = ridingPadLayoutOf(pad, padWidth, padHeight, LocalDensity.current.fontScale)
 
-    val header = @Composable {
+    val top = @Composable {
         val menu = mirror.menuAction()?.takeUnless { mirror.page.content.isLiveCall }
         key(menu?.let(mirror::targetOf)) {
-            Header(
-                menu = menu?.let { { at -> onIntent(RidingModeUiIntent.Press(it.functionId, mirror.renderToken, at)) } },
-                exit = if (mirror.page.content.isLiveCall) Exit.BackToPhone else Exit.Close,
-                narrow = short,
-                onIntent = onIntent
-            )
+            header(menu?.let { { at -> onIntent(RidingModeUiIntent.Press(it.functionId, mirror.renderToken, at)) } }, short, calm.takeIf { wide })
         }
-        Spacer(Modifier.height(HeaderGap))
     }
-    val content = @Composable { modifier: Modifier -> LiveContent(mirror, garage, short, severalFingers, turned, onTurn = { turned = it }, onIntent, modifier) }
+    val content = @Composable { modifier: Modifier ->
+        Column(modifier) {
+            if (!wide && calm != null) Box(Modifier.padding(bottom = HeaderGap)) { calm() }
+            LiveContent(mirror, garage, short, severalFingers, turned, onTurn = { turned = it }, onIntent, Modifier.weight(1f).fillMaxWidth())
+        }
+    }
     val controls = @Composable {
         Pad(layout, padWidth, mirror, severalFingers) { functionId, renderToken, pressedAt ->
             onIntent(RidingModeUiIntent.Press(functionId, renderToken, pressedAt))
@@ -288,14 +273,14 @@ private fun LivePage(
     when {
         short -> Row(horizontalArrangement = Arrangement.spacedBy(PaneGap)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                header()
+                top()
                 content(Modifier.weight(1f))
             }
             if (!layout.isEmpty) Box(Modifier.width(padWidth).fillMaxHeight(), Alignment.Center) { controls() }
         }
 
         wide -> Column {
-            header()
+            top()
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(PaneGap)) {
                 content(Modifier.weight(1f).fillMaxHeight())
                 if (!layout.isEmpty) Box(Modifier.width(padWidth).fillMaxHeight(), Alignment.Center) { controls() }
@@ -303,7 +288,7 @@ private fun LivePage(
         }
 
         else -> Column {
-            header()
+            top()
             content(Modifier.weight(1f).fillMaxWidth())
             if (!layout.isEmpty) {
                 Spacer(Modifier.height(PadGap))
@@ -502,6 +487,7 @@ private fun ActionButton(
             about = action.subject,
             interrupted = severalFingers,
             showIcon = !(stacked && LocalDensity.current.fontScale > LargeFont),
+            stacked = stacked,
             modifier = modifier
         )
         return
@@ -643,6 +629,12 @@ private fun Notice(
 private val HeaderHeight = 64.dp
 private val HeaderGap = 8.dp
 private val PaneGap = 16.dp
+
+/** What the line over the page takes from it. */
+private val LineHeight = 56.dp
+
+/** And from the bar, when it goes there. */
+private val LineWidth = 280.dp
 
 /** Between two buttons that do opposite things. */
 private val OpposedGap = 16.dp

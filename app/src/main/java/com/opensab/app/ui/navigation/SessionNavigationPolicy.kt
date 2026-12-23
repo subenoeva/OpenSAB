@@ -45,6 +45,10 @@ object SessionNavigationPolicy {
         return !sosShown && !isRiding(tabs) && tabs.waiting == null && front !is AppRoute.RideDetail && front != AppRoute.Maintenance
     }
 
+    /** Whether the first-run question may come up: where a notice may, and only where there is no motorcycle yet. */
+    fun hasRoomForQuestion(tabs: TabsState, sosShown: Boolean): Boolean =
+        hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Scan
+
     fun openRide(tabs: TabsState, rideId: String): TabsState =
         tabs.metWith(TopLevelTab.RIDES, AppRoute.RideDetail(rideId))
 

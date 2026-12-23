@@ -83,6 +83,7 @@ import com.opensab.app.ui.sessions.SessionsScreen
 import com.opensab.app.ui.sessions.SessionsUiEvent
 import com.opensab.app.ui.sessions.SessionsViewModel
 import com.opensab.app.ui.sessions.ShareZip
+import com.opensab.app.ui.settings.RidingProfileDialog
 import com.opensab.app.ui.settings.GpxRouteRoute
 import com.opensab.app.ui.settings.SettingsScreen
 import com.opensab.app.ui.settings.SettingsSubScreen
@@ -150,6 +151,7 @@ private fun OpenSabNavigation(
     )
     val badges by tabsViewModel.badges.collectAsStateWithLifecycle()
     val chip by tabsViewModel.rideChip.collectAsStateWithLifecycle()
+    val profileQuestion by tabsViewModel.profileQuestion.collectAsStateWithLifecycle()
     val updateViewModel: AppUpdateViewModel = hiltViewModel()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -186,8 +188,18 @@ private fun OpenSabNavigation(
     val precise = rememberPreciseLocationPrompt(rideLogOn = chip.enabled)
     var preciseNoticeShown by remember { mutableStateOf(precise.memory.noticeShown) }
     OutsideRequests(navigator, inbox, showUpdate = updateViewModel::openSheetFromNotification) {
-        val isDue = PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)
-        if (!isDue || updateState.isSheetOpen) return@OutsideRequests
+        if (updateState.isSheetOpen) return@OutsideRequests
+        if (!PreciseLocationPrompt.showUpdateNotice(precise.need, chip.introSeen, preciseNoticeShown)) {
+            profileQuestion?.takeIf { navigator.hasRoomForQuestion }?.let { settings ->
+                RidingProfileDialog(
+                    settings = settings,
+                    isQuestion = true,
+                    onApply = tabsViewModel::answerProfileQuestion,
+                    onDismiss = { tabsViewModel.answerProfileQuestion(null) },
+                )
+            }
+            return@OutsideRequests
+        }
         fun done() {
             precise.memory.noticeShown = true
             preciseNoticeShown = true

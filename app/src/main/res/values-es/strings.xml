@@ -1252,7 +1252,7 @@
     <string name="crash_alert_channel_desc">La cuenta atrás previa al SMS de emergencia, con un botón para cancelarla</string>
     <string name="crash_alert_again_channel_name">Alertas de caída ya anunciadas</string>
     <string name="crash_alert_again_channel_desc">La misma cuenta atrás cuando vuelve a aparecer arriba, sin repetir el sonido</string>
-    <string name="crash_alert_title">Caída detectada</string>
+    <string name="crash_alert_title">Accidente detectado</string>
     <string name="crash_alert_title_test">Prueba de alerta de caída</string>
     <string name="crash_alert_countdown">SMS de emergencia en %ds. Cancela si estás bien.</string>
     <string name="crash_alert_countdown_test">Prueba: termina en %ds y no envía ningún SMS.</string>
@@ -1319,7 +1319,16 @@
     <string name="cluster_garage_sending">Enviando...</string>
     <string name="cluster_garage_done">Hecho</string>
     <string name="cluster_garage_failed">Error</string>
-    <string name="cluster_garage_uncertain">Mira la puerta</string>
+    <string name="cluster_garage_uncertain">Ver la puerta</string>
+    <string name="cluster_garage_open">¿Abrir?</string>
+    <string name="cluster_crash_title">Accidente</string>
+    <string name="cluster_crash_cancel">¿Cancelar?</string>
+    <string name="cluster_crash_sending">Enviando</string>
+    <string name="cluster_crash_sent">Enviado</string>
+    <string name="cluster_crash_failed">No enviado</string>
+    <string name="cluster_crash_retrying">Reintento</string>
+    <string name="cluster_crash_unconfirmed">¿Enviado?</string>
+    <string name="cluster_crash_test">Prueba</string>
     <string name="speech_root_garage">Garaje</string>
     <string name="speech_root_garage_help">Pulsa %1$s para elegir una acción.</string>
     <string name="speech_garage_action">%1$s</string>

@@ -18,6 +18,7 @@ import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashDetectionParticipant
 import com.opensab.cluster.safety.CrashEmergency
 import com.opensab.cluster.safety.CrashInterruptSource
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.AccelerometerSource
@@ -164,8 +165,8 @@ object SafetyModule {
 
     @Provides
     @Singleton
-    fun provideCrashInterruptSource(controller: CrashAlertController): CrashInterruptSource =
-        CrashInterruptSource(controller)
+    fun provideCrashInterruptSource(controller: CrashAlertController, copy: ReadyClusterText): CrashInterruptSource =
+        CrashInterruptSource(controller, copy)
 
     @Provides
     @Singleton

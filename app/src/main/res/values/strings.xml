@@ -1310,7 +1310,16 @@
     <string name="cluster_garage_sending">Sending...</string>
     <string name="cluster_garage_done">Done</string>
     <string name="cluster_garage_failed">Failed</string>
-    <string name="cluster_garage_uncertain">Check the door</string>
+    <string name="cluster_garage_uncertain">Check door</string>
+    <string name="cluster_garage_open">Open?</string>
+    <string name="cluster_crash_title">Crash</string>
+    <string name="cluster_crash_cancel">Cancel?</string>
+    <string name="cluster_crash_sending">Sending</string>
+    <string name="cluster_crash_sent">Sent</string>
+    <string name="cluster_crash_failed">Not sent</string>
+    <string name="cluster_crash_retrying">Retrying</string>
+    <string name="cluster_crash_unconfirmed">Uncertain</string>
+    <string name="cluster_crash_test">Test</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Press %1$s to choose an action.</string>
     <string name="speech_garage_action">%1$s</string>

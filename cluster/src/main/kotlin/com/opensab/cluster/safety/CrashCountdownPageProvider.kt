@@ -11,6 +11,8 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.redrawOn
+import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
@@ -26,38 +28,37 @@ import kotlinx.coroutines.flow.Flow
  */
 class CrashCountdownPageProvider(
     private val controller: CrashAlertController,
-    private val headerLabel: String = "SOS",
-    private val cancelPromptLabel: String = "Crash? Cancel",
-    private val sosSentLabel: String = "SOS Sent",
-    private val sosFailedLabel: String = "SOS Failed",
-    private val sosRetryLabel: String = "Retrying",
-    private val sosUnconfirmedLabel: String = "SOS Sent?",
+    /** Words in memory: nothing the draw waits for, and nothing that can fail in it. */
+    private val copy: ReadyClusterText,
 ) : PageProvider {
 
     override val name: String = "CrashCountdownPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
-    override val invalidations: Flow<Unit> = redrawOn(controller.alert)
+    override val invalidations: Flow<Unit> = redrawOn(controller.alert, copy.words)
+
+    override val isOver: Boolean get() = controller.alert.value.state is CrashAlertState.Idle
 
     override fun render(requestId: Int): ProjectionFrame.LiveScreen = frameOf(requestId, controller.alert.value.state)
 
-    private fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {
+    internal fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {
         val sending = current is CrashAlertState.SosSending
         val (line1, line2) = when (current) {
-            is CrashAlertState.Countdown -> cancelPromptLabel to "${current.secondsRemaining}s"
-            CrashAlertState.SosSending -> "Sending SOS" to ""
-            is CrashAlertState.SosSent -> sosSentLabel to if (current.isSimulation) "Test" else "OK"
-            CrashAlertState.SosFailed -> sosFailedLabel to ""
-            CrashAlertState.SosRetryPending -> sosFailedLabel to sosRetryLabel
-            CrashAlertState.SosUnconfirmed -> sosUnconfirmedLabel to ""
-            CrashAlertState.Idle -> cancelPromptLabel to ""
+            is CrashAlertState.Countdown -> copy.resolve(ClusterToken.CRASH_CANCEL) to "${current.secondsRemaining} s"
+            CrashAlertState.SosSending -> copy.resolve(ClusterToken.CRASH_SENDING) to ""
+            is CrashAlertState.SosSent -> copy.resolve(ClusterToken.CRASH_SENT) to if (current.isSimulation) copy.resolve(ClusterToken.CRASH_TEST) else "OK"
+            CrashAlertState.SosFailed -> copy.resolve(ClusterToken.CRASH_FAILED) to ""
+            CrashAlertState.SosRetryPending -> copy.resolve(ClusterToken.CRASH_FAILED) to copy.resolve(ClusterToken.CRASH_RETRYING)
+            CrashAlertState.SosUnconfirmed -> copy.resolve(ClusterToken.CRASH_UNCONFIRMED) to ""
+            CrashAlertState.Idle -> copy.resolve(ClusterToken.CRASH_CANCEL) to ""
         }
+        val counting = current is CrashAlertState.Countdown || current is CrashAlertState.Idle
 
         return ProjectionFrame.LiveScreen(
             requestId = requestId,
             headerBgColorId = ColorId.NEGATIVE,
-            headerText = headerLabel,
+            headerText = if (counting) copy.resolve(ClusterToken.CRASH_TITLE) else "SOS",
             headerTextColorId = ColorId.PURE_WHITE,
             bodyBgColorId = ColorId.NEGATIVE,
             leftActionIconId = if (sending) IconId.IC_NONE else IconId.LIVE_ARROW_LEFT,

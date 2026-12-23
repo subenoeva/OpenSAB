@@ -165,6 +165,23 @@ class NotificationDispatcherTest {
         assertNull(collected.instructions.last())
     }
 
+    /** Whoever answers needs to know of any other that may ring, `CallStyle` or not. */
+    @Test
+    fun theCallsInTheShadeAreReadWithTheirCommandsAndWithoutPostingAnything() = runTest {
+        val collected = collectAll()
+        val ringing = dialer(callType = 1).copy(postTimeMillis = 7)
+        val unstyled = dialer(callType = 1).copy(key = "voip", packageName = "org.example", template = null, ints = emptyMap())
+        val missed = dialer(callType = 1).copy(key = "missed", category = "missed_call", template = null)
+
+        val calls = dispatcher.callsIn(sequenceOf(whatsAppMessage(), ringing, maps(), missed, unstyled))
+
+        assertEquals(listOf(ringing.toCallNotification(), unstyled.toCallNotification()), calls.map { it.notification })
+        assertEquals(7L, calls.first().notification.postTimeMillis)
+        calls.first().commands.answer()
+        assertEquals(listOf("answer"), sentIntents)
+        assertEquals(emptyList<CallNotificationEvent>(), collected.calls)
+    }
+
     @Test
     fun aRingingDialerCallIsPostedWithCommandsThatFireItsOwnIntents() = runTest {
         val collected = collectAll()

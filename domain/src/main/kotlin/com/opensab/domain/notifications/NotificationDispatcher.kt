@@ -75,20 +75,9 @@ class NotificationDispatcher<I : Any, A : Any>(
 
         return when (route) {
             NotificationRoute.CALL -> {
-                val call = notification.toCallNotification()
-                callBus.post(
-                    CallNotificationEvent.Posted(
-                        notification = call,
-                        commands = PendingIntentCallCommands(
-                            answerIntent = notification.answerIntent,
-                            declineIntent = notification.declineIntent,
-                            hangUpIntent = notification.hangUpIntent,
-                            opensScreen = opensScreen,
-                            send = sendIntent
-                        )
-                    )
-                )
-                PostedOutcome.Call(call)
+                val call = callOf(notification)
+                callBus.post(call)
+                PostedOutcome.Call(call.notification)
             }
 
             NotificationRoute.NAVIGATION -> {
@@ -127,6 +116,24 @@ class NotificationDispatcher<I : Any, A : Any>(
             NotificationRoute.IGNORE -> PostedOutcome.Ignored
         }
     }
+
+    /**
+     * The calls among [active], and what says it is one without the `CallStyle` that would tell whether it
+     * rings. Touches nothing of this dispatcher, so it may be asked from any thread.
+     */
+    fun callsIn(active: Sequence<ListenedNotification<I, A>>): List<CallNotificationEvent.Posted> =
+        active.filter { it.route == NotificationRoute.CALL || it.category == CATEGORY_CALL }.map(::callOf).toList()
+
+    private fun callOf(notification: ListenedNotification<I, A>) = CallNotificationEvent.Posted(
+        notification = notification.toCallNotification(),
+        commands = PendingIntentCallCommands(
+            answerIntent = notification.answerIntent,
+            declineIntent = notification.declineIntent,
+            hangUpIntent = notification.hangUpIntent,
+            opensScreen = opensScreen,
+            send = sendIntent
+        )
+    )
 
     /** Returns the route the removed notification had, for the listener's log. */
     fun onRemoved(notification: ListenedNotification<I, A>): NotificationRoute {
@@ -168,5 +175,9 @@ class NotificationDispatcher<I : Any, A : Any>(
         navigationBus.post(null)
         messageBus.post(MessageNotificationEvent.ListenerDisconnected)
         callBus.post(CallNotificationEvent.ListenerDisconnected)
+    }
+
+    private companion object {
+        const val CATEGORY_CALL = "call"
     }
 }

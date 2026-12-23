@@ -95,6 +95,12 @@ class CallNotificationParserTest {
         assertNull(CallNotificationParser.parse(notification(category = "service")))
     }
 
+    /** What Google Dialer posts while its own screen shows the call, as with the phone locked. */
+    @Test
+    fun aCallWithoutCategoryIsStillACall() {
+        assertEquals(CallStatus.RINGING, CallNotificationParser.parse(notification(category = null))?.status)
+    }
+
     /**
      * Only 1 and 2 are states the rider should see. 3 is call screening — not something to put in
      * front of somebody at 90 km/h — and the rest are not states this template defines.

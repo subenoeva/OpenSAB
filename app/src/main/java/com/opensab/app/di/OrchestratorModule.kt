@@ -1,5 +1,7 @@
 package com.opensab.app.di
 
+import android.content.Context
+import com.opensab.app.source.call.AndroidRingingCallAnswerer
 import com.opensab.cluster.RideParticipant
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideRecorder
@@ -30,6 +32,7 @@ import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.DefaultCallManager
+import com.opensab.domain.call.RingingCallAnswerer
 import com.opensab.domain.call.TelecomAdapter
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.ContactDirectory
@@ -84,6 +87,7 @@ import com.opensab.sab.session.vehicle.VehicleRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -315,8 +319,14 @@ object OrchestratorModule {
     @Singleton
     fun provideDefaultCallManager(
         audioFocus: AudioFocus,
-        notifications: CallNotificationBus
-    ): DefaultCallManager = DefaultCallManager(notifications, audioFocus)
+        notifications: CallNotificationBus,
+        phone: RingingCallAnswerer
+    ): DefaultCallManager = DefaultCallManager(notifications, audioFocus, phone)
+
+    @Provides
+    @Singleton
+    fun provideRingingCallAnswerer(@ApplicationContext context: Context): RingingCallAnswerer =
+        AndroidRingingCallAnswerer(context)
 
     @Provides
     @Singleton

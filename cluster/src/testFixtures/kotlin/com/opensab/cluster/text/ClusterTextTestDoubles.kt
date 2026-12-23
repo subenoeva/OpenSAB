@@ -39,6 +39,7 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.EMPTY_MESSAGES -> "No Messages"
     ClusterToken.EMPTY_NAVIGATION -> "No Navigation"
     ClusterToken.CALL_RINGING -> "Ringing"
+    ClusterToken.CALL_ANSWER_ON_PHONE -> "Answer on phone"
     ClusterToken.CALL_IN_CALL -> "In Call"
     ClusterToken.CALL_ENDED -> "Ended"
     ClusterToken.CALL_CALLING -> "Calling..."

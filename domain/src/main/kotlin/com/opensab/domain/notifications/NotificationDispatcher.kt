@@ -42,6 +42,7 @@ sealed interface PostedOutcome {
  * @param interceptNavigation the rider's "Intercept GPS Notifications", read on every notification.
  *   Off, a navigation notification is dropped and the maneuver on the cluster is retired.
  * @param sendIntent fires a call intent: `PendingIntent.send()` in production.
+ * @param opensScreen whether that call intent starts an activity.
  * @param sendReply fills the free-form `RemoteInput`s of the action with the text and fires it; the
  *   first argument is the package that posted the notification, for the log.
  */
@@ -52,6 +53,7 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val arrowReferences: (String) -> Map<String, ArrowBits>,
     private val interceptNavigation: () -> Boolean,
     private val sendIntent: (I) -> Unit,
+    private val opensScreen: (I) -> Boolean = { false },
     private val sendReply: suspend (packageName: String, action: A, text: String) -> Boolean
 ) {
 
@@ -73,20 +75,9 @@ class NotificationDispatcher<I : Any, A : Any>(
 
         return when (route) {
             NotificationRoute.CALL -> {
-                val call = notification.toCallNotification()
-                callBus.post(
-                    CallNotificationEvent.Posted(
-                        notification = call,
-                        commands = PendingIntentCallCommands(
-                            answerIntent = notification.answerIntent,
-                            declineIntent = notification.declineIntent,
-                            hangUpIntent = notification.hangUpIntent,
-                            fallback = null,
-                            send = sendIntent
-                        )
-                    )
-                )
-                PostedOutcome.Call(call)
+                val call = callOf(notification)
+                callBus.post(call)
+                PostedOutcome.Call(call.notification)
             }
 
             NotificationRoute.NAVIGATION -> {
@@ -125,6 +116,24 @@ class NotificationDispatcher<I : Any, A : Any>(
             NotificationRoute.IGNORE -> PostedOutcome.Ignored
         }
     }
+
+    /**
+     * The calls among [active], and what says it is one without the `CallStyle` that would tell whether it
+     * rings. Touches nothing of this dispatcher, so it may be asked from any thread.
+     */
+    fun callsIn(active: Sequence<ListenedNotification<I, A>>): List<CallNotificationEvent.Posted> =
+        active.filter { it.route == NotificationRoute.CALL || it.category == CATEGORY_CALL }.map(::callOf).toList()
+
+    private fun callOf(notification: ListenedNotification<I, A>) = CallNotificationEvent.Posted(
+        notification = notification.toCallNotification(),
+        commands = PendingIntentCallCommands(
+            answerIntent = notification.answerIntent,
+            declineIntent = notification.declineIntent,
+            hangUpIntent = notification.hangUpIntent,
+            opensScreen = opensScreen,
+            send = sendIntent
+        )
+    )
 
     /** Returns the route the removed notification had, for the listener's log. */
     fun onRemoved(notification: ListenedNotification<I, A>): NotificationRoute {
@@ -166,5 +175,9 @@ class NotificationDispatcher<I : Any, A : Any>(
         navigationBus.post(null)
         messageBus.post(MessageNotificationEvent.ListenerDisconnected)
         callBus.post(CallNotificationEvent.ListenerDisconnected)
+    }
+
+    private companion object {
+        const val CATEGORY_CALL = "call"
     }
 }

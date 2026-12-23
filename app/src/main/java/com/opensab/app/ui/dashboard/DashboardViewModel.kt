@@ -8,6 +8,7 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.app.ui.permissions.isAnsweringBlocked
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -155,6 +156,8 @@ class DashboardViewModel @Inject constructor(
             .filter { it.id == PermissionId.NOTIFICATION_ACCESS }
             .all { permissionStatusReader.statusOf(it) == PermissionStatus.GRANTED }
 
-        updateState { copy(mediaAccessGranted = granted) }
+        val answeringBlocked = permissionStatusReader.isAnsweringBlocked(permissionEntries)
+
+        updateState { copy(mediaAccessGranted = granted, answeringBlocked = answeringBlocked) }
     }
 }

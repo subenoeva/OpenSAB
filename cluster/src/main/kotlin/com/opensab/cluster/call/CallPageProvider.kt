@@ -71,7 +71,9 @@ class CallPageProvider(
                 requestId = requestId,
                 header = header,
                 callerName = nameOrNumber,
-                statusText = copy.resolve(ClusterToken.CALL_RINGING)
+                statusText = copy.resolve(
+                    if (call.answerFailed) ClusterToken.CALL_ANSWER_ON_PHONE else ClusterToken.CALL_RINGING
+                )
             )
             CallStatus.ACTIVE -> LiveScreenPresets.call(
                 requestId = requestId,
@@ -150,7 +152,7 @@ class CallPageProvider(
                 )
             ),
             content = activeCall.value
-                ?.let { MirrorContent.Call(it.callerName, it.callerNumber, it.status) }
+                ?.let { MirrorContent.Call(it.callerName, it.callerNumber, it.status, it.answerFailed) }
                 ?: MirrorContent.Lines
         )
     }
@@ -164,8 +166,10 @@ class CallPageProvider(
     override val speech: Flow<List<SpeechRequest>> = activeCall
         .transform { call ->
             if (call?.status == CallStatus.RINGING) {
-                if (call != announcedCall) {
-                    announcedCall = call
+                // An answer that did not get through is not another call to announce.
+                val ringing = call.copy(answerFailed = false)
+                if (ringing != announcedCall) {
+                    announcedCall = ringing
                     val callerName = call.callerName.trim()
                     val callerNumber = call.callerNumber.trim()
                     val digitsOnly = callerNumber.filter { it.isDigit() }

@@ -15,7 +15,7 @@ import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallCommands
-import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.callBusWithShade
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.DefaultCallManager
 import com.opensab.domain.settings.InboundCallMode
@@ -49,7 +49,7 @@ class RidingMenuCallTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private inner class Rig(private val test: TestScope) {
-        private val bus = CallNotificationBus()
+        private val bus = callBusWithShade()
         private val phone = CallNotificationDriver(bus)
         private val manager = DefaultCallManager(bus, NoAudioFocus) { test.testScheduler.currentTime }
         private val projector = RecordingScreenProjector()

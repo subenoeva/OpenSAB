@@ -13,8 +13,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.os.BundleCompat
 import com.opensab.app.di.InterceptGpsNotifications
+import com.opensab.app.source.backgroundActivityStartOptions
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.CallShade
 import com.opensab.domain.message.HistoricMessage
 import com.opensab.domain.message.MessageNotificationBus
 import com.opensab.domain.nav.ArrowBits
@@ -67,12 +69,24 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             navigationBus = navigationBus,
             arrowReferences = arrowCatalog::references,
             interceptNavigation = { interceptGps.value },
-            sendIntent = { it.send() },
+            sendIntent = { it.sendFromBackground() },
+            opensScreen = { it.opensScreen },
             sendReply = ::sendReply
         )
     }
 
+    /** Read again from the system at each press; anything that goes wrong is a shade that cannot be read. */
+    private val shade = CallShade {
+        try {
+            activeNotifications?.let { active -> dispatcher.callsIn(active.asSequence().mapNotNull { it.toListened() }) }
+        } catch (e: Exception) {
+            Log.w("The calls that are up cannot be read (%s)", e.javaClass.simpleName)
+            null
+        }
+    }
+
     override fun onListenerConnected() {
+        callBus.shade = shade
         try {
             val active = activeNotifications.orEmpty().associateBy { it.key }
             dispatcher.onListenerConnected(active.values.asSequence().mapNotNull { it.toListened() }) { active[it.key]?.drawArrow() }
@@ -84,6 +98,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         Log.w("Notification listener disconnected: media, navigation, message and call access lost")
+        if (callBus.shade === shade) callBus.shade = null
         dispatcher.onListenerDisconnected()
     }
 
@@ -235,9 +250,16 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
         val intent = Intent()
         RemoteInput.addResultsToIntent(inputs, intent, results)
         RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
-        target.actionIntent?.send(this, 0, intent)
+        target.actionIntent?.sendFromBackground(intent)
         return true
     }
+
+    private val PendingIntent.opensScreen: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isActivity
+
+    /** Another app's button, which for some opens a screen: without the options Android drops it. */
+    private fun PendingIntent.sendFromBackground(fillIn: Intent? = null) =
+        send(this@OpenSabNotificationListenerService, 0, fillIn, null, null, null, if (opensScreen) backgroundActivityStartOptions() else null)
 
     /** The large icon as [ArrowBits], or `null`; a drawing that throws is logged and read as no arrow. */
     private fun StatusBarNotification.drawArrow(): ArrowBits? = try {

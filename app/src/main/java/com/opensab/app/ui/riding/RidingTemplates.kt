@@ -110,7 +110,11 @@ internal fun RidingPage(
         is MirrorContent.Call -> Template(Icons.Filled.Call, accent, modifier) {
             HeadlineRow(content.name.ifBlank { content.number.ifBlank { page.title.orEmpty() } })
             if (content.name.isNotBlank()) DetailRow(content.number)
-            content.status.labelRes()?.let { DetailRow(stringResource(it), faded = true) }
+            if (content.answerFailed) {
+                DetailRow(stringResource(R.string.riding_call_answer_failed))
+            } else {
+                content.status.labelRes()?.let { DetailRow(stringResource(it), faded = true) }
+            }
         }
 
         is MirrorContent.Message -> Template(Icons.AutoMirrored.Filled.Chat, accent, modifier) {

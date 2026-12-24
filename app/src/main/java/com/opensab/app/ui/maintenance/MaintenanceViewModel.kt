@@ -31,7 +31,7 @@ data class MaintenanceUiState(
     val bikes: List<MaintenanceBikeUi> = emptyList(),
     val unit: RideDistanceUnit = RideDistanceUnit.KILOMETERS,
     val rideLogOn: Boolean = true,
-    val today: LocalDate = LocalDate.EPOCH,
+    val today: LocalDate = LocalDate.ofEpochDay(0),
 )
 
 sealed interface MaintenanceUiIntent {

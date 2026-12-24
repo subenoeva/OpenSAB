@@ -5,6 +5,7 @@ import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -423,7 +424,7 @@ class CallPageProviderTest {
         val frame = page.render(1) as ProjectionFrame.LiveScreen
 
         assertEquals("[HEADER_PHONE]", frame.headerText)
-        assertEquals("[HEADER_PHONE]", frame.contentTextLine1)
+        assertEquals("[CALL_UNKNOWN_NUMBER]", frame.contentTextLine1)
     }
 
     @Test
@@ -437,6 +438,37 @@ class CallPageProviderTest {
         }
 
         assertEquals(listOf("[CALL_RINGING]", "[CALL_IN_CALL]", "[CALL_ENDED]"), lines)
+    }
+
+    @Test
+    fun `a call that rings on after being answered says so on both screens and is not announced again`() = runTest {
+        val ringing = CallInfo(callerName = "Ana", callerNumber = "600", status = CallStatus.RINGING)
+        val call = MutableStateFlow<CallInfo?>(ringing)
+        val page = CallPageProvider(call, copy = { "[${it.name}]" }, telecomAdapter = null, volumeSource = null)
+        val spoken = mutableListOf<List<SpeechRequest>>()
+        var redraws = 0
+        backgroundScope.launch { page.speech.collect { spoken.add(it) } }
+        backgroundScope.launch { page.invalidations.collect { redraws++ } }
+        runCurrent()
+
+        call.value = ringing.copy(answerFailed = true)
+        runCurrent()
+
+        assertEquals("[CALL_ANSWER_ON_PHONE]", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+        assertEquals(MirrorContent.Call("Ana", "600", CallStatus.RINGING, answerFailed = true), page.mirror().content)
+        assertEquals(1, redraws)
+        assertEquals(1, spoken.size)
+    }
+
+    @Test
+    fun `a call that could not be ended says so while it rings and once it is up`() {
+        for (status in listOf(CallStatus.RINGING, CallStatus.ACTIVE)) {
+            val call = CallInfo(callerName = "Ana", callerNumber = "600", status = status, endFailed = true)
+            val page = CallPageProvider(MutableStateFlow(call), copy = { "[${it.name}]" }, telecomAdapter = null, volumeSource = null)
+
+            assertEquals("[CALL_END_ON_PHONE]", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+            assertEquals(MirrorContent.Call("Ana", "600", status, endFailed = true), page.mirror().content)
+        }
     }
 
     /**
@@ -599,5 +631,19 @@ class CallPageProviderTest {
         runCurrent()
         assertEquals(3, spoken.size)
         assertEquals("Bob", (spoken[2].single().args.single() as SpeechArg.Text).value)
+    }
+
+    @Test
+    fun `a call that rings is announced once whoever tells of it`() = runTest {
+        val calls = MutableStateFlow<CallInfo?>(CallInfo("Alice", "+123456789", CallStatus.RINGING, timestamp = 1, id = 4, isKnownById = true))
+        val said = mutableListOf<List<SpeechRequest>>()
+        backgroundScope.launch { CallPageProvider(calls, englishClusterText, null, volumeSource = null).speech.collect { said += it } }
+        runCurrent()
+        calls.value = calls.value?.copy(isKnownById = false)
+        runCurrent()
+        calls.value = calls.value?.copy(isKnownById = true)
+        runCurrent()
+
+        assertEquals(1, said.size)
     }
 }

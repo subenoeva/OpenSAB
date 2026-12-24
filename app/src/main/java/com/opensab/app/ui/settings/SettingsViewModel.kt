@@ -15,6 +15,7 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.app.ui.permissions.isAnsweringBlocked
 import com.opensab.app.source.garage.LocalNetworkAccess
 import com.opensab.app.source.garage.OkHttpGarageWebhookClient
 import com.opensab.cluster.garage.GaragePromptController
@@ -29,6 +30,7 @@ import com.opensab.domain.garage.GarageUrlOrigin
 import com.opensab.domain.garage.GarageWebhookClient
 import com.opensab.domain.music.MediaControllerAdapter
 import com.opensab.domain.music.MediaLibraryBrowser
+import com.opensab.domain.safety.sosLocationGaps
 import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.SessionLogLimit
 import com.opensab.domain.settings.RidingProfilePolicy
@@ -487,8 +489,8 @@ class SettingsViewModel @Inject constructor(
     private fun refreshPermissions() {
         val statuses = permissionEntries.map(permissionStatusReader::statusOf)
         val grantable = statuses.filter { it != PermissionStatus.UNSUPPORTED }
-        val smsAllowed = permissionEntries.any {
-            it.id == PermissionId.SEND_SMS && permissionStatusReader.statusOf(it) == PermissionStatus.GRANTED
+        fun isGranted(id: PermissionId) = permissionEntries.any {
+            it.id == id && permissionStatusReader.statusOf(it) == PermissionStatus.GRANTED
         }
 
         updateState {
@@ -497,7 +499,14 @@ class SettingsViewModel @Inject constructor(
                     granted = grantable.count { it == PermissionStatus.GRANTED },
                     total = grantable.size
                 ),
-                smsAllowed = smsAllowed,
+                smsAllowed = isGranted(PermissionId.SEND_SMS),
+                answeringBlocked = permissionStatusReader.isAnsweringBlocked(permissionEntries),
+                batteryRestricted = !isGranted(PermissionId.BATTERY_UNRESTRICTED),
+                sosLocationGaps = sosLocationGaps(
+                    hasPrecise = isGranted(PermissionId.LOCATION_RIDES),
+                    hasApproximate = isGranted(PermissionId.LOCATION_WEATHER),
+                    isTurnedOn = isGranted(PermissionId.LOCATION_SERVICES),
+                ),
             )
         }
     }

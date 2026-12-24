@@ -13,6 +13,7 @@ class PermissionStatusTest {
     private val bluetoothConnect = "android.permission.BLUETOOTH_CONNECT"
     private val recordAudio = "android.permission.RECORD_AUDIO"
     private val answerPhoneCalls = "android.permission.ANSWER_PHONE_CALLS"
+    private val readPhoneState = "android.permission.READ_PHONE_STATE"
 
     private fun statusOf(probe: PermissionProbe, id: PermissionId): PermissionStatus {
         val entry = PermissionCatalog.entriesFor(probe.sdkInt).single { it.id == id }
@@ -110,9 +111,21 @@ class PermissionStatusTest {
     }
 
     @Test
+    fun `answering is blocked only when Android allows neither way of doing it`() {
+        fun blocked(probe: FakePermissionProbe) =
+            DefaultPermissionStatusReader(probe).isAnsweringBlocked(PermissionCatalog.entriesFor(probe.sdkInt))
+
+        assertEquals(true, blocked(FakePermissionProbe()))
+        assertEquals(false, blocked(FakePermissionProbe(granted = setOf(answerPhoneCalls, readPhoneState))))
+        assertEquals("it cannot tell whether it rings", true, blocked(FakePermissionProbe(granted = setOf(answerPhoneCalls))))
+        assertEquals(false, blocked(FakePermissionProbe(canDrawOverlays = true)))
+        assertEquals("no calls at all below API 31", false, blocked(FakePermissionProbe(sdkInt = 30)))
+    }
+
+    @Test
     fun `should let the permission decide telephony from api 31`() {
         for (sdkInt in listOf(31, 33, 37)) {
-            val probe = FakePermissionProbe(sdkInt = sdkInt, granted = setOf(answerPhoneCalls))
+            val probe = FakePermissionProbe(sdkInt = sdkInt, granted = setOf(answerPhoneCalls, readPhoneState))
 
             assertEquals(
                 "API $sdkInt",
@@ -161,7 +174,7 @@ class PermissionStatusTest {
                 for (answer in listOf(false, true)) {
                     val probe = FakePermissionProbe(
                         sdkInt = sdkInt,
-                        granted = if (answer) setOf(answerPhoneCalls) else emptySet(),
+                        granted = if (answer) setOf(answerPhoneCalls, readPhoneState) else emptySet(),
                         notificationListenerEnabled = listener
                     )
                     val expected = when (CallAccessPolicy.resolve(sdkInt, listener)) {

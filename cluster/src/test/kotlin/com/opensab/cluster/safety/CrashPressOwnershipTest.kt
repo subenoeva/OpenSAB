@@ -8,6 +8,7 @@ import com.opensab.cluster.cancelShown
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.message.SmsSendResult
@@ -90,7 +91,7 @@ class CrashPressOwnershipTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
-            interruptSource = CrashInterruptSource(controller),
+            interruptSource = CrashInterruptSource(controller, englishReadyText),
             pageVoice = null,
             cuePlayer = NoCuePlayer,
         )
@@ -308,7 +309,7 @@ class CrashPressOwnershipTest {
         assertEquals(1, rig.smsSentAtTheEnd())
     }
 
-    /** Both read "15s", so only the identity tells the phone that it has to draw the second. */
+    /** Both read "15 s", so only the identity tells the phone that it has to draw the second. */
     @Test
     fun anAlertThatReplacesAnEqualOneCanBeCancelledFromTheMirror() = runTest {
         val rig = Rig(this)

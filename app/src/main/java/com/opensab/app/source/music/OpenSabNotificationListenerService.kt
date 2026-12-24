@@ -15,9 +15,12 @@ import androidx.core.app.RemoteInput
 import androidx.core.os.BundleCompat
 import com.opensab.app.di.InterceptGpsNotifications
 import com.opensab.app.R
+import com.opensab.app.source.backgroundActivityStartOptions
+import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.app.source.nav.NavigationAppTexts
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.CallShade
 import com.opensab.domain.message.HistoricMessage
 import com.opensab.domain.message.MessageNotificationBus
 import com.opensab.domain.nav.ArrowBits
@@ -64,6 +67,12 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
     lateinit var navigationTexts: NavigationAppTexts
 
     @Inject
+    lateinit var phoneCalls: AndroidPhoneCalls
+
+    @Inject
+    lateinit var link: NotificationListenerLink
+
+    @Inject
     @InterceptGpsNotifications
     lateinit var interceptGps: StateFlow<Boolean>
 
@@ -75,12 +84,27 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             navigationBus = navigationBus,
             arrowReferences = arrowCatalog::references,
             interceptNavigation = { interceptGps.value },
-            sendIntent = { it.send() },
+            sendIntent = { it.sendFromBackground() },
+            opensScreen = { it.opensScreen },
+            isOfThePhone = phoneCalls::isOfThePhone,
+            callAudio = phoneCalls::audioNow,
             sendReply = ::sendReply
         )
     }
 
+    /** Read again from the system at each press; anything that goes wrong is a shade that cannot be read. */
+    private val shade = CallShade {
+        try {
+            activeNotifications?.let { active -> dispatcher.callsIn(active.asSequence().mapNotNull { it.toListened() }) }
+        } catch (e: Exception) {
+            Log.w("The calls that are up cannot be read (%s)", e.javaClass.simpleName)
+            null
+        }
+    }
+
     override fun onListenerConnected() {
+        link.onConnected(this)
+        callBus.shade = shade
         try {
             val active = activeNotifications.orEmpty().associateBy { it.key }
             dispatcher.onListenerConnected(active.values.asSequence().mapNotNull { it.toListened() }) { active[it.key]?.drawArrow() }
@@ -92,18 +116,17 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         Log.w("Notification listener disconnected: media, navigation, message and call access lost")
+        if (callBus.shade === shade) callBus.shade = null
         dispatcher.onListenerDisconnected()
+        link.onDisconnected(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val listened = sbn?.toListened() ?: return
+        dispatcher.describeCall(listened)?.let {
+            Log.d("Call notification from %s: %s, key=[redacted]", listened.packageName, it)
+        }
         when (val outcome = dispatcher.onPosted(listened) { sbn.drawArrow() }) {
-            is PostedOutcome.Call -> Log.d(
-                "Call notification from %s: callType=%s, key=[redacted]",
-                listened.packageName,
-                outcome.notification.callType
-            )
-
             is PostedOutcome.Navigation -> {
                 logUnknownArrow(listened.packageName, outcome.arrow)
                 logNavigation(listened.packageName, outcome)
@@ -119,7 +142,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
                 }
             }
 
-            PostedOutcome.Message, PostedOutcome.Ignored -> Unit
+            PostedOutcome.Call, PostedOutcome.Message, PostedOutcome.Ignored -> Unit
         }
     }
 
@@ -244,9 +267,16 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
         val intent = Intent()
         RemoteInput.addResultsToIntent(inputs, intent, results)
         RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
-        target.actionIntent?.send(this, 0, intent)
+        target.actionIntent?.sendFromBackground(intent)
         return true
     }
+
+    private val PendingIntent.opensScreen: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isActivity
+
+    /** Another app's button, which for some opens a screen: without the options Android drops it. */
+    private fun PendingIntent.sendFromBackground(fillIn: Intent? = null) =
+        send(this@OpenSabNotificationListenerService, 0, fillIn, null, null, null, if (opensScreen) backgroundActivityStartOptions() else null)
 
     /** Asked only by the readers that need it, so a notification of any other app costs nothing here. */
     private inner class ViewOf(private val posted: StatusBarNotification) : NavigationAppView {

@@ -76,7 +76,8 @@ data class ListenedNotification<out I : Any, out A : Any>(
         callType = ints[EXTRA_CALL_TYPE],
         title = texts[EXTRA_TITLE],
         personName = callPerson?.name,
-        personUri = callPerson?.uri
+        personUri = callPerson?.uri,
+        postTimeMillis = postTimeMillis
     )
 
     fun toMessageNotification(): MessageNotification = MessageNotification(

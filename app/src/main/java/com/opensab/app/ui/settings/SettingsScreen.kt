@@ -229,7 +229,7 @@ fun SettingsScreen(
 
                         SettingsSubScreen.CALLS_AND_MESSAGES -> {
                             item {
-                                CallsSection(settings = settings, onIntent = onIntent)
+                                CallsSection(settings = settings, answeringBlocked = state.answeringBlocked, onIntent = onIntent)
                             }
                             item {
                                 MessagesSection(
@@ -470,7 +470,9 @@ private fun SettingsHubContent(
             InboundMessageMode.IGNORE -> R.string.settings_inbound_messages_ignore
         }
     )
-    val callsMessagesSummary = "$callModeLabel · $messageModeLabel"
+    val callsMessagesSummary =
+        if (state.answeringBlocked) stringResource(R.string.call_answer_blocked_title)
+        else "$callModeLabel · $messageModeLabel"
     val tempUnit = resolveTemperatureUnit(
         settings.temperatureUnit,
         LocalLocale.current.platformLocale.country
@@ -547,7 +549,7 @@ private fun SettingsHubContent(
                 )
                 SettingsHubDivider()
                 val safetySummary = stringResource(
-                    safetySummary(settings.safety.enabled, state.sosProblems),
+                    safetySummary(settings.safety.enabled, state.sosProblems, state.sosLocationGaps),
                     settings.safety.emergencyContactName.ifBlank { settings.safety.emergencyContactPhone },
                 )
                 SettingsHubRow(

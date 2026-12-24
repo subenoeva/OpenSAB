@@ -44,12 +44,13 @@
          calls and alarms, the same notification stays as a heads-up one with its Cancel button. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
-    <!-- Telephony. The incoming call arrives as a Notification$CallStyle over the listener that
-         already exists for media, so none of this needs a dialer role, a call log or a contact
-         book: the dialer resolved the name before publishing.
-         The one below is the standby for a dialer that published CallStyle without its intents.
-         No screen requests it today and no such dialer has been observed. -->
+    <!-- Telephony. A call an app makes over the internet arrives as a Notification$CallStyle over the
+         listener that already exists for media, with its own buttons. For the phone's own calls the two
+         below say whether it rings, and answer and end them, whatever the phone app: none of it needs a
+         dialer role, the call log or the contacts. Asked for together, from the permissions screen and
+         from the calls settings. -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <!-- Dictating a reply to a message. Deliberately absent until the row that uses it: a
          microphone permission declared before anything listens is visible in the Play listing.
@@ -99,6 +100,11 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- The call screen of the system, which on some phones is not in the phone app -->
+        <intent>
+            <action android:name="android.telecom.InCallService" />
+        </intent>
+        <package android:name="com.samsung.android.incallui" />
         <!-- Standard and Streaming Music Apps -->
         <package android:name="com.spotify.music" />
         <package android:name="com.google.android.apps.youtube.music" />

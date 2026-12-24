@@ -13,6 +13,7 @@ import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.safety.SosProblem
+import com.opensab.domain.safety.SosLocationGap
 import com.opensab.domain.safety.sosProblems
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RidingProfile
@@ -82,6 +83,15 @@ data class SettingsUiState(
 
     /** `SEND_SMS`, read with the rest of the permissions. */
     val smsAllowed: Boolean = false,
+
+    /** Calls are shown and Android would not let them be answered. */
+    val answeringBlocked: Boolean = false,
+
+    /** What would keep an SOS from saying where, read with the rest of the permissions. */
+    val sosLocationGaps: List<SosLocationGap> = emptyList(),
+
+    /** Android may close the app in the background, and crash detection with it. */
+    val batteryRestricted: Boolean = false,
     val garageTestingActionId: String? = null,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
     val appVersionTag: String = "",

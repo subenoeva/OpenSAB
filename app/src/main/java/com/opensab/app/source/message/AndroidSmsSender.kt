@@ -6,8 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
-import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.opensab.domain.message.SmsPartsVerdict
@@ -71,13 +69,7 @@ class AndroidSmsSender(
             return SmsSendResult.FAILED
         }
 
-        val smsManager: SmsManager? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(SmsManager::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            SmsManager.getDefault()
-        }
-
+        val smsManager = context.smsManagerForNextMessage()
         if (smsManager == null) {
             Log.w("No SmsManager available on this device")
             return SmsSendResult.FAILED

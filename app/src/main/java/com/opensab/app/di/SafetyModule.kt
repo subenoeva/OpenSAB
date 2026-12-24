@@ -18,6 +18,8 @@ import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashDetectionParticipant
 import com.opensab.cluster.safety.CrashEmergency
 import com.opensab.cluster.safety.CrashInterruptSource
+import com.opensab.cluster.safety.PhoneClock
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.message.SmsSender
 import com.opensab.domain.safety.AccelerometerSource
@@ -86,10 +88,11 @@ object SafetyModule {
         )
     }
 
-    private fun holdAwake(context: Context, tag: String, timeoutMillis: Long): AutoCloseable {
+    /** Null when the phone gave no lock. */
+    private fun holdAwake(context: Context, tag: String, timeoutMillis: Long): AutoCloseable? {
         val wakeLock = AndroidWakeLockSeam(context, tag = tag)
         wakeLock.acquire(timeoutMillis)
-        return AutoCloseable(wakeLock::release)
+        return if (wakeLock.isHeld) AutoCloseable(wakeLock::release) else null
     }
 
     /**
@@ -164,8 +167,8 @@ object SafetyModule {
 
     @Provides
     @Singleton
-    fun provideCrashInterruptSource(controller: CrashAlertController): CrashInterruptSource =
-        CrashInterruptSource(controller)
+    fun provideCrashInterruptSource(controller: CrashAlertController, copy: ReadyClusterText): CrashInterruptSource =
+        CrashInterruptSource(controller, copy)
 
     @Provides
     @Singleton
@@ -180,7 +183,11 @@ object SafetyModule {
         settings = settingsRepository.settingsFlow.map { it.safety }.distinctUntilChanged(),
         accelerometerSource = accelerometerSource,
         monitorScope = applicationScope,
+        clock = PhoneClock(elapsedMillis = SystemClock::elapsedRealtime, awakeMillis = SystemClock::uptimeMillis),
         holdAwake = { timeoutMillis -> holdAwake(context.applicationContext, "OpenSAB:CrashConfirm", timeoutMillis) },
+        holdAwakeWhileWatching = { timeoutMillis ->
+            holdAwake(context.applicationContext, "OpenSAB:CrashWatch", timeoutMillis)
+        },
     )
 
     /** What keeps the foreground service alive after the session that started it is gone. */

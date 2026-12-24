@@ -43,7 +43,7 @@
     <string name="permission_battery_title">Batterie sans restriction</string>
     <string name="permission_battery_desc">Sans cela, Android tue le service de connexion en arrière-plan et la connexion automatique ne répond plus quand tu mets le contact.</string>
     <string name="permission_overlay_title">Affichage par-dessus les autres applis</string>
-    <string name="permission_overlay_desc">Sans cela, Android empêche de lancer ton lecteur de musique en arrière-plan quand le téléphone est verrouillé dans ta poche.</string>
+    <string name="permission_overlay_desc">Sans cela, Android empêche de lancer ton lecteur de musique en arrière-plan quand le téléphone est verrouillé dans ta poche. Il empêche aussi de répondre à un appel dont l\'appli ouvre son propre écran.</string>
     <string name="permission_notifications_title">Notifications</string>
     <string name="permission_notifications_desc">Sans cela, le service de connexion continue de tourner sans rien de visible à toucher : impossible de revenir à l\'appli depuis la barre d\'état.</string>
     <string name="permission_location_weather_title">Position approximative</string>
@@ -59,10 +59,15 @@
     <string name="permission_place_calls_title">Passer des appels</string>
     <string name="permission_place_calls_desc">Pour appeler depuis le guidon. Sans cela, l\'entrée téléphone n\'affiche qu\'un appel déjà en cours.</string>
     <string name="permission_answer_calls_title">Répondre aux appels</string>
-    <string name="permission_answer_calls_desc">Une solution de secours, pour les applis de téléphone qui signalent un appel sans fournir les actions pour y répondre. Aujourd\'hui, rien n\'en dépend sur le tableau de bord.</string>
+    <string name="permission_answer_calls_desc">Pour afficher les appels du téléphone, y répondre et raccrocher, quelle que soit ton appli Téléphone. Android appelle ça gérer les appels. OpenSAB voit si le téléphone sonne, pas ton journal d\'appels.</string>
     <string name="permission_answer_calls_unsupported_desc">Les appels entrants arrivent sous forme de notification CallStyle, ajoutée par Android dans la version 12. Ce téléphone est plus ancien : le tableau de bord ne peut donc pas être averti d\'un appel.</string>
     <string name="permission_send_sms_title">Envoyer des SMS</string>
     <string name="permission_send_sms_desc">Pour envoyer le SOS en cas d\'accident et pour écrire des SMS depuis le guidon. Sans cela, personne n\'est prévenu après un accident et le menu de rédaction reste fermé.</string>
+
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Ouvrir les infos de l\'appli</string>
+    <string name="permission_help_app_info">Toujours pas autorisé. Si Android ne demande plus, ouvre les infos de l\'appli, touche Autorisations et autorise-le là.</string>
+    <string name="permission_help_restricted">Si l\'option est grisée ou si Android dit que l\'accès a été refusé, c\'est parce qu\'OpenSAB a été installé depuis un fichier. Pour le débloquer :\n\n1. Dans les infos de l\'appli, touche ⋮ puis « Autoriser les paramètres restreints ». Si ⋮ n\'apparaît pas, touche d\'abord l\'option grisée et reviens en arrière.\n\n2. Reviens dans OpenSAB et réessaie.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Autorisations</string>
@@ -72,6 +77,7 @@
     <string name="scan_error_permissions_missing">L\'autorisation Bluetooth a été retirée pendant la recherche. Accorde-la à nouveau depuis l\'écran des autorisations.</string>
     <string name="dashboard_open_permissions">Ouvrir les autorisations</string>
     <string name="dashboard_notification_access_missing">Accès aux notifications manquant</string>
+    <string name="call_answer_blocked_title">Impossible de répondre aux appels</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Recherche de motos</string>
@@ -335,7 +341,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Seulement l\'essentiel (appels, messages, météo)</string>
     <string name="settings_voice_verbosity_advanced_label">Détaillé</string>
-    <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran. C\'est le mode par défaut</string>
+    <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran</string>
 
     <string name="settings_category_time">Serveur de temps (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Synchronisation de l\'horloge de la moto</string>
@@ -533,6 +539,8 @@
     <string name="riding_arrival">Arrivée %1$s</string>
     <string name="riding_muted">Son coupé</string>
     <string name="riding_call_ringing">Appel entrant</string>
+    <string name="riding_call_answer_failed">Impossible de répondre. Fais-le dans l\'appli Téléphone.</string>
+    <string name="riding_call_end_failed">Impossible de raccrocher. Fais-le dans l\'appli Téléphone.</string>
     <string name="riding_call_active">En communication</string>
     <string name="riding_call_ended">Appel terminé</string>
     <string name="riding_garage_handlebar">Pour l\'ouvrir, confirme au guidon</string>
@@ -611,6 +619,18 @@
     <string name="speech_music_loading">Ouverture de la musique</string>
     <string name="speech_music_error">L\'appli de musique ne répond pas</string>
     <string name="speech_music_error_help">Appuie sur %2$s pour revenir.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Accident détecté. Appuie sur n\'importe quel bouton du guidon pour annuler.</string>
+    <string name="speech_crash_started_phone">Accident détecté. Annule depuis le téléphone.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">Il reste %1$d secondes.</string>
+    <string name="speech_crash_cancelled">Alerte annulée.</string>
+    <string name="speech_crash_test_over">C\'était un test. Rien n\'a été envoyé.</string>
+    <string name="speech_crash_sent">SOS envoyé.</string>
+    <string name="speech_crash_not_sent">SOS non envoyé. Appelle à l\'aide.</string>
+    <string name="speech_crash_retrying">SOS non envoyé. Un nouvel essai va suivre.</string>
+    <string name="speech_crash_unconfirmed">On ne sait pas si le SOS a été envoyé. Appelle à l\'aide.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">%5$s pour monter, %6$s pour baisser. Appuie sur %1$s pour couper le son, ou sur %2$s pour revenir.</string>
     <string name="speech_volume_muted">Volume, muet</string>
@@ -748,6 +768,9 @@
     <string name="cluster_empty_messages">Aucun message</string>
     <string name="cluster_empty_navigation">Aucun guidage</string>
     <string name="cluster_call_ringing">Appel entrant</string>
+    <string name="cluster_call_unknown_number">Numéro inconnu</string>
+    <string name="cluster_call_answer_on_phone">Réponds sur le téléphone</string>
+    <string name="cluster_call_end_on_phone">Raccroche au téléphone</string>
     <string name="cluster_call_in_call">En appel</string>
     <string name="cluster_call_ended">Terminé</string>
     <string name="cluster_call_calling">Numérotation...</string>
@@ -1173,9 +1196,20 @@
     <string name="settings_hub_safety_off">Désactivée</string>
     <string name="settings_hub_safety_no_contact">Non protégé · Aucun contact d\'urgence</string>
     <string name="settings_hub_safety_no_sms">Non protégé · SMS non autorisés</string>
+    <string name="settings_hub_safety_no_place">Activée · Le SMS ne dirait pas où tu es</string>
+    <string name="settings_hub_safety_rough_place">Activée · Lieu approximatif dans le SMS</string>
     <string name="settings_safety_problem_contact">Il manque le téléphone du contact d\'urgence. Personne ne serait prévenu.</string>
     <string name="settings_safety_problem_sms">OpenSAB n\'est pas autorisé à envoyer des SMS. Personne ne serait prévenu.</string>
     <string name="settings_safety_allow_sms">Autoriser les SMS</string>
+    <string name="settings_safety_no_place_title">Le SMS ne dirait pas où tu es</string>
+    <string name="settings_safety_rough_place_title">Le SMS ne donnerait qu\'un lieu approximatif</string>
+    <string name="settings_safety_location_denied">OpenSAB n\'a pas l\'autorisation de position. Le SMS n\'indiquerait pas le lieu de la chute.</string>
+    <string name="settings_safety_location_off">La localisation du téléphone est désactivée. Le SMS n\'indiquerait pas le lieu de la chute.</string>
+    <string name="settings_safety_location_approximate">Avec la position approximative, le point peut se trouver à plus d\'un kilomètre de la chute.</string>
+    <string name="settings_safety_turn_on_location">Activer la localisation</string>
+    <string name="settings_safety_battery_title">Android pourrait arrêter la détection d\'accident</string>
+    <string name="settings_safety_battery_desc">L\'utilisation de la batterie par OpenSAB est restreinte. Android peut fermer l\'application pendant le trajet, et une chute n\'alerterait alors personne.</string>
+    <string name="settings_safety_battery_action">Lever la restriction</string>
     <string name="settings_safety_test_no_contact">Test non lancé : ajoute d\'abord le téléphone du contact d\'urgence.</string>
     <string name="settings_safety_test_no_sms">Test non lancé : autorise d\'abord OpenSAB à envoyer des SMS.</string>
     <string name="settings_safety_cancel_retry">Échec du SMS. Ne plus réessayer</string>
@@ -1308,6 +1342,15 @@
     <string name="cluster_garage_done">Terminé</string>
     <string name="cluster_garage_failed">Échec</string>
     <string name="cluster_garage_uncertain">Voir la porte</string>
+    <string name="cluster_garage_open">Ouvrir ?</string>
+    <string name="cluster_crash_title">Accident</string>
+    <string name="cluster_crash_cancel">Annuler ?</string>
+    <string name="cluster_crash_sending">En cours</string>
+    <string name="cluster_crash_sent">Envoyé</string>
+    <string name="cluster_crash_failed">Non envoyé</string>
+    <string name="cluster_crash_retrying">Réessai</string>
+    <string name="cluster_crash_unconfirmed">Incertain</string>
+    <string name="cluster_crash_test">Test</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Appuie sur %1$s pour choisir une action.</string>
     <string name="speech_garage_action">%1$s</string>

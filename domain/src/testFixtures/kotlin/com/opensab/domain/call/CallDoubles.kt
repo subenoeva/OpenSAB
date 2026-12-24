@@ -1,8 +1,33 @@
 package com.opensab.domain.call
 
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Runnable
+
+/**
+ * A bus on a phone where what is up is exactly what has been posted, read right where it is asked for.
+ *
+ * **Owner: the test that constructs it.**
+ */
+fun callBusWithShade(): CallNotificationBus = CallNotificationBus(shadeReads = Dispatchers.Unconfined).apply {
+    shade = CallShade {
+        // A new collector is handed at once the calls that are live, and nothing else.
+        val up = mutableListOf<CallNotificationEvent.Posted>()
+        CoroutineScope(Inline).launch { events.collect { up += it as CallNotificationEvent.Posted } }.cancel()
+        up
+    }
+}
+
+/** Runs it there and then, even from inside another coroutine, which `Unconfined` leaves for later. */
+private object Inline : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+}
 
 /**
  * Drives a call into the source the way the phone does: through the notification bus.

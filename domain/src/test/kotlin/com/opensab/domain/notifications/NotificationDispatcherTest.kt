@@ -47,6 +47,8 @@ class NotificationDispatcherTest {
     private val unknownArrow = ArrowBits.of(4, 4, IntArray(16) { if (it < 4) OPAQUE else 0 })!!
 
     private var intercept = true
+    private var phoneApp: String? = null
+    private var audio = "normal"
 
     private val dispatcher = NotificationDispatcher<String, String>(
         callBus = callBus,
@@ -58,6 +60,9 @@ class NotificationDispatcherTest {
         },
         interceptNavigation = { intercept },
         sendIntent = { sentIntents += it },
+        opensScreen = { it == "answer" },
+        isOfThePhone = { it == phoneApp },
+        callAudio = { audio },
         sendReply = { packageName, action, text -> sentReplies += Triple(packageName, action, text); true }
     )
 
@@ -168,6 +173,23 @@ class NotificationDispatcherTest {
         assertNull(collected.instructions.last())
     }
 
+    /** Whoever answers needs to know of any other that may ring, `CallStyle` or not. */
+    @Test
+    fun theCallsInTheShadeAreReadWithTheirCommandsAndWithoutPostingAnything() = runTest {
+        val collected = collectAll()
+        val ringing = dialer(callType = 1).copy(postTimeMillis = 7)
+        val unstyled = dialer(callType = 1).copy(key = "voip", packageName = "org.example", template = null, ints = emptyMap())
+        val missed = dialer(callType = 1).copy(key = "missed", category = "missed_call", template = null)
+
+        val calls = dispatcher.callsIn(sequenceOf(whatsAppMessage(), ringing, maps(), missed, unstyled))
+
+        assertEquals(listOf(ringing.toCallNotification(), unstyled.toCallNotification()), calls.map { it.notification })
+        assertEquals(7L, calls.first().notification.postTimeMillis)
+        calls.first().commands.answer()
+        assertEquals(listOf("answer"), sentIntents)
+        assertEquals(emptyList<CallNotificationEvent>(), collected.calls)
+    }
+
     @Test
     fun aRingingDialerCallIsPostedWithCommandsThatFireItsOwnIntents() = runTest {
         val collected = collectAll()
@@ -176,12 +198,62 @@ class NotificationDispatcherTest {
 
         val posted = collected.calls.single() as CallNotificationEvent.Posted
         assertEquals(dialer(1).toCallNotification(), posted.notification)
-        assertEquals(PostedOutcome.Call(dialer(1).toCallNotification()), outcome)
+        assertEquals(PostedOutcome.Call, outcome)
         posted.commands.answer()
         posted.commands.reject()
         posted.commands.disconnect()
         assertEquals(listOf("answer", "decline", "hang-up"), sentIntents)
         assertEquals(emptyList<MessageNotificationEvent>(), collected.messages)
+    }
+
+    @Test
+    fun aCallSaysWhetherItIsOfThePhone() = runTest {
+        val collected = collectAll()
+        phoneApp = dialer(1).packageName
+
+        dispatcher.onPosted(dialer(2), drawing(null))
+
+        val posted = (collected.calls.single() as CallNotificationEvent.Posted).notification
+        assertTrue(posted.isOfThePhone)
+    }
+
+    /** The system says whether there is a call; that notification may still say whose. */
+    @Test
+    fun whateverThePhoneAppKeepsUpIsPostedWithoutLookingLikeACall() = runTest {
+        phoneApp = dialer(1).packageName
+        val bare = dialer(1).copy(category = null, template = null, isOngoing = true)
+        val missed = dialer(1).copy(category = "missed_call", template = null)
+        val collected = collectAll()
+
+        dispatcher.onPosted(bare, drawing(null))
+        dispatcher.onPosted(missed, drawing(null))
+        dispatcher.onPosted(bare.copy(packageName = "com.whatsapp"), drawing(null))
+
+        assertTrue(collected.calls[0] is CallNotificationEvent.Posted)
+        assertEquals(List(2) { CallNotificationEvent.Removed(bare.key) }, collected.calls.drop(1))
+        assertEquals(1, dispatcher.callsIn(sequenceOf(bare, missed, bare.copy(packageName = "com.whatsapp"))).size)
+    }
+
+    @Test
+    fun theLogOfACallHasWhatItBringsAndNothingOfWhoCalls() {
+        phoneApp = "system.call.screen"
+        audio = "ringtone"
+
+        assertEquals(
+            "callType=1, category=true, callStyle=true, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=ringtone",
+            dispatcher.describeCall(dialer(1))
+        )
+        assertEquals(
+            "callType=2, category=false, callStyle=true, answer=no, decline=no, hangUp=yes, actions=0, ofThePhone=true, audio=ringtone",
+            dispatcher.describeCall(
+                dialer(2).copy(packageName = "system.call.screen", category = null, answerIntent = null, declineIntent = null)
+            )
+        )
+        assertEquals(
+            "callType=2, category=true, callStyle=false, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=ringtone",
+            dispatcher.describeCall(dialer(2).copy(template = null))
+        )
+        assertNull(dispatcher.describeCall(whatsAppMessage()))
     }
 
     /** `NotificationRouter`: CALL before MESSAGE, or a WhatsApp call reads as a message. */
@@ -460,6 +532,29 @@ class NotificationDispatcherTest {
         dispatcher.onRemoved(osmAnd("170 m • Head", postTimeMillis = 4000))
         dispatcher.onPosted(osmAnd("900 m • Head", postTimeMillis = 5000), drawing(null))
         assertEquals("a new route does take over", "900 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    /** The phone app's notification names the call without looking like one, and is no guidance of anybody. */
+    @Test
+    fun aCallOfThePhoneAndTheGuidanceOfOsmAndLeaveEachOtherAlone() = runTest {
+        phoneApp = "com.google.android.dialer"
+        val call = dialer(2).copy(category = null, template = null, isOngoing = true)
+        val guidance = osmAnd("200 m • Head", postTimeMillis = 1000)
+        val collected = collectAll()
+
+        dispatcher.onPosted(guidance, drawing(null))
+        dispatcher.onPosted(call, drawing(null))
+        assertEquals(DIALER_KEY, (collected.calls.last() as CallNotificationEvent.Posted).notification.key)
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onListenerDisconnected()
+        dispatcher.onListenerConnected(sequenceOf(guidance, call))
+        assertEquals(DIALER_KEY, collected.calls.filterIsInstance<CallNotificationEvent.Posted>().last().notification.key)
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onRemoved(call)
+        assertEquals(CallNotificationEvent.Removed(DIALER_KEY), collected.calls.last())
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
     }
 
     private var osmAndTexts = emptyList<Map<String, String>>()

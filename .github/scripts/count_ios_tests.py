@@ -1,7 +1,7 @@
 """Says how many iOS tests each module ran, and fails if a module that has them ran none.
 
-Gradle takes a run without a single test as a good one. A module has iOS tests when Kotlin built a test
-program for it, wherever its sources are.
+Gradle fails by itself when it finds no test, but not when all of them are skipped. A module has iOS tests
+when Kotlin built a test program for it, wherever its sources are.
 
 Usage: count_ios_tests.py <test task>...    for example :sab:protocol:iosSimulatorArm64Test
 """

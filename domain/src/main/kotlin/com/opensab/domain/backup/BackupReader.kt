@@ -151,7 +151,7 @@ internal class BackupReader(private val file: File, private val nowMillis: Long,
 
     /** As it is in the file, which tells what is not there, once it is known that [serializer] can read it. */
     private fun tree(serializer: DeserializationStrategy<*>, name: String): JsonObject = damagedIfItThrows {
-        BackupFormat.json.parseToJsonElement(text(name)).also { BackupFormat.json.decodeFromJsonElement(serializer, it) }.jsonObject
+        BackupFormat.json.parseToJsonElement(text(name)).also { val _ = BackupFormat.json.decodeFromJsonElement(serializer, it) }.jsonObject
     }
 
     private fun <T> damagedIfItThrows(block: () -> T): T = try {

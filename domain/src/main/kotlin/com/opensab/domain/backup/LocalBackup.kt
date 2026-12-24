@@ -222,7 +222,7 @@ class LocalBackup(
             Log.e("Restore failed, putting everything back")
             // What cannot be put back now stays in the journal, and [recover] tries again.
             settleNowOrLater()
-            runCatching { importer.discard(pending.staged) }
+            val _ = runCatching { importer.discard(pending.staged) }
             throw if (settled) IOException("Restore failed", failure) else RestoreNotUndoneException(failure)
         }
         // The receipt goes with the journal, never before it: without one, the other would undo a finished restore.

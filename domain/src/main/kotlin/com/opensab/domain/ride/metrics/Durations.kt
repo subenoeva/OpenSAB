@@ -15,7 +15,7 @@ data class Durations(val totalMillis: Long, val movingMillis: Long) {
             if (fixes.size < 2) return Durations(0, 0)
             val detector = MotionDetector().apply { update(fixes.first()) }
             var moving = 0L
-            fixes.zipWithNext { previous, fix ->
+            val _ = fixes.zipWithNext { previous, fix ->
                 val state = detector.update(fix)
                 val interval = fix.timeMillis - previous.timeMillis
                 val counts = if (interval > GAP_MILLIS) {

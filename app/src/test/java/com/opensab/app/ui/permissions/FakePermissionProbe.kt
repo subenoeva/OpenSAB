@@ -11,7 +11,8 @@ class FakePermissionProbe(
     var ignoringBatteryOptimizations: Boolean = false,
     var bluetoothEnabled: Boolean = false,
     var locationServicesEnabled: Boolean = false,
-    var canDrawOverlays: Boolean = false
+    var canDrawOverlays: Boolean = false,
+    var installedFromFile: Boolean = false
 ) : PermissionProbe {
 
     /** Which permissions were looked up, so a test can assert that a row did not ask at all. */
@@ -31,4 +32,6 @@ class FakePermissionProbe(
     override fun areLocationServicesEnabled(): Boolean = locationServicesEnabled
 
     override fun canDrawOverlays(): Boolean = canDrawOverlays
+
+    override fun isInstalledFromFile(): Boolean = installedFromFile
 }

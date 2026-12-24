@@ -67,6 +67,7 @@ object PermissionCatalog {
     private const val READ_CONTACTS = "android.permission.READ_CONTACTS"
     private const val CALL_PHONE = "android.permission.CALL_PHONE"
     private const val ANSWER_PHONE_CALLS = "android.permission.ANSWER_PHONE_CALLS"
+    private const val READ_PHONE_STATE = "android.permission.READ_PHONE_STATE"
     private const val SEND_SMS = "android.permission.SEND_SMS"
 
     /** `Build.VERSION_CODES.TIRAMISU`, spelled out so this file stays free of Android. */
@@ -186,7 +187,7 @@ object PermissionCatalog {
                 id = PermissionId.ANSWER_CALLS,
                 kind = PermissionKind.RUNTIME,
                 essential = false,
-                permissions = listOf(ANSWER_PHONE_CALLS)
+                permissions = listOf(ANSWER_PHONE_CALLS, READ_PHONE_STATE)
             )
         )
         add(

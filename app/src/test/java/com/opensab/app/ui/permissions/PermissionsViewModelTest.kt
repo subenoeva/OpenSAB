@@ -53,56 +53,56 @@ class PermissionsViewModelTest {
     }
 
     @Test
-    fun `should request a runtime permission with the permissions of its entry`() = runTest {
+    fun `should ask for a runtime permission`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.uiEvents.test {
             viewModel.sendIntent(PermissionsUiIntent.Grant(PermissionId.MICROPHONE))
 
             assertEquals(
-                PermissionsUiEvent.RequestRuntime(listOf("android.permission.RECORD_AUDIO")),
+                PermissionsUiEvent.Ask(PermissionId.MICROPHONE),
                 awaitItem()
             )
         }
     }
 
     @Test
-    fun `should open a system screen for a special access`() = runTest {
+    fun `should ask for a special access`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.uiEvents.test {
             viewModel.sendIntent(PermissionsUiIntent.Grant(PermissionId.NOTIFICATION_ACCESS))
 
             assertEquals(
-                PermissionsUiEvent.OpenSystemScreen(PermissionId.NOTIFICATION_ACCESS),
+                PermissionsUiEvent.Ask(PermissionId.NOTIFICATION_ACCESS),
                 awaitItem()
             )
         }
     }
 
     @Test
-    fun `should open a system screen for overlay permission`() = runTest {
+    fun `should ask for overlay permission`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.uiEvents.test {
             viewModel.sendIntent(PermissionsUiIntent.Grant(PermissionId.DRAW_OVERLAYS))
 
             assertEquals(
-                PermissionsUiEvent.OpenSystemScreen(PermissionId.DRAW_OVERLAYS),
+                PermissionsUiEvent.Ask(PermissionId.DRAW_OVERLAYS),
                 awaitItem()
             )
         }
     }
 
     @Test
-    fun `should open a system screen for a system toggle`() = runTest {
+    fun `should ask for a system toggle`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.uiEvents.test {
             viewModel.sendIntent(PermissionsUiIntent.Grant(PermissionId.BLUETOOTH_ENABLED))
 
             assertEquals(
-                PermissionsUiEvent.OpenSystemScreen(PermissionId.BLUETOOTH_ENABLED),
+                PermissionsUiEvent.Ask(PermissionId.BLUETOOTH_ENABLED),
                 awaitItem()
             )
         }

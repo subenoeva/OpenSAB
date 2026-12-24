@@ -1,6 +1,5 @@
 package com.opensab.app.ui.settings
 
-import android.Manifest
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.PermissionNotice
 import com.opensab.app.ui.permissions.PermissionId
+import com.opensab.app.ui.permissions.rememberPermissionRequest
 import com.opensab.app.ui.permissions.resolveSystemScreen
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.rides.rememberPreciseLocationPrompt
@@ -55,7 +55,7 @@ internal fun SafetySection(
     var contactName by remember(safety.emergencyContactName) { mutableStateOf(safety.emergencyContactName) }
     var contactPhone by remember(safety.emergencyContactPhone) { mutableStateOf(safety.emergencyContactPhone) }
 
-    val requestSms = rememberPermissionRequest(Manifest.permission.SEND_SMS) { onIntent(SettingsUiIntent.RefreshPermissions) }
+    val ask = rememberPermissionRequest { onIntent(SettingsUiIntent.RefreshPermissions) }
 
     SettingsCategory(
         title = stringResource(R.string.settings_hub_safety_title),
@@ -67,12 +67,12 @@ internal fun SafetySection(
             checked = safety.enabled,
             onCheckedChange = { enabled ->
                 onIntent(SettingsUiIntent.UpdateSettings { it.copy(safety = it.safety.copy(enabled = enabled)) })
-                if (enabled && !state.smsAllowed) requestSms()
+                if (enabled && !state.smsAllowed) ask(PermissionId.SEND_SMS)
             },
         )
         if (safety.enabled && state.sosProblems.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SosProblemsCard(state.sosProblems, onAllowSms = requestSms)
+            SosProblemsCard(state.sosProblems, onAllowSms = { ask(PermissionId.SEND_SMS) })
         }
     }
 
@@ -85,6 +85,17 @@ internal fun SafetySection(
             isBlocked = location.need == PreciseLocationNeed.OPEN_SETTINGS,
             onAllow = location.act,
             onTurnOn = { context.resolveSystemScreen(PermissionId.LOCATION_SERVICES)?.let(context::startActivity) },
+        )
+    }
+
+    // Last: what is above keeps the SOS from being sent or from saying where.
+    if (safety.enabled && state.batteryRestricted) {
+        Spacer(Modifier.height(12.dp))
+        PermissionNotice(
+            title = stringResource(R.string.settings_safety_battery_title),
+            body = stringResource(R.string.settings_safety_battery_desc),
+            action = stringResource(R.string.settings_safety_battery_action),
+            onAction = { ask(PermissionId.BATTERY_UNRESTRICTED) },
         )
     }
 

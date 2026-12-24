@@ -55,10 +55,15 @@
     <string name="permission_place_calls_title">Fazer chamadas</string>
     <string name="permission_place_calls_desc">Para ligar a partir do guiador. Sem isto, a entrada de telefone só mostra uma chamada que já esteja em curso.</string>
     <string name="permission_answer_calls_title">Atender chamadas</string>
-    <string name="permission_answer_calls_desc">Para atender as chamadas do telefone a partir do guiador ou do OpenSAB. O botão de algumas apps de telefone, como a da Google, abre um ecrã, e o Android bloqueia isso em segundo plano.</string>
+    <string name="permission_answer_calls_desc">Para ver, atender e desligar as chamadas do telefone, seja qual for a app de telefone. O Android chama-lhe gerir chamadas. O OpenSAB vê se o telefone toca, não o registo de chamadas.</string>
     <string name="permission_answer_calls_unsupported_desc">As chamadas recebidas chegam como notificação CallStyle, que o Android só tem desde a versão 12. Este telemóvel é mais antigo, por isso o painel não pode ser avisado de nenhuma chamada.</string>
     <string name="permission_send_sms_title">Enviar SMS</string>
     <string name="permission_send_sms_desc">Para enviar o SOS em caso de acidente e para escrever SMS a partir do guiador. Sem isto, ninguém é avisado após um acidente e o menu para escrever mensagens fica fechado.</string>
+
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Abrir informações da app</string>
+    <string name="permission_help_app_info">Continua sem permissão. Se o Android já não perguntar, abre as informações da app, toca em Permissões e permite-o aí.</string>
+    <string name="permission_help_restricted">Se a opção aparecer esbatida ou o Android disser que o acesso foi negado, é porque o OpenSAB foi instalado a partir de um ficheiro. Para a desbloquear:\n\n1. Nas informações da app, toca em ⋮ e depois em «Permitir definições restritas». Se ⋮ não aparecer, toca primeiro na opção esbatida e volta atrás.\n\n2. Volta ao OpenSAB e tenta de novo.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Permissões</string>
@@ -529,6 +534,7 @@
     <string name="riding_muted">Sem som</string>
     <string name="riding_call_ringing">Chamada recebida</string>
     <string name="riding_call_answer_failed">Não foi possível atender. Atende na app de telefone.</string>
+    <string name="riding_call_end_failed">Não foi possível desligar. Desliga na app de telefone.</string>
     <string name="riding_call_active">Em chamada</string>
     <string name="riding_call_ended">Chamada terminada</string>
     <string name="riding_garage_handlebar">Para abrir, confirma no guiador</string>
@@ -756,7 +762,9 @@
     <string name="cluster_empty_messages">Sem mensagens</string>
     <string name="cluster_empty_navigation">Sem navegação</string>
     <string name="cluster_call_ringing">A receber</string>
+    <string name="cluster_call_unknown_number">Número desconhecido</string>
     <string name="cluster_call_answer_on_phone">Atende no telemóvel</string>
+    <string name="cluster_call_end_on_phone">Desliga no telemóvel</string>
     <string name="cluster_call_in_call">Em chamada</string>
     <string name="cluster_call_ended">Terminada</string>
     <string name="cluster_call_calling">A ligar...</string>
@@ -1193,6 +1201,9 @@
     <string name="settings_safety_location_off">A localização do telemóvel está desligada. O SMS não incluiria o local da queda.</string>
     <string name="settings_safety_location_approximate">Com a localização aproximada, o ponto pode ficar a mais de um quilómetro da queda.</string>
     <string name="settings_safety_turn_on_location">Ligar a localização</string>
+    <string name="settings_safety_battery_title">O Android pode parar a deteção de acidentes</string>
+    <string name="settings_safety_battery_desc">A utilização da bateria pelo OpenSAB está restringida. O Android pode fechar a app durante a viagem, e uma queda não avisaria ninguém.</string>
+    <string name="settings_safety_battery_action">Remover a restrição</string>
     <string name="settings_safety_test_no_contact">Teste não iniciado: adiciona primeiro o telefone do contacto de emergência.</string>
     <string name="settings_safety_test_no_sms">Teste não iniciado: permite primeiro que o OpenSAB envie SMS.</string>
     <string name="settings_safety_cancel_retry">O SMS falhou. Parar de tentar</string>

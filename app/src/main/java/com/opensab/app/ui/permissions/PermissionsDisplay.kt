@@ -39,6 +39,15 @@ val PermissionRow.tone: PermissionRowTone
  */
 val PermissionRow.isActionable: Boolean get() = status == PermissionStatus.DENIED
 
+/** The steps to lift the restriction only make sense as a possibility: Android does not say if it is there. */
+internal fun PermissionHelp.textRes(id: PermissionId): List<Int> {
+    val isAskedByDialog = SystemScreenPolicy.screensFor(id, packageName = "").isEmpty()
+    return listOfNotNull(
+        R.string.permission_help_app_info.takeIf { isAskedByDialog },
+        R.string.permission_help_restricted.takeIf { this == PermissionHelp.RESTRICTED }
+    )
+}
+
 /** Only answering calls has its own unsupported text: it explains the Android 12 cut. */
 internal fun PermissionRow.descriptionRes(): Int = when {
     status == PermissionStatus.UNSUPPORTED && entry.id == PermissionId.ANSWER_CALLS ->

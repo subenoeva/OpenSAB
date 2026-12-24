@@ -8,13 +8,16 @@ import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertScreens
 import com.opensab.app.source.update.AppUpdateNotifier
 import androidx.compose.runtime.getValue
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +94,19 @@ class MainActivity : ComponentActivity() {
     /** What the notices of the app asked to open, until the navigation takes it. */
     private val inbox = OutsideInbox()
 
+    private val askForPhoneState = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    /**
+     * Whoever let OpenSAB answer calls before it needed to know the state of the phone has already granted
+     * the group both belong to, and Android gives the second without asking. It still has to be requested.
+     */
+    private fun completePhonePermission() {
+        fun isGranted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        if (isGranted(Manifest.permission.ANSWER_PHONE_CALLS) && !isGranted(Manifest.permission.READ_PHONE_STATE)) {
+            askForPhoneState.launch(Manifest.permission.READ_PHONE_STATE)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate: this is what swaps the launch theme for postSplashScreenTheme, and
         // it has to happen before the window is created to have anything to swap.
@@ -133,6 +149,7 @@ class MainActivity : ComponentActivity() {
         )
 
         enableEdgeToEdge()
+        if (savedInstanceState == null && crashAlertController.state.value is CrashAlertState.Idle) completePhonePermission()
 
         // The tab bar reaches the bottom edge itself. enableEdgeToEdge turns the scrim on, and left on,
         // the system paints a translucent band over three-button navigation and the bar appears to

@@ -1,11 +1,12 @@
 package com.opensab.app.di
 
 import android.content.Context
-import com.opensab.app.source.call.AndroidRingingCallAnswerer
+import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.cluster.RideParticipant
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.app.source.music.FavoriteMediaRepository
+import com.opensab.app.source.music.NotificationListenerLink
 import com.opensab.cluster.AutoResumeMusicParticipant
 import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.ClusterHandoverCoordinator
@@ -32,7 +33,7 @@ import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.DefaultCallManager
-import com.opensab.domain.call.RingingCallAnswerer
+import com.opensab.domain.call.PhoneCalls
 import com.opensab.domain.call.TelecomAdapter
 import com.opensab.domain.contacts.CallMenuAccess
 import com.opensab.domain.contacts.ContactDirectory
@@ -320,13 +321,16 @@ object OrchestratorModule {
     fun provideDefaultCallManager(
         audioFocus: AudioFocus,
         notifications: CallNotificationBus,
-        phone: RingingCallAnswerer
+        phone: PhoneCalls
     ): DefaultCallManager = DefaultCallManager(notifications, audioFocus, phone)
 
     @Provides
     @Singleton
-    fun provideRingingCallAnswerer(@ApplicationContext context: Context): RingingCallAnswerer =
-        AndroidRingingCallAnswerer(context)
+    fun provideAndroidPhoneCalls(@ApplicationContext context: Context): AndroidPhoneCalls = AndroidPhoneCalls(context)
+
+    @Provides
+    @Singleton
+    fun providePhoneCalls(calls: AndroidPhoneCalls): PhoneCalls = calls
 
     @Provides
     @Singleton
@@ -386,10 +390,13 @@ object OrchestratorModule {
         crashDetectionParticipant: com.opensab.cluster.safety.CrashDetectionParticipant,
         garageGeofenceParticipant: com.opensab.cluster.garage.GarageGeofenceParticipant,
         garageExecutionGate: GarageExecutionGate,
+        notificationListenerLink: NotificationListenerLink,
     ): List<SessionParticipant> = listOf(
         // Before anything that shows a garage action: without a session the gate takes none.
         garageExecutionGate,
         EngineParticipant(baseStateManager, inputDispatcher),
+        // The sources below read what it hears.
+        StartStopParticipant("notification-listener", { notificationListenerLink.ensureConnected() }, {}),
         StartStopParticipant("music", musicManager::start, musicManager::stop),
         AutoResumeMusicParticipant(musicManager) {
             shouldAutoResume(

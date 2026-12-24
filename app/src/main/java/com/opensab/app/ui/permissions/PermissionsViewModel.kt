@@ -39,11 +39,6 @@ class PermissionsViewModel @Inject constructor(
         val row = currentState.rows.firstOrNull { it.entry.id == id } ?: return
         if (row.status == PermissionStatus.UNSUPPORTED) return
 
-        when (row.entry.kind) {
-            PermissionKind.RUNTIME ->
-                sendEvent(PermissionsUiEvent.RequestRuntime(row.entry.permissions))
-            PermissionKind.SPECIAL_ACCESS, PermissionKind.SYSTEM_TOGGLE ->
-                sendEvent(PermissionsUiEvent.OpenSystemScreen(id))
-        }
+        sendEvent(PermissionsUiEvent.Ask(id))
     }
 }

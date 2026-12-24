@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,9 +22,13 @@ class ReadingTheShadeTest {
     private val bus = CallNotificationBus()
     private val done = CopyOnWriteArrayList<String>()
 
-    private val phone = object : RingingCallAnswerer {
-        override fun canAnswerCallsOf(packageName: String) = true
+    private val phone = object : PhoneCalls {
+        override fun mayActOnCallsOf(packageName: String) = true
         override fun answerRingingCall() = done.add("phone")
+        override val mayAct = true
+        override val lines = flowOf(null)
+        override fun linesNow() = null
+        override fun endCall() = false
     }
     private val buttons = object : CallCommands {
         override val answerOpensScreen = true

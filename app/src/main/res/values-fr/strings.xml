@@ -55,10 +55,15 @@
     <string name="permission_place_calls_title">Passer des appels</string>
     <string name="permission_place_calls_desc">Pour appeler depuis le guidon. Sans cela, l\'entrée téléphone n\'affiche qu\'un appel déjà en cours.</string>
     <string name="permission_answer_calls_title">Répondre aux appels</string>
-    <string name="permission_answer_calls_desc">Pour répondre aux appels du téléphone depuis le guidon ou depuis OpenSAB. Le bouton de certaines applis de téléphone, comme celle de Google, ouvre un écran, ce qu\'Android bloque en arrière-plan.</string>
+    <string name="permission_answer_calls_desc">Pour afficher les appels du téléphone, y répondre et raccrocher, quelle que soit ton appli Téléphone. Android appelle ça gérer les appels. OpenSAB voit si le téléphone sonne, pas ton journal d\'appels.</string>
     <string name="permission_answer_calls_unsupported_desc">Les appels entrants arrivent sous forme de notification CallStyle, ajoutée par Android dans la version 12. Ce téléphone est plus ancien : le tableau de bord ne peut donc pas être averti d\'un appel.</string>
     <string name="permission_send_sms_title">Envoyer des SMS</string>
     <string name="permission_send_sms_desc">Pour envoyer le SOS en cas d\'accident et pour écrire des SMS depuis le guidon. Sans cela, personne n\'est prévenu après un accident et le menu de rédaction reste fermé.</string>
+
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Ouvrir les infos de l\'appli</string>
+    <string name="permission_help_app_info">Toujours pas autorisé. Si Android ne demande plus, ouvre les infos de l\'appli, touche Autorisations et autorise-le là.</string>
+    <string name="permission_help_restricted">Si l\'option est grisée ou si Android dit que l\'accès a été refusé, c\'est parce qu\'OpenSAB a été installé depuis un fichier. Pour le débloquer :\n\n1. Dans les infos de l\'appli, touche ⋮ puis « Autoriser les paramètres restreints ». Si ⋮ n\'apparaît pas, touche d\'abord l\'option grisée et reviens en arrière.\n\n2. Reviens dans OpenSAB et réessaie.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Autorisations</string>
@@ -529,6 +534,7 @@
     <string name="riding_muted">Son coupé</string>
     <string name="riding_call_ringing">Appel entrant</string>
     <string name="riding_call_answer_failed">Impossible de répondre. Fais-le dans l\'appli Téléphone.</string>
+    <string name="riding_call_end_failed">Impossible de raccrocher. Fais-le dans l\'appli Téléphone.</string>
     <string name="riding_call_active">En communication</string>
     <string name="riding_call_ended">Appel terminé</string>
     <string name="riding_garage_handlebar">Pour l\'ouvrir, confirme au guidon</string>
@@ -756,7 +762,9 @@
     <string name="cluster_empty_messages">Aucun message</string>
     <string name="cluster_empty_navigation">Aucun guidage</string>
     <string name="cluster_call_ringing">Appel entrant</string>
+    <string name="cluster_call_unknown_number">Numéro inconnu</string>
     <string name="cluster_call_answer_on_phone">Réponds sur le téléphone</string>
+    <string name="cluster_call_end_on_phone">Raccroche au téléphone</string>
     <string name="cluster_call_in_call">En appel</string>
     <string name="cluster_call_ended">Terminé</string>
     <string name="cluster_call_calling">Numérotation...</string>
@@ -1193,6 +1201,9 @@
     <string name="settings_safety_location_off">La localisation du téléphone est désactivée. Le SMS n\'indiquerait pas le lieu de la chute.</string>
     <string name="settings_safety_location_approximate">Avec la position approximative, le point peut se trouver à plus d\'un kilomètre de la chute.</string>
     <string name="settings_safety_turn_on_location">Activer la localisation</string>
+    <string name="settings_safety_battery_title">Android pourrait arrêter la détection d\'accident</string>
+    <string name="settings_safety_battery_desc">L\'utilisation de la batterie par OpenSAB est restreinte. Android peut fermer l\'application pendant le trajet, et une chute n\'alerterait alors personne.</string>
+    <string name="settings_safety_battery_action">Lever la restriction</string>
     <string name="settings_safety_test_no_contact">Test non lancé : ajoute d\'abord le téléphone du contact d\'urgence.</string>
     <string name="settings_safety_test_no_sms">Test non lancé : autorise d\'abord OpenSAB à envoyer des SMS.</string>
     <string name="settings_safety_cancel_retry">Échec du SMS. Ne plus réessayer</string>

@@ -424,7 +424,7 @@ class CallPageProviderTest {
         val frame = page.render(1) as ProjectionFrame.LiveScreen
 
         assertEquals("[HEADER_PHONE]", frame.headerText)
-        assertEquals("[HEADER_PHONE]", frame.contentTextLine1)
+        assertEquals("[CALL_UNKNOWN_NUMBER]", frame.contentTextLine1)
     }
 
     @Test
@@ -458,6 +458,17 @@ class CallPageProviderTest {
         assertEquals(MirrorContent.Call("Ana", "600", CallStatus.RINGING, answerFailed = true), page.mirror().content)
         assertEquals(1, redraws)
         assertEquals(1, spoken.size)
+    }
+
+    @Test
+    fun `a call that could not be ended says so while it rings and once it is up`() {
+        for (status in listOf(CallStatus.RINGING, CallStatus.ACTIVE)) {
+            val call = CallInfo(callerName = "Ana", callerNumber = "600", status = status, endFailed = true)
+            val page = CallPageProvider(MutableStateFlow(call), copy = { "[${it.name}]" }, telecomAdapter = null, volumeSource = null)
+
+            assertEquals("[CALL_END_ON_PHONE]", (page.render(1) as ProjectionFrame.LiveScreen).contentTextLine2)
+            assertEquals(MirrorContent.Call("Ana", "600", status, endFailed = true), page.mirror().content)
+        }
     }
 
     /**
@@ -620,5 +631,19 @@ class CallPageProviderTest {
         runCurrent()
         assertEquals(3, spoken.size)
         assertEquals("Bob", (spoken[2].single().args.single() as SpeechArg.Text).value)
+    }
+
+    @Test
+    fun `a call that rings is announced once whoever tells of it`() = runTest {
+        val calls = MutableStateFlow<CallInfo?>(CallInfo("Alice", "+123456789", CallStatus.RINGING, timestamp = 1, id = 4, isKnownById = true))
+        val said = mutableListOf<List<SpeechRequest>>()
+        backgroundScope.launch { CallPageProvider(calls, englishClusterText, null, volumeSource = null).speech.collect { said += it } }
+        runCurrent()
+        calls.value = calls.value?.copy(isKnownById = false)
+        runCurrent()
+        calls.value = calls.value?.copy(isKnownById = true)
+        runCurrent()
+
+        assertEquals(1, said.size)
     }
 }

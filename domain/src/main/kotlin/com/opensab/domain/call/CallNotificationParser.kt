@@ -14,7 +14,7 @@ internal object CallNotificationParser {
     fun liveStatus(notification: CallNotification): CallStatus? {
         // A missed call is turned down here too: it arrives with `category=missed_call` and no
         // CallStyle at all.
-        if (notification.template != CALL_STYLE_TEMPLATE) return null
+        if (!isCallStyle(notification)) return null
         if (!isCallCategory(notification.category)) return null
 
         return when (notification.callType) {
@@ -40,12 +40,8 @@ internal object CallNotificationParser {
         return CallInfo(
             callerName = person?.ifBlank { null }
                 ?: title?.ifBlank { null }
-                ?: UNKNOWN_CALLER,
-            callerNumber = notification.personUri?.clean()
-                ?.takeIf { it.startsWith(TEL_SCHEME) }
-                ?.removePrefix(TEL_SCHEME)
-                ?: title?.takeIf { it.looksLikeANumber() }
                 ?: "",
+            callerNumber = numberOf(notification),
             status = status,
             // Never stamped here. The timestamp means "when this call showed up" and belongs to
             // the source, once per key: a parser that stamped it would return a different object
@@ -66,6 +62,41 @@ internal object CallNotificationParser {
             else -> notification.title?.clean()?.takeIf { it.looksLikeANumber() && it.isANumber() }
         }
     }
+
+    /** Who calls, by whatever this says: number, contact or just a name. `null` if it says nothing. */
+    fun labelOf(notification: CallNotification): String? = callerOf(notification)
+        ?: notification.personName?.clean()?.ifBlank { null }
+        ?: notification.title?.clean()?.ifBlank { null }
+
+    /**
+     * The name and the number for a call of the phone, out of every notification there is of it. A `CallStyle`
+     * names the caller; the title of another one often does, and is taken for lack of anything better.
+     */
+    fun callerAmong(notifications: List<CallNotification>): Pair<String, String> {
+        val best = notifications.sortedByDescending { (if (isCallStyle(it)) 2 else 0) + (if (it.personName.isNullOrBlank()) 0 else 1) }
+        val names = best.mapNotNull { it.personName?.clean()?.ifBlank { null } ?: it.title?.clean()?.ifBlank { null } }
+        val number = best.firstNotNullOfOrNull { numberOf(it).ifBlank { null } }.orEmpty()
+        return (names.firstOrNull { !it.looksLikeANumber() } ?: names.firstOrNull() ?: number) to number
+    }
+
+    /** Whether it names who [shown] names: by the number if both have one, or else by the name. */
+    fun isOf(shown: CallInfo, notification: CallNotification): Boolean {
+        val (name, number) = callerAmong(listOf(notification))
+        val digits = number.filter(Char::isDigit)
+        val shownDigits = shown.callerNumber.filter(Char::isDigit)
+        return if (digits.isNotEmpty() && shownDigits.isNotEmpty()) digits == shownDigits else name.isNotEmpty() && name == shown.callerName
+    }
+
+    private fun isCallStyle(notification: CallNotification) = notification.template == CALL_STYLE_TEMPLATE
+
+    private fun numberOf(notification: CallNotification): String =
+        notification.personUri?.clean()?.takeIf { it.startsWith(TEL_SCHEME) }?.removePrefix(TEL_SCHEME)
+            ?: notification.title?.clean()?.takeIf { it.looksLikeANumber() }
+            ?: ""
+
+    /** Whether it says it is a call by itself, whoever posts it. */
+    fun saysItIsACall(notification: CallNotification): Boolean =
+        notification.category == CATEGORY_CALL || (isCallStyle(notification) && isCallCategory(notification.category))
 
     /** Networks send codes such as "-2" in the place of a number they hide. */
     private fun String.isANumber(): Boolean = count { it.isDigit() } >= SHORTEST_NUMBER
@@ -91,6 +122,5 @@ internal object CallNotificationParser {
     private const val TEL_SCHEME = "tel:"
     private const val CONTACT_SCHEME = "content://com.android.contacts/"
     private const val SHORTEST_NUMBER = 3
-    private const val UNKNOWN_CALLER = "Unknown Caller"
     private const val NUMBER_PUNCTUATION = "+ ()-.#*"
 }

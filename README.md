@@ -94,7 +94,32 @@ Tried it on your bike? A quick [compatibility report](../../issues/new/choose) h
 2. Tap the downloaded `.apk` to install OpenSAB (Android will ask you to allow installing apps from your browser or file manager once).
 3. Open the app, grant only the permissions you want and pair your bike. Step-by-step guides with screenshots: [Installing](../../wiki/Installing) and [Pairing Your Bike](../../wiki/Pairing-Your-Bike).
 
+**Is a permission greyed out, or does Android say "App was denied access" or "Restricted setting"?** Android restricts some permissions in apps installed from an `.apk`: notification access since Android 13, and also SMS (used by the crash SOS) and display over other apps since Android 15. To unlock them:
+
+1. Try to turn the permission on once. The menu in the next step only appears after that.
+2. Open Android's **Settings › Apps › OpenSAB**, tap **⋮** at the top right and then **Allow restricted settings**.
+3. Go back to OpenSAB and grant the permission again.
+
+You only need to do this once: updates keep it unlocked. Uninstalling the app brings the restriction back.
+
+**Does a Samsung phone refuse to install the `.apk`?** Auto Blocker stops apps that do not come from a store, and it is on by default on recent models. Turn it off in **Settings › Security and privacy › Auto Blocker**, install OpenSAB and turn it on again.
+
 Once installed, OpenSAB checks for new official releases automatically when you open the app (never while connected to the motorcycle) and installs verified updates directly from **Settings › App updates**.
+
+### Keep it running in the background
+
+Many phones close apps to save battery, and then OpenSAB stops connecting by itself, loses the motorcycle mid-ride or misses a crash. On any phone, first allow **Unrestricted battery** in OpenSAB's permissions. Then, depending on the brand:
+
+| Brand | What to change |
+|---|---|
+| [Samsung](https://dontkillmyapp.com/samsung) | **Settings › Battery › Background usage limits › Never sleeping apps**: add OpenSAB |
+| [Xiaomi, Redmi, POCO](https://dontkillmyapp.com/xiaomi) | In the app info of OpenSAB: turn on **Autostart** (or **Background autostart**) and set **Battery saver** to **No restrictions**. Lock OpenSAB in the recent apps screen |
+| [OPPO](https://dontkillmyapp.com/oppo), [realme](https://dontkillmyapp.com/realme) | In the app info of OpenSAB, under battery usage: allow auto launch and background activity |
+| [OnePlus](https://dontkillmyapp.com/oneplus) | The same as OPPO and, if your phone has it, turn off advanced battery optimization |
+| [Huawei](https://dontkillmyapp.com/huawei), Honor | **Settings › Battery › App launch**: set OpenSAB to **Manage manually** and leave its three switches on |
+| [Motorola](https://dontkillmyapp.com/motorola), Nothing | In the app info of OpenSAB: set the battery usage to **Unrestricted** |
+
+The names change between versions. [dontkillmyapp.com](https://dontkillmyapp.com) has the detailed steps for each brand.
 
 ---
 

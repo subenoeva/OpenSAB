@@ -7,6 +7,15 @@ plugins {
   alias(libs.plugins.kover)
 }
 
+// Hilt up to 2.61 brings a reader of Kotlin metadata that rejects the classes of 2.5. Only its processors
+// get the reader of our Kotlin, so nothing of it reaches the APK. To be removed once Hilt brings its own:
+// https://github.com/google/dagger/issues/5415
+configurations.configureEach {
+  if (name.startsWith("hiltAnnotationProcessor")) {
+    resolutionStrategy.force(libs.kotlin.metadata.jvm)
+  }
+}
+
 android {
     namespace = "com.opensab.app"
     defaultConfig {

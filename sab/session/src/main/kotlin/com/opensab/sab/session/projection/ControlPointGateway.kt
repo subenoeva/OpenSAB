@@ -199,7 +199,7 @@ class DefaultControlPointGateway : ControlPointGateway {
     }
 
     private suspend fun writeFrame(transport: GattTransport, frame: ByteArray) {
-        transport.writeCharacteristic(
+        val _ = transport.writeCharacteristic(
             serviceUuid = SabGattUuids.SERVICE_DATA_COMM,
             characteristicUuid = SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
             payload = frame,

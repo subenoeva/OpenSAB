@@ -16,6 +16,7 @@ class LogCallsSourceTest {
 
     private val sources = MODULES.flatMap { module ->
         File(root, module).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+            .also { check(it.isNotEmpty()) { "No Kotlin sources found under $module" } }
     }
 
     @Test
@@ -66,9 +67,10 @@ class LogCallsSourceTest {
     private companion object {
         val MODULES = listOf(
             "app/src/main", "cluster/src/main", "domain/src/main", "logging/src/main",
-            "logging/journal/src/main", "sab/protocol/src/main", "sab/session/src/main"
+            "logging/journal/src/main", "sab/session/src/main",
+            "sab/protocol/src/commonMain", "sab/protocol/src/jvmMain", "sab/protocol/src/iosMain"
         )
-        val LOG_CALL = Regex("""\b(?:Log|Timber)\.(?:v|d|i|w|e|wtf|log)\(""")
+        val LOG_CALL = Regex("""\b(?:(?:Log|Timber)\.(?:v|d|i|w|e|wtf|log)|warnUnknownCode)\(""")
         val EXCEPTION = Regex("""\b\w*(?:Exception|error)\(""")
         val ALIASED = Regex("""DeviceAlias\.of\([\w.?]*\)""")
         val PERSONAL = Regex(

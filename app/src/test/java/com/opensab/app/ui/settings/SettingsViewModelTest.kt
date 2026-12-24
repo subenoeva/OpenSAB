@@ -13,6 +13,7 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import androidx.lifecycle.viewModelScope
 import com.opensab.cluster.cancelShown
 import com.opensab.domain.music.FakeMediaLibraryBrowser
 import com.opensab.domain.music.MediaAppInfo
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -72,6 +74,21 @@ class SettingsViewModelTest {
         MediaAppInfo("com.spotify.music", "Spotify"),
         MediaAppInfo("com.google.android.apps.youtube.music", "YouTube Music")
     )
+
+    /** More of them at once than intents may wait, and the screen gone right after the last one. */
+    @Test
+    fun `the emergency number is saved whole though the screen closes as it is typed`() = runTest {
+        val repository = HeldSettings(AppSettings())
+        val viewModel = createViewModel(settingsRepository = repository)
+        runCurrent()
+
+        for (length in 1..200) viewModel.sendIntent(SettingsUiIntent.EditSosContactPhone("6".repeat(length)))
+        assertEquals(200, viewModel.sosContact.value?.phone?.length)
+        viewModel.viewModelScope.cancel()
+        runCurrent()
+
+        assertEquals(200, repository.getSettings().safety.emergencyContactPhone.length)
+    }
 
     @Test
     fun initialStateLoadsSettingsKnownVehiclesAndInstalledMediaApps() = runTest {
@@ -806,6 +823,7 @@ class SettingsViewModelTest {
                 garagePromptController = garagePromptController,
                 localNetwork = localNetwork,
                 appUpdateController = appUpdateController,
+                sosContactEditor = SosContactEditor(settingsRepository, backgroundScope),
             )
         ).also { viewModel ->
             backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.uiState.collect {} }

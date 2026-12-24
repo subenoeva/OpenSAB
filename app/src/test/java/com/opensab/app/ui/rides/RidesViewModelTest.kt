@@ -41,6 +41,24 @@ class RidesViewModelTest {
         }
     }
 
+    /** The field is drawn from it, and the next letter goes after the ones it has. */
+    @Test
+    fun whatIsSearchedForIsKnownBeforeTheNextLetterAndFiltersTheList() = runTest {
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            for (length in 1..200) {
+                viewModel.sendIntent(RidesUiIntent.SetQuery("x".repeat(length)))
+                assertEquals(length, viewModel.query.value.length)
+            }
+            viewModel.sendIntent(RidesUiIntent.SetQuery("Costa"))
+            runCurrent()
+            val state = expectMostRecentItem()
+            assertEquals("Costa", state.query)
+            assertEquals(listOf("a"), state.months.flatMap { it.rides }.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun ridesKeptAsideByAnImportAreAnnounced() = runTest {
         library.waiting.value = 2

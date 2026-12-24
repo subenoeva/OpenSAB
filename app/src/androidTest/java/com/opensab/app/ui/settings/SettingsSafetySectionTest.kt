@@ -22,6 +22,7 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.SosLocationGap
 import com.opensab.domain.settings.AppSettings
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -120,7 +121,7 @@ class SettingsSafetySectionTest {
     @Test
     fun theBatteryNoticeGoesBelowWhatStopsTheSos() {
         val shown = mutableStateOf(SettingsUiState(settings = AppSettings(safety = CrashAlertSettings(enabled = true)), batteryRestricted = true))
-        composeTestRule.setContent { Column { SafetySection(state = shown.value, onIntent = {}) } }
+        composeTestRule.setContent { Column { SafetySection(state = shown.value, onIntent = {}, contact = MutableStateFlow(SosContact())) } }
 
         val notice = composeTestRule.onNodeWithText(context.getString(R.string.settings_safety_battery_title))
         val problem = composeTestRule.onNodeWithText(context.getString(R.string.settings_safety_problem_sms))

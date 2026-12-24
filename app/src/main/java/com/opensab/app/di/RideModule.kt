@@ -26,6 +26,8 @@ import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.ui.rides.ShareRide
 import java.time.Clock
 import com.opensab.domain.ride.store.RideCommand
+import com.opensab.app.ui.rides.map.AndroidStreetMapSupport
+import com.opensab.app.ui.rides.map.StreetMapSupport
 import com.opensab.app.ui.rides.map.StyleFileCache
 import com.opensab.app.ui.rides.map.maplibre.MapLibreRideMapEngine
 import com.opensab.domain.settings.SettingsRepository
@@ -81,6 +83,9 @@ object RideModule {
 
     @Provides
     fun provideRideExportFiles(exports: CachedRideExports): RideExportFiles = exports
+
+    @Provides
+    fun provideStreetMapSupport(support: AndroidStreetMapSupport): StreetMapSupport = support
 
     @Provides
     fun provideRideDiskUsage(@ApplicationContext context: Context): RideDiskUsage = RideDiskUsage {

@@ -264,5 +264,6 @@ class SetupViewModelTest {
         status.statuses = mapOf(PermissionId.ANSWER_CALLS to PermissionStatus.UNSUPPORTED)
         val viewModel = open()
         assertFalse(SetupAsk.ANSWERING in viewModel.now.asks(SetupStep.CALLS))
+        assertFalse("nor told that they get through", viewModel.now.hasOnlyNamelessCalls)
     }
 }

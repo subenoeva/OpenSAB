@@ -8,6 +8,7 @@ import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionKind
+import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
 import com.opensab.app.ui.permissions.missing
 import com.opensab.domain.settings.SettingsRepository
@@ -82,7 +83,12 @@ internal class SetupViewModel @Inject constructor(
         }
         updateState { copy(assistant = null) }
         val now = settings.getSettings()
-        val fresh = SetupState.start(now, missing(), isReview = now.setupSeen || vehicles.getAllVehicles().isNotEmpty())
+        val fresh = SetupState.start(
+            settings = now,
+            missing = missing(),
+            isReview = now.setupSeen || vehicles.getAllVehicles().isNotEmpty(),
+            canReadCalls = permissions.none { it.id == PermissionId.ANSWER_CALLS && statusReader.statusOf(it) == PermissionStatus.UNSUPPORTED },
+        )
         val memory = savedState.get<String>(MEMORY)?.let(::decode)
         asking = memory?.asking
         isOver = false

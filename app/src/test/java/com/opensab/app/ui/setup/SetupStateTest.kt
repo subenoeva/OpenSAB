@@ -105,6 +105,20 @@ class SetupStateTest {
     }
 
     @Test
+    fun `without the notifications the calls of the phone still get through, where Android tells of them`() {
+        fun texts(state: SetupState) = state.open(SetupStep.CALLS).answer(SetupAsk.CALLS_ACCESS, isGranted = false)
+            .run { listOf(costOf(SetupAsk.MUSIC_ACCESS), costOf(SetupAsk.CALLS_ACCESS), scene(Interruption.CALL)!!.caption) }
+        val nothing = listOf(R.string.setup_cost_access, R.string.setup_cost_access, R.string.setup_scene_nothing_arrives)
+        val answering = setOf(PermissionId.ANSWER_CALLS)
+
+        assertEquals(List(3) { R.string.setup_only_nameless_calls }, texts(start(granted = answering)))
+        assertEquals(nothing, texts(start()))
+        assertEquals("before Android 12", nothing, texts(start(granted = answering).copy(canReadCalls = false)))
+        val hidden = start(AppSettings(inboundCallMode = InboundCallMode.IGNORE), granted = answering)
+        assertEquals(R.string.setup_scene_nothing_arrives, texts(hidden).last())
+    }
+
+    @Test
     fun `sms and the place are asked for only with crash detection on`() {
         val step = start().open(SetupStep.CRASH)
         assertEquals(emptyList<SetupAsk>(), step.asks(SetupStep.CRASH))

@@ -203,6 +203,7 @@ class PersistenceFormatCompatibilityTest {
             "muteAction",
             "verboseLoggingChoice",
             "voiceVerbosityChoice",
+            "readMenusAloud",
             "weatherRefreshMinutes",
             "sabModeWaitSeconds",
             "sabModeRerequestOnHuMode",

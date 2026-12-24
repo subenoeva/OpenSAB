@@ -342,6 +342,8 @@
     <string name="settings_voice_verbosity_standard_desc">Só o essencial (chamadas, mensagens, meteorologia)</string>
     <string name="settings_voice_verbosity_advanced_label">Detalhado</string>
     <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã</string>
+    <string name="settings_voice_menus_title">Ler os menus em voz alta</string>
+    <string name="settings_voice_menus_desc">Diz cada entrada quando te moves. Se desativares, continuas a ouvir chamadas, mensagens e indicações</string>
 
     <string name="settings_category_time">Servidor de hora (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronização do relógio da mota</string>

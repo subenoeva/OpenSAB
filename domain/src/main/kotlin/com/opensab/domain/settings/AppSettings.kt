@@ -72,6 +72,12 @@ data class AppSettings(
     val voiceVerbosity: VoiceVerbosity = VoiceVerbosity.ADVANCED,
 
     /**
+     * Whether the voice names the entries of menus and lists as the rider moves through them, at any
+     * level that speaks. Off, everything else is still said: calls, messages, weather and directions.
+     */
+    val readMenusAloud: Boolean = true,
+
+    /**
      * The fixed replies the rider wrote for himself, in his order.
      *
      * Empty means he has not touched them, and [resolveQuickReplies] falls back to the ones the app

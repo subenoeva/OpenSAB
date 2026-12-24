@@ -29,13 +29,14 @@ class SpeechModuleWiringTest {
 
     private val script = listOf(SpeechRequest(SpeechToken.ROOT_CALL))
 
-    private suspend fun spokenWith(call: CallInfo?, scope: CoroutineScope): MockSpeechSynthesizer {
+    private suspend fun spokenWith(call: CallInfo?, scope: CoroutineScope, readMenusAloud: Boolean = true): MockSpeechSynthesizer {
         val synthesizer = MockSpeechSynthesizer()
         val voice = SpeechModule.providePageVoice(
             resolver = { "Phone" },
             synthesizer = synthesizer,
             audioFocus = NoAudioFocus,
             verbosityFlow = MutableStateFlow(VoiceVerbosity.STANDARD),
+            readMenusAloud = MutableStateFlow(readMenusAloud),
             applicationScope = scope,
             callManager = FakeCallManager(MutableStateFlow(call))
         )
@@ -55,6 +56,13 @@ class SpeechModuleWiringTest {
         val synthesizer = spokenWith(CallInfo("Alice", "123", CallStatus.RINGING), backgroundScope)
 
         assertEquals(listOf("Phone"), synthesizer.utterances.map { it.text })
+    }
+
+    @Test
+    fun theSettingOfTheMenusReachesTheVoice() = runTest {
+        val synthesizer = spokenWith(null, backgroundScope, readMenusAloud = false)
+
+        assertTrue(synthesizer.utterances.isEmpty())
     }
 
     @Test

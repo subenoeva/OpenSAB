@@ -1,5 +1,7 @@
 package com.opensab.cluster
 
+import com.opensab.domain.speech.SpeechHelp
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.domain.audio.AudioFocusKind
 import com.opensab.domain.audio.RecordingAudioFocus
@@ -151,5 +153,65 @@ class PageVoiceVerbosityTest {
         runCurrent()
         assertTrue("Focus lease must be abandoned on cancellation", focus.held.isEmpty())
         assertEquals(listOf(AudioFocusKind.TRANSIENT_MAY_DUCK), focus.abandoned)
+    }
+
+    private suspend fun TestScope.saidWithQuietMenus(level: VoiceVerbosity, vararg scripts: List<SpeechRequest>): Pair<List<String>, Int> {
+        val focus = RecordingAudioFocus()
+        val synthesizer = MockSpeechSynthesizer()
+        val voice = PageVoice(
+            resolver = object : SpeechTextResolver {
+                override fun resolve(request: SpeechRequest) = if (request.token == SpeechToken.HELP_ONLY) "" else request.token.name
+                override fun help(request: SpeechRequest) = "help"
+            },
+            synthesizer = synthesizer,
+            audioFocus = focus,
+            verbosity = { level },
+            readMenusAloud = { false },
+            sessionScope = backgroundScope,
+            inCall = flowOf(false)
+        )
+        scripts.forEach { voice.say(it) }
+        return synthesizer.utterances.map { it.text } to focus.requests.size
+    }
+
+    @Test
+    fun quietMenusSayNothingOfAMenuNorItsHelpNorDuckTheMusic() = runTest {
+        for (level in VoiceVerbosity.entries) {
+            val said = saidWithQuietMenus(
+                level,
+                listOf(SpeechRequest(SpeechToken.ROOT_CALL)),
+                listOf(
+                    SpeechRequest(SpeechToken.MENU_TITLE, SpeechArg.Text("Phone")),
+                    SpeechRequest(SpeechToken.CALL_MENU_VOICE),
+                    SpeechRequest.helpOnly(SpeechHelp.LIST)
+                )
+            )
+            assertEquals("$level", emptyList<String>() to 0, said)
+        }
+    }
+
+    @Test
+    fun quietMenusLeaveTheRestOfTheVoiceAsItWas() = runTest {
+        val spoken = SpeechToken.entries.filter { !it.isMenuEntry && it != SpeechToken.HELP_ONLY }
+        val scripts = spoken.map { token -> listOf(SpeechRequest(token, List(token.arity) { SpeechArg.Text("x") })) }.toTypedArray()
+
+        assertEquals(emptyList<String>(), saidWithQuietMenus(VoiceVerbosity.NONE, *scripts).first)
+        assertEquals(spoken.map { it.name }, saidWithQuietMenus(VoiceVerbosity.STANDARD, *scripts).first)
+        assertEquals(spoken.flatMap { listOf(it.name, "help") }, saidWithQuietMenus(VoiceVerbosity.ADVANCED, *scripts).first)
+    }
+
+    /** Written out, so that a token that changes sides is a decision and not a slip. */
+    @Test
+    fun callsMessagesWeatherAndDirectionsAreNotMenus() {
+        val heard = listOf(
+            SpeechToken.CALL_RINGING, SpeechToken.CALL_RINGING_UNKNOWN, SpeechToken.CALL_NOT_PLACED,
+            SpeechToken.MESSAGE_PROMPT, SpeechToken.MESSAGE_PROMPT_SHORT, SpeechToken.MESSAGE_READ, SpeechToken.MESSAGE_READ_SUMMARY,
+            SpeechToken.MESSAGE_CONFIRM, SpeechToken.QUICK_MESSAGE_CONFIRM, SpeechToken.MESSAGE_SENT, SpeechToken.MESSAGE_NOT_SENT,
+            SpeechToken.NAV_MANEUVER, SpeechToken.NAV_CONFIRM, SpeechToken.NAV_FAILED,
+            SpeechToken.WEATHER_FORECAST_MESSAGE, SpeechToken.WEATHER_CURRENT_LINE, SpeechToken.WEATHER_FORECAST_LINE,
+        )
+        assertEquals(emptyList<SpeechToken>(), heard.filter { it.isMenuEntry })
+        val menus = SpeechToken.entries.filter { it.name.startsWith("ROOT_") || "MENU" in it.name }
+        assertEquals(emptyList<SpeechToken>(), menus.filterNot { it.isMenuEntry })
     }
 }

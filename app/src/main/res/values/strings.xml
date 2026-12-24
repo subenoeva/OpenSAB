@@ -344,6 +344,8 @@
     <string name="settings_voice_verbosity_standard_desc">Essential information only (calls, messages, weather)</string>
     <string name="settings_voice_verbosity_advanced_label">Detailed</string>
     <string name="settings_voice_verbosity_advanced_desc">Essential info plus what each button does on each screen</string>
+    <string name="settings_voice_menus_title">Read menus aloud</string>
+    <string name="settings_voice_menus_desc">Says each entry as you move. When off, you still hear calls, messages and directions</string>
 
     <string name="settings_category_time">Time Server (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Motorcycle Clock Synchronization</string>

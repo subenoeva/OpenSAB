@@ -37,7 +37,7 @@ class ContentBackupFiles(private val resolver: ContentResolver, private val dir:
         val uri = Uri.parse(document)
         val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
         // Half a backup may hold the sensitive half.
-        if (!deleted) runCatching { resolver.openOutputStream(uri, "wt")?.close() }
+        if (!deleted) { val _ = runCatching { resolver.openOutputStream(uri, "wt")?.close() } }
     }
 
     override fun temp(): File = File.createTempFile("backup", ".zip", dir.apply { mkdirs() })

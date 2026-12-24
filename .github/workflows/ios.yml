@@ -1,7 +1,8 @@
 name: iOS
 
-# Runs the iOS tests of every shared module that declares the iosSimulatorArm64 target, and says so
-# when none does yet. A module that gains the target is picked up without touching this file.
+# Runs the iOS tests of every shared module that declares the iosSimulatorArm64 target, compiles for the
+# iPhone every one that declares iosArm64, and says so when none does yet. A module that gains a target is
+# picked up without touching this file.
 
 on:
   push:
@@ -13,6 +14,7 @@ on:
       - 'cluster/**'
       - 'ios/**'
       - '.github/workflows/ios.yml'
+      - '.github/scripts/count_ios_tests.py'
   pull_request:
     branches: [ main ]
     paths: *shared
@@ -54,13 +56,18 @@ jobs:
         id: targets
         run: |
           ./gradlew --quiet tasks --all > tasks.txt
-          TESTS=$(sed -nE 's/^(([^ :]+:)*iosSimulatorArm64Test)( .*)?$/:\1/p' tasks.txt | sort -u | tr '\n' ' ')
+          tasks_named() { sed -nE "s/^(([^ :]+:)*$1)( .*)?$/:\1/p" tasks.txt | sort -u | tr '\n' ' '; }
+          TESTS=$(tasks_named iosSimulatorArm64Test)
+          DEVICE=$(tasks_named compileKotlinIosArm64)
           echo "tests=$TESTS" >> "$GITHUB_OUTPUT"
+          echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
           if [ -z "$TESTS" ]; then
-            echo "::notice title=No iOS target yet::No module declares iosSimulatorArm64, so there was nothing to test."
+            echo "::notice title=No iOS tests::No module declares iosSimulatorArm64, so there was nothing to test."
             echo "No module declares the \`iosSimulatorArm64\` target yet, so **no iOS test has run**." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "iOS tests to run: \`$TESTS\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -z "$DEVICE" ]; then
+            echo "::notice title=Nothing for the iPhone::No module declares iosArm64, so there was nothing to compile."
+            echo "No module declares the \`iosArm64\` target yet, so **nothing was compiled for the iPhone**." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Run the iOS tests
@@ -68,3 +75,19 @@ jobs:
         env:
           TESTS: ${{ steps.targets.outputs.tests }}
         run: ./gradlew $TESTS --continue
+
+      # Also after a failure, which is when the count matters most.
+      - name: Count the iOS tests
+        if: ${{ !cancelled() && steps.targets.outputs.tests != '' }}
+        env:
+          TESTS: ${{ steps.targets.outputs.tests }}
+        run: python3 .github/scripts/count_ios_tests.py $TESTS
+
+      # The simulator is not the iPhone: its target can compile while this one does not.
+      - name: Compile for the iPhone
+        if: ${{ !cancelled() && steps.targets.outputs.device != '' }}
+        env:
+          DEVICE: ${{ steps.targets.outputs.device }}
+        run: |
+          ./gradlew $DEVICE --continue
+          echo "Compiled for the iPhone: \`$DEVICE\`" >> "$GITHUB_STEP_SUMMARY"

@@ -5,6 +5,8 @@ import app.cash.turbine.test
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
 import com.opensab.app.source.music.MediaAppScanner
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.app.ui.permissions.DefaultPermissionStatusReader
+import com.opensab.app.ui.permissions.FakePermissionProbe
 import com.opensab.app.ui.permissions.FakePermissionStatusReader
 import com.opensab.app.ui.permissions.PermissionCatalog
 import com.opensab.app.ui.permissions.PermissionId
@@ -167,12 +169,12 @@ class SetupViewModelTest {
         val viewModel = open()
         viewModel.uiEvents.test {
             viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.BLUETOOTH))
-            assertEquals(listOf("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"), (awaitItem() as SetupUiEvent.RequestRuntime).permissions)
+            assertEquals(SetupUiEvent.Ask(listOf(PermissionId.BLUETOOTH)), awaitItem())
             grant(PermissionId.BLUETOOTH)
-            viewModel.sendIntent(SetupUiIntent.Answered(isBlocked = false))
-            assertEquals(SetupUiEvent.OpenSystemScreen(PermissionId.BLUETOOTH_ENABLED), awaitItem())
+            viewModel.sendIntent(SetupUiIntent.Answered)
+            assertEquals(SetupUiEvent.Ask(listOf(PermissionId.BLUETOOTH_ENABLED)), awaitItem())
             grant(PermissionId.BLUETOOTH_ENABLED)
-            viewModel.sendIntent(SetupUiIntent.Answered(isBlocked = false))
+            viewModel.sendIntent(SetupUiIntent.Answered)
             expectNoEvents()
         }
         assertEquals(mapOf(SetupAsk.BLUETOOTH to true), viewModel.now.answers)
@@ -186,7 +188,7 @@ class SetupViewModelTest {
         viewModel.uiEvents.test {
             viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.RIDES))
             awaitItem()
-            viewModel.sendIntent(SetupUiIntent.Answered(isBlocked = false))
+            viewModel.sendIntent(SetupUiIntent.Answered)
             assertTrue(viewModel.now.isRefused(SetupAsk.RIDES))
             viewModel.next()
             assertEquals(SetupStep.CRASH, viewModel.now.step)
@@ -195,14 +197,48 @@ class SetupViewModelTest {
     }
 
     @Test
-    fun `once Android stops asking, the way is the settings of the app`() = runTest {
+    fun `a refusal can be tried again, and what is allowed in the settings meanwhile shows`() = runTest {
         val viewModel = open()
         viewModel.uiEvents.test {
-            viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.DICTATION))
-            awaitItem()
-            viewModel.sendIntent(SetupUiIntent.Answered(isBlocked = true))
-            viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.DICTATION))
-            assertEquals(SetupUiEvent.OpenAppSettings, awaitItem())
+            repeat(2) {
+                viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.SOS))
+                assertEquals(SetupUiEvent.Ask(listOf(PermissionId.SEND_SMS)), awaitItem())
+                viewModel.sendIntent(SetupUiIntent.Answered)
+            }
+        }
+        grant(PermissionId.SEND_SMS)
+        viewModel.sendIntent(SetupUiIntent.Refresh)
+        val on = viewModel.now.edit { it.copy(safety = it.safety.copy(enabled = true)) }
+        assertTrue(on.isGranted(SetupAsk.SOS) && SetupAsk.SOS in on.asks(SetupStep.CRASH))
+    }
+
+    @Test
+    fun `what a dialog grants is asked for at once, and only what is missing`() = runTest {
+        val viewModel = open()
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.CALLING))
+            assertEquals(SetupUiEvent.Ask(listOf(PermissionId.CONTACTS, PermissionId.PLACE_CALLS)), awaitItem())
+            grant(PermissionId.CONTACTS)
+            viewModel.sendIntent(SetupUiIntent.Answered)
+            viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.CALLING))
+            assertEquals(SetupUiEvent.Ask(listOf(PermissionId.PLACE_CALLS)), awaitItem())
+        }
+    }
+
+    /** Whoever let OpenSAB answer before it needed the state of the phone still has the row, until both are there. */
+    @Test
+    fun `answering and the state of the phone are one row and one question`() = runTest {
+        val probe = FakePermissionProbe(sdkInt = 36, notificationListenerEnabled = true, granted = setOf("android.permission.ANSWER_PHONE_CALLS"))
+        assertEquals(PermissionStatus.DENIED, DefaultPermissionStatusReader(probe).statusOf(PermissionCatalog.entriesFor(36).single { it.id == PermissionId.ANSWER_CALLS }))
+
+        val viewModel = open()
+        assertEquals(1, viewModel.now.asks(SetupStep.CALLS).count { PermissionId.ANSWER_CALLS in it.permissions })
+        viewModel.uiEvents.test {
+            viewModel.sendIntent(SetupUiIntent.Ask(SetupAsk.ANSWERING))
+            assertEquals(SetupUiEvent.Ask(listOf(PermissionId.ANSWER_CALLS)), awaitItem())
+            grant(PermissionId.ANSWER_CALLS)
+            viewModel.sendIntent(SetupUiIntent.Answered)
+            expectNoEvents()
         }
     }
 

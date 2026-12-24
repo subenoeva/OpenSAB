@@ -41,9 +41,6 @@ internal class SetupViewModel @Inject constructor(
     /** The question Android is being asked. */
     private var asking: SetupAsk? = null
 
-    /** What Android no longer shows its dialog for. */
-    private var blocked: Set<SetupAsk> = emptySet()
-
     /** Finished: the next time it is opened, it starts over. */
     private var isOver = true
     private var settingsWatch: Job? = null
@@ -70,7 +67,7 @@ internal class SetupViewModel @Inject constructor(
                 asking = intent.ask
                 request(intent.ask)
             }
-            is SetupUiIntent.Answered -> answered(intent.isBlocked)
+            is SetupUiIntent.Answered -> answered()
             SetupUiIntent.Pause -> leave(isDone = false)
             SetupUiIntent.Finish -> leave(isDone = true)
             SetupUiIntent.SeePermissions -> sendEvent(SetupUiEvent.NavigateToPermissions)
@@ -88,14 +85,13 @@ internal class SetupViewModel @Inject constructor(
         val fresh = SetupState.start(now, missing(), isReview = now.setupSeen || vehicles.getAllVehicles().isNotEmpty())
         val memory = savedState.get<String>(MEMORY)?.let(::decode)
         asking = memory?.asking
-        blocked = memory?.blocked.orEmpty()
         isOver = false
         val players = playerScanner.getInstalledMediaApps()
         updateState { copy(assistant = memory?.over(fresh) ?: fresh.at(now.setupPage), players = players) }
         settingsWatch?.cancel()
         settingsWatch = viewModelScope.launch { settings.settingsFlow.collect { now -> move { settingsAre(now) } } }
         // Android's screen outlived the process: what it was left with is the answer.
-        answered(isBlocked = false)
+        answered()
     }
 
     private suspend fun next(from: SetupState) {
@@ -125,20 +121,18 @@ internal class SetupViewModel @Inject constructor(
         val lacking = lacking(ask)
         val runtime = lacking.filter { it.kind == PermissionKind.RUNTIME }
         when {
-            lacking.isEmpty() -> answered(isBlocked = false)
-            runtime.isEmpty() -> sendEvent(SetupUiEvent.OpenSystemScreen(lacking.first().id))
-            ask in blocked -> sendEvent(SetupUiEvent.OpenAppSettings)
-            else -> sendEvent(SetupUiEvent.RequestRuntime(runtime.flatMap { it.permissions }.distinct()))
+            lacking.isEmpty() -> answered()
+            runtime.isEmpty() -> sendEvent(SetupUiEvent.Ask(listOf(lacking.first().id)))
+            else -> sendEvent(SetupUiEvent.Ask(runtime.map { it.id }))
         }
         remember()
     }
 
     /** What is left of the same question is asked next, unless this part was refused. */
-    private fun answered(isBlocked: Boolean) {
+    private fun answered() {
         val ask = asking ?: return
         val before = lacking(ask, currentState.assistant?.missing.orEmpty())
         val left = lacking(ask)
-        if (isBlocked) blocked += ask
         val isPartGranted = before.isNotEmpty() && left.isNotEmpty() && left.size < before.size && left.none { it.kind == PermissionKind.RUNTIME }
         if (!isPartGranted) asking = null
         move { copy(missing = missing()).let { if (isPartGranted) it else it.answer(ask, isGranted = left.isEmpty()) } }
@@ -161,7 +155,7 @@ internal class SetupViewModel @Inject constructor(
         val now = currentState.assistant?.takeUnless { isOver } ?: return
         savedState[MEMORY] = Json.encodeToString(
             Memory.serializer(),
-            Memory(now.steps, now.page, SetupChoices.of(now.draft), now.answers, now.isVoiceChosen, now.isReview, asking, blocked),
+            Memory(now.steps, now.page, SetupChoices.of(now.draft), now.answers, now.isVoiceChosen, now.isReview, asking),
         )
     }
 
@@ -181,7 +175,6 @@ internal class SetupViewModel @Inject constructor(
         val isVoiceChosen: Boolean,
         val isReview: Boolean,
         val asking: SetupAsk?,
-        val blocked: Set<SetupAsk>,
     ) {
         fun over(fresh: SetupState): SetupState = fresh.copy(
             steps = steps, page = page, draft = draft.over(fresh.saved), answers = answers, isVoiceChosen = isVoiceChosen, isReview = isReview,

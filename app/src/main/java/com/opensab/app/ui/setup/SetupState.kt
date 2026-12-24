@@ -62,10 +62,10 @@ internal data class SetupState(
 
     /**
      * The questions of [step] with what is chosen in it now: a feature that is off asks for nothing.
-     * One granted here stays in sight as granted; one granted before is never mentioned.
+     * One asked for here stays in sight once granted, also from outside; one granted before is never mentioned.
      */
     fun asks(step: SetupStep, settings: AppSettings = draft): List<SetupAsk> = SetupAsk.entries.filter { ask ->
-        ask.step == step && (!isGranted(ask) || answers[ask] == true) && when (ask) {
+        ask.step == step && (!isGranted(ask) || ask in answers) && when (ask) {
             SetupAsk.MUSIC_START -> settings.startsMusic
             SetupAsk.CALLS_ACCESS -> settings.isInterrupted
             SetupAsk.ANSWERING -> settings.inboundCallMode == InboundCallMode.ALERT
@@ -94,11 +94,12 @@ internal data class SetupState(
             SetupAsk.BLUETOOTH,
             SetupAsk.SOS.takeIf { saved.safety.enabled },
             SetupAsk.SOS_PLACE.takeIf { saved.safety.enabled },
+            SetupAsk.BATTERY.takeIf { saved.safety.enabled },
             SetupAsk.MUSIC_ACCESS.takeIf { saved.startsMusic || saved.isInterrupted || saved.interceptGpsNotifications },
             SetupAsk.ANSWERING.takeIf { saved.inboundCallMode == InboundCallMode.ALERT && isAnsweringBlocked },
             SetupAsk.MUSIC_START.takeIf { saved.startsMusic },
             SetupAsk.BATTERY.takeIf { saved.ridingProfile == RidingProfile.POCKET },
-        ).filterNot(::isGranted)
+        ).distinct().filterNot(::isGranted)
 
     val lacksContact: Boolean get() = SosProblem.NO_CONTACT in sosProblems
 

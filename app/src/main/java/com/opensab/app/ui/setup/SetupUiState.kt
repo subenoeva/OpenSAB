@@ -30,8 +30,8 @@ internal sealed interface SetupUiIntent {
     data class GoTo(val step: SetupStep) : SetupUiIntent
     data class Ask(val ask: SetupAsk) : SetupUiIntent
 
-    /** Android answered, or its screen was left. [isBlocked] is that it will not show the dialog again. */
-    data class Answered(val isBlocked: Boolean) : SetupUiIntent
+    /** Android answered, or its screen was left. */
+    data object Answered : SetupUiIntent
 
     /** Left for later: it will not come up by itself, and goes on from here when it is opened again. */
     data object Pause : SetupUiIntent
@@ -40,11 +40,8 @@ internal sealed interface SetupUiIntent {
 }
 
 internal sealed interface SetupUiEvent {
-    data class RequestRuntime(val permissions: List<String>) : SetupUiEvent
-    data class OpenSystemScreen(val id: PermissionId) : SetupUiEvent
-
-    /** Where a permission can still be granted once Android stops asking. */
-    data object OpenAppSettings : SetupUiEvent
+    /** All with one dialog of the system, or a single one on its screen of Android's settings. */
+    data class Ask(val ids: List<PermissionId>) : SetupUiEvent
     data object NavigateToPermissions : SetupUiEvent
     data object Leave : SetupUiEvent
 }

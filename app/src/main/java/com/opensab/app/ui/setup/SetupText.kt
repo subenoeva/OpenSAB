@@ -124,5 +124,8 @@ private val SetupAsk.cost: Int
 
 /** What is lost while it stays refused: the line of the step and of the summary. */
 @StringRes
-internal fun SetupState.costOf(ask: SetupAsk): Int =
-    if (ask == SetupAsk.RIDES && hasForecast) R.string.setup_cost_rides_rough else ask.cost
+internal fun SetupState.costOf(ask: SetupAsk): Int = when {
+    ask == SetupAsk.RIDES && hasForecast -> R.string.setup_cost_rides_rough
+    ask == SetupAsk.BATTERY && saved.safety.enabled -> R.string.settings_safety_battery_title
+    else -> ask.cost
+}

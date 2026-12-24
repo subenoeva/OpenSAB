@@ -43,25 +43,36 @@ import timber.log.Timber
  */
 @Composable
 internal fun rememberPermissionRequest(onAnswered: () -> Unit): (PermissionId) -> Unit {
+    val ask = rememberPermissionsRequest(onAnswered)
+    return { id -> ask(listOf(id)) }
+}
+
+/** The same for several that one dialog asks about together. A screen of the settings only grants one. */
+@Composable
+internal fun rememberPermissionsRequest(onAnswered: () -> Unit): (List<PermissionId>) -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val probe = remember { AndroidPermissionProbe(context.applicationContext) }
     val restricted = remember { RestrictedSettings(probe, InstallRestrictionMemory(context.applicationContext)) }
-    val entries = remember { PermissionCatalog.entriesFor(probe.sdkInt).associateBy { it.id } }
+    val reader = remember { DefaultPermissionStatusReader(probe) }
+    val entries = remember { PermissionCatalog.entriesFor(probe.sdkInt) }
 
-    var asked by rememberSaveable { mutableStateOf<PermissionId?>(null) }
+    var asked by rememberSaveable { mutableStateOf(emptyList<PermissionId>()) }
     var couldExplain by rememberSaveable { mutableStateOf(false) }
-    var help by rememberSaveable { mutableStateOf<PermissionHelp?>(null) }
+    var help by rememberSaveable { mutableStateOf<Pair<PermissionId, PermissionHelp>?>(null) }
 
     fun answered() {
+        // Before onAnswered, which may ask for the next thing.
+        val entry = entries.asOne(asked, reader)
+        help = entry?.let {
+            restricted.helpAfter(
+                entry = it,
+                isGranted = reader.statusOf(it) == PermissionStatus.GRANTED,
+                couldExplainBefore = couldExplain,
+                canExplainNow = activity.canExplain(it),
+            )
+        }?.let { entry.id to it }
         onAnswered()
-        val entry = entries[asked] ?: return
-        help = restricted.helpAfter(
-            entry = entry,
-            isGranted = DefaultPermissionStatusReader(probe).statusOf(entry) == PermissionStatus.GRANTED,
-            couldExplainBefore = couldExplain,
-            canExplainNow = activity.canExplain(entry),
-        )
     }
 
     val dialog = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
@@ -79,9 +90,9 @@ internal fun rememberPermissionRequest(onAnswered: () -> Unit): (PermissionId) -
         }
     }
 
-    help?.let { shown ->
+    help?.let { (id, shown) ->
         PermissionHelpDialog(
-            id = asked ?: return@let,
+            id = id,
             help = shown,
             onOpenAppInfo = {
                 help = null
@@ -91,9 +102,9 @@ internal fun rememberPermissionRequest(onAnswered: () -> Unit): (PermissionId) -
         )
     }
 
-    return ask@{ id ->
-        val entry = entries[id] ?: return@ask
-        asked = id
+    return ask@{ ids ->
+        val entry = entries.asOne(ids, reader) ?: return@ask
+        asked = ids
         couldExplain = activity.canExplain(entry)
         if (entry.kind == PermissionKind.RUNTIME) {
             // The precise-location prompt tells a final denial from never asking by this flag:
@@ -103,15 +114,22 @@ internal fun rememberPermissionRequest(onAnswered: () -> Unit): (PermissionId) -
             }
             dialog.launch(entry.permissions.toTypedArray())
         } else {
-            val intent = context.resolveSystemScreen(id)
+            val intent = context.resolveSystemScreen(entry.id)
             if (intent != null) {
                 screen.launch(intent)
             } else {
-                Timber.w("No system screen resolves for %s on this phone", id)
+                Timber.w("No system screen resolves for %s on this phone", entry.id)
                 openAppInfo()
             }
         }
     }
+}
+
+/** All of [ids] as one question, which goes by the name of the first that is missing. */
+private fun List<PermissionEntry>.asOne(ids: List<PermissionId>, reader: PermissionStatusReader): PermissionEntry? {
+    val asked = filter { it.id in ids }
+    val first = asked.firstOrNull { reader.statusOf(it) != PermissionStatus.GRANTED } ?: asked.firstOrNull()
+    return first?.copy(permissions = asked.flatMap { it.permissions }.distinct())
 }
 
 /** What to do about a permission Android did not even ask about, and the way to the app's page in its settings. */

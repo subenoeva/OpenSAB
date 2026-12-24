@@ -21,19 +21,19 @@ class PendingIntentCallCommandsTest {
         answer: String? = ANSWER,
         decline: String? = DECLINE,
         hangUp: String? = HANG_UP,
-        fallback: CallCommands? = null
+        screens: Set<String> = emptySet()
     ) = PendingIntentCallCommands(
         answerIntent = answer,
         declineIntent = decline,
         hangUpIntent = hangUp,
-        fallback = fallback,
+        opensScreen = { it in screens },
         send = { fired += it }
     )
 
     @Test
     fun expiredOrDeniedIntentReportsFailure() {
         for (error in listOf(Exception("expired"), SecurityException())) {
-            val commands = PendingIntentCallCommands("answer", "reject", "end", null) { throw error }
+            val commands = PendingIntentCallCommands("answer", "reject", "end") { throw error }
             assertEquals(false, commands.answer())
             assertEquals(false, commands.reject())
             assertEquals(false, commands.disconnect())
@@ -61,52 +61,19 @@ class PendingIntentCallCommandsTest {
         assertEquals(listOf(HANG_UP), fired)
     }
 
-    /**
-     * A dialer that published `CallStyle` without its intents would leave the rider with a page and
-     * no way to act on it. Nobody has been observed doing that, so the production wiring passes
-     * `fallback = null` and this proves the door against a double instead.
-     */
     @Test
-    fun aMissingIntentFallsBackToTheStandby() {
-        val fallback = CountingCallCommands()
+    fun aMissingIntentReportsFailureAndFiresNothing() {
+        val commands = commands(answer = null, decline = null, hangUp = null)
 
-        commands(answer = null, decline = null, hangUp = null, fallback = fallback).run {
-            answer()
-            reject()
-            disconnect()
-        }
-
-        assertEquals(1, fallback.answers)
-        assertEquals(1, fallback.rejects)
-        assertEquals(1, fallback.disconnects)
+        assertEquals(listOf(false, false, false), listOf(commands.answer(), commands.reject(), commands.disconnect()))
         assertEquals(emptyList<String>(), fired)
     }
 
-    /** With no fallback either, a missing intent is a no-op and never a crash. */
     @Test
-    fun aMissingIntentWithNoFallbackDoesNothing() {
-        commands(answer = null, fallback = null).answer()
-
-        assertEquals(emptyList<String>(), fired)
-    }
-
-    private class CountingCallCommands : CallCommands {
-        var answers = 0
-        var rejects = 0
-        var disconnects = 0
-
-        override fun answer(): Boolean {
-            answers++
-            return true
-        }
-        override fun reject(): Boolean {
-            rejects++
-            return true
-        }
-        override fun disconnect(): Boolean {
-            disconnects++
-            return true
-        }
+    fun tellsWhetherAnsweringOpensAScreen() {
+        assertEquals(true, commands(screens = setOf(ANSWER)).answerOpensScreen)
+        assertEquals(false, commands(screens = setOf(DECLINE)).answerOpensScreen)
+        assertEquals(false, commands(answer = null, screens = setOf(ANSWER)).answerOpensScreen)
     }
 
     private companion object {

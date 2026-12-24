@@ -11,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.opensab.app.R
 import com.opensab.app.ui.common.LocalSosShown
 import com.opensab.app.ui.riding.RidingMenuScreen
 import com.opensab.app.ui.riding.RidingMenuUiIntent
@@ -50,7 +51,12 @@ fun DashboardLiveScreen(
 
     val line: (@Composable () -> Unit)? = when {
         state.sessionState !is SabSessionState.Connected -> null
-        !state.mediaAccessGranted -> { -> MissingAccessLine { onIntent(DashboardUiIntent.OpenPermissions) } }
+        !state.mediaAccessGranted -> { ->
+            MissingAccessLine(R.string.dashboard_notification_access_missing) { onIntent(DashboardUiIntent.OpenPermissions) }
+        }
+        state.answeringBlocked -> { ->
+            MissingAccessLine(R.string.call_answer_blocked_title) { onIntent(DashboardUiIntent.OpenPermissions) }
+        }
         else -> rideLine
     }
     RidingMenuScreen(

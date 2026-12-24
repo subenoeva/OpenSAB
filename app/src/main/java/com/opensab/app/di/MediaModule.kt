@@ -1,6 +1,7 @@
 package com.opensab.app.di
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.opensab.app.persistence.DataStoreFavoriteMediaRepository
@@ -15,13 +16,16 @@ import com.opensab.app.source.music.AppOpenerSeam
 import com.opensab.app.source.music.AudioKeyDispatcher
 import com.opensab.app.source.music.AudioManagerVolumeSource
 import com.opensab.app.source.music.FavoriteMediaRepository
+import com.opensab.app.source.music.MediaAccess
 import com.opensab.app.source.music.MediaAppLauncher
 import com.opensab.app.source.music.MediaAppScanner
 import com.opensab.app.source.music.MediaBrowserClientFactory
 import com.opensab.app.source.music.MediaBrowserConnectionOverride
 import com.opensab.app.source.music.MediaSessionManagerSource
+import com.opensab.app.source.music.NotificationListenerLink
 import com.opensab.app.source.music.SystemMediaControllerAdapter
 import com.opensab.app.source.music.WakeLockSeam
+import com.opensab.app.source.music.requestListenerRebind
 import com.opensab.domain.music.MediaControllerAdapter
 import com.opensab.domain.music.MediaLibraryBrowser
 import com.opensab.domain.music.MediaSessionSource
@@ -66,6 +70,18 @@ annotation class MusicAutoReturnTimeout
 @Module
 @InstallIn(SingletonComponent::class)
 object MediaModule {
+
+    @Provides
+    @Singleton
+    fun provideNotificationListenerLink(
+        @ApplicationContext context: Context,
+        applicationScope: CoroutineScope,
+    ): NotificationListenerLink = NotificationListenerLink(
+        isGranted = { MediaAccess.isGranted(context) },
+        requestRebind = context::requestListenerRebind,
+        scope = applicationScope,
+        nowMillis = SystemClock::elapsedRealtime,
+    )
 
     @Provides
     @Singleton

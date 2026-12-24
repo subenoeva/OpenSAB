@@ -43,7 +43,7 @@
     <string name="permission_battery_title">Akku ohne Einschränkung</string>
     <string name="permission_battery_desc">Sonst beendet Android den Verbindungsdienst im Hintergrund, und die automatische Verbindung reagiert nicht mehr, wenn du die Zündung einschaltest.</string>
     <string name="permission_overlay_title">Über anderen Apps einblenden</string>
-    <string name="permission_overlay_desc">Sonst verhindert Android, dass dein Musikplayer im Hintergrund startet, wenn das Handy gesperrt in der Tasche steckt.</string>
+    <string name="permission_overlay_desc">Sonst verhindert Android, dass dein Musikplayer im Hintergrund startet, wenn das Handy gesperrt in der Tasche steckt. Es verhindert auch, einen Anruf anzunehmen, dessen App dafür ihren eigenen Bildschirm öffnet.</string>
     <string name="permission_notifications_title">Benachrichtigungen</string>
     <string name="permission_notifications_desc">Ohne sie läuft der Verbindungsdienst weiter, aber ohne sichtbaren Eintrag zum Antippen. Über die Statusleiste kommst du dann nicht zurück in die App.</string>
     <string name="permission_location_weather_title">Ungefährer Standort</string>
@@ -59,10 +59,15 @@
     <string name="permission_place_calls_title">Anrufe starten</string>
     <string name="permission_place_calls_desc">Zum Anrufen vom Lenker aus. Ohne das zeigt der Telefoneintrag nur einen Anruf, der schon läuft.</string>
     <string name="permission_answer_calls_title">Anrufe annehmen</string>
-    <string name="permission_answer_calls_desc">Eine Reserve für Telefon-Apps, die einen Anruf melden, ohne die Aktionen dafür mitzuliefern. Im Cockpit hängt derzeit nichts davon ab.</string>
+    <string name="permission_answer_calls_desc">Um die Anrufe des Telefons anzuzeigen, anzunehmen und zu beenden, egal mit welcher Telefon-App. Android nennt es Anrufe verwalten. OpenSAB sieht, ob das Telefon klingelt, nicht deine Anrufliste.</string>
     <string name="permission_answer_calls_unsupported_desc">Eingehende Anrufe kommen als CallStyle-Benachrichtigung, die es erst seit Android 12 gibt. Dieses Handy ist älter, daher kann das Cockpit gar nicht über Anrufe informiert werden.</string>
     <string name="permission_send_sms_title">SMS senden</string>
     <string name="permission_send_sms_desc">Zum Senden des SOS nach einem Unfall und zum Verfassen von SMS vom Lenker aus. Ohne das wird nach einem Unfall niemand benachrichtigt und das Menü zum Schreiben bleibt geschlossen.</string>
+
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">App-Info öffnen</string>
+    <string name="permission_help_app_info">Noch nicht erlaubt. Wenn Android nicht mehr fragt, öffne die App-Info, tippe auf Berechtigungen und erlaube es dort.</string>
+    <string name="permission_help_restricted">Wenn die Option ausgegraut ist oder Android meldet, dass der Zugriff verweigert wurde, liegt es daran, dass OpenSAB aus einer Datei installiert wurde. So entsperrst du sie:\n\n1. Tippe in der App-Info auf ⋮ und dann auf „Eingeschränkte Einstellungen zulassen“. Fehlt ⋮, tippe zuerst auf die ausgegraute Option und geh zurück.\n\n2. Kehre zu OpenSAB zurück und versuche es erneut.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Berechtigungen</string>
@@ -72,6 +77,7 @@
     <string name="scan_error_permissions_missing">Die Bluetooth-Berechtigung wurde während der Suche entzogen. Erteile sie auf der Seite Berechtigungen neu.</string>
     <string name="dashboard_open_permissions">Berechtigungen öffnen</string>
     <string name="dashboard_notification_access_missing">Zugriff auf Benachrichtigungen fehlt</string>
+    <string name="call_answer_blocked_title">Anrufe können nicht angenommen werden</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Motorradsuche</string>
@@ -335,7 +341,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Nur das Wichtigste (Anrufe, Nachrichten, Wetter)</string>
     <string name="settings_voice_verbosity_advanced_label">Ausführlich</string>
-    <string name="settings_voice_verbosity_advanced_desc">Das Wichtigste und was jede Taste auf der jeweiligen Seite macht. Das ist die Voreinstellung</string>
+    <string name="settings_voice_verbosity_advanced_desc">Das Wichtigste und was jede Taste auf der jeweiligen Seite macht</string>
 
     <string name="settings_category_time">Zeitserver (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Uhr des Motorrads synchronisieren</string>
@@ -533,6 +539,8 @@
     <string name="riding_arrival">Ankunft %1$s</string>
     <string name="riding_muted">Stumm</string>
     <string name="riding_call_ringing">Eingehender Anruf</string>
+    <string name="riding_call_answer_failed">Annehmen fehlgeschlagen. Nimm den Anruf in der Telefon-App an.</string>
+    <string name="riding_call_end_failed">Auflegen fehlgeschlagen. Beende den Anruf in der Telefon-App.</string>
     <string name="riding_call_active">Im Gespräch</string>
     <string name="riding_call_ended">Anruf beendet</string>
     <string name="riding_garage_handlebar">Zum Öffnen am Lenker bestätigen</string>
@@ -611,6 +619,18 @@
     <string name="speech_music_loading">Musik wird geöffnet</string>
     <string name="speech_music_error">Die Musik-App reagiert nicht</string>
     <string name="speech_music_error_help">Drück %2$s, um zurückzugehen.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Unfall erkannt. Drücke zum Abbrechen eine beliebige Taste am Lenker.</string>
+    <string name="speech_crash_started_phone">Unfall erkannt. Brich am Handy ab.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">Noch %1$d Sekunden.</string>
+    <string name="speech_crash_cancelled">Alarm abgebrochen.</string>
+    <string name="speech_crash_test_over">Das war ein Test. Es wurde nichts gesendet.</string>
+    <string name="speech_crash_sent">SOS gesendet.</string>
+    <string name="speech_crash_not_sent">SOS nicht gesendet. Ruf Hilfe.</string>
+    <string name="speech_crash_retrying">SOS nicht gesendet. Es wird erneut versucht.</string>
+    <string name="speech_crash_unconfirmed">Es ist nicht sicher, ob das SOS gesendet wurde. Ruf Hilfe.</string>
     <string name="speech_volume_level">Lautstärke, %1$s</string>
     <string name="speech_volume_level_help">%5$s macht lauter, %6$s macht leiser. Drück %1$s zum Stummschalten oder %2$s, um zurückzugehen.</string>
     <string name="speech_volume_muted">Lautstärke, stumm</string>
@@ -748,6 +768,9 @@
     <string name="cluster_empty_messages">Keine Nachrichten</string>
     <string name="cluster_empty_navigation">Keine Navigation</string>
     <string name="cluster_call_ringing">Eingehend</string>
+    <string name="cluster_call_unknown_number">Unbekannte Nummer</string>
+    <string name="cluster_call_answer_on_phone">Am Handy annehmen</string>
+    <string name="cluster_call_end_on_phone">Am Handy auflegen</string>
     <string name="cluster_call_in_call">Im Gespräch</string>
     <string name="cluster_call_ended">Beendet</string>
     <string name="cluster_call_calling">Rufe an...</string>
@@ -1184,6 +1207,9 @@
     <string name="settings_safety_location_off">Der Standort des Handys ist ausgeschaltet. Die SMS würde den Unfallort nicht enthalten.</string>
     <string name="settings_safety_location_approximate">Mit dem ungefähren Standort kann der Punkt mehr als einen Kilometer vom Unfallort entfernt sein.</string>
     <string name="settings_safety_turn_on_location">Standort einschalten</string>
+    <string name="settings_safety_battery_title">Android könnte die Unfallerkennung beenden</string>
+    <string name="settings_safety_battery_desc">Die Akkunutzung von OpenSAB ist eingeschränkt. Android kann die App während der Fahrt schließen, und dann würde bei einem Unfall niemand benachrichtigt.</string>
+    <string name="settings_safety_battery_action">Einschränkung aufheben</string>
     <string name="settings_safety_test_no_contact">Test nicht gestartet: Trag zuerst das Telefon des Notfallkontakts ein.</string>
     <string name="settings_safety_test_no_sms">Test nicht gestartet: Erlaube OpenSAB zuerst, SMS zu senden.</string>
     <string name="settings_safety_cancel_retry">SMS fehlgeschlagen. Nicht mehr versuchen</string>
@@ -1316,6 +1342,15 @@
     <string name="cluster_garage_done">Fertig</string>
     <string name="cluster_garage_failed">Fehler</string>
     <string name="cluster_garage_uncertain">Tor prüfen</string>
+    <string name="cluster_garage_open">Öffnen?</string>
+    <string name="cluster_crash_title">Unfall</string>
+    <string name="cluster_crash_cancel">Abbrechen?</string>
+    <string name="cluster_crash_sending">Sende jetzt</string>
+    <string name="cluster_crash_sent">Gesendet</string>
+    <string name="cluster_crash_failed">Fehler</string>
+    <string name="cluster_crash_retrying">Neuversuch</string>
+    <string name="cluster_crash_unconfirmed">Unklar</string>
+    <string name="cluster_crash_test">Test</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Drück %1$s, um eine Aktion zu wählen.</string>
     <string name="speech_garage_action">%1$s</string>

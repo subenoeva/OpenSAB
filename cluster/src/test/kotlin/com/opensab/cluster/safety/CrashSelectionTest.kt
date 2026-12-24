@@ -8,6 +8,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.safety.CrashAlertSettings
@@ -66,7 +67,7 @@ class CrashSelectionTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
-            interruptSource = CrashInterruptSource(controller),
+            interruptSource = CrashInterruptSource(controller, englishReadyText),
             pageVoice = null,
             cuePlayer = NoCuePlayer,
         )

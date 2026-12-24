@@ -4,6 +4,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.opensab.domain.backup.LocalBackup
+import com.opensab.domain.garage.InMemoryGarageSecretStore
+import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
@@ -16,9 +19,13 @@ import com.opensab.domain.settings.ThemeMode
 import com.opensab.domain.settings.Tunable
 import com.opensab.domain.settings.VoiceVerbosity
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,9 +33,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class DataStoreSettingsRepositoryTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     private class FakePreferencesDataStore : DataStore<Preferences> {
         private val state = MutableStateFlow(emptyPreferences())
@@ -303,38 +315,72 @@ class DataStoreSettingsRepositoryTest {
         }
     }
 
+    /** What each release left in a phone where nobody had touched the voice: the default of the time, written out. */
     @Test
-    fun `should read legacy document without voice verbosity as ADVANCED`() = runBlocking {
-        val store = FakePreferencesDataStore()
-        val legacy = """{"autoConnect":false,"permissionsIntroSeen":true}"""
-        store.updateData { preferences ->
-            preferences.toMutablePreferences().apply {
-                set(stringPreferencesKey("app_settings_v1"), legacy)
+    fun `should keep the level of every earlier release, chosen or not`() = runBlocking {
+        for (release in listOf("v1.0.0", "v1.0.2", "v1.1.0", "v1.1.1")) {
+            for (mode in VoiceVerbosity.entries) {
+                val repo = repositoryHolding(settingsOf(release).replace("\"voiceVerbosity\":\"STANDARD\"", "\"voiceVerbosity\":\"$mode\""))
+
+                assertEquals("$mode in $release", mode, repo.getSettings().voiceVerbosity)
+                repo.updateSettings { it.copy(autoConnect = false) }
+                assertEquals("$mode in $release, after a save", mode, repo.getSettings().voiceVerbosity)
             }
         }
+    }
 
-        val settings = DataStoreSettingsRepository(store).getSettings()
-        assertEquals(VoiceVerbosity.ADVANCED, settings.voiceVerbosity)
+    /** STANDARD was the default of whatever wrote it. */
+    @Test
+    fun `should read a document without any voice verbosity as STANDARD`() = runBlocking {
+        val settings = repositoryHolding("""{"autoConnect":false,"permissionsIntroSeen":true}""").getSettings()
+
+        assertEquals(VoiceVerbosity.STANDARD, settings.voiceVerbosity)
         assertFalse(settings.autoConnect)
         assertTrue(settings.permissionsIntroSeen)
     }
 
-    /** Every save used to write the default of the time, so an old STANDARD is not a choice. */
     @Test
-    fun `should carry over only the legacy verbosity the rider must have chosen`() = runBlocking {
-        val expected = mapOf(
-            "STANDARD" to VoiceVerbosity.ADVANCED,
-            "NONE" to VoiceVerbosity.NONE,
-            "ADVANCED" to VoiceVerbosity.ADVANCED,
-        )
-        for ((legacy, mode) in expected) {
-            val repo = repositoryHolding("""{"autoConnect":false,"voiceVerbosity":"$legacy"}""")
+    fun `should start a new installation in ADVANCED`() = runBlocking {
+        val repo = DataStoreSettingsRepository(FakePreferencesDataStore())
 
-            assertEquals(legacy, mode, repo.getSettings().voiceVerbosity)
-            repo.updateSettings { it.copy(autoConnect = true) }
-            assertEquals("$legacy after a save", mode, repo.getSettings().voiceVerbosity)
+        assertEquals(VoiceVerbosity.ADVANCED, repo.getSettings().voiceVerbosity)
+        repo.updateSettings { it.copy(permissionsIntroSeen = true) }
+        assertEquals(VoiceVerbosity.ADVANCED, repo.getSettings().voiceVerbosity)
+    }
+
+    @Test
+    fun `should leave alone what was chosen since, whatever the old key says`() = runBlocking {
+        for (mode in VoiceVerbosity.entries) {
+            val repo = repositoryHolding("""{"voiceVerbosity":"STANDARD","voiceVerbosityChoice":"$mode"}""")
+            assertEquals(mode, repo.getSettings().voiceVerbosity)
         }
     }
+
+    @Test
+    fun `should take the level it kept to another phone in a backup`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO)
+        fun backupOf(name: String, settings: SettingsRepository): LocalBackup {
+            val rides = FileRideStore(folder.root.resolve(name), scope) { "$name-ride" }
+            return LocalBackup(settings, InMemoryGarageSecretStore(), rides, rides, folder.root.resolve("$name.restore"), clock = { 1_800_000_000_000 })
+        }
+        try {
+            val file = folder.root.resolve("backup.zip")
+            val updated = backupOf("updated", repositoryHolding(settingsOf("v1.1.1")))
+            updated.write(file, includeSensitive = false)
+            val settings = DataStoreSettingsRepository(FakePreferencesDataStore())
+            val fresh = backupOf("fresh", settings)
+
+            fresh.apply(fresh.read(file))
+
+            assertEquals(VoiceVerbosity.STANDARD, settings.getSettings().voiceVerbosity)
+        } finally {
+            // It may still be tidying up in the folder that goes away after the test.
+            scope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
+    private fun settingsOf(release: String): String =
+        requireNotNull(javaClass.classLoader?.getResource("persistence/settings-$release.json")).readText()
 
     @Test
     fun `should keep STANDARD once chosen under the new default`() = runBlocking {

@@ -44,7 +44,7 @@
     <string name="permission_battery_title">Unrestricted battery</string>
     <string name="permission_battery_desc">Without it Android kills the connection service in the background, and auto-connect stops answering when you turn the key.</string>
     <string name="permission_overlay_title">Display over other apps</string>
-    <string name="permission_overlay_desc">Without it Android blocks starting your music player from the background when the phone is locked in your pocket.</string>
+    <string name="permission_overlay_desc">Without it Android blocks starting your music player from the background when the phone is locked in your pocket. It also blocks answering a call whose app opens its own screen.</string>
     <string name="permission_notifications_title">Notifications</string>
     <string name="permission_notifications_desc">Without it the connection service keeps running with nothing visible to tap, so there is no way back into the app from the status bar.</string>
     <string name="permission_location_weather_title">Approximate location</string>
@@ -60,10 +60,15 @@
     <string name="permission_place_calls_title">Placing calls</string>
     <string name="permission_place_calls_desc">To dial from the handlebar. Without it the phone entry only shows a call that is already up.</string>
     <string name="permission_answer_calls_title">Answering calls</string>
-    <string name="permission_answer_calls_desc">A spare, for dialers that publish a call without the intents to act on it. Nothing on the cluster depends on it today.</string>
+    <string name="permission_answer_calls_desc">To show, answer and end the phone\'s own calls, whatever phone app you use. Android calls it managing calls. OpenSAB sees whether the phone rings, not your call log.</string>
     <string name="permission_answer_calls_unsupported_desc">Incoming calls arrive as a CallStyle notification, which Android added in version 12. This phone is older, so the cluster cannot be told about a call at all.</string>
     <string name="permission_send_sms_title">Send SMS</string>
     <string name="permission_send_sms_desc">To send the crash SOS and to compose text messages from the handlebar. Without it nobody is alerted after a crash and the compose menu stays closed.</string>
+
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Open app info</string>
+    <string name="permission_help_app_info">Still not allowed. If Android no longer asks, open the app info, tap Permissions and allow it there.</string>
+    <string name="permission_help_restricted">If Android shows it greyed out or says that access was denied, it is because OpenSAB was installed from a file. To unlock it:\n\n1. In the app info, tap ⋮ and then \"Allow restricted settings\". If ⋮ is not there, tap the greyed out option first and go back.\n\n2. Come back to OpenSAB and try again.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Permissions</string>
@@ -73,6 +78,7 @@
     <string name="scan_error_permissions_missing">The Bluetooth permission went away mid-scan. Grant it again from the permissions screen.</string>
     <string name="dashboard_open_permissions">Open permissions</string>
     <string name="dashboard_notification_access_missing">Notification access missing</string>
+    <string name="call_answer_blocked_title">Calls can\'t be answered</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Motorcycle Discovery</string>
@@ -337,7 +343,7 @@
     <string name="settings_voice_verbosity_standard_label">Standard</string>
     <string name="settings_voice_verbosity_standard_desc">Essential information only (calls, messages, weather)</string>
     <string name="settings_voice_verbosity_advanced_label">Detailed</string>
-    <string name="settings_voice_verbosity_advanced_desc">Essential info plus what each button does on each screen. This is the default</string>
+    <string name="settings_voice_verbosity_advanced_desc">Essential info plus what each button does on each screen</string>
 
     <string name="settings_category_time">Time Server (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Motorcycle Clock Synchronization</string>
@@ -535,6 +541,8 @@
     <string name="riding_arrival">Arrival %1$s</string>
     <string name="riding_muted">Muted</string>
     <string name="riding_call_ringing">Incoming call</string>
+    <string name="riding_call_answer_failed">Couldn\'t answer. Do it in the phone app.</string>
+    <string name="riding_call_end_failed">Couldn\'t end the call. Do it in the phone app.</string>
     <string name="riding_call_active">On a call</string>
     <string name="riding_call_ended">Call ended</string>
     <string name="riding_garage_handlebar">To open it, confirm on the handlebar</string>
@@ -613,6 +621,18 @@
     <string name="speech_music_loading">Opening music</string>
     <string name="speech_music_error">Music app is not responding</string>
     <string name="speech_music_error_help">Press %2$s to go back.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Crash detected. Press any handlebar button to cancel.</string>
+    <string name="speech_crash_started_phone">Crash detected. Cancel it on your phone.</string>
+    <string name="speech_crash_test">Test.</string>
+    <string name="speech_crash_seconds">%1$d seconds left.</string>
+    <string name="speech_crash_cancelled">Alert cancelled.</string>
+    <string name="speech_crash_test_over">That was a test. Nothing was sent.</string>
+    <string name="speech_crash_sent">SOS sent.</string>
+    <string name="speech_crash_not_sent">SOS not sent. Call for help.</string>
+    <string name="speech_crash_retrying">SOS not sent. It will be tried again.</string>
+    <string name="speech_crash_unconfirmed">The SOS may not have been sent. Call for help.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">%5$s is louder, %6$s is quieter. Press %1$s to mute, or %2$s to go back.</string>
     <string name="speech_volume_muted">Volume, muted</string>
@@ -758,6 +778,9 @@
     <string name="cluster_empty_messages">No Messages</string>
     <string name="cluster_empty_navigation">No Navigation</string>
     <string name="cluster_call_ringing">Ringing</string>
+    <string name="cluster_call_unknown_number">Unknown number</string>
+    <string name="cluster_call_answer_on_phone">Answer on phone</string>
+    <string name="cluster_call_end_on_phone">End on phone</string>
     <string name="cluster_call_in_call">In Call</string>
     <string name="cluster_call_ended">Ended</string>
     <string name="cluster_call_calling">Calling...</string>
@@ -1202,6 +1225,9 @@
     <string name="settings_safety_location_off">The phone\'s location is off. The SMS would not include the place of the crash.</string>
     <string name="settings_safety_location_approximate">With approximate location, the point can be more than a kilometre away from the crash.</string>
     <string name="settings_safety_turn_on_location">Turn on location</string>
+    <string name="settings_safety_battery_title">Android could stop crash detection</string>
+    <string name="settings_safety_battery_desc">OpenSAB\'s battery use is restricted. Android can close the app during a ride, and then a crash would alert nobody.</string>
+    <string name="settings_safety_battery_action">Remove the restriction</string>
     <string name="settings_safety_test_no_contact">Test not started: add an emergency phone number first.</string>
     <string name="settings_safety_test_no_sms">Test not started: allow OpenSAB to send SMS first.</string>
     <string name="settings_safety_cancel_retry">The SMS failed. Stop trying</string>
@@ -1295,7 +1321,16 @@
     <string name="cluster_garage_sending">Sending...</string>
     <string name="cluster_garage_done">Done</string>
     <string name="cluster_garage_failed">Failed</string>
-    <string name="cluster_garage_uncertain">Check the door</string>
+    <string name="cluster_garage_uncertain">Check door</string>
+    <string name="cluster_garage_open">Open?</string>
+    <string name="cluster_crash_title">Crash</string>
+    <string name="cluster_crash_cancel">Cancel?</string>
+    <string name="cluster_crash_sending">Sending</string>
+    <string name="cluster_crash_sent">Sent</string>
+    <string name="cluster_crash_failed">Not sent</string>
+    <string name="cluster_crash_retrying">Retrying</string>
+    <string name="cluster_crash_unconfirmed">Uncertain</string>
+    <string name="cluster_crash_test">Test</string>
     <string name="speech_root_garage">Garage</string>
     <string name="speech_root_garage_help">Press %1$s to choose an action.</string>
     <string name="speech_garage_action">%1$s</string>

@@ -188,6 +188,24 @@ class RidingMenuScreenTest {
         assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
     }
 
+    @Test
+    fun anAnswerThatDidNotGetThroughIsToldAndCanBeTriedAgain() {
+        show(live(MirrorContent.Call("Alice", "1", CallStatus.RINGING, answerFailed = true), reject, accept, menu))
+
+        composeTestRule.onNodeWithText(text(R.string.riding_call_answer_failed)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.riding_call_ringing)).assertDoesNotExist()
+        button(R.string.mirror_action_accept_call).performClick()
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.SELECT, 1, 0L)), intents)
+    }
+
+    @Test
+    fun aCallThatCouldNotBeEndedIsTold() {
+        show(live(MirrorContent.Call("Alice", "1", CallStatus.ACTIVE, endFailed = true), reject, menu))
+
+        composeTestRule.onNodeWithText(text(R.string.riding_call_end_failed)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.riding_call_active)).assertDoesNotExist()
+    }
+
     /** The button that hangs up takes the place of the one that answered, under the same finger. */
     @Test
     fun aFingerStillDownOnAnswerWhenTheCallStartsHangsNothingUp() {

@@ -1,5 +1,6 @@
 package com.opensab.app.ui.dashboard
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,9 +88,9 @@ internal fun OptionsButton(open: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Music, calls, messages and directions all come through this access, so what is missing is said once. */
+/** What a missing permission takes away, in one line that leads to granting it. */
 @Composable
-internal fun MissingAccessLine(onOpen: () -> Unit) {
+internal fun MissingAccessLine(@StringRes text: Int, onOpen: () -> Unit) {
     Surface(
         shape = OpenSabShapes.Control,
         color = MaterialTheme.colorScheme.errorContainer,
@@ -104,7 +105,7 @@ internal fun MissingAccessLine(onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             SlidingText(
-                text = stringResource(R.string.dashboard_notification_access_missing),
+                text = stringResource(text),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
             )
@@ -134,6 +135,14 @@ internal fun DashboardOptions(
                 PermissionNotice(
                     title = stringResource(R.string.dashboard_notification_access_missing),
                     body = stringResource(R.string.permission_notification_access_desc),
+                    action = stringResource(R.string.dashboard_open_permissions),
+                    onAction = { onIntent(DashboardUiIntent.OpenPermissions) }
+                )
+            }
+            if (state.answeringBlocked) {
+                PermissionNotice(
+                    title = stringResource(R.string.call_answer_blocked_title),
+                    body = stringResource(R.string.permission_answer_calls_desc),
                     action = stringResource(R.string.dashboard_open_permissions),
                     onAction = { onIntent(DashboardUiIntent.OpenPermissions) }
                 )

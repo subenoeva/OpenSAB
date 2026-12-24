@@ -25,6 +25,7 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishReadyText
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.MockCallDialer
@@ -154,7 +155,7 @@ class ConfirmWhatIsShownTest {
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
             interruptSource = combineInterruptSources(
-                CrashInterruptSource(crash),
+                CrashInterruptSource(crash, englishReadyText),
                 object : InterruptSource {
                     override val interrupting: Flow<PageProvider?> = claims
                 }
@@ -462,7 +463,7 @@ class ConfirmWhatIsShownTest {
         val opened = mutableListOf<String>()
         val controller = garage(opened)
         controller.present(home)
-        val rig = started(GaragePromptPageProvider(controller))
+        val rig = started(GaragePromptPageProvider(controller, englishReadyText))
 
         rig.cluster.answer = notShown
         controller.dismiss()
@@ -977,7 +978,7 @@ class ConfirmWhatIsShownTest {
         val telecom = RecordingTelecomAdapter().apply { setIncomingCall(CallInfo("Alice", "600000003")) }
         val covers = listOf(
             CallPageProvider(telecom.currentCall, englishClusterText, telecom, null),
-            CrashCountdownPageProvider(crashAlert(MockSmsSender()))
+            CrashCountdownPageProvider(crashAlert(MockSmsSender()), englishReadyText)
         )
         for (cover in covers) {
             val dialer = MockCallDialer()
@@ -1159,7 +1160,7 @@ class ConfirmWhatIsShownTest {
         rig.cluster.acceptWaiting()
         runCurrent()
 
-        assertEquals("the alert comes next", "Crash? Cancel", rig.cluster.reads)
+        assertEquals("the alert comes next", "Cancel?", rig.cluster.reads)
         assertEquals(writtenBefore + 1, rig.cluster.written)
     }
 

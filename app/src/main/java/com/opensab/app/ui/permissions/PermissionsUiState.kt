@@ -27,11 +27,8 @@ sealed interface PermissionsUiIntent {
 
 sealed interface PermissionsUiEvent {
 
-    /** Launches the system dialog. The launcher lives in the composable; the permission, here. */
-    data class RequestRuntime(val permissions: List<String>) : PermissionsUiEvent
-
-    /** Opens the system screen a special access or a system toggle is granted from. */
-    data class OpenSystemScreen(val id: PermissionId) : PermissionsUiEvent
+    /** Opens the system's dialog, or the screen of Android's settings where it is granted. */
+    data class Ask(val id: PermissionId) : PermissionsUiEvent
 
     data object NavigateToScan : PermissionsUiEvent
 

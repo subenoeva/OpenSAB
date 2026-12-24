@@ -15,6 +15,7 @@ import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
 import com.opensab.app.ui.permissions.PermissionStatusReader
+import com.opensab.app.ui.permissions.isAnsweringBlocked
 import com.opensab.app.source.garage.LocalNetworkAccess
 import com.opensab.app.source.garage.OkHttpGarageWebhookClient
 import com.opensab.cluster.garage.GaragePromptController
@@ -499,6 +500,8 @@ class SettingsViewModel @Inject constructor(
                     total = grantable.size
                 ),
                 smsAllowed = isGranted(PermissionId.SEND_SMS),
+                answeringBlocked = permissionStatusReader.isAnsweringBlocked(permissionEntries),
+                batteryRestricted = !isGranted(PermissionId.BATTERY_UNRESTRICTED),
                 sosLocationGaps = sosLocationGaps(
                     hasPrecise = isGranted(PermissionId.LOCATION_RIDES),
                     hasApproximate = isGranted(PermissionId.LOCATION_WEATHER),

@@ -782,6 +782,9 @@ class BaseStateManager(
             }
         }
 
+        // After the mount and not before it, so that a page that starts again is still listened to.
+        if (page.isOver) return
+
         val frame = page.render(requestIdGenerator.nextId())
         Log.i("Emitting projection frame for page %s (requestId=%d)", page.name, frame.requestId)
 

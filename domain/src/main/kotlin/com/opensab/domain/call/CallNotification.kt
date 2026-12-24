@@ -12,7 +12,11 @@ data class CallNotification(
     val callType: Int?,
     val title: String?,
     val personName: String?,
-    val personUri: String?
+    val personUri: String?,
+    /** When this very post was made. A repost has another, and so has the next call under the same key. */
+    val postTimeMillis: Long = 0L,
+    /** Posted by the phone app or by the call screen of the system, and not by an app that makes its own calls. */
+    val isOfThePhone: Boolean = false
 ) {
     override fun toString(): String = "CallNotification(packageName=$packageName, callType=$callType)"
 }
@@ -29,9 +33,14 @@ data class CallNotification(
  * once the call is up.
  */
 interface CallCommands {
+
+    /** `true` is only that it was sent: Android refuses to open a screen without telling the sender. */
     fun answer(): Boolean
     fun reject(): Boolean
     fun disconnect(): Boolean
+
+    /** Whether [answer] has to open a screen of the app that rings, which Android may refuse. */
+    val answerOpensScreen: Boolean get() = false
 
     /**
      * Whether [other] came with the very same handles, which is proof that both are about one call.

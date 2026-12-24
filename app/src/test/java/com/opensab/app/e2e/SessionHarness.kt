@@ -42,6 +42,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishWeatherCaptions
@@ -52,6 +53,7 @@ import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.MockCallDialer
+import com.opensab.domain.call.NoPhoneCalls
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.message.MessageSource
@@ -265,7 +267,7 @@ class SessionHarness(
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
     val calls =
-        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus)
+        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, NoPhoneCalls)
 
     // --- The ride log --------------------------------------------------------------------------
 
@@ -389,6 +391,9 @@ class SessionHarness(
 
     val garagePromptController = com.opensab.cluster.garage.GaragePromptController(garageGate)
 
+    /** A change of language reaches it with `refresh()`, which is what the application does. */
+    val readyText = ReadyClusterText(clusterResolver, sessionScope)
+
     val engine: BaseStateManager = OrchestratorModule.provideBaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -398,8 +403,8 @@ class SessionHarness(
         pageVoice = PageVoice(speechResolver, spoken, sessionScope = sessionScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
         cuePlayer = wrappedCuePlayer,
         pageFactory = pageFactory,
-        crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController),
-        garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController),
+        crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
+        garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)
@@ -456,6 +461,7 @@ class SessionHarness(
         rideRecorder = rideRecorder,
         rideSink = rideStore,
         localBackup = idleLocalBackup(),
+        notificationListenerLink = com.opensab.app.source.music.NotificationListenerLink({ false }, {}, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { 0L },
         crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
             controller = crashAlertController,
             settings = settings.settingsFlow.map { it.safety }.distinctUntilChanged(),

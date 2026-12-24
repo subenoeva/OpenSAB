@@ -43,7 +43,7 @@
     <string name="permission_battery_title">Bateria sem restrições</string>
     <string name="permission_battery_desc">Sem isto, o Android mata o serviço de ligação em segundo plano e a ligação automática deixa de responder quando ligas a ignição.</string>
     <string name="permission_overlay_title">Mostrar sobre outras apps</string>
-    <string name="permission_overlay_desc">Sem isto, o Android impede que o leitor de música arranque em segundo plano com o telemóvel bloqueado no bolso.</string>
+    <string name="permission_overlay_desc">Sem isto, o Android impede que o leitor de música arranque em segundo plano com o telemóvel bloqueado no bolso. Impede também atender uma chamada se a app dela abrir o seu próprio ecrã.</string>
     <string name="permission_notifications_title">Notificações</string>
     <string name="permission_notifications_desc">Sem isto, o serviço de ligação continua ativo mas sem nada visível em que tocar, por isso não há como voltar à app a partir da barra de estado.</string>
     <string name="permission_location_weather_title">Localização aproximada</string>
@@ -59,10 +59,15 @@
     <string name="permission_place_calls_title">Fazer chamadas</string>
     <string name="permission_place_calls_desc">Para ligar a partir do guiador. Sem isto, a entrada de telefone só mostra uma chamada que já esteja em curso.</string>
     <string name="permission_answer_calls_title">Atender chamadas</string>
-    <string name="permission_answer_calls_desc">Uma reserva, para apps de telefone que anunciam uma chamada sem as ações para lhe responder. Hoje nada no painel depende disto.</string>
+    <string name="permission_answer_calls_desc">Para ver, atender e desligar as chamadas do telefone, seja qual for a app de telefone. O Android chama-lhe gerir chamadas. O OpenSAB vê se o telefone toca, não o registo de chamadas.</string>
     <string name="permission_answer_calls_unsupported_desc">As chamadas recebidas chegam como notificação CallStyle, que o Android só tem desde a versão 12. Este telemóvel é mais antigo, por isso o painel não pode ser avisado de nenhuma chamada.</string>
     <string name="permission_send_sms_title">Enviar SMS</string>
     <string name="permission_send_sms_desc">Para enviar o SOS em caso de acidente e para escrever SMS a partir do guiador. Sem isto, ninguém é avisado após um acidente e o menu para escrever mensagens fica fechado.</string>
+
+    <!-- Permissions Screen · after a refusal. The menu entry is quoted as Android writes it. -->
+    <string name="permission_help_open_app_info">Abrir informações da app</string>
+    <string name="permission_help_app_info">Continua sem permissão. Se o Android já não perguntar, abre as informações da app, toca em Permissões e permite-o aí.</string>
+    <string name="permission_help_restricted">Se a opção aparecer esbatida ou o Android disser que o acesso foi negado, é porque o OpenSAB foi instalado a partir de um ficheiro. Para a desbloquear:\n\n1. Nas informações da app, toca em ⋮ e depois em «Permitir definições restritas». Se ⋮ não aparecer, toca primeiro na opção esbatida e volta atrás.\n\n2. Volta ao OpenSAB e tenta de novo.</string>
 
     <!-- Permissions elsewhere in the app -->
     <string name="settings_category_permissions">Permissões</string>
@@ -72,6 +77,7 @@
     <string name="scan_error_permissions_missing">A permissão de Bluetooth foi retirada a meio da procura. Volta a concedê-la no ecrã das permissões.</string>
     <string name="dashboard_open_permissions">Abrir permissões</string>
     <string name="dashboard_notification_access_missing">Falta o acesso às notificações</string>
+    <string name="call_answer_blocked_title">Não é possível atender chamadas</string>
 
     <!-- Vehicle Scan Screen -->
     <string name="scan_subtitle">Procura de motas</string>
@@ -335,7 +341,7 @@
     <string name="settings_voice_verbosity_standard_label">Normal</string>
     <string name="settings_voice_verbosity_standard_desc">Só o essencial (chamadas, mensagens, meteorologia)</string>
     <string name="settings_voice_verbosity_advanced_label">Detalhado</string>
-    <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã. É o modo predefinido</string>
+    <string name="settings_voice_verbosity_advanced_desc">O essencial mais o que faz cada botão em cada ecrã</string>
 
     <string name="settings_category_time">Servidor de hora (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronização do relógio da mota</string>
@@ -533,6 +539,8 @@
     <string name="riding_arrival">Chegada %1$s</string>
     <string name="riding_muted">Sem som</string>
     <string name="riding_call_ringing">Chamada recebida</string>
+    <string name="riding_call_answer_failed">Não foi possível atender. Atende na app de telefone.</string>
+    <string name="riding_call_end_failed">Não foi possível desligar. Desliga na app de telefone.</string>
     <string name="riding_call_active">Em chamada</string>
     <string name="riding_call_ended">Chamada terminada</string>
     <string name="riding_garage_handlebar">Para abrir, confirma no guiador</string>
@@ -611,6 +619,18 @@
     <string name="speech_music_loading">A abrir a música</string>
     <string name="speech_music_error">A app de música não responde</string>
     <string name="speech_music_error_help">Carrega %2$s para voltar.</string>
+
+    <!-- The voice of the crash alert: heard once, over wind and engine, so short. -->
+    <string name="speech_crash_started">Acidente detetado. Carrega em qualquer botão do guiador para cancelar.</string>
+    <string name="speech_crash_started_phone">Acidente detetado. Cancela no telemóvel.</string>
+    <string name="speech_crash_test">Teste.</string>
+    <string name="speech_crash_seconds">Faltam %1$d segundos.</string>
+    <string name="speech_crash_cancelled">Alerta cancelado.</string>
+    <string name="speech_crash_test_over">Era um teste. Não foi enviado nada.</string>
+    <string name="speech_crash_sent">SOS enviado.</string>
+    <string name="speech_crash_not_sent">SOS não enviado. Pede ajuda.</string>
+    <string name="speech_crash_retrying">SOS não enviado. Vai ser tentado de novo.</string>
+    <string name="speech_crash_unconfirmed">Não se sabe se o SOS foi enviado. Pede ajuda.</string>
     <string name="speech_volume_level">Volume, %1$s</string>
     <string name="speech_volume_level_help">Com %5$s aumentas, com %6$s diminuis. Carrega %1$s para tirar o som, ou %2$s para voltar.</string>
     <string name="speech_volume_muted">Volume, sem som</string>
@@ -748,6 +768,9 @@
     <string name="cluster_empty_messages">Sem mensagens</string>
     <string name="cluster_empty_navigation">Sem navegação</string>
     <string name="cluster_call_ringing">A receber</string>
+    <string name="cluster_call_unknown_number">Número desconhecido</string>
+    <string name="cluster_call_answer_on_phone">Atende no telemóvel</string>
+    <string name="cluster_call_end_on_phone">Desliga no telemóvel</string>
     <string name="cluster_call_in_call">Em chamada</string>
     <string name="cluster_call_ended">Terminada</string>
     <string name="cluster_call_calling">A ligar...</string>
@@ -1184,6 +1207,9 @@
     <string name="settings_safety_location_off">A localização do telemóvel está desligada. O SMS não incluiria o local da queda.</string>
     <string name="settings_safety_location_approximate">Com a localização aproximada, o ponto pode ficar a mais de um quilómetro da queda.</string>
     <string name="settings_safety_turn_on_location">Ligar a localização</string>
+    <string name="settings_safety_battery_title">O Android pode parar a deteção de acidentes</string>
+    <string name="settings_safety_battery_desc">A utilização da bateria pelo OpenSAB está restringida. O Android pode fechar a app durante a viagem, e uma queda não avisaria ninguém.</string>
+    <string name="settings_safety_battery_action">Remover a restrição</string>
     <string name="settings_safety_test_no_contact">Teste não iniciado: adiciona primeiro o telefone do contacto de emergência.</string>
     <string name="settings_safety_test_no_sms">Teste não iniciado: permite primeiro que o OpenSAB envie SMS.</string>
     <string name="settings_safety_cancel_retry">O SMS falhou. Parar de tentar</string>
@@ -1316,6 +1342,15 @@
     <string name="cluster_garage_done">Feito</string>
     <string name="cluster_garage_failed">Erro</string>
     <string name="cluster_garage_uncertain">Veja a porta</string>
+    <string name="cluster_garage_open">Abrir?</string>
+    <string name="cluster_crash_title">Acidente</string>
+    <string name="cluster_crash_cancel">Cancelar?</string>
+    <string name="cluster_crash_sending">A enviar</string>
+    <string name="cluster_crash_sent">Enviado</string>
+    <string name="cluster_crash_failed">Não enviado</string>
+    <string name="cluster_crash_retrying">A repetir</string>
+    <string name="cluster_crash_unconfirmed">Incerto</string>
+    <string name="cluster_crash_test">Teste</string>
     <string name="speech_root_garage">Garagem</string>
     <string name="speech_root_garage_help">Carrega %1$s para escolher uma ação.</string>
     <string name="speech_garage_action">%1$s</string>

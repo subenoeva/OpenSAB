@@ -42,7 +42,7 @@ https://github.com/user-attachments/assets/05c0f760-1647-4e0a-9d28-3db2125d65d1
 
 ## What you get on the dash
 
-Controlled from your left handlebar switch, with voice and sound cues through your helmet headset so you do not have to look down. By default the voice also tells you what the buttons do on each screen; you can shorten it or turn it off in Settings:
+Controlled from your left handlebar switch, with voice and sound cues through your helmet headset so you do not have to look down. On a new installation the voice also tells you what the buttons do on each screen; you can shorten it or turn it off in Settings, and an update keeps the level you had:
 
 | Feature | What it does |
 |---|---|
@@ -60,7 +60,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 - **Local backup and GPX import** — save your settings and rides to a `.zip` wherever you choose, restore it on another phone, and add GPX rides recorded by other apps. The emergency contact, garage webhooks, the phrases you have written and the motorcycle of each ride stay out unless you tick a box. Maintenance data is not in it yet, and restored or imported rides do not add distance to it.
 - **Maintenance reminders (opt-in)** — chain, oil, tyres and vehicle inspection for each bike, by distance and/or date. Distance comes from the ride log plus your own odometer reading, and the notice only appears on your phone, hours after your last ride.
 - **Optional offline AI (OpenSAB Assist)** — a compact 0.5B model that runs 100% locally on supported `arm64` phones to summarize long incoming messages in your helmet, suggest contextual quick replies on the dash and write ride summaries. Unloads from RAM when the bike disconnects.
-- **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts an SOS countdown after a heavy impact, which you can cancel from the handlebar or the phone and which keeps running if the motorcycle link drops, and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
+- **Optional crash detection (eCall)** — watches your phone's accelerometer while riding, starts an SOS countdown after a heavy impact, which you can cancel from the handlebar or the phone and which keeps running if the motorcycle link drops, says it aloud in your headset or as an alarm on the phone even in silent mode, and sends an emergency SMS with your GPS location (includes a safe test mode that sends no SMS).
 - **Optional garage & webhooks** — proximity prompts on the dash to open your garage door or trigger Home Assistant / HTTPS webhooks, with tokens stored securely in Android Keystore. They can also be picked and triggered on demand from the cluster menu, or opened by holding ▼ (both off by default). While the motorcycle is connected, your phone can trigger them too, by holding a button for one second: in the options of the Bike tab, or in the menu itself when the cluster is showing one.
 - **Built-in app updater** — checks official GitHub Releases inside the app (never while riding), verifies the downloaded APK against SHA-256 and launches the Android installer directly.
 
@@ -94,7 +94,32 @@ Tried it on your bike? A quick [compatibility report](../../issues/new/choose) h
 2. Tap the downloaded `.apk` to install OpenSAB (Android will ask you to allow installing apps from your browser or file manager once).
 3. Open the app, grant only the permissions you want and pair your bike. Step-by-step guides with screenshots: [Installing](../../wiki/Installing) and [Pairing Your Bike](../../wiki/Pairing-Your-Bike).
 
+**Is a permission greyed out, or does Android say "App was denied access" or "Restricted setting"?** Android restricts some permissions in apps installed from an `.apk`: notification access since Android 13, and also SMS (used by the crash SOS) and display over other apps since Android 15. To unlock them:
+
+1. Try to turn the permission on once. The menu in the next step only appears after that.
+2. Open Android's **Settings › Apps › OpenSAB**, tap **⋮** at the top right and then **Allow restricted settings**.
+3. Go back to OpenSAB and grant the permission again.
+
+You only need to do this once: updates keep it unlocked. Uninstalling the app brings the restriction back.
+
+**Does a Samsung phone refuse to install the `.apk`?** Auto Blocker stops apps that do not come from a store, and it is on by default on recent models. Turn it off in **Settings › Security and privacy › Auto Blocker**, install OpenSAB and turn it on again.
+
 Once installed, OpenSAB checks for new official releases automatically when you open the app (never while connected to the motorcycle) and installs verified updates directly from **Settings › App updates**.
+
+### Keep it running in the background
+
+Many phones close apps to save battery, and then OpenSAB stops connecting by itself, loses the motorcycle mid-ride or misses a crash. On any phone, first allow **Unrestricted battery** in OpenSAB's permissions. Then, depending on the brand:
+
+| Brand | What to change |
+|---|---|
+| [Samsung](https://dontkillmyapp.com/samsung) | **Settings › Battery › Background usage limits › Never sleeping apps**: add OpenSAB |
+| [Xiaomi, Redmi, POCO](https://dontkillmyapp.com/xiaomi) | In the app info of OpenSAB: turn on **Autostart** (or **Background autostart**) and set **Battery saver** to **No restrictions**. Lock OpenSAB in the recent apps screen |
+| [OPPO](https://dontkillmyapp.com/oppo), [realme](https://dontkillmyapp.com/realme) | In the app info of OpenSAB, under battery usage: allow auto launch and background activity |
+| [OnePlus](https://dontkillmyapp.com/oneplus) | The same as OPPO and, if your phone has it, turn off advanced battery optimization |
+| [Huawei](https://dontkillmyapp.com/huawei), Honor | **Settings › Battery › App launch**: set OpenSAB to **Manage manually** and leave its three switches on |
+| [Motorola](https://dontkillmyapp.com/motorola), Nothing | In the app info of OpenSAB: set the battery usage to **Unrestricted** |
+
+The names change between versions. [dontkillmyapp.com](https://dontkillmyapp.com) has the detailed steps for each brand.
 
 ---
 

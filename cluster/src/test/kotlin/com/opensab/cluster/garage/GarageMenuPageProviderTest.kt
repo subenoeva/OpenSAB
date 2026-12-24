@@ -114,7 +114,7 @@ class GarageMenuPageProviderTest {
             GarageStatus.INVALID to "Failed",
             GarageStatus.NOT_SENT to "Failed",
             GarageStatus.REFUSED to "Failed",
-            GarageStatus.UNCERTAIN to "Check the door"
+            GarageStatus.UNCERTAIN to "Check door"
         )) {
             menu.put(gate, status)
 

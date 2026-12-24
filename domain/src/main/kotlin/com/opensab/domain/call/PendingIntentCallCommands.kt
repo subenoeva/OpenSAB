@@ -18,36 +18,34 @@ import com.opensab.logging.Log
  * to. Production instantiates this with `PendingIntent`; the suite does it with something it can
  * tell apart.
  *
- * @param fallback used when the handle for a command is missing. It is wired to `null` today: no
- *   dialer has been observed publishing `CallStyle` without its intents, and the telecom permission
- *   a standby would need is declared but requested by no screen, so it would be dead code holding a
- *   dangerous permission open.
- * @param send the production value is `{ it.send() }`, and that call is the one line no unit test
- *   covers.
+ * @param opensScreen whether firing a handle starts an activity: `PendingIntent.isActivity`.
+ * @param send fires it, and is the one line no unit test covers.
  */
 class PendingIntentCallCommands<T : Any>(
     private val answerIntent: T?,
     private val declineIntent: T?,
     private val hangUpIntent: T?,
-    private val fallback: CallCommands?,
+    private val opensScreen: (T) -> Boolean = { false },
     private val send: (T) -> Unit
 ) : CallCommands {
 
-    override fun answer() = fire(answerIntent, "answer") { fallback?.answer() }
+    override fun answer() = fire(answerIntent, "answer")
 
-    override fun reject() = fire(declineIntent, "reject") { fallback?.reject() }
+    override val answerOpensScreen: Boolean get() = answerIntent?.let(opensScreen) == true
 
-    override fun disconnect() = fire(hangUpIntent, "disconnect") { fallback?.disconnect() }
+    override fun reject() = fire(declineIntent, "reject")
+
+    override fun disconnect() = fire(hangUpIntent, "disconnect")
 
     override fun hasSameHandlesAs(other: CallCommands): Boolean =
         other is PendingIntentCallCommands<*> && handles.any { it != null } && handles == other.handles
 
     private val handles: List<Any?> get() = listOf(answerIntent, declineIntent, hangUpIntent)
 
-    private inline fun fire(intent: T?, name: String, onMissing: () -> Boolean?): Boolean {
+    private fun fire(intent: T?, name: String): Boolean {
         if (intent == null) {
-            Log.w("No %s intent on the call notification, falling back", name)
-            return onMissing() ?: false
+            Log.w("No %s intent on the call notification", name)
+            return false
         }
         Log.i("Firing the notification's %s intent", name)
         return try {

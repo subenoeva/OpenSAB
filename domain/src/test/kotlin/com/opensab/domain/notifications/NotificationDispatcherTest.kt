@@ -7,8 +7,11 @@ import com.opensab.domain.message.MessageNotificationEvent
 import com.opensab.domain.nav.ArrowBits
 import com.opensab.domain.nav.ArrowMatch
 import com.opensab.domain.nav.ArrowRecognition
+import com.opensab.domain.nav.DefaultNavigationManager
+import com.opensab.domain.nav.IconPixels
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.NavigationAppView
 import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.notifications.ListenedNotification.Companion.EXTRA_CALL_TYPE
 import com.opensab.domain.notifications.ListenedNotification.Companion.EXTRA_SUB_TEXT
@@ -44,6 +47,8 @@ class NotificationDispatcherTest {
     private val unknownArrow = ArrowBits.of(4, 4, IntArray(16) { if (it < 4) OPAQUE else 0 })!!
 
     private var intercept = true
+    private var phoneApp: String? = null
+    private var audio = "normal"
 
     private val dispatcher = NotificationDispatcher<String, String>(
         callBus = callBus,
@@ -55,6 +60,9 @@ class NotificationDispatcherTest {
         },
         interceptNavigation = { intercept },
         sendIntent = { sentIntents += it },
+        opensScreen = { it == "answer" },
+        isOfThePhone = { it == phoneApp },
+        callAudio = { audio },
         sendReply = { packageName, action, text -> sentReplies += Triple(packageName, action, text); true }
     )
 
@@ -165,6 +173,23 @@ class NotificationDispatcherTest {
         assertNull(collected.instructions.last())
     }
 
+    /** Whoever answers needs to know of any other that may ring, `CallStyle` or not. */
+    @Test
+    fun theCallsInTheShadeAreReadWithTheirCommandsAndWithoutPostingAnything() = runTest {
+        val collected = collectAll()
+        val ringing = dialer(callType = 1).copy(postTimeMillis = 7)
+        val unstyled = dialer(callType = 1).copy(key = "voip", packageName = "org.example", template = null, ints = emptyMap())
+        val missed = dialer(callType = 1).copy(key = "missed", category = "missed_call", template = null)
+
+        val calls = dispatcher.callsIn(sequenceOf(whatsAppMessage(), ringing, maps(), missed, unstyled))
+
+        assertEquals(listOf(ringing.toCallNotification(), unstyled.toCallNotification()), calls.map { it.notification })
+        assertEquals(7L, calls.first().notification.postTimeMillis)
+        calls.first().commands.answer()
+        assertEquals(listOf("answer"), sentIntents)
+        assertEquals(emptyList<CallNotificationEvent>(), collected.calls)
+    }
+
     @Test
     fun aRingingDialerCallIsPostedWithCommandsThatFireItsOwnIntents() = runTest {
         val collected = collectAll()
@@ -173,12 +198,62 @@ class NotificationDispatcherTest {
 
         val posted = collected.calls.single() as CallNotificationEvent.Posted
         assertEquals(dialer(1).toCallNotification(), posted.notification)
-        assertEquals(PostedOutcome.Call(dialer(1).toCallNotification()), outcome)
+        assertEquals(PostedOutcome.Call, outcome)
         posted.commands.answer()
         posted.commands.reject()
         posted.commands.disconnect()
         assertEquals(listOf("answer", "decline", "hang-up"), sentIntents)
         assertEquals(emptyList<MessageNotificationEvent>(), collected.messages)
+    }
+
+    @Test
+    fun aCallSaysWhetherItIsOfThePhone() = runTest {
+        val collected = collectAll()
+        phoneApp = dialer(1).packageName
+
+        dispatcher.onPosted(dialer(2), drawing(null))
+
+        val posted = (collected.calls.single() as CallNotificationEvent.Posted).notification
+        assertTrue(posted.isOfThePhone)
+    }
+
+    /** The system says whether there is a call; that notification may still say whose. */
+    @Test
+    fun whateverThePhoneAppKeepsUpIsPostedWithoutLookingLikeACall() = runTest {
+        phoneApp = dialer(1).packageName
+        val bare = dialer(1).copy(category = null, template = null, isOngoing = true)
+        val missed = dialer(1).copy(category = "missed_call", template = null)
+        val collected = collectAll()
+
+        dispatcher.onPosted(bare, drawing(null))
+        dispatcher.onPosted(missed, drawing(null))
+        dispatcher.onPosted(bare.copy(packageName = "com.whatsapp"), drawing(null))
+
+        assertTrue(collected.calls[0] is CallNotificationEvent.Posted)
+        assertEquals(List(2) { CallNotificationEvent.Removed(bare.key) }, collected.calls.drop(1))
+        assertEquals(1, dispatcher.callsIn(sequenceOf(bare, missed, bare.copy(packageName = "com.whatsapp"))).size)
+    }
+
+    @Test
+    fun theLogOfACallHasWhatItBringsAndNothingOfWhoCalls() {
+        phoneApp = "system.call.screen"
+        audio = "ringtone"
+
+        assertEquals(
+            "callType=1, category=true, callStyle=true, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=ringtone",
+            dispatcher.describeCall(dialer(1))
+        )
+        assertEquals(
+            "callType=2, category=false, callStyle=true, answer=no, decline=no, hangUp=yes, actions=0, ofThePhone=true, audio=ringtone",
+            dispatcher.describeCall(
+                dialer(2).copy(packageName = "system.call.screen", category = null, answerIntent = null, declineIntent = null)
+            )
+        )
+        assertEquals(
+            "callType=2, category=true, callStyle=false, answer=screen, decline=yes, hangUp=yes, actions=0, ofThePhone=false, audio=ringtone",
+            dispatcher.describeCall(dialer(2).copy(template = null))
+        )
+        assertNull(dispatcher.describeCall(whatsAppMessage()))
     }
 
     /** `NotificationRouter`: CALL before MESSAGE, or a WhatsApp call reads as a message. */
@@ -442,6 +517,177 @@ class NotificationDispatcherTest {
         dispatcher.onPosted(calimoto("Recording", "12 km"), drawing(null))
 
         assertNull(collected.instructions.last())
+    }
+
+    private fun osmAnd(title: String, postTimeMillis: Long = 0, summary: Boolean = true) =
+        ListenedNotification<String, String>(
+            key = if (summary) "osmand" else "osmand-watch",
+            packageName = "net.osmand.plus",
+            category = "navigation",
+            isGroupSummary = summary,
+            postTimeMillis = postTimeMillis,
+            texts = mapOf(EXTRA_TITLE to title)
+        )
+
+    @Test
+    fun pausingOsmAndRetiresItsManeuver() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        assertEquals(PostedOutcome.Ignored, dispatcher.onPosted(osmAnd("Navigation"), drawing(null)))
+
+        assertNull(collected.instructions.last())
+        assertEquals("OsmAnd has no drawing to compare", 0, arrowDraws)
+    }
+
+    @Test
+    fun osmAndsCopyForWatchesNeitherShowsNorRetiresAnything() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        dispatcher.onPosted(osmAnd("180 m • Head", summary = false), drawing(null))
+        dispatcher.onPosted(osmAnd("Navigation", summary = false), drawing(null))
+        dispatcher.onRemoved(osmAnd("Navigation", summary = false))
+
+        assertEquals(listOf("200 m"), collected.instructions.map { it?.distanceFormatted })
+    }
+
+    /** OsmAnd's service keeps one notification: when the guidance ends and a recording goes on, it changes in place. */
+    @Test
+    fun aGuidanceNotificationThatStopsBeingOneRetiresTheManeuver() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+
+        dispatcher.onPosted(osmAnd("Recording").copy(category = null), drawing(null))
+
+        assertNull(collected.instructions.last())
+    }
+
+    @Test
+    fun ofTwoAppsGuidingAtOnceTheOneThatStartedLastStays() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps(), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        assertEquals(PostedOutcome.Ignored, dispatcher.onPosted(maps(title = "Gira"), drawing(departArrow)))
+        dispatcher.onPosted(osmAnd("180 m • Head"), drawing(null))
+
+        assertEquals(listOf("", "200 m", "180 m"), collected.instructions.map { it?.distanceFormatted })
+
+        dispatcher.onPosted(osmAnd("Navigation"), drawing(null))
+        dispatcher.onPosted(maps(title = "Gira"), drawing(departArrow))
+        assertEquals("Gira", collected.instructions.last()?.title)
+    }
+
+    /** Only the notification that guides counts: dismissing another of the same app restarts nothing. */
+    @Test
+    fun removingOsmAndsCopyForWatchesDoesNotLetItTakeOverFromMaps() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(osmAnd("200 m • Head", postTimeMillis = 1000), drawing(null))
+        dispatcher.onPosted(maps().copy(postTimeMillis = 2000), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("190 m • Head", postTimeMillis = 3000), drawing(null))
+
+        dispatcher.onRemoved(osmAnd("190 m • Head", postTimeMillis = 3000, summary = false))
+        dispatcher.onPosted(osmAnd("170 m • Head", postTimeMillis = 4000), drawing(null))
+        assertEquals("com.google.android.apps.maps", collected.instructions.last()?.sourcePackage)
+
+        dispatcher.onRemoved(osmAnd("170 m • Head", postTimeMillis = 4000))
+        dispatcher.onPosted(osmAnd("900 m • Head", postTimeMillis = 5000), drawing(null))
+        assertEquals("a new route does take over", "900 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    /** The phone app's notification names the call without looking like one, and is no guidance of anybody. */
+    @Test
+    fun aCallOfThePhoneAndTheGuidanceOfOsmAndLeaveEachOtherAlone() = runTest {
+        phoneApp = "com.google.android.dialer"
+        val call = dialer(2).copy(category = null, template = null, isOngoing = true)
+        val guidance = osmAnd("200 m • Head", postTimeMillis = 1000)
+        val collected = collectAll()
+
+        dispatcher.onPosted(guidance, drawing(null))
+        dispatcher.onPosted(call, drawing(null))
+        assertEquals(DIALER_KEY, (collected.calls.last() as CallNotificationEvent.Posted).notification.key)
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onListenerDisconnected()
+        dispatcher.onListenerConnected(sequenceOf(guidance, call))
+        assertEquals(DIALER_KEY, collected.calls.filterIsInstance<CallNotificationEvent.Posted>().last().notification.key)
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onRemoved(call)
+        assertEquals(CallNotificationEvent.Removed(DIALER_KEY), collected.calls.last())
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    private var osmAndTexts = emptyList<Map<String, String>>()
+
+    /** As the phone does it: the texts of the app arrive after its first notification was read. */
+    private fun turningRight(distance: String) = osmAnd("$distance • Turn right").copy(
+        navigationApp = object : NavigationAppView {
+            override val languages get() = osmAndTexts
+            override val offRoute = ""
+            override fun icon(): IconPixels? = null
+        }
+    )
+
+    @Test
+    fun textsThatArriveLateNameTheTurnOnTheCluster() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onPosted(turningRight("180 m"), drawing(null))
+        assertEquals(ManeuverType.UNKNOWN, collected.instructions.last()?.maneuver)
+
+        osmAndTexts = listOf(mapOf("route_tr" to "Turn right"))
+        dispatcher.readAgain("net.osmand.plus")
+
+        assertEquals(ManeuverType.TURN_RIGHT, collected.instructions.last()?.maneuver)
+        assertEquals("180 m", collected.instructions.last()?.distanceFormatted)
+        assertEquals("net.osmand.plus", collected.instructions.last()?.sourcePackage)
+    }
+
+    @Test
+    fun textsThatArriveLateBringBackNoGuidanceThatIsOverNorReplaceAnotherApps() = runTest {
+        val collected = collectAll()
+        osmAndTexts = listOf(mapOf("route_tr" to "Turn right"))
+        fun nothingChanges(why: String) {
+            val before = collected.instructions.toList()
+            dispatcher.readAgain("net.osmand.plus")
+            assertEquals(why, before, collected.instructions)
+        }
+
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onRemoved(turningRight("200 m"))
+        nothingChanges("removed")
+
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onPosted(osmAnd("Navigation"), drawing(null))
+        nothingChanges("paused")
+
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        dispatcher.onPosted(maps(), drawing(departArrow))
+        nothingChanges("Maps started after it")
+
+        dispatcher.onRemoved(maps())
+        dispatcher.onPosted(turningRight("200 m"), drawing(null))
+        navigationBus.setAccepting(false)
+        navigationBus.setAccepting(true)
+        nothingChanges("the rider turned it off and on again")
+
+        dispatcher.onListenerDisconnected()
+        nothingChanges("the listener is gone")
+    }
+
+    @Test
+    fun anAppThatGoesSilentGivesWayToTheOtherOne() = runTest {
+        val collected = collectAll()
+        val silent = DefaultNavigationManager.APP_SILENT_MILLIS
+        dispatcher.onPosted(maps(), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head"), drawing(null))
+        dispatcher.onPosted(maps(title = "Pronto").copy(postTimeMillis = silent - 1), drawing(departArrow))
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onPosted(maps(title = "Gira").copy(postTimeMillis = silent), drawing(departArrow))
+
+        assertEquals("Gira", collected.instructions.last()?.title)
     }
 
     @Test

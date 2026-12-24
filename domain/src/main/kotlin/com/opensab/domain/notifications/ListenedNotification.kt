@@ -3,6 +3,7 @@ package com.opensab.domain.notifications
 import com.opensab.domain.call.CallNotification
 import com.opensab.domain.message.HistoricMessage
 import com.opensab.domain.message.MessageNotification
+import com.opensab.domain.nav.NavigationAppView
 import com.opensab.domain.nav.NavigationNotification
 
 /** The `android.app.Person` a notification names, reduced to the two fields OpenSAB reads. */
@@ -58,7 +59,8 @@ data class ListenedNotification<out I : Any, out A : Any>(
     val conversationTitle: String? = null,
     val isGroupConversation: Boolean = false,
     val messages: List<HistoricMessage> = emptyList(),
-    val actions: List<NotificationAction<A>> = emptyList()
+    val actions: List<NotificationAction<A>> = emptyList(),
+    val navigationApp: NavigationAppView = NavigationAppView.None
 ) {
     override fun toString(): String =
         "ListenedNotification(packageName=$packageName, category=$category, template=$template)"
@@ -74,7 +76,8 @@ data class ListenedNotification<out I : Any, out A : Any>(
         callType = ints[EXTRA_CALL_TYPE],
         title = texts[EXTRA_TITLE],
         personName = callPerson?.name,
-        personUri = callPerson?.uri
+        personUri = callPerson?.uri,
+        postTimeMillis = postTimeMillis
     )
 
     fun toMessageNotification(): MessageNotification = MessageNotification(
@@ -106,12 +109,15 @@ data class ListenedNotification<out I : Any, out A : Any>(
         arrow = arrow,
         text = texts::get,
         int = ints::get,
+        isGroupSummary = isGroupSummary,
+        app = navigationApp,
         isForegroundService = isForegroundService
     )
 
     companion object {
         const val EXTRA_TITLE = NavigationNotification.EXTRA_TITLE
         const val EXTRA_TEXT = NavigationNotification.EXTRA_TEXT
+        const val EXTRA_BIG_TEXT = NavigationNotification.EXTRA_BIG_TEXT
         const val EXTRA_SUB_TEXT = NavigationNotification.EXTRA_SUB_TEXT
         const val EXTRA_SHORT_CRITICAL_TEXT = NavigationNotification.EXTRA_SHORT_CRITICAL_TEXT
         const val EXTRA_PROGRESS = NavigationNotification.EXTRA_PROGRESS
@@ -119,7 +125,7 @@ data class ListenedNotification<out I : Any, out A : Any>(
         const val EXTRA_CALL_TYPE = "android.callType"
 
         /** The text extras the listener copies into [texts]. */
-        val TEXT_EXTRAS = listOf(EXTRA_TITLE, EXTRA_TEXT, EXTRA_SUB_TEXT, EXTRA_SHORT_CRITICAL_TEXT)
+        val TEXT_EXTRAS = listOf(EXTRA_TITLE, EXTRA_TEXT, EXTRA_BIG_TEXT, EXTRA_SUB_TEXT, EXTRA_SHORT_CRITICAL_TEXT)
 
         /** The integer extras the listener copies into [ints]. */
         val INT_EXTRAS = listOf(EXTRA_CALL_TYPE, EXTRA_PROGRESS, EXTRA_PROGRESS_MAX)

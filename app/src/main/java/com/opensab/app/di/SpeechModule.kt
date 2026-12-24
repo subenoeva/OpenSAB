@@ -7,6 +7,8 @@ import com.opensab.app.source.speech.AndroidSpeechRecognizer
 import com.opensab.app.source.speech.AndroidSpeechSynthesizer
 import com.opensab.app.source.speech.ResourceSpeechTextResolver
 import com.opensab.cluster.PageVoice
+import com.opensab.cluster.safety.CrashAlertController
+import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallStatus
@@ -18,6 +20,7 @@ import com.opensab.domain.speech.MicrophoneGatedSpeechRecognizer
 import com.opensab.domain.speech.SpeechRecognizer
 import com.opensab.domain.speech.SpeechSynthesizer
 import com.opensab.domain.speech.SpeechTextResolver
+import com.opensab.domain.speech.YieldingSpeechSynthesizer
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import dagger.Module
 import dagger.Provides
@@ -57,12 +60,17 @@ object SpeechModule {
     /**
      * The voice of the session. A singleton because the `TextToSpeech` engine behind it is bound
      * once and kept: re-initializing costs seconds and the rider is already moving.
+     *
+     * It gives way to a crash alert, which speaks with an engine of its own.
      */
     @Provides
     @Singleton
     fun provideSpeechSynthesizer(
-        @ApplicationContext context: Context
-    ): SpeechSynthesizer = AndroidSpeechSynthesizer(context)
+        @ApplicationContext context: Context,
+        crashAlert: CrashAlertController
+    ): SpeechSynthesizer = YieldingSpeechSynthesizer(AndroidSpeechSynthesizer(context)) {
+        crashAlert.state.value.let { it is CrashAlertState.Countdown || it.isOutcome }
+    }
 
     /**
      * The ear of the session. A singleton for symmetry and not for state: it keeps none, and

@@ -1,36 +1,20 @@
 package com.opensab.app.ui.permissions
 
-import com.opensab.app.ui.rides.PreciseLocationMemory
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensab.app.ui.common.ObserveAsEvents
-import timber.log.Timber
 
-/**
- * The stateful half of the permissions screen, and the only place in the app that launches a
- * permission request or a system screen.
- *
- * The `Intent` is built here, not in the ViewModel: the event carries a [PermissionId] and this
- * launches the first [SystemScreenPolicy] candidate that resolves against the `PackageManager`.
- *
- * Every launcher callback sends `Refresh` instead of reading the result map:
- * `StartActivityForResult` over a settings screen hands back a `RESULT_CANCELED` that says
- * nothing, so the status is always read again.
- */
+/** The stateful half of the permissions screen. The asking itself is [rememberPermissionRequest]'s. */
 @Composable
 fun PermissionsRoute(
     isIntro: Boolean,
@@ -38,23 +22,13 @@ fun PermissionsRoute(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val viewModel: PermissionsViewModel =
         hiltViewModel<PermissionsViewModel, PermissionsViewModel.Factory>(
             creationCallback = { factory -> factory.create(isIntro) }
         )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val runtimeLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        viewModel.sendIntent(PermissionsUiIntent.Refresh)
-    }
-    val systemScreenLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        viewModel.sendIntent(PermissionsUiIntent.Refresh)
-    }
+    val ask = rememberPermissionRequest { viewModel.sendIntent(PermissionsUiIntent.Refresh) }
 
     // Several rows can only change outside the app and none of them reports a usable result, so
     // coming back to the foreground is the one reliable moment to read them again: the return from
@@ -65,24 +39,7 @@ fun PermissionsRoute(
 
     ObserveAsEvents(viewModel.uiEvents) { event ->
         when (event) {
-            is PermissionsUiEvent.RequestRuntime -> {
-                // The precise-location prompt tells a final denial from never asking by this flag:
-                // asking here counts too, or its first tap would open a dialog the system skips.
-                if (Manifest.permission.ACCESS_FINE_LOCATION in event.permissions) {
-                    PreciseLocationMemory(context.applicationContext).recordAsk()
-                }
-                runtimeLauncher.launch(event.permissions.toTypedArray())
-            }
-
-            is PermissionsUiEvent.OpenSystemScreen -> {
-                val intent = context.resolveSystemScreen(event.id)
-                if (intent == null) {
-                    Timber.w("No system screen resolves for %s on this phone", event.id)
-                } else {
-                    systemScreenLauncher.launch(intent)
-                }
-            }
-
+            is PermissionsUiEvent.Ask -> ask(event.id)
             is PermissionsUiEvent.NavigateToScan -> onNavigateToScan()
             is PermissionsUiEvent.NavigateBack -> onNavigateBack()
         }

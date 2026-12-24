@@ -65,19 +65,25 @@ class CallPageProvider(
             header = header,
             empty = copy.resolve(ClusterToken.EMPTY_CALL)
         )
-        val nameOrNumber = call.callerName.ifEmpty { call.callerNumber.ifEmpty { header } }
+        val nameOrNumber = call.callerName.ifEmpty { call.callerNumber.ifEmpty { copy.resolve(ClusterToken.CALL_UNKNOWN_NUMBER) } }
         return when (call.status) {
             CallStatus.RINGING -> LiveScreenPresets.callRinging(
                 requestId = requestId,
                 header = header,
                 callerName = nameOrNumber,
-                statusText = copy.resolve(ClusterToken.CALL_RINGING)
+                statusText = copy.resolve(
+                    when {
+                        call.endFailed -> ClusterToken.CALL_END_ON_PHONE
+                        call.answerFailed -> ClusterToken.CALL_ANSWER_ON_PHONE
+                        else -> ClusterToken.CALL_RINGING
+                    }
+                )
             )
             CallStatus.ACTIVE -> LiveScreenPresets.call(
                 requestId = requestId,
                 header = header,
                 callerName = nameOrNumber,
-                statusText = copy.resolve(ClusterToken.CALL_IN_CALL)
+                statusText = copy.resolve(if (call.endFailed) ClusterToken.CALL_END_ON_PHONE else ClusterToken.CALL_IN_CALL)
             )
             CallStatus.DISCONNECTED -> LiveScreenPresets.call(
                 requestId = requestId,
@@ -150,7 +156,7 @@ class CallPageProvider(
                 )
             ),
             content = activeCall.value
-                ?.let { MirrorContent.Call(it.callerName, it.callerNumber, it.status) }
+                ?.let { MirrorContent.Call(it.callerName, it.callerNumber, it.status, it.answerFailed, it.endFailed) }
                 ?: MirrorContent.Lines
         )
     }
@@ -164,8 +170,10 @@ class CallPageProvider(
     override val speech: Flow<List<SpeechRequest>> = activeCall
         .transform { call ->
             if (call?.status == CallStatus.RINGING) {
-                if (call != announcedCall) {
-                    announcedCall = call
+                // An order that did not get through is not another call to announce, nor is the same one told by other means.
+                val ringing = call.copy(answerFailed = false, endFailed = false, isKnownById = false)
+                if (ringing != announcedCall) {
+                    announcedCall = ringing
                     val callerName = call.callerName.trim()
                     val callerNumber = call.callerNumber.trim()
                     val digitsOnly = callerNumber.filter { it.isDigit() }

@@ -19,4 +19,23 @@ class CueChannelTest {
     fun withoutAHeadsetCuesStayOnTheNotificationChannel() {
         assertEquals(CueChannel.NOTIFICATION, CueChannel.forRoute(headsetConnected = false))
     }
+
+    /** A silent phone in a pocket was the whole alert of a rider with no headset. */
+    @Test
+    fun withoutAHeadsetTheCrashAlertIsAnAlarm() {
+        assertEquals(CueChannel.ALARM, CueChannel.forAlert(headsetConnected = false, mediaSilenced = false, inCall = false))
+        assertEquals(CueChannel.ALARM, CueChannel.forAlert(headsetConnected = false, mediaSilenced = true, inCall = true))
+    }
+
+    @Test
+    fun withAHeadsetTheCrashAlertGoesIntoTheHelmet() {
+        assertEquals(CueChannel.MEDIA, CueChannel.forAlert(headsetConnected = true, mediaSilenced = false, inCall = false))
+    }
+
+    /** The music turned down to nothing, or stopped by a call, must not take the alert with it. */
+    @Test
+    fun aHeadsetWhereMediaIsNotHeardLeavesTheCrashAlertAsAnAlarm() {
+        assertEquals(CueChannel.ALARM, CueChannel.forAlert(headsetConnected = true, mediaSilenced = true, inCall = false))
+        assertEquals(CueChannel.ALARM, CueChannel.forAlert(headsetConnected = true, mediaSilenced = false, inCall = true))
+    }
 }

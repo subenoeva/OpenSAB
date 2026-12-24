@@ -4,12 +4,14 @@ import android.content.Context
 import com.opensab.app.source.text.ResourceClusterTextResolver
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.WeatherCaptionResolver
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
 import javax.inject.Singleton
 
 /**
@@ -33,6 +35,13 @@ object TextModule {
     fun provideClusterTextResolver(
         resolver: ResourceClusterTextResolver
     ): ClusterTextResolver = resolver
+
+    @Provides
+    @Singleton
+    fun provideReadyClusterText(
+        resolver: ResourceClusterTextResolver,
+        applicationScope: CoroutineScope,
+    ): ReadyClusterText = ReadyClusterText(resolver, applicationScope)
 
     @Provides
     fun provideWeatherCaptionResolver(

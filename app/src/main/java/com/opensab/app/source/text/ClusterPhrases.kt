@@ -28,6 +28,9 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.EMPTY_MESSAGES -> R.string.cluster_empty_messages
     ClusterToken.EMPTY_NAVIGATION -> R.string.cluster_empty_navigation
     ClusterToken.CALL_RINGING -> R.string.cluster_call_ringing
+    ClusterToken.CALL_UNKNOWN_NUMBER -> R.string.cluster_call_unknown_number
+    ClusterToken.CALL_ANSWER_ON_PHONE -> R.string.cluster_call_answer_on_phone
+    ClusterToken.CALL_END_ON_PHONE -> R.string.cluster_call_end_on_phone
     ClusterToken.CALL_IN_CALL -> R.string.cluster_call_in_call
     ClusterToken.CALL_ENDED -> R.string.cluster_call_ended
     ClusterToken.CALL_CALLING -> R.string.cluster_call_calling
@@ -55,6 +58,15 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.GARAGE_DONE -> R.string.cluster_garage_done
     ClusterToken.GARAGE_FAILED -> R.string.cluster_garage_failed
     ClusterToken.GARAGE_UNCERTAIN -> R.string.cluster_garage_uncertain
+    ClusterToken.GARAGE_OPEN -> R.string.cluster_garage_open
+    ClusterToken.CRASH_TITLE -> R.string.cluster_crash_title
+    ClusterToken.CRASH_CANCEL -> R.string.cluster_crash_cancel
+    ClusterToken.CRASH_SENDING -> R.string.cluster_crash_sending
+    ClusterToken.CRASH_SENT -> R.string.cluster_crash_sent
+    ClusterToken.CRASH_FAILED -> R.string.cluster_crash_failed
+    ClusterToken.CRASH_RETRYING -> R.string.cluster_crash_retrying
+    ClusterToken.CRASH_UNCONFIRMED -> R.string.cluster_crash_unconfirmed
+    ClusterToken.CRASH_TEST -> R.string.cluster_crash_test
     ClusterToken.NAV_MENU_VOICE_SEARCH -> R.string.cluster_nav_menu_voice_search
     ClusterToken.NAV_VOICE_LISTENING -> R.string.cluster_nav_voice_listening
     ClusterToken.NAV_LAUNCHING -> R.string.cluster_nav_launching

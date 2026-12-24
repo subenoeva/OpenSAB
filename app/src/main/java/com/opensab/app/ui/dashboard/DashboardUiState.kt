@@ -23,7 +23,10 @@ data class DashboardUiState(
      * that has it. `init` corrects it before there is a collector, so the default only governs
      * previews.
      */
-    val mediaAccessGranted: Boolean = true
+    val mediaAccessGranted: Boolean = true,
+
+    /** Calls are shown and Android would not let them be answered. */
+    val answeringBlocked: Boolean = false
 )
 
 sealed interface DashboardUiIntent {

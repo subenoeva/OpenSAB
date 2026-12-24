@@ -4,8 +4,11 @@ package com.opensab.domain.nav
 enum class NavigationPresence {
     GUIDING,
 
-    /** The maneuver it gave before, if it did, no longer counts. */
-    NOT_GUIDING
+    /** Paused, or not started: the maneuver it gave before, if it did, no longer counts. */
+    NOT_GUIDING,
+
+    /** Not about the guidance, or a repeat: what is on the cluster stays. */
+    NOTHING_NEW
 }
 
 /**
@@ -13,7 +16,12 @@ enum class NavigationPresence {
  */
 interface NavigationReader {
     val packageNames: Set<String>
+
+    /** Empty when the app draws its arrow as it goes and has no drawing to compare with. */
     val arrowDrawables: Set<String>
+
+    /** The app's own strings the reader compares with, found in [NavigationAppView.languages]. */
+    val stringNames: Set<String> get() = emptySet()
 
     /** `false` when the app does not mark its guidance as `category=navigation`: [presence] tells it apart. */
     val postsCategory: Boolean get() = true

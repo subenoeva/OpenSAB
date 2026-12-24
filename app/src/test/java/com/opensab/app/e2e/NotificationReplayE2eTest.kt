@@ -63,7 +63,7 @@ class NotificationReplayE2eTest {
         harness.connect().getOrThrow()
         harness.handOverScreen()
         var attempts = 0
-        val commands = PendingIntentCallCommands(null, "decline", null, null) {
+        val commands = PendingIntentCallCommands(null, "decline", null) {
             attempts++
             throw SecurityException()
         }

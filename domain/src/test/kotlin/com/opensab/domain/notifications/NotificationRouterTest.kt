@@ -63,6 +63,17 @@ class NotificationRouterTest {
         )
     }
 
+    /** Google Dialer drops the category while its own screen is in front, and the call goes on. */
+    @Test
+    fun aCallStyleWithoutCategoryIsACall() {
+        for (packageName in listOf("com.google.android.dialer", "com.whatsapp")) {
+            assertEquals(
+                NotificationRoute.CALL,
+                NotificationRouter.route(packageName, category = null, template = "android.app.Notification\$CallStyle")
+            )
+        }
+    }
+
     /**
      * Maps also posts notifications that are not guidance (a saved parking spot, a commute alert).
      * Read as guidance they would take over the navigation page, and their removal would clear it.

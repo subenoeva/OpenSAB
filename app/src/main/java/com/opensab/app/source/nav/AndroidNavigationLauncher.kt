@@ -1,7 +1,6 @@
 package com.opensab.app.source.nav
 
 import android.Manifest
-import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.Context
@@ -10,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
+import com.opensab.app.source.backgroundActivityStartOptions
 import com.opensab.app.source.music.MediaAccess
 import com.opensab.domain.nav.GuidanceBlock
 import com.opensab.domain.nav.NavigationApp
@@ -19,10 +19,7 @@ import com.opensab.domain.nav.NavigationUriBuilder
 import com.opensab.logging.Log
 
 /**
- * Uses a PendingIntent with background activity launch (BAL) exemption options:
- * - API 36+ (Baklava): ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
- * - API 34-35 (UpsideDownCake / VanillaIceCream): ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
- * - API 26-33 (Oreo to Tiramisu): standard PendingIntent (BAL inherently permitted prior to Android 14)
+ * Uses a PendingIntent with [backgroundActivityStartOptions],
  * with a fallback to direct startActivity if PendingIntent fails.
  *
  * Reports whether the keyguard was up at launch: Google Maps cold-started behind it drops the route.
@@ -81,22 +78,6 @@ class AndroidNavigationLauncher(
                 preferredApp.name,
                 started.deviceLocked
             )
-            val optionsBundle = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA -> {
-                    ActivityOptions.makeBasic().apply {
-                        pendingIntentBackgroundActivityStartMode =
-                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
-                    }.toBundle()
-                }
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-                    @Suppress("DEPRECATION")
-                    ActivityOptions.makeBasic().apply {
-                        pendingIntentBackgroundActivityStartMode =
-                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                    }.toBundle()
-                }
-                else -> null
-            }
             val pendingIntent = PendingIntent.getActivity(
                 context,
                 0,
@@ -110,7 +91,7 @@ class AndroidNavigationLauncher(
                 null,
                 null,
                 null,
-                optionsBundle
+                backgroundActivityStartOptions()
             )
             started
         } catch (e: Exception) {

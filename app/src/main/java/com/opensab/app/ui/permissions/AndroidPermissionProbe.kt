@@ -2,6 +2,7 @@ package com.opensab.app.ui.permissions
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
@@ -11,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.opensab.app.source.music.MediaAccess
 import dagger.hilt.android.qualifiers.ApplicationContext
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -41,4 +43,12 @@ class AndroidPermissionProbe @Inject constructor(
             ?.let { LocationManagerCompat.isLocationEnabled(it) } == true
 
     override fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(context)
+
+    override fun isInstalledFromFile(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val source = runCatching { context.packageManager.getInstallSourceInfo(context.packageName).packageSource }
+            .onFailure { Timber.w(it, "Could not read where the app was installed from") }
+            .getOrNull()
+        return source == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || source == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
+    }
 }

@@ -29,8 +29,7 @@ enum class CallAccessState {
 object CallAccessPolicy {
 
     /**
-     * The telecom standby (`ANSWER_PHONE_CALLS`) takes no part: it is not on the main path, and no
-     * dialer has been observed needing it.
+     * Whether a call can be seen. Answering it may take a permission more.
      */
     fun resolve(sdkInt: Int, listenerEnabled: Boolean): CallAccessState = when {
         sdkInt < ANDROID_12 -> CallAccessState.UNSUPPORTED

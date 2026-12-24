@@ -1,5 +1,6 @@
 package com.opensab.app.di
 
+import com.opensab.cluster.text.englishReadyText
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.cluster.DefaultPageProviderFactory
@@ -13,6 +14,7 @@ import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.NoPhoneCalls
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.MockTelecomAdapter
 import com.opensab.domain.call.TelecomAdapter
@@ -123,7 +125,7 @@ class CapabilitiesWiringTest {
         val indicators = ActiveIndicatorsPublisher(projector)
         val generator = RequestIdGenerator()
         val telecomAdapter = MockTelecomAdapter()
-        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus())
+        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus(), NoPhoneCalls)
 
         val engine = OrchestratorModule.provideBaseStateManager(
             screenProjector = projector,
@@ -143,7 +145,8 @@ class CapabilitiesWiringTest {
                     cuePlayer = NoCuePlayer,
                     clockMillis = { testScheduler.currentTime },
                     currentSettings = { com.opensab.domain.safety.CrashAlertSettings() },
-                )
+                ),
+                copy = englishReadyText,
             ),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
@@ -152,7 +155,8 @@ class CapabilitiesWiringTest {
                         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
                         cuePlayer = NoCuePlayer,
                     )
-                )
+                ),
+                copy = englishReadyText,
             )
         )
         engine.popupManager.start(backgroundScope)
@@ -182,7 +186,7 @@ class CapabilitiesWiringTest {
         val indicators = ActiveIndicatorsPublisher(projector)
         val generator = RequestIdGenerator()
         val telecomAdapter = MockTelecomAdapter()
-        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus())
+        val callManager = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, CallNotificationBus(), NoPhoneCalls)
 
         val engine = OrchestratorModule.provideBaseStateManager(
             screenProjector = projector,
@@ -202,7 +206,8 @@ class CapabilitiesWiringTest {
                     cuePlayer = NoCuePlayer,
                     clockMillis = { testScheduler.currentTime },
                     currentSettings = { com.opensab.domain.safety.CrashAlertSettings() },
-                )
+                ),
+                copy = englishReadyText,
             ),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
@@ -211,7 +216,8 @@ class CapabilitiesWiringTest {
                         secretStore = com.opensab.domain.garage.InMemoryGarageSecretStore(),
                         cuePlayer = NoCuePlayer,
                     )
-                )
+                ),
+                copy = englishReadyText,
             )
         )
         engine.popupManager.start(backgroundScope)

@@ -1,5 +1,6 @@
 package com.opensab.domain.notifications
 
+import com.opensab.domain.call.CallNotificationParser
 import com.opensab.domain.nav.NavigationReaders
 
 /** Where a posted notification belongs. Pure: the service does not decide, it asks. */
@@ -23,7 +24,7 @@ object NotificationRouter {
      * the messaging path and the rider would get a message from WhatsApp while the phone rang.
      */
     fun route(packageName: String, category: String?, template: String?): NotificationRoute = when {
-        template == CALL_STYLE_TEMPLATE && category == CATEGORY_CALL -> NotificationRoute.CALL
+        template == CALL_STYLE_TEMPLATE && CallNotificationParser.isCallCategory(category) -> NotificationRoute.CALL
         NavigationReaders.readerFor(packageName)?.let { category == CATEGORY_NAVIGATION || !it.postsCategory } == true ->
             NotificationRoute.NAVIGATION
         MessagingPackages.isMessaging(packageName) -> NotificationRoute.MESSAGE
@@ -31,6 +32,5 @@ object NotificationRouter {
     }
 
     private const val CALL_STYLE_TEMPLATE = "android.app.Notification\$CallStyle"
-    private const val CATEGORY_CALL = "call"
     private const val CATEGORY_NAVIGATION = "navigation"
 }

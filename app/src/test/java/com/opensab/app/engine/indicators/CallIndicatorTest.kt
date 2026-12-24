@@ -5,6 +5,7 @@ import com.opensab.app.di.OrchestratorModule
 import com.opensab.cluster.indicators.CallIndicator
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.call.CallNotificationDriver
+import com.opensab.domain.call.NoPhoneCalls
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.RecordingScreenProjector
@@ -25,7 +26,7 @@ class CallIndicatorTest {
     private val projector = RecordingScreenProjector()
     private val publisher = ActiveIndicatorsPublisher(projector)
     private val bus = NotificationModule.provideCallNotificationBus()
-    private val calls = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, bus)
+    private val calls = OrchestratorModule.provideDefaultCallManager(NoAudioFocus, bus, NoPhoneCalls)
     private val driver = CallNotificationDriver(bus)
 
     /**

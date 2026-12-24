@@ -43,6 +43,7 @@ enum class SetupAsk(val step: SetupStep, val permissions: Set<PermissionId>) {
  * in view, and only [next] turns it into [saved], so leaving or going back changes nothing.
  *
  * @param missing what this phone could grant and has not.
+ * @param canReadCalls whether this version of Android tells of the phone's calls to who may answer them.
  * @param page 0 is the welcome, then one per step of [steps], and the last is the summary.
  */
 internal data class SetupState(
@@ -56,6 +57,7 @@ internal data class SetupState(
     val isVoiceChosen: Boolean = false,
     /** For somebody who already uses the app, who is shown what they have. */
     val isReview: Boolean = false,
+    val canReadCalls: Boolean = true,
 ) {
     val step: SetupStep? get() = steps.getOrNull(page - 1)
     val isSummary: Boolean get() = page > steps.size
@@ -84,6 +86,10 @@ internal data class SetupState(
     val hasForecast: Boolean get() = PermissionId.LOCATION_WEATHER !in missing && PermissionId.LOCATION_SERVICES !in missing
 
     val isAnsweringBlocked: Boolean get() = isAnsweringBlocked(missing)
+
+    /** The phone itself tells that it rings, and only a notification says who it is. */
+    val hasOnlyNamelessCalls: Boolean
+        get() = canReadCalls && PermissionId.ANSWER_CALLS !in missing && PermissionId.NOTIFICATION_ACCESS in missing
 
     /**
      * What the summary lists as missing, the worst first: only what stops something that is in force. The
@@ -148,7 +154,7 @@ internal data class SetupState(
     companion object {
         private const val SUMMARY = "SUMMARY"
 
-        fun start(settings: AppSettings, missing: Set<PermissionId>, isReview: Boolean = false): SetupState {
+        fun start(settings: AppSettings, missing: Set<PermissionId>, isReview: Boolean = false, canReadCalls: Boolean = true): SetupState {
             val steps = SetupStep.entries.filter { step ->
                 when (step) {
                     // Nothing in them to choose: they are there for what they ask.
@@ -157,7 +163,7 @@ internal data class SetupState(
                     else -> true
                 }
             }
-            return SetupState(steps, missing, saved = settings, isReview = isReview)
+            return SetupState(steps, missing, saved = settings, isReview = isReview, canReadCalls = canReadCalls)
         }
     }
 }

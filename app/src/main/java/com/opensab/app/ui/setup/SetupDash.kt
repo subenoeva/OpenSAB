@@ -95,8 +95,11 @@ internal fun SetupState.scene(interruption: Interruption): DashScene? = when (st
 
 /** What is not let through leaves the dash on what it had, with its icon lit. */
 private fun SetupState.interrupted(by: Interruption): DashScene {
-    // Without the notifications there is nothing to interrupt with, nor a song to show.
-    if (isRefused(SetupAsk.CALLS_ACCESS)) return DashScene(DashPage.MUSIC_UNKNOWN, R.string.setup_scene_nothing_arrives, emptySet())
+    // Without the notifications there is no song to show, and little or nothing to interrupt with.
+    if (isRefused(SetupAsk.CALLS_ACCESS)) {
+        val isCallShown = hasOnlyNamelessCalls && draft.inboundCallMode == InboundCallMode.ALERT
+        return DashScene(DashPage.MUSIC_UNKNOWN, if (isCallShown) R.string.setup_only_nameless_calls else R.string.setup_scene_nothing_arrives, emptySet())
+    }
     return when (by) {
         Interruption.CALL -> when {
             draft.inboundCallMode == InboundCallMode.IGNORE ->

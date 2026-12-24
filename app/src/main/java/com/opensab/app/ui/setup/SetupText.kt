@@ -126,6 +126,7 @@ private val SetupAsk.cost: Int
 @StringRes
 internal fun SetupState.costOf(ask: SetupAsk): Int = when {
     ask == SetupAsk.RIDES && hasForecast -> R.string.setup_cost_rides_rough
+    PermissionId.NOTIFICATION_ACCESS in ask.permissions && hasOnlyNamelessCalls -> R.string.setup_only_nameless_calls
     ask == SetupAsk.BATTERY && saved.safety.enabled -> R.string.settings_safety_battery_title
     else -> ask.cost
 }

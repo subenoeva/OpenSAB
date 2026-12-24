@@ -1558,6 +1558,7 @@
     <string name="setup_cost_status">It connects all the same, with no notice on the phone</string>
     <string name="setup_cost_battery">Android may cut the connection in your pocket</string>
     <string name="setup_cost_access">No song, calls, messages or turns get through</string>
+    <string name="setup_only_nameless_calls">Only the phone\'s own calls get through, without a name</string>
     <string name="setup_cost_music_start">The music may not start with the phone locked</string>
     <string name="setup_cost_answering">You may have to answer on the phone</string>
     <string name="setup_cost_calling">You cannot call by name</string>

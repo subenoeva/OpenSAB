@@ -1563,6 +1563,7 @@
     <string name="setup_cost_status">Conecta igual, pero sin aviso en el móvil</string>
     <string name="setup_cost_battery">Android puede cortar la conexión en el bolsillo</string>
     <string name="setup_cost_access">No llegan la canción, las llamadas, los mensajes ni los giros</string>
+    <string name="setup_only_nameless_calls">Solo llegan las llamadas del teléfono, sin nombre</string>
     <string name="setup_cost_music_start">La música puede no arrancar con el móvil bloqueado</string>
     <string name="setup_cost_answering">Puede que tengas que contestar en el móvil</string>
     <string name="setup_cost_calling">No podrás llamar por el nombre</string>

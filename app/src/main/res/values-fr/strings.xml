@@ -1536,6 +1536,7 @@
     <string name="setup_cost_status">Il se connecte quand même, sans avis sur le téléphone</string>
     <string name="setup_cost_battery">Android peut couper la connexion dans la poche</string>
     <string name="setup_cost_access">Ni titre, ni appels, ni messages, ni virages</string>
+    <string name="setup_only_nameless_calls">Seuls les appels du téléphone arrivent, sans nom</string>
     <string name="setup_cost_music_start">La musique peut ne pas démarrer téléphone verrouillé</string>
     <string name="setup_cost_answering">Il faudra peut-être répondre sur le téléphone</string>
     <string name="setup_cost_calling">Tu ne pourras pas appeler par le nom</string>

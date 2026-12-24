@@ -1536,6 +1536,7 @@
     <string name="setup_cost_status">Verbindet sich trotzdem, nur ohne Hinweis am Handy</string>
     <string name="setup_cost_battery">Android kann die Verbindung in der Tasche trennen</string>
     <string name="setup_cost_access">Titel, Anrufe, Nachrichten und Abbiegehinweise kommen nicht an</string>
+    <string name="setup_only_nameless_calls">Nur die Anrufe des Handys kommen an, ohne Namen</string>
     <string name="setup_cost_music_start">Die Musik startet bei gesperrtem Handy vielleicht nicht</string>
     <string name="setup_cost_answering">Vielleicht musst du am Handy annehmen</string>
     <string name="setup_cost_calling">Du kannst nicht nach Namen anrufen</string>

@@ -1536,6 +1536,7 @@
     <string name="setup_cost_status">Si connette lo stesso, ma senza avviso sul telefono</string>
     <string name="setup_cost_battery">Android può tagliare la connessione in tasca</string>
     <string name="setup_cost_access">Non arrivano brano, chiamate, messaggi né svolte</string>
+    <string name="setup_only_nameless_calls">Arrivano solo le chiamate del telefono, senza nome</string>
     <string name="setup_cost_music_start">La musica potrebbe non partire a telefono bloccato</string>
     <string name="setup_cost_answering">Potresti dover rispondere dal telefono</string>
     <string name="setup_cost_calling">Non potrai chiamare per nome</string>

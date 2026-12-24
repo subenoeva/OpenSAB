@@ -1,5 +1,6 @@
 package com.opensab.app.ui.setup
 
+import com.opensab.app.R
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.SosProblem
@@ -83,10 +84,24 @@ class SetupStateTest {
     fun `the summary only misses what something in force needs, the worst first`() {
         assertEquals(listOf(SetupAsk.BLUETOOTH, SetupAsk.MUSIC_ACCESS, SetupAsk.ANSWERING), start().toSummary().pending)
         assertEquals(
-            listOf(SetupAsk.BLUETOOTH, SetupAsk.SOS, SetupAsk.SOS_PLACE, SetupAsk.MUSIC_ACCESS, SetupAsk.MUSIC_START),
+            listOf(SetupAsk.BLUETOOTH, SetupAsk.SOS, SetupAsk.SOS_PLACE, SetupAsk.BATTERY, SetupAsk.MUSIC_ACCESS, SetupAsk.MUSIC_START),
             start(customized).toSummary().pending,
         )
         assertEquals(emptyList<SetupAsk>(), start(customized, everything).toSummary().pending)
+    }
+
+    @Test
+    fun `a restricted battery is missed once, for the crashes or for the pocket`() {
+        val granted = everything - PermissionId.BATTERY_UNRESTRICTED
+        fun end(profile: RidingProfile, crashes: Boolean) =
+            start(AppSettings(ridingProfile = profile, safety = CrashAlertSettings(enabled = crashes)), granted).toSummary()
+
+        assertEquals(emptyList<SetupAsk>(), end(RidingProfile.MOUNT, crashes = false).pending)
+        for ((profile, crashes) in listOf(RidingProfile.MOUNT to true, RidingProfile.POCKET to true, RidingProfile.POCKET to false)) {
+            assertEquals(listOf(SetupAsk.BATTERY), end(profile, crashes).pending)
+        }
+        assertEquals(R.string.settings_safety_battery_title, end(RidingProfile.POCKET, crashes = true).costOf(SetupAsk.BATTERY))
+        assertEquals(R.string.setup_cost_battery, end(RidingProfile.POCKET, crashes = false).costOf(SetupAsk.BATTERY))
     }
 
     @Test

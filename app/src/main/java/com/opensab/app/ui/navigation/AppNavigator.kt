@@ -88,6 +88,18 @@ fun rememberAppNavigator(start: AppRoute, connected: State<Boolean>, exit: () ->
     return navigator
 }
 
+/** Runs [action] once each time the app is opened, and never with the setup assistant in the way. */
+@Composable
+fun OnceOutOfSetup(navigator: AppNavigator, action: () -> Unit) {
+    var isDone by rememberSaveable { mutableStateOf(false) }
+    val isDue = !isDone && !SessionNavigationPolicy.isSetupOpen(navigator.tabs)
+    LaunchedEffect(isDue) {
+        if (!isDue) return@LaunchedEffect
+        isDone = true
+        action()
+    }
+}
+
 /**
  * The one way in for what the notifications ask the activity for. There is room for one: the last
  * thing the rider touched is where they want to go, whatever they touched before.

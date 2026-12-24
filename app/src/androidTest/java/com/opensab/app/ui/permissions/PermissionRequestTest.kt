@@ -35,6 +35,7 @@ class PermissionRequestTest {
 
     private var questions = 0
     private var answers = 0
+    private var asked: List<Any?> = emptyList()
     private var opened: Intent? = null
 
     /** Android refusing without a question, which is all a rider sees of a permission it no longer asks about. */
@@ -43,6 +44,7 @@ class PermissionRequestTest {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
                 if (contract is ActivityResultContracts.RequestMultiplePermissions) {
                     questions++
+                    asked = (input as Array<*>).toList()
                     @Suppress("UNCHECKED_CAST")
                     dispatchResult(requestCode, (input as Array<String>).associateWith { false } as O)
                 } else {
@@ -74,6 +76,22 @@ class PermissionRequestTest {
         composeTestRule.onNodeWithText(help).assertDoesNotExist()
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened?.action)
         assertEquals("package:${context.packageName}", opened?.dataString)
+    }
+
+    /** As the setup assistant asks. */
+    @Test
+    fun severalAreAskedForWithOneQuestionAndExplainedOnce() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides silentAndroid) {
+                val ask = rememberPermissionsRequest { answers++ }
+                TextButton(onClick = { ask(listOf(PermissionId.CONTACTS, PermissionId.PLACE_CALLS)) }) { Text("Ask") }
+            }
+        }
+        composeTestRule.onNodeWithText("Ask").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.permission_help_app_info)).assertIsDisplayed()
+        assertEquals(1 to 1, questions to answers)
+        assertEquals(listOf("android.permission.READ_CONTACTS", "android.permission.CALL_PHONE"), asked)
     }
 
     @Test

@@ -216,6 +216,8 @@ class SessionNavigationPolicyTest {
     fun aNoticeNeverComesUpOverAnAlertNorOverTheMenu() {
         assertTrue(moto(Scan).hasRoomForNotice())
         assertFalse("over the assistant", moto(Scan, Setup).hasRoomForNotice())
+        assertTrue("under its permissions", SessionNavigationPolicy.isSetupOpen(moto(Scan, Setup, Permissions)))
+        assertFalse(SessionNavigationPolicy.isSetupOpen(moto(Scan, Permissions)))
         assertTrue("Where the ride log is turned on", rides(Rides, RideSettings).hasRoomForNotice())
         assertFalse(moto(Scan).hasRoomForNotice(sosShown = true))
         assertFalse(moto(Dashboard).hasRoomForNotice())

@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.opensab.app.ui.navigation.AppNavigator
 import com.opensab.app.ui.navigation.MainTabsViewModel
+import com.opensab.app.ui.navigation.OnceOutOfSetup
 import com.opensab.app.ui.navigation.OutsideInbox
 import com.opensab.app.ui.navigation.OutsideRequests
 import com.opensab.app.ui.navigation.TabAction
@@ -115,6 +116,7 @@ fun OpenSabApp(
     inbox: OutsideInbox,
     modifier: Modifier = Modifier,
     onMenuInFront: (Boolean) -> Unit = {},
+    onOutOfSetup: () -> Unit = {},
 ) {
     val startViewModel: AppStartViewModel = hiltViewModel()
     val startRoute: AppRoute? by startViewModel.startRoute.collectAsStateWithLifecycle()
@@ -128,6 +130,7 @@ fun OpenSabApp(
             route = route,
             inbox = inbox,
             onMenuInFront = onMenuInFront,
+            onOutOfSetup = onOutOfSetup,
             modifier = modifier,
         )
     }
@@ -142,6 +145,7 @@ private fun OpenSabNavigation(
     route: AppRoute,
     inbox: OutsideInbox,
     onMenuInFront: (Boolean) -> Unit,
+    onOutOfSetup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -153,6 +157,7 @@ private fun OpenSabNavigation(
         connected = tabsViewModel.connected.collectAsState(),
         exit = { activity?.finish() },
     )
+    OnceOutOfSetup(navigator, onOutOfSetup)
     val menuInFront = navigator.isMenuInFront
     DisposableEffect(menuInFront) {
         onMenuInFront(menuInFront)

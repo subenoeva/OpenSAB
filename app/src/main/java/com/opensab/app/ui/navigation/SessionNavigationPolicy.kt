@@ -29,7 +29,10 @@ object SessionNavigationPolicy {
 
     /** With what was open over it gone too. It is never a root, so no stack is left empty. */
     private fun TabsState.withoutSetup(): TabsState =
-        if (stacks.values.none { AppRoute.Setup in it }) this else copy(stacks = stacks.mapValues { (_, stack) -> stack.takeWhile { it != AppRoute.Setup } })
+        if (!isSetupOpen(this)) this else copy(stacks = stacks.mapValues { (_, stack) -> stack.takeWhile { it != AppRoute.Setup } })
+
+    /** Also with something open over it. */
+    fun isSetupOpen(tabs: TabsState): Boolean = tabs.stacks.values.any { AppRoute.Setup in it }
 
     /** Whether the menu of the motorcycle is the screen in front. */
     fun isMenuInFront(tabs: TabsState): Boolean = tabs.current.last() == AppRoute.Dashboard

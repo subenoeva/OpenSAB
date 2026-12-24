@@ -42,8 +42,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * `MODE_STATIC`, one track per cue and channel, all synthesised once and written into their buffers
  * at construction: firing is then `stop()` + `reloadStaticData()` + `play()`, with nothing to
  * synthesise and nothing to allocate. Twenty-seven buffers under 200 ms at 22 050 Hz are about 120 KB
- * in total; what is not measured is whether some device caps the number of open tracks, and the way
- * back if it does is one shared `MODE_STREAM` track at the cost of latency.
+ * in total. **Android 8 gives an app 14 open tracks**, and refuses the next one: there each channel has a
+ * single track, and each cue is written over the last one.
  *
  * It throws nothing of its own on purpose: containment is owned by [GatedCuePlayer].
  *
@@ -71,8 +71,15 @@ class AndroidCuePlayer(
             .build()
     )
 
+    private val hasTrackPerCue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
     private val tracks: Map<CueChannel, Map<Cue, AudioTrack>> = CueChannel.entries.associateWith { channel ->
-        Cue.entries.associateWith { trackFor(it, attributes.getValue(channel)) }
+        if (hasTrackPerCue) {
+            Cue.entries.associateWith { trackFor(CueRecipes.samplesFor(it), attributes.getValue(channel)) }
+        } else {
+            val shared = trackFor(ShortArray(longestCue), attributes.getValue(channel))
+            Cue.entries.associateWith { shared }
+        }
     }
 
     /** The same tones, where a crash alert has to be heard. */
@@ -92,6 +99,8 @@ class AndroidCuePlayer(
     private fun play(cue: Cue, channel: CueChannel) {
         val track = tracks.getValue(channel).getValue(cue)
         track.stop()
+        // Up to the end of the track, or what is left of a longer cue would sound after this one.
+        if (!hasTrackPerCue) track.write(CueRecipes.samplesFor(cue).copyOf(longestCue), 0, longestCue)
         track.reloadStaticData()
         track.play()
     }
@@ -193,8 +202,7 @@ class AndroidCuePlayer(
         else -> "UNKNOWN($filter)"
     }
 
-    private fun trackFor(cue: Cue, attributes: AudioAttributes): AudioTrack {
-        val samples = CueRecipes.samplesFor(cue)
+    private fun trackFor(samples: ShortArray, attributes: AudioAttributes): AudioTrack {
         val bytes = samples.size * Short.SIZE_BYTES
         val track = AudioTrack.Builder()
             .setAudioAttributes(attributes)
@@ -213,6 +221,8 @@ class AndroidCuePlayer(
     }
 
     private companion object {
+        val longestCue = Cue.entries.maxOf { CueRecipes.samplesFor(it).size }
+
         /** Outputs worn by the rider. */
         val HEADSET_TYPES = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

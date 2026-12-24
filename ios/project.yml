@@ -1,0 +1,137 @@
+name: OpenSAB
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: de
+packages:
+  Core:
+    path: Core
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    OPENSAB_BUNDLE_ID: com.opensab.ios
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    CURRENT_PROJECT_VERSION: "18"
+    "KMP_TARGET[sdk=iphoneos*]": iosArm64
+    "KMP_TARGET[sdk=iphonesimulator*]": iosSimulatorArm64
+    FRAMEWORK_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/KMP/build/bin/$(KMP_TARGET)/releaseFramework"'
+    MARKETING_VERSION: "0.1.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  OpenSAB:
+    type: application
+    platform: iOS
+    sources: [App, Shared, LICENSES, KMP/simulation/Driver.swift, KMP/simulation/KMPProjection.swift]
+    preBuildScripts:
+      - name: KMP Framework
+        script: '"$SRCROOT/KMP/xcode.sh"'
+        basedOnDependencyAnalysis: false
+    dependencies:
+      - target: OpenSABWatch
+        embed: true
+      - target: TourWidget
+        embed: true
+      - package: Core
+        product: SABSession
+      - package: Core
+        product: SABProtocol
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENSAB_BUNDLE_ID)
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        OTHER_LDFLAGS: "$(inherited) -framework SABReceipt -lc++"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: OpenSAB
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSBluetoothAlwaysUsageDescription: OpenSAB sucht das von dir gewählte Motorrad, prüft die Bluetooth-Dienste und verbindet das Cockpit für den Anzeigetest.
+        NSSupportsLiveActivities: true
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.opensab.ios.backup
+            UTTypeDescription: OpenSAB-Sicherung
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [osab]
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).spotify
+            CFBundleURLSchemes: [$(PRODUCT_BUNDLE_IDENTIFIER).spotify]
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).media
+            CFBundleURLSchemes: [$(PRODUCT_BUNDLE_IDENTIFIER).media]
+        NSAppleMusicUsageDescription: Auf deinen Wunsch zeigt OpenSAB den aktuellen Titel und Interpreten an und steuert die Wiedergabe in der Musik-App.
+        NSLocationWhenInUseUsageDescription: OpenSAB verwendet deinen Standort für die gestartete GPX-Navigation oder Fahrtaufzeichnung. Eine gestartete Aufnahme und auf Wunsch die Navigation laufen auch bei gesperrtem iPhone weiter.
+        UIBackgroundModes: [bluetooth-central, location]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  OpenSABWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources: [WatchApp, Shared/WristSnapshot.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENSAB_BUNDLE_ID).watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        FRAMEWORK_SEARCH_PATHS: ""
+        SKIP_INSTALL: YES
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(OPENSAB_BUNDLE_ID)
+        INFOPLIST_KEY_CFBundleDisplayName: OpenSAB
+  TourWidget:
+    type: app-extension
+    platform: iOS
+    sources: [TourWidget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENSAB_BUNDLE_ID).tour
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: TourWidget/Info.plist
+      properties:
+        CFBundleDisplayName: OpenSAB Tour
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  OpenSABTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests, Core/Tests/SABTests]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENSAB_BUNDLE_ID).tests
+    dependencies:
+      - target: OpenSAB
+      - package: Core
+        product: SABSession
+      - package: Core
+        product: SABProtocol
+  OpenSABUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENSAB_BUNDLE_ID).uitests
+        TEST_TARGET_NAME: OpenSAB
+    dependencies:
+      - target: OpenSAB
+schemes:
+  OpenSAB:
+    build:
+      targets:
+        OpenSAB: all
+    test:
+      targets: [OpenSABTests,OpenSABUITests]
+      language: de
+      region: DE

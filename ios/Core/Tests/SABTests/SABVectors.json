@@ -1,0 +1,56 @@
+{
+  "encodeAssignment": [
+    {"kind":"function","id":4660,"func":5,"mode":2,"hex":"0112340502"},
+    {"kind":"hid","id":4660,"func":5,"page":7,"usage":128,"trailer":0,"hex":"0112340501078000"},
+    {"kind":"hid","id":4660,"func":6,"page":7,"usage":129,"trailer":0,"hex":"0112340601078100"},
+    {"kind":"color","id":4660,"color":2,"rgb":[214,71,71],"hex":"02123402D64747"},
+    {"kind":"end","hex":"03"},
+    {"kind":"function","id":256,"func":5,"mode":2,"hex":"0101000502"},
+    {"kind":"function","id":255,"func":5,"mode":2,"hex":"0100FF0502"}
+  ],
+  "encodeProjection": [
+    {"kind":"requestSAB","id":5,"hex":"0A05"},
+    {"kind":"indicators","id":16,"mask":6,"hex":"03100006"},
+    {"kind":"dismiss","id":34,"hex":"0222000000"},
+    {"kind":"live","id":1,"headerBg":1,"bodyBg":1,"contentBg":1,"hex":"010101000201000001000000"},
+    {"kind":"popup","id":7,"bg":1,"icon":[10,2],"text":["Aviso",2],"left":[21,2,22,2,3],"hex":"0207010A0205417669736F02150216020300"},
+    {"kind":"menu","id":8,"headerBg":1,"header":["Menu",2],"bodyBg":1,"icons":[[1,2],[2,2],[3,2],[4,2],[5,2]],"line1":["Opcion 1",2],"hex":"010801044D656E7502010101020202030204020502084F7063696F6E20310200"},
+    {"kind":"indicators","id":1,"mask":-1,"hex":"0301FFFF"}
+  ],
+  "parseReceipt": [
+    {"command":1,"id":1,"status":1,"accepted":true,"hex":"010101"},
+    {"command":1,"id":1,"status":0,"accepted":true,"hex":"010100"},
+    {"command":1,"id":1,"status":12,"accepted":false,"position":4,"hex":"01010C04"},
+    {"command":10,"id":5,"status":1,"accepted":true,"hex":"0A0501"},
+    {"error":"length","hex":"0101"},
+    {"error":"length","hex":"0101000000"},
+    {"error":"command","hex":"7F0100"}
+  ],
+  "parseAssignmentResult": [
+    {"record":1,"id":9,"status":1,"accepted":true,"hex":"01000901"},
+    {"record":2,"id":300,"status":1,"accepted":true,"hex":"02012C01"},
+    {"record":1,"id":3,"status":13,"accepted":true,"hex":"0100030D"},
+    {"record":2,"id":11,"status":12,"accepted":false,"position":4,"hex":"02000B0C04"},
+    {"record":2,"id":11,"status":11,"accepted":false,"hex":"02000B0B"},
+    {"record":1,"id":1,"status":127,"accepted":false,"normalized":"UNKNOWN","hex":"0100017F"},
+    {"error":"length","hex":"010001"},
+    {"error":"length","hex":"010001010000"},
+    {"error":"record","hex":"07000101"}
+  ],
+  "parseFunction": [
+    {"event":"PREVIOUS","hex":"01"},
+    {"event":"NEXT","hex":"02"},
+    {"event":"BACK","hex":"03"},
+    {"event":"SELECT","hex":"04"},
+    {"event":"VOLUME_UP","hex":"05"},
+    {"event":"VOLUME_DOWN","hex":"06"},
+    {"event":"VOLUME_MUTE","hex":"07"},
+    {"event":"MENU","hex":"08"},
+    {"event":"SAB_MODE","hex":"09"},
+    {"event":"HU_MODE","hex":"0A"},
+    {"hex":"","event":null},
+    {"hex":"00","event":null},
+    {"hex":"0B","event":null},
+    {"hex":"FF","event":null}
+  ]
+}

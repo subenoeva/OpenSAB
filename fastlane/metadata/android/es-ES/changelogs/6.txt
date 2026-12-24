@@ -1,0 +1,6 @@
+- La pestaña Moto ya es el menú de OpenSAB: aparece al conectar, con botones grandes.
+- Alerta de caída: habla por el intercom, sigue sin conexión con la moto y reintenta el SMS si no sale.
+- Llamadas: contestar desde el manillar funciona en los Android recientes.
+- Si una ruta de Google Maps no llega a la moto, te dice por qué.
+- Rutas GPX (distancia y rumbo, sin giros), mantenimiento, copias y mensajes rápidos.
+- Francés, alemán, italiano y portugués, sin revisar por nativos.

@@ -1252,7 +1252,7 @@ class CallDialPageProviderTest {
         dialer.succeeds = false
         val page = page(DialSeed.Favorites(listOf(anaMobile)))
         page.speech.test {
-            assertEquals(listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text("Ana Ruiz")), SpeechRequest.helpOnly(SpeechHelp.LEAVE)), awaitItem())
+            assertEquals(listOf(SpeechRequest(SpeechToken.CALL_CONFIRM, listOf(SpeechArg.Text("Ana Ruiz")), isMenuEntry = true), SpeechRequest.helpOnly(SpeechHelp.LEAVE)), awaitItem())
             backgroundScope.launch { page.work() }
             runCurrent()
             page.onInput(FunctionId.SELECT)
@@ -1270,6 +1270,19 @@ class CallDialPageProviderTest {
             assertEquals(SpeechRequest.helpOnly(SpeechHelp.LIST), awaitItem().last())
             page.onInput(FunctionId.NEXT)
             assertEquals(listOf(SpeechToken.CALL_CONFIRM), awaitItem().map { it.token })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** What the rider said is read back even with quiet menus, which the tests of the voice search pin. */
+    @Test
+    fun `a favorite is an entry of a list, and not an answer`() = runTest {
+        val page = page(DialSeed.Favorites(listOf(anaMobile, anaHome)))
+
+        page.speech.test {
+            assertTrue(awaitItem().first().isMenuEntry)
+            page.onInput(FunctionId.NEXT)
+            assertTrue(awaitItem().first().isMenuEntry)
             cancelAndIgnoreRemainingEvents()
         }
     }

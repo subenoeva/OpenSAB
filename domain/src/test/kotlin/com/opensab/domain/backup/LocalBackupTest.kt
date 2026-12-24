@@ -564,7 +564,7 @@ class LocalBackupTest {
 
     @Test
     fun theRidingPreferencesComeBack() = runTest {
-        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, ridingProfileAsked = true)
+        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, ridingProfileAsked = true, readMenusAloud = false)
         Phone(this, "old", theirs).backup.write(file(), includeSensitive = false)
         val phone = Phone(this, "new", AppSettings())
         phone.backup.apply(phone.backup.read(file()))

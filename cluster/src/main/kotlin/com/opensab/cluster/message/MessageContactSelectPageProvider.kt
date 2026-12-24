@@ -124,7 +124,8 @@ internal class MessageContactSelectPageProvider(
                         SpeechRequest(
                             SpeechToken.CALL_CONFIRM,
                             listOf(SpeechArg.Text(name)),
-                            help = SpeechHelp.MESSAGE_RECIPIENT
+                            help = SpeechHelp.MESSAGE_RECIPIENT,
+                            isMenuEntry = !listensAgainOnBack
                         ),
                         candidatesHelp(face.targets.size, listensAgainOnBack).takeIf { opened }
                     )

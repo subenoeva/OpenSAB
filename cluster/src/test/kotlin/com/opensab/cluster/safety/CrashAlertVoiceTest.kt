@@ -1,5 +1,11 @@
 package com.opensab.cluster.safety
 
+import kotlinx.coroutines.flow.flowOf
+import com.opensab.domain.speech.SpeechToken
+import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.speech.MockSpeechSynthesizer
+import com.opensab.domain.settings.VoiceVerbosity
+import com.opensab.cluster.PageVoice
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.audio.RecordingAudioFocus
 import com.opensab.domain.message.SmsSendResult
@@ -485,5 +491,29 @@ class CrashAlertVoiceTest {
         after(60_000)
         assertEquals(0, rig.voice.asked)
         assertEquals(emptyList<Any>(), rig.focus.requests)
+    }
+
+    @Test
+    fun itSpeaksHoweverQuietTheGuidedVoiceIsSet() = runTest {
+        for (level in VoiceVerbosity.entries) for (readMenusAloud in listOf(true, false)) {
+            val rig = Rig(this)
+            val pages = PageVoice(
+                resolver = { "Phone" },
+                synthesizer = MockSpeechSynthesizer(),
+                audioFocus = rig.focus,
+                verbosity = { level },
+                readMenusAloud = { readMenusAloud },
+                sessionScope = backgroundScope,
+                inCall = flowOf(false)
+            )
+            pages.say(listOf(SpeechRequest(SpeechToken.ROOT_CALL)))
+            rig.controller.startCountdown()
+            after(20_000)
+            assertEquals(
+                "$level, menus $readMenusAloud",
+                listOf("crash, cancel with any button", "10 left", "5 left", "Sent"),
+                rig.voice.texts
+            )
+        }
     }
 }

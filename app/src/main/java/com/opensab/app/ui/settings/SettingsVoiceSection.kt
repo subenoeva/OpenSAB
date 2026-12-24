@@ -38,5 +38,16 @@ internal fun VoiceSection(
                 })
             }
         )
+        // With no voice at all there is nothing to choose here.
+        if (settings.voiceVerbosity != VoiceVerbosity.NONE) {
+            SettingsSwitchItem(
+                title = stringResource(R.string.settings_voice_menus_title),
+                subtitle = stringResource(R.string.settings_voice_menus_desc),
+                checked = settings.readMenusAloud,
+                onCheckedChange = { aloud ->
+                    onIntent(SettingsUiIntent.UpdateSettings { it.copy(readMenusAloud = aloud) })
+                }
+            )
+        }
     }
 }

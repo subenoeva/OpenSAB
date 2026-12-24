@@ -49,6 +49,8 @@ import kotlin.time.Duration.Companion.seconds
  * followed by what the buttons do, as utterances of their own, so [skipHelp] can cut them without
  * touching the information: turning the volume up must not silence the message being read.
  *
+ * With [readMenusAloud] false a script that names a menu entry is not said at all, at any level.
+ *
  * With [inCall] true nothing is said and the lease goes back at once: over SCO the helmet
  * microphone would carry the narration into the conversation. A ringing call does not count.
  *
@@ -72,6 +74,7 @@ class PageVoice(
     private val verbosity: () -> VoiceVerbosity,
     val inCall: Flow<Boolean>,
     private val releaseDebounce: Duration = RELEASE_DEBOUNCE,
+    private val readMenusAloud: () -> Boolean = { true },
     private val sessionScope: CoroutineScope
 ) {
     /** Guards the lease and its release timer; nothing reads or writes them outside it. */
@@ -121,6 +124,8 @@ class PageVoice(
     ) {
         val currentVerbosity = verbosity()
         if (currentVerbosity == VoiceVerbosity.NONE) return
+        // The help of a menu goes with it: alone, nobody would know what it is talking about.
+        if (script.any { it.isMenuEntry } && !readMenusAloud()) return
         val helping = withHelp && currentVerbosity == VoiceVerbosity.ADVANCED
         // Before asking for the focus: a script that is only help must not duck the music for nothing.
         if (script.none { helping || it.token != SpeechToken.HELP_ONLY }) return

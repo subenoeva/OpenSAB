@@ -605,4 +605,17 @@ class MessageContactSelectPageProviderTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    /** What the rider said is read back even with quiet menus, which the tests of the voice search pin. */
+    @Test
+    fun `a favorite is an entry of a list, and not an answer`() = runTest {
+        val page = page(DialSeed.Favorites(listOf(anaMobile, anaHome)))
+
+        page.speech.test {
+            assertTrue(awaitItem().first().isMenuEntry)
+            page.onInput(FunctionId.NEXT)
+            assertTrue(awaitItem().first().isMenuEntry)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

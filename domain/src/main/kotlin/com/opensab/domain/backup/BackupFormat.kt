@@ -154,7 +154,7 @@ internal object BackupSettings {
         "favoriteMediaPackage", "autoResumeMusicOnConnect", "autoPauseMusicOnDisconnect", "handlebarVolumeControl",
         "muteAction", "holdDownAction", "musicAutoReturnSeconds",
         "interceptGpsNotifications", "temperatureUnit", "inboundCallMode", "inboundMessageMode",
-        "soundCuesEnabled", "voiceVerbosityChoice", "quickMessagesEnabled",
+        "soundCuesEnabled", "voiceVerbosityChoice", "readMenusAloud", "quickMessagesEnabled",
         "replySentLingerSeconds", "weatherRefreshMinutes", "sabModeWaitSeconds", "ctsClockSync",
         "verboseLoggingChoice", "sessionLogLimitMb", "sessionJournalEnabled", "sabModeRerequestOnHuMode", "projectWithoutSabModeGrant",
         "rides.enabled", "rides.gnssMode", "rides.mergeWindowMinutes", "rides.retention", "rides.exportTrimMeters",

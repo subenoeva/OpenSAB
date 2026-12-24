@@ -112,7 +112,7 @@ class CallDialPageProvider(
      */
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
 
-    /** Whether `@Back` on the confirmation listens again or leaves. The only thing the seed moves. */
+    /** Whether `@Back` on the confirmation listens again or leaves. With favorites it leaves, and they are read as a menu. */
     private val listensAgainOnBack: Boolean = seed is DialSeed.Voice
 
     private val _state = MutableStateFlow(
@@ -138,7 +138,11 @@ class CallDialPageProvider(
                 is DialState.Confirming -> {
                     val name = face.targets.getOrNull(face.index)?.displayName.orEmpty()
                     listOfNotNull(
-                        SpeechRequest(SpeechToken.CALL_CONFIRM, SpeechArg.Text(name)),
+                        SpeechRequest(
+                            SpeechToken.CALL_CONFIRM,
+                            listOf(SpeechArg.Text(name)),
+                            isMenuEntry = !listensAgainOnBack
+                        ),
                         candidatesHelp(face.targets.size, listensAgainOnBack).takeIf { opened }
                     )
                 }

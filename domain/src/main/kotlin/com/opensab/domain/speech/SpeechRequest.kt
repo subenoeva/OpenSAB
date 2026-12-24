@@ -8,8 +8,10 @@ import java.util.Locale
  *
  * [arity] is how many arguments the phrase takes, and it is checked on construction: a phrase with
  * three placeholders spoken with two arguments is a defect that only shows up on the bike.
+ *
+ * [isMenuEntry] is whether it only names where the cursor is, which the rider may not want to hear.
  */
-enum class SpeechToken(val arity: Int) {
+enum class SpeechToken(val arity: Int, val isMenuEntry: Boolean = false) {
     /** Says nothing of its own: it only carries a [SpeechRequest.help], so it is silent without help. */
     HELP_ONLY(0),
 
@@ -83,33 +85,33 @@ enum class SpeechToken(val arity: Int) {
     NAV_MANEUVER(1),
 
     // Carousel narration
-    ROOT_WEATHER(2),
-    ROOT_WEATHER_EMPTY(0),
-    ROOT_NAVIGATION(0),
-    ROOT_NAVIGATION_GUIDING(0),
-    ROOT_CALL(0),
-    ROOT_MESSAGE_UNREAD(1),
-    ROOT_MESSAGE(0),
-    ROOT_MUSIC_PLAYING(1),
-    ROOT_MUSIC(0),
-    ROOT_VOLUME(0),
-    ROOT_GARAGE(0),
+    ROOT_WEATHER(2, isMenuEntry = true),
+    ROOT_WEATHER_EMPTY(0, isMenuEntry = true),
+    ROOT_NAVIGATION(0, isMenuEntry = true),
+    ROOT_NAVIGATION_GUIDING(0, isMenuEntry = true),
+    ROOT_CALL(0, isMenuEntry = true),
+    ROOT_MESSAGE_UNREAD(1, isMenuEntry = true),
+    ROOT_MESSAGE(0, isMenuEntry = true),
+    ROOT_MUSIC_PLAYING(1, isMenuEntry = true),
+    ROOT_MUSIC(0, isMenuEntry = true),
+    ROOT_VOLUME(0, isMenuEntry = true),
+    ROOT_GARAGE(0, isMenuEntry = true),
 
     // Submenu narration
-    MENU_TITLE(1),
-    CALL_MENU_VOICE(0),
-    CALL_MENU_VOICE_DISABLED(0),
-    CALL_MENU_FAVORITES(0),
-    CALL_MENU_FAVORITES_EMPTY(0),
-    MESSAGE_MENU_VOICE(0),
-    MESSAGE_MENU_VOICE_DISABLED(0),
-    MESSAGE_MENU_FAVORITES(0),
-    MESSAGE_MENU_FAVORITES_EMPTY(0),
-    MESSAGE_MENU_QUICK(0),
-    NAV_MENU_VOICE(0),
+    MENU_TITLE(1, isMenuEntry = true),
+    CALL_MENU_VOICE(0, isMenuEntry = true),
+    CALL_MENU_VOICE_DISABLED(0, isMenuEntry = true),
+    CALL_MENU_FAVORITES(0, isMenuEntry = true),
+    CALL_MENU_FAVORITES_EMPTY(0, isMenuEntry = true),
+    MESSAGE_MENU_VOICE(0, isMenuEntry = true),
+    MESSAGE_MENU_VOICE_DISABLED(0, isMenuEntry = true),
+    MESSAGE_MENU_FAVORITES(0, isMenuEntry = true),
+    MESSAGE_MENU_FAVORITES_EMPTY(0, isMenuEntry = true),
+    MESSAGE_MENU_QUICK(0, isMenuEntry = true),
+    NAV_MENU_VOICE(0, isMenuEntry = true),
 
     /** {action} — the name the rider gave it, on the garage page. */
-    GARAGE_ACTION(1),
+    GARAGE_ACTION(1, isMenuEntry = true),
 
     // Music & volume
     MUSIC_LIVE(0),
@@ -138,9 +140,9 @@ enum class SpeechToken(val arity: Int) {
 
     // Quick messages
     /** {name} — the favorite under the cursor. */
-    QUICK_MESSAGE_CONTACT(1),
+    QUICK_MESSAGE_CONTACT(1, isMenuEntry = true),
     /** {phrase} — the phrase under the cursor. SELECT reviews it, it does not send it. */
-    QUICK_MESSAGE_PHRASE(1),
+    QUICK_MESSAGE_PHRASE(1, isMenuEntry = true),
     /** {name, phrase} — both halves of what SELECT is about to send. */
     QUICK_MESSAGE_CONFIRM(2),
     QUICK_MESSAGE_NOT_SENT(0),
@@ -216,7 +218,9 @@ data class SpeechRequest(
     val args: List<SpeechArg> = emptyList(),
     val locale: Locale? = null,
     /** Replaces the help of [token]; null keeps it. */
-    val help: SpeechHelp? = null
+    val help: SpeechHelp? = null,
+    /** A name can be an entry of a list or the answer to what the rider said, with the same words. */
+    val isMenuEntry: Boolean = token.isMenuEntry
 ) {
     init {
         require(args.size == token.arity) {

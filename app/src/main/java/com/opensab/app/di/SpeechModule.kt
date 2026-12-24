@@ -43,6 +43,11 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 annotation class VoiceVerbositySetting
 
+/** Whether menus are read aloud, read synchronously at the instant of speech. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ReadMenusAloudSetting
+
 @Module
 @InstallIn(SingletonComponent::class)
 object SpeechModule {
@@ -114,6 +119,16 @@ object SpeechModule {
         .map { it.voiceVerbosity }
         .stateIn(applicationScope, SharingStarted.Eagerly, AppSettings().voiceVerbosity)
 
+    @Provides
+    @Singleton
+    @ReadMenusAloudSetting
+    fun provideReadMenusAloudSetting(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<Boolean> = settingsRepository.settingsFlow
+        .map { it.readMenusAloud }
+        .stateIn(applicationScope, SharingStarted.Eagerly, AppSettings().readMenusAloud)
+
     /**
      * The two ports joined into the one thing the engine is allowed to hold.
      *
@@ -127,6 +142,7 @@ object SpeechModule {
         synthesizer: SpeechSynthesizer,
         audioFocus: AudioFocus,
         @VoiceVerbositySetting verbosityFlow: @JvmSuppressWildcards StateFlow<VoiceVerbosity>,
+        @ReadMenusAloudSetting readMenusAloud: @JvmSuppressWildcards StateFlow<Boolean>,
         applicationScope: CoroutineScope,
         callManager: CallManager
     ): PageVoice = PageVoice(
@@ -134,6 +150,7 @@ object SpeechModule {
         synthesizer = synthesizer,
         audioFocus = audioFocus,
         verbosity = { verbosityFlow.value },
+        readMenusAloud = { readMenusAloud.value },
         sessionScope = applicationScope,
         inCall = callManager.activeCall.map { it?.status == CallStatus.ACTIVE }
     )

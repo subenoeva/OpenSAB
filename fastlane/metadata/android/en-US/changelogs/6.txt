@@ -1,8 +1,6 @@
-65566fb Set out how to contribute and prepare for the iOS code (#53)
-e28cb8e Keep the app open on older versions of Android (#67)
-36ab5c1 Follow the phone's own calls through the system, whatever its phone app posts (#64)
-dcf2160 Send the SOS from a named SIM, and hold on in phones that close apps (#66)
-926392d Keep the phone awake while it watches for a crash (#65)
-275ff0f Say how to unlock a permission Android restricts (#63)
-8b41dfc Answer calls that Android was dropping in silence (#61)
-81e
+- Your bike tab is now the OpenSAB menu: it appears as soon as you connect, with large buttons.
+- Crash alert: speaks through your intercom, survives losing the bike's link, retries a failed SOS text.
+- Calls: answering from the handlebar works on recent Android.
+- If a Google Maps route doesn't reach the bike, it says why.
+- GPX routes (distance and direction, no turns), maintenance reminders, backups and quick messages.
+- French, German, Italian and Portuguese, not reviewed by natives.

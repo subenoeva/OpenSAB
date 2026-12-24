@@ -1,8 +1,6 @@
-65566fb Set out how to contribute and prepare for the iOS code (#53)
-e28cb8e Keep the app open on older versions of Android (#67)
-36ab5c1 Follow the phone's own calls through the system, whatever its phone app posts (#64)
-dcf2160 Send the SOS from a named SIM, and hold on in phones that close apps (#66)
-926392d Keep the phone awake while it watches for a crash (#65)
-275ff0f Say how to unlock a permission Android restricts (#63)
-8b41dfc Answer calls that Android was dropping in silence (#61)
-81e
+- La pestaña Moto ya es el menú de OpenSAB: aparece al conectar, con botones grandes.
+- Alerta de caída: habla por el intercom, sigue sin conexión con la moto y reintenta el SMS si no sale.
+- Llamadas: contestar desde el manillar funciona en los Android recientes.
+- Si una ruta de Google Maps no llega a la moto, te dice por qué.
+- Rutas GPX (distancia y rumbo, sin giros), mantenimiento, copias y mensajes rápidos.
+- Francés, alemán, italiano y portugués, sin revisar por nativos.

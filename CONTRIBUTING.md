@@ -50,6 +50,9 @@ There is no iOS release yet, and its code will start to go in after the next And
 
 - Everything is under [GPL-3.0-or-later](LICENSE). By sending a pull request you confirm that you wrote the code or have
   the right to submit it, and that you license it that way. You keep your copyright.
+- By sending it you also grant the [additional permission for the App Store](APP-STORE-PERMISSION.md) on your code. It
+  allows OpenSAB, or a version someone else makes from it, to be published there under Apple's terms, with the source
+  still available under the GPL. There are no plans to publish it there, but asking everyone later would be much harder.
 - List any code or dependency that comes from somewhere else in the pull request, with its license, and keep its notices.
 - Contributors are credited. Tell us which name to use, or that you would rather not appear.
 

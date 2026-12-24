@@ -12,6 +12,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -38,6 +39,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
 
 /** Types in the real fields over settings that take their time to save and to come back. */
 @RunWith(AndroidJUnit4::class)
@@ -49,10 +51,12 @@ class SosContactTypingTest {
     private class SlowSettings : SettingsRepository {
         val saved = MutableStateFlow(AppSettings(safety = CrashAlertSettings(emergencyContactPhone = "111")))
         private val turn = Mutex()
+        @Volatile var isFull = false
         override val settingsFlow: Flow<AppSettings> = saved.onEach { delay(30) }
         override suspend fun getSettings(): AppSettings = saved.value
         override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) = turn.withLock {
             delay(40)
+            if (isFull) throw IOException("Disk full")
             saved.value = transform(saved.value)
         }
         override suspend fun resetToDefaults() = updateSettings { AppSettings() }
@@ -77,8 +81,8 @@ class SosContactTypingTest {
                         state = SettingsUiState(settings = saved),
                         onIntent = { intent ->
                             when (intent) {
-                                is SettingsUiIntent.EditSosContactName -> editor.edit { it.copy(name = intent.name) }
-                                is SettingsUiIntent.EditSosContactPhone -> editor.edit { it.copy(phone = intent.phone) }
+                                is SettingsUiIntent.EditSosContactName -> editor.editName(intent.name)
+                                is SettingsUiIntent.EditSosContactPhone -> editor.editPhone(intent.phone)
                                 else -> Unit
                             }
                         },
@@ -127,6 +131,18 @@ class SosContactTypingTest {
     fun theScreenDrawnAgainRightAfterTypingHasIt() {
         phone.performTextReplacement("600000000")
         composeTestRule.runOnIdle { screen++ }
+        assertShownAndSaved("600000000")
+    }
+
+    @Test
+    fun aNumberThatIsNotSavedSaysSoUntilItIs() {
+        val notice = ApplicationProvider.getApplicationContext<Context>().getString(R.string.settings_safety_contact_phone_late)
+        settings.isFull = true
+        phone.performTextReplacement("600000000")
+        composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("600000000", shown())
+        settings.isFull = false
+        composeTestRule.waitUntil(10_000) { composeTestRule.onAllNodesWithText(notice).fetchSemanticsNodes().isEmpty() }
         assertShownAndSaved("600000000")
     }
 }

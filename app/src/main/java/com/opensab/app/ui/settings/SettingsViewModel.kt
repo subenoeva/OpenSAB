@@ -167,8 +167,8 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiIntent.CancelSimulatedCrashAlert ->
                 crashAlertController.cancelIfCurrent(intent.runId, simulationOnly = true)
             is SettingsUiIntent.CancelCrashAlert -> crashAlertController.cancelIfCurrent(intent.runId)
-            is SettingsUiIntent.EditSosContactName -> sosContactEditor.edit { it.copy(name = intent.name) }
-            is SettingsUiIntent.EditSosContactPhone -> sosContactEditor.edit { it.copy(phone = intent.phone) }
+            is SettingsUiIntent.EditSosContactName -> sosContactEditor.editName(intent.name)
+            is SettingsUiIntent.EditSosContactPhone -> sosContactEditor.editPhone(intent.phone)
             else -> return false
         }
         return true
@@ -203,6 +203,7 @@ class SettingsViewModel @Inject constructor(
                 garagePromptController.dismiss()
                 cancelActiveGarageTest()
                 val actionIds = settingsRepository.getSettings().garage.actions.map { it.id }
+                sosContactEditor.discard()
                 settingsRepository.resetToDefaults()
                 actionIds.forEach { garageSecretStore.removeAllForAction(it) }
                 garagePromptController.dismiss()

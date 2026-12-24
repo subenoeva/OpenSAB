@@ -56,7 +56,7 @@ internal fun SafetySection(
     val safety = state.settings.safety
     var contactName by rememberFieldText(contact) { it?.name.orEmpty() }
     var contactPhone by rememberFieldText(contact) { it?.phone.orEmpty() }
-    val canEditContact = contact.collectAsStateWithLifecycle().value != null
+    val written = contact.collectAsStateWithLifecycle().value
 
     val ask = rememberPermissionRequest { onIntent(SettingsUiIntent.RefreshPermissions) }
 
@@ -115,7 +115,12 @@ internal fun SafetySection(
                     contactName = it
                     onIntent(SettingsUiIntent.EditSosContactName(it))
                 },
-                enabled = canEditContact,
+                enabled = written != null,
+                supportingText = if (written?.isNameLate == true) {
+                    { Text(stringResource(R.string.settings_safety_contact_name_late)) }
+                } else {
+                    null
+                },
                 label = { Text(stringResource(R.string.settings_safety_contact_name_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -126,7 +131,13 @@ internal fun SafetySection(
                     contactPhone = it
                     onIntent(SettingsUiIntent.EditSosContactPhone(it))
                 },
-                enabled = canEditContact,
+                enabled = written != null,
+                isError = written?.isPhoneLate == true,
+                supportingText = if (written?.isPhoneLate == true) {
+                    { Text(stringResource(R.string.settings_safety_contact_phone_late)) }
+                } else {
+                    null
+                },
                 label = { Text(stringResource(R.string.settings_safety_contact_phone_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),

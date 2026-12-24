@@ -73,6 +73,8 @@ class LocalBackup(
     private val journal: File,
     private val clock: () -> Long,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Called inside the write that puts the emergency contact of a backup in the settings. */
+    private val onContactRestored: () -> Unit = {},
 ) {
 
     /** See [RideLibrary.waiting]. */
@@ -238,6 +240,7 @@ class LocalBackup(
         repeat(ATTEMPTS) {
             val before = settings.getSettings()
             val after = BackupSettings.merge(before, pending.settings, pending.sensitive).settings.copy(restoredBy = pending.staged.folder)
+            val bringsContact = pending.sensitive?.hasContact == true && !BackupSettings.protects(before.safety)
             val slots = BackupSettings.fromBackup(after, pending.sensitive).map { TokenSlot(it.id, it.url) }
             val entry = RestoreJournal(pending.staged.folder, before, after, slots)
             RestoreJournal.save(journal, entry)
@@ -247,6 +250,7 @@ class LocalBackup(
             var written = false
             settings.updateSettings {
                 written = it == before
+                if (written && bringsContact) onContactRestored()
                 if (written) after else it
             }
             if (written) return entry

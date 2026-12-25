@@ -25,6 +25,9 @@ class PolicyScreenProjector(
     override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> =
         delegate.updateBaseScreen(policy.adapt(frame, holder.state.value))
 
+    override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =
+        delegate.showBottomStrip(policy.adapt(frame, holder.state.value) as ProjectionFrame.PopUp)
+
     override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> {
         val caps = holder.state.value
         return delegate.postPopUp(

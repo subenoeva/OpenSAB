@@ -167,6 +167,22 @@ object LiveScreenPresets {
         )
     }
 
+    /**
+     * The next turn in the band under another page. It has no buttons, because it takes no presses.
+     * The band only paints icons 18 to 85, and every maneuver is in there.
+     */
+    fun navigationStrip(requestId: Int, text: String, maneuverIcon: IconId?): ProjectionFrame.PopUp {
+        val icon = maneuverIcon ?: IconId.IC_NONE
+        return ProjectionFrame.PopUp(
+            requestId = requestId,
+            bgColorId = ColorId.GREEN_DARK,
+            iconId = icon,
+            iconTintColorId = contentIconTintFor(icon),
+            text = text,
+            textColorId = if (text.isNotEmpty()) ColorId.PURE_WHITE else null
+        )
+    }
+
     fun navigationStandby(
         requestId: Int,
         header: String,

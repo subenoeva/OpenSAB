@@ -139,6 +139,12 @@ class SharedRequestIdWiringTest {
 
         override suspend fun dismissActivePopUp(): Result<Unit> = Result.success(Unit)
 
+        override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =
+            Result.failure(UnsupportedOperationException("not used in this test"))
+
+        override suspend fun clearBottomStrip(): Result<Receipt> =
+            Result.failure(UnsupportedOperationException("not used in this test"))
+
         val indicatorMasks = mutableListOf<Int>()
 
         override suspend fun updateActiveIndicators(mask: Int): Result<Receipt> {

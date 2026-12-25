@@ -73,4 +73,7 @@ interface PageProvider {
      * may not paint it.
      */
     val isOver: Boolean get() = false
+
+    /** Whether the next turn stays off the band under this page: see [com.opensab.cluster.nav.NavigationStrip]. */
+    val hidesNavigationStrip: Boolean get() = false
 }

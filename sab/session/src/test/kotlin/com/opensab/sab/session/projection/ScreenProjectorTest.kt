@@ -7,6 +7,7 @@ import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.IconId
+import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.MockGattTransport
@@ -709,6 +710,54 @@ class ScreenProjectorTest {
     }
 
     /** Acknowledges every command and records the requestId of each base frame (`0x01`) written. */
+    private fun strip(text: String = "200 m") = ProjectionFrame.PopUp(
+        requestId = 0x21,
+        bgColorId = ColorId.GREEN_DARK,
+        iconId = IconId.DA_TURN_RIGHT,
+        iconTintColorId = ColorId.PURE_WHITE,
+        text = text,
+        textColorId = ColorId.PURE_WHITE
+    )
+
+    @Test
+    fun theBottomStripIsAPopUpFrameWithNoButtonsAndClearsWithTheDismissFrame() = testScope.runTest {
+        val (transport, _) = ackingTransport()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+        val written = mutableListOf<ByteArray>()
+        val ack = transport.onCharacteristicWrite
+        transport.onCharacteristicWrite = { uuid, payload -> written += payload; ack?.invoke(uuid, payload) }
+
+        projector.showBottomStrip(strip()).getOrThrow()
+        projector.clearBottomStrip().getOrThrow()
+
+        val (shown, cleared) = written
+        val expected = byteArrayOf(
+            0x02, 0x21, ColorId.GREEN_DARK.id.toByte(), IconId.DA_TURN_RIGHT.id.toByte(), ColorId.PURE_WHITE.id.toByte(), 5
+        ) + "200 m".encodeToByteArray() + ColorId.PURE_WHITE.id.toByte()
+        assertEquals(expected.toList(), shown.toList())
+        assertEquals(listOf<Byte>(0x02, cleared[1], 0, 0, 0), cleared.toList())
+        projector.stop()
+    }
+
+    /** The cluster keeps the page under the strip, so an unchanged page is not written again for it. */
+    @Test
+    fun theBottomStripLeavesThePageAsItWas() = testScope.runTest {
+        val (transport, bases) = ackingTransport()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+        val page = TestFrames.music(1, "Music", "Song", "Artist", true)
+        projector.updateBaseScreen(page).getOrThrow()
+        val before = projector.renderState.value
+
+        projector.showBottomStrip(strip()).getOrThrow()
+        projector.updateBaseScreen(page).getOrThrow()
+        projector.clearBottomStrip().getOrThrow()
+        projector.updateBaseScreen(page).getOrThrow()
+
+        assertEquals(listOf(1), bases)
+        assertEquals(before, projector.renderState.value)
+        projector.stop()
+    }
+
     private fun ackingTransport(): Pair<MockGattTransport, List<Int>> {
         val transport = MockGattTransport()
         transport.connect()

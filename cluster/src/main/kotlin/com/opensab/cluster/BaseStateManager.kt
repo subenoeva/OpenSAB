@@ -13,10 +13,12 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
+import com.opensab.cluster.nav.NavigationStrip
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
+import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.logging.Log
@@ -82,6 +84,8 @@ class BaseStateManager(
     popUpQueue: PopUpQueue = PopUpQueue(),
     /** The language the pages are written in. Whatever page is on screen is drawn again when it changes. */
     private val language: StateFlow<*> = MutableStateFlow(null),
+    /** The turn to keep in sight under every other page. See [NavigationStrip]. */
+    navInstruction: StateFlow<NavInstruction?> = MutableStateFlow(null),
 ) {
 
     val stack = NavigationStack<PageProvider>()
@@ -94,7 +98,15 @@ class BaseStateManager(
         activeIndicators = activeIndicators,
         projectionMirror = projectionMirror,
         queue = popUpQueue,
-        onCover = ::forgetAccepted
+        onCover = ::makeRoomForPopUp
+    )
+
+    private val navigationStrip = NavigationStrip(
+        instruction = navInstruction,
+        capabilities = capabilities,
+        screenProjector = screenProjector,
+        requestIdGenerator = requestIdGenerator,
+        pageWritten = { writerJob?.join() }
     )
 
     /** The hold the engine is projecting in. It may trail [currentHold], which is the cluster's word. */
@@ -226,6 +238,11 @@ class BaseStateManager(
         lastRender = 0L
     }
 
+    private fun makeRoomForPopUp() {
+        forgetAccepted()
+        navigationStrip.giveWay()
+    }
+
     /** The calls drawn on the phone and handed to [writerJob], and the ones the cluster took. */
     private val callsDrawn = CallsShown()
     private val callsOnCluster = CallsShown()
@@ -245,6 +262,9 @@ class BaseStateManager(
         offerHandoverHint()
         if (suspended) {
             detachFromMountedPage()
+            navigationStrip.setVisible(false)
+            // Whoever suspends the engine may take the wire for itself right after this.
+            navigationStrip.settle()
         } else {
             screenProjector.invalidateShownBase()
             if (grant != ScreenGrant.NONE) {
@@ -259,6 +279,7 @@ class BaseStateManager(
         this.scope = scope
         Log.i("Starting projection engine loop")
         popupManager.start(scope)
+        navigationStrip.start(scope)
 
         currentHold = inputDispatcher.screenHold
         hold = ScreenHold(losses = inputDispatcher.screenHold.value.losses)
@@ -349,6 +370,7 @@ class BaseStateManager(
         scope = null
         interruptingPage = null
         popupManager.clear()
+        navigationStrip.stop()
         stack.clear()
         hold = ScreenHold()
         currentHold = null
@@ -478,6 +500,10 @@ class BaseStateManager(
             // no longer see must not keep talking to him.
             detachFromMountedPage()
             if (lost) screenProjector.invalidateShownBase()
+            // The one thing written without the screen: the cluster never takes the strip down by
+            // itself, and an old turn must not stay on a dash nobody is updating.
+            navigationStrip.forgetShown()
+            navigationStrip.setVisible(false)
             projectionMirror.publishClusterOwnsScreen()
         }
         // Lost and back already, when the engine only gets to see the end of it.
@@ -496,6 +522,7 @@ class BaseStateManager(
             Log.i("Handover confirmed after projecting without it: writing the current page again")
             projectedOnAssumedGrant = false
             screenProjector.invalidateShownBase()
+            navigationStrip.forgetShown()
         }
 
         if (!stack.hasRoot) {
@@ -814,6 +841,7 @@ class BaseStateManager(
                 while (true) write(nextRender?.also { nextRender = null } ?: break)
             }
         }
+        navigationStrip.setVisible(popupManager.activePopUp == null && !page.hidesNavigationStrip)
     }
 
     /**

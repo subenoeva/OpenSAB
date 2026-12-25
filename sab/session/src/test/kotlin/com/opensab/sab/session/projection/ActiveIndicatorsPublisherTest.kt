@@ -325,6 +325,12 @@ class ActiveIndicatorsPublisherTest {
 
         override suspend fun dismissActivePopUp(): Result<Unit> = Result.success(Unit)
 
+        override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =
+            Result.failure(UnsupportedOperationException("not part of this test"))
+
+        override suspend fun clearBottomStrip(): Result<Receipt> =
+            Result.failure(UnsupportedOperationException("not part of this test"))
+
         override suspend fun updateActiveIndicators(mask: Int): Result<Receipt> {
             if (failNextWrite) {
                 failNextWrite = false

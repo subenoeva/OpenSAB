@@ -41,6 +41,15 @@ interface ScreenProjector {
     suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt>
     suspend fun dismissActivePopUp(): Result<Unit>
 
+    /**
+     * Writes [frame] in the band under the page, where it stays until [clearBottomStrip]: the cluster
+     * never takes it down by itself, and a second one replaces the first. The page is left as it was.
+     *
+     * It is the same slot of the cluster a popup uses, so there is never one of each.
+     */
+    suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt>
+    suspend fun clearBottomStrip(): Result<Receipt>
+
     suspend fun updateActiveIndicators(mask: Int): Result<Receipt>
 }
 
@@ -211,6 +220,25 @@ class DefaultScreenProjector(
         } else {
             _renderState.value = RenderState.Idle
         }
+    }
+
+    override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> = writeAside(frame)
+
+    override suspend fun clearBottomStrip(): Result<Receipt> =
+        writeAside(ProjectionFrame.DismissModal(requestId = requestIdGenerator.nextId()))
+
+    /** Writes a frame that lives beside the page, so [currentBaseFrame] and [renderState] stay as they are. */
+    private suspend fun writeAside(frame: ProjectionFrame): Result<Receipt> = runCatchingCancellable {
+        val currentTransport =
+            transport ?: throw IllegalStateException("ScreenProjector is not started")
+        val payload = frame.encode()
+        frame.logStructure()
+        controlPointGateway.dispatch(
+            transport = currentTransport,
+            commandId = frame.commandId,
+            requestId = frame.requestId,
+            payload = payload
+        )
     }
 
     /**

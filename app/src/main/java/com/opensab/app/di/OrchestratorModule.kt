@@ -289,6 +289,7 @@ object OrchestratorModule {
         pageVoice: PageVoice,
         cuePlayer: CuePlayer,
         pageFactory: PageProviderFactory,
+        navManager: NavigationManager,
         crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
         @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
@@ -308,6 +309,7 @@ object OrchestratorModule {
         cuePlayer = cuePlayer,
         holdDownShortcut = pageFactory.holdDownShortcut,
         language = clusterLanguage,
+        navInstruction = navManager.currentInstruction,
     )
 
     /**

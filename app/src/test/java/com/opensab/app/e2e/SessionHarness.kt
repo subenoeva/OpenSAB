@@ -408,6 +408,7 @@ class SessionHarness(
         pageVoice = PageVoice(speechResolver, spoken, sessionScope = sessionScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
         cuePlayer = wrappedCuePlayer,
         pageFactory = pageFactory,
+        navManager = nav,
         crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
         clusterLanguage = clusterLanguage,

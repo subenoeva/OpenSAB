@@ -207,6 +207,29 @@ class OpenSabNavigationTest {
         alertOver("The permissions")
     }
 
+    @Test
+    fun theMotorcyclePutsTheAssistantAsideAndItDoesNotComeBackByItself() = run {
+        tap(text(R.string.tab_settings))
+        tap("Assistant")
+        waitFor("The assistant")
+        assertFalse(isBarShown())
+        perform(Step.SOS)
+        waitFor(text(R.string.crash_alert_cancel_sos))
+        assertFalse(isShown("The assistant"))
+        tap(text(R.string.crash_alert_cancel_sos))
+        waitFor("The assistant")
+
+        perform(Step.LINK)
+        waitFor("Every setting")
+        assertFalse(isShown("The assistant"))
+        perform(Step.LOSE)
+        assertTrue(isShown("Every setting"))
+        tap("Assistant")
+        waitFor("The assistant")
+        tap("Leave it")
+        waitFor("Every setting")
+    }
+
     /** Nothing that moves holds it back, and its button is heard from the first moment. */
     @Test
     fun anAlertInTheMiddleOfAChangeOfTabIsThereAtOnce() = run {

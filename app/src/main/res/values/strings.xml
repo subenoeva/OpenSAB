@@ -6,10 +6,6 @@
 
     <!-- Permissions Screen -->
     <string name="permission_screen_title">Permissions</string>
-    <string name="permission_intro_title">Nothing here is required</string>
-    <string name="permission_intro_subtitle">This is everything OpenSAB can ask your phone for, and exactly what stops working without each one. Grant what you want, leave the rest, and carry on.</string>
-    <string name="permission_intro_footnote">All of it can be changed later, from Settings.</string>
-    <string name="permission_continue">Continue</string>
 
     <!-- Permissions Screen · summary -->
     <string name="permission_summary_count">%1$d/%2$d</string>
@@ -195,8 +191,6 @@
     <string name="riding_profile_pocket_desc">The phone is put away and you ride by the cluster and the voice</string>
     <string name="riding_profile_none">Not chosen</string>
     <string name="riding_profile_none_desc">Your settings stay as they are</string>
-    <string name="riding_profile_question">How do you carry the phone?</string>
-    <string name="riding_profile_question_desc">It suggests a few settings. You can skip this and choose later in Settings › Bike &amp; connection.</string>
     <string name="riding_profile_apply">Apply</string>
     <string name="riding_profile_changes">This will change:</string>
     <string name="riding_profile_silence_kept">You silenced the voice, and no profile turns it back on.</string>
@@ -1449,4 +1443,188 @@
     <string name="update_error_storage">Not enough free storage space to download this update.</string>
     <string name="update_error_unknown">Something went wrong while updating. Please try again.</string>
     <string name="update_installer_launch_failed">Could not open the Android installer.</string>
+
+    <!-- The setup assistant: outside -->
+    <string name="setup_settings_title">Setup assistant</string>
+    <string name="setup_settings_desc">Go over what reaches you while riding</string>
+    <string name="setup_settings_linked">Once the motorcycle disconnects</string>
+    <string name="setup_resume">Pick up where you left off</string>
+    <string name="setup_card_title">Choose what reaches you while riding</string>
+    <string name="setup_card_start">With the setup assistant</string>
+
+    <!-- The setup assistant: around the steps -->
+    <string name="setup_welcome_title">Your phone on the dash, within reach of the handlebar</string>
+    <string name="setup_welcome_text">Choose what reaches you while riding. All of it can be changed later in Settings.</string>
+    <string name="setup_review_title">This is how your phone reaches the dash today</string>
+    <string name="setup_review_text">Go over what you notice most while riding. What you leave alone stays as you have it.</string>
+    <string name="setup_start">Start</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_finish">Finish</string>
+    <string name="setup_not_now">Not now</string>
+    <string name="setup_later">Continue later</string>
+    <string name="setup_step">Step %1$d of %2$d</string>
+    <string name="setup_summary">Summary</string>
+
+    <!-- The setup assistant: the steps -->
+    <string name="setup_name_connection">Connection</string>
+    <string name="setup_name_phone">The phone</string>
+    <string name="setup_name_music">Music</string>
+    <string name="setup_name_navigation">Navigation</string>
+    <string name="setup_name_calls">Calls and messages</string>
+    <string name="setup_name_rides">Rides and weather</string>
+    <string name="setup_name_crash">Crashes</string>
+    <string name="setup_question_connection">From the phone to the dash</string>
+    <string name="setup_question_phone">Where do you carry the phone?</string>
+    <string name="setup_question_music">What plays on the motorcycle?</string>
+    <string name="setup_question_navigation">Do you want the turns on the dash?</string>
+    <string name="setup_question_calls">What may interrupt you while riding?</string>
+    <string name="setup_question_rides">Your rides and the weather</string>
+    <string name="setup_question_crash">Should we tell somebody if you crash?</string>
+    <string name="setup_explanation_connection">OpenSAB reaches the motorcycle over Bluetooth</string>
+    <string name="setup_explanation_rides">With your location, every ride goes into your log and the forecast reaches the dash</string>
+    <string name="setup_explanation_crash">After a hard hit a countdown starts. Unless you stop it, a text message goes to your contact.</string>
+    <string name="setup_mount">On a mount</string>
+    <string name="setup_mount_text">In view, on the handlebar</string>
+    <string name="setup_pocket">In a pocket</string>
+    <string name="setup_pocket_text">Put away; the dash and the voice guide you</string>
+    <string name="setup_voice">How much it speaks to you</string>
+    <string name="setup_voice_none">Nothing</string>
+    <string name="setup_voice_none_text">Everything stays on the dash</string>
+    <string name="setup_voice_standard">Enough</string>
+    <string name="setup_voice_standard_text">Who calls, who writes and the weather</string>
+    <string name="setup_voice_advanced">With help</string>
+    <string name="setup_voice_advanced_text">And also what each button does</string>
+    <string name="setup_voice_kept">You had the voice off, and off it stays</string>
+    <string name="setup_player">Your music app</string>
+    <string name="setup_player_text">The one the handlebar opens</string>
+    <string name="setup_any_player">Whichever is playing</string>
+    <string name="setup_music_starts">Let it start by itself</string>
+    <string name="setup_music_starts_text">As soon as the phone connects to the motorcycle</string>
+    <string name="setup_music_starts_needs_player">For that, choose your app first</string>
+    <string name="setup_turns">Turns on the dash</string>
+    <string name="setup_turns_text">Those of %1$s</string>
+    <string name="setup_messages">When somebody writes</string>
+    <string name="setup_messages_asked">Asks</string>
+    <string name="setup_messages_asked_text">It says who it is and you decide</string>
+    <string name="setup_messages_read">Reads</string>
+    <string name="setup_messages_read_text">The text shows and is read out</string>
+    <string name="setup_messages_ignored_text">It stays in the menu for whenever you want</string>
+    <string name="setup_hidden">Hidden</string>
+    <string name="setup_shown">Shown</string>
+    <string name="setup_calls">When somebody calls</string>
+    <string name="setup_calls_shown_text">You see who it is and answer from the handlebar</string>
+    <string name="setup_calls_ignored_text">It stays in the menu while it rings</string>
+    <string name="setup_crash">Detect crashes</string>
+    <string name="setup_crash_text">You have %1$d seconds to stop the alert</string>
+    <string name="setup_contact">Emergency contact</string>
+    <string name="setup_contact_name">Who to tell</string>
+    <string name="setup_contact_phone">Their phone number</string>
+    <string name="setup_no_contact">Without a phone number nobody is told</string>
+
+    <!-- The setup assistant: what it asks Android for -->
+    <string name="setup_allowed">Allowed</string>
+    <string name="setup_ask_bluetooth">Bluetooth</string>
+    <string name="setup_ask_status">Connection notice</string>
+    <string name="setup_ask_battery">Stay connected</string>
+    <string name="setup_ask_access">Read notifications</string>
+    <string name="setup_ask_music_start">Open the player</string>
+    <string name="setup_ask_answering">Answer from the handlebar</string>
+    <string name="setup_ask_calling">Call by name</string>
+    <string name="setup_ask_dictation">Dictate</string>
+    <string name="setup_ask_rides">Precise location</string>
+    <string name="setup_ask_sos">Send the text message</string>
+    <string name="setup_ask_sos_place">Say where you are</string>
+    <string name="setup_reason_bluetooth">To find the motorcycle and connect</string>
+    <string name="setup_reason_status">The phone tells you the motorcycle is still connected</string>
+    <string name="setup_reason_battery">So Android does not cut the connection</string>
+    <string name="setup_reason_access_all">The song, the calls, the messages and the turns come from there</string>
+    <string name="setup_reason_access_calls">The calls and the messages come from there</string>
+    <string name="setup_reason_music_start">Also with the phone locked</string>
+    <string name="setup_reason_answering">Android asks for it before OpenSAB can pick up for you</string>
+    <string name="setup_reason_calling">Looks in your contacts and dials</string>
+    <string name="setup_reason_dictation">Messages and destinations, without touching the phone</string>
+    <string name="setup_reason_rides">The route is recorded on this phone</string>
+    <string name="setup_reason_sos">Without it nobody is told</string>
+    <string name="setup_reason_sos_place">Puts your location in the text message</string>
+    <string name="setup_allow_bluetooth">Allow Bluetooth</string>
+    <string name="setup_allow_status">Allow notices</string>
+    <string name="setup_allow_battery">Remove limit</string>
+    <string name="setup_allow_access">Allow reading</string>
+    <string name="setup_allow_music_start">Allow opening it</string>
+    <string name="setup_allow_answering">Allow answering</string>
+    <string name="setup_allow_calling">Allow contacts</string>
+    <string name="setup_allow_dictation">Allow microphone</string>
+    <string name="setup_allow_location">Allow location</string>
+    <string name="setup_allow_sos">Allow SMS</string>
+    <string name="setup_cost_bluetooth">Without Bluetooth there is no connection to the motorcycle</string>
+    <string name="setup_cost_status">It connects all the same, with no notice on the phone</string>
+    <string name="setup_cost_battery">Android may cut the connection in your pocket</string>
+    <string name="setup_cost_access">No song, calls, messages or turns get through</string>
+    <string name="setup_only_nameless_calls">Only the phone\'s own calls get through, without a name</string>
+    <string name="setup_cost_music_start">The music may not start with the phone locked</string>
+    <string name="setup_cost_answering">You may have to answer on the phone</string>
+    <string name="setup_cost_calling">You cannot call by name</string>
+    <string name="setup_cost_dictation">You cannot dictate messages or destinations</string>
+    <string name="setup_cost_rides">No ride log and no forecast</string>
+    <string name="setup_cost_rides_rough">There is a forecast, but no ride log</string>
+    <string name="setup_cost_sos">If you crash, nobody is told</string>
+    <string name="setup_cost_sos_place">The text message may not say exactly where you are</string>
+
+    <!-- The setup assistant: under the picture of the dash -->
+    <string name="setup_dash_description">On the dash: %1$s</string>
+    <string name="setup_heard">You hear: “%1$s”</string>
+    <string name="setup_heard_nothing">Nothing is heard</string>
+    <string name="setup_scene_menu">Up and down go through the menu, right opens</string>
+    <string name="setup_scene_connected">Hold right for a few seconds and the dash switches to OpenSAB</string>
+    <string name="setup_scene_unreachable">OpenSAB will show here once you allow Bluetooth</string>
+    <string name="setup_scene_screen_on">While riding, the phone\'s screen stays on</string>
+    <string name="setup_scene_screen_off">While riding, the phone\'s screen turns off by itself</string>
+    <string name="setup_scene_music">Left pauses, right skips the song</string>
+    <string name="setup_scene_music_paused">Left starts it</string>
+    <string name="setup_scene_music_unknown">Without reading notifications there is no telling what plays</string>
+    <string name="setup_scene_turn">The next turn, without looking at the phone</string>
+    <string name="setup_scene_turns_unknown">Without reading notifications no turns get through</string>
+    <string name="setup_scene_undisturbed">Off: the dash carries on as it was</string>
+    <string name="setup_scene_nothing_arrives">Without reading notifications none of this gets through</string>
+    <string name="setup_scene_call">Right answers, left rejects</string>
+    <string name="setup_scene_call_on_phone">Left rejects; you may have to answer on the phone</string>
+    <string name="setup_scene_call_ignored">The call only lights its icon</string>
+    <string name="setup_scene_message_asked">Right reads it, left leaves it</string>
+    <string name="setup_scene_message_read">Right replies, left closes it</string>
+    <string name="setup_scene_message_ignored">The message only lights its icon</string>
+    <string name="setup_scene_weather">The weather where you are</string>
+    <string name="setup_scene_weather_empty">Without your location there is no forecast</string>
+    <string name="setup_scene_countdown">Any button on the handlebar stops it</string>
+    <string name="setup_sample_message">Shall we stop for fuel?</string>
+    <string name="setup_sample_street">High Street</string>
+
+    <!-- The setup assistant: its summary -->
+    <string name="setup_ready">All set to ride</string>
+    <string name="setup_ready_text">Tap a line to change it</string>
+    <plurals name="setup_missing">
+        <item quantity="one">One thing is missing</item>
+        <item quantity="other">%d things are missing</item>
+    </plurals>
+    <string name="setup_missing_text">Without it, part of this does not work</string>
+    <string name="setup_chosen">This is how it stays</string>
+    <string name="setup_all_permissions">See every permission</string>
+    <string name="setup_sum_unchosen">Not chosen</string>
+    <string name="setup_sum_voice_none">No voice</string>
+    <string name="setup_sum_voice_standard">Speaks just enough</string>
+    <string name="setup_sum_voice_advanced">Speaks, with help</string>
+    <string name="setup_sum_music_starts">Starts by itself</string>
+    <string name="setup_sum_music_waits">Does not start by itself</string>
+    <string name="setup_sum_turns_shown">Turns on the dash</string>
+    <string name="setup_sum_turns_hidden">No turns on the dash</string>
+    <string name="setup_sum_messages_asked">Asks before reading</string>
+    <string name="setup_sum_messages_read">Reads the messages</string>
+    <string name="setup_sum_messages_hidden">Messages hidden</string>
+    <string name="setup_sum_calls_shown">Calls shown</string>
+    <string name="setup_sum_calls_hidden">Calls hidden</string>
+    <string name="setup_sum_rides">Ride log and forecast</string>
+    <string name="setup_sum_rides_rough">Forecast, no ride log</string>
+    <string name="setup_sum_rides_none">No location</string>
+    <string name="setup_sum_crash_off">Off</string>
+    <string name="setup_sum_crash_unable">On, but nobody would be told</string>
+    <string name="setup_sum_crash_on">Tells %1$s</string>
 </resources>

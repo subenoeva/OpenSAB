@@ -24,15 +24,12 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object Sessions : AppRoute
 
-    /**
-     * A `data class` because [isIntro] rides in the route: captured from the same read that chose
-     * this route, not observed. Read from DataStore inside the screen instead, the footer would
-     * paint a back arrow for one frame on every first run before swapping it for "Continue".
-     *
-     * @param isIntro true only for the automatic first-run showing, pushed by `AppStartViewModel`.
-     */
     @Serializable
-    data class Permissions(val isIntro: Boolean = false) : AppRoute
+    data object Permissions : AppRoute
+
+    /** The setup assistant. Open once at most, and never with a motorcycle linked. */
+    @Serializable
+    data object Setup : AppRoute
 
     /** The ride log, root of the rides tab. */
     @Serializable

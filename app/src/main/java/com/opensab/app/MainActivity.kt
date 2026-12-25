@@ -99,8 +99,10 @@ class MainActivity : ComponentActivity() {
     /**
      * Whoever let OpenSAB answer calls before it needed to know the state of the phone has already granted
      * the group both belong to, and Android gives the second without asking. It still has to be requested.
+     * Not over the setup assistant, which has a row for both.
      */
     private fun completePhonePermission() {
+        if (crashAlertController.state.value !is CrashAlertState.Idle) return
         fun isGranted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         if (isGranted(Manifest.permission.ANSWER_PHONE_CALLS) && !isGranted(Manifest.permission.READ_PHONE_STATE)) {
             askForPhoneState.launch(Manifest.permission.READ_PHONE_STATE)
@@ -149,11 +151,10 @@ class MainActivity : ComponentActivity() {
         )
 
         enableEdgeToEdge()
-        if (savedInstanceState == null && crashAlertController.state.value is CrashAlertState.Idle) completePhonePermission()
 
-        // The permissions footer reaches the bottom edge itself. enableEdgeToEdge turns the scrim
-        // on, and left on, the system paints a translucent band over three-button navigation and
-        // the footer appears to stop short of the edge.
+        // The tab bar reaches the bottom edge itself. enableEdgeToEdge turns the scrim on, and left on,
+        // the system paints a translucent band over three-button navigation and the bar appears to
+        // stop short of the edge.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
@@ -183,7 +184,7 @@ class MainActivity : ComponentActivity() {
                         // the app from ever drawing under the system bars. Every screen below
                         // takes the insets it needs, and decides which of them it wants to scroll
                         // content under.
-                        OpenSabApp(inbox, onMenuInFront = { menuInFront.value = it })
+                        OpenSabApp(inbox, onMenuInFront = { menuInFront.value = it }, onOutOfSetup = ::completePhonePermission)
                     }
                 }
             }

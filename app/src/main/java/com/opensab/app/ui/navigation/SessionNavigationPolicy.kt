@@ -11,9 +11,10 @@ object SessionNavigationPolicy {
 
     /**
      * [tabs] with the dashboard at the root of the bike tab while there is a link, and the scan
-     * otherwise. What is open over the root stays, and so does the first-run intro.
+     * otherwise. What is open over the root stays, except the setup assistant: a link puts it aside.
      */
-    fun settle(tabs: TabsState, connected: Boolean): TabsState {
+    fun settle(kept: TabsState, connected: Boolean): TabsState {
+        val tabs = if (connected) kept.withoutSetup() else kept
         val root = if (connected) AppRoute.Dashboard else AppRoute.Scan
         return when (tabs.stack(TopLevelTab.MOTO).first()) {
             root -> tabs
@@ -22,6 +23,17 @@ object SessionNavigationPolicy {
         }
     }
 
+    /** The assistant over the active tab, and nowhere else. */
+    fun openSetup(tabs: TabsState): TabsState =
+        tabs.withoutSetup().let { it.copy(stacks = it.stacks + (it.active to it.current + AppRoute.Setup)) }
+
+    /** With what was open over it gone too. It is never a root, so no stack is left empty. */
+    private fun TabsState.withoutSetup(): TabsState =
+        if (!isSetupOpen(this)) this else copy(stacks = stacks.mapValues { (_, stack) -> stack.takeWhile { it != AppRoute.Setup } })
+
+    /** Also with something open over it. */
+    fun isSetupOpen(tabs: TabsState): Boolean = tabs.stacks.values.any { AppRoute.Setup in it }
+
     /** Whether the menu of the motorcycle is the screen in front. */
     fun isMenuInFront(tabs: TabsState): Boolean = tabs.current.last() == AppRoute.Dashboard
 
@@ -29,17 +41,13 @@ object SessionNavigationPolicy {
     fun due(tabs: TabsState, sosShown: Boolean): OutsideRequest? = tabs.waiting.takeUnless { sosShown }
 
     /**
-     * Whether a notice nobody asked for may come up, which is never over the menu. What a notification asked for goes first, while it
+     * Whether a notice nobody asked for may come up, which is never over the menu nor over the setup assistant. What a notification asked for goes first, while it
      * waits and while it is in front.
      */
     fun hasRoomForNotice(tabs: TabsState, sosShown: Boolean): Boolean {
         val front = tabs.current.last()
-        return !sosShown && !isMenuInFront(tabs) && tabs.waiting == null && front !is AppRoute.RideDetail && front != AppRoute.Maintenance
+        return !sosShown && !isMenuInFront(tabs) && front != AppRoute.Setup && tabs.waiting == null && front !is AppRoute.RideDetail && front != AppRoute.Maintenance
     }
-
-    /** Whether the first-run question may come up: where a notice may, and only where there is no motorcycle yet. */
-    fun hasRoomForQuestion(tabs: TabsState, sosShown: Boolean): Boolean =
-        hasRoomForNotice(tabs, sosShown) && tabs.current.last() == AppRoute.Scan
 
     /** The ride of the card on the bike tab, only from there: the rest of a double tap finds it open already. */
     fun openLastRide(tabs: TabsState, rideId: String): TabsState = when (tabs.current.last()) {

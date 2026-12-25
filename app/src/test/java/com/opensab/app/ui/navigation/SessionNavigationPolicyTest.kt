@@ -6,8 +6,11 @@ import com.opensab.app.ui.navigation.AppRoute.RideDetail
 import com.opensab.app.ui.navigation.AppRoute.RideSettings
 import com.opensab.app.ui.navigation.AppRoute.Rides
 import com.opensab.app.ui.navigation.AppRoute.Scan
+import com.opensab.app.ui.navigation.AppRoute.Settings
+import com.opensab.app.ui.navigation.AppRoute.Setup
 import com.opensab.app.ui.navigation.TopLevelTab.MOTO
 import com.opensab.app.ui.navigation.TopLevelTab.RIDES
+import com.opensab.app.ui.navigation.TopLevelTab.SETTINGS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,8 +41,8 @@ class SessionNavigationPolicyTest {
 
     @Test
     fun losingTheLinkKeepsWhatIsOpenOverTheRoot() {
-        assertEquals(listOf(Scan, Permissions()), moto(Dashboard, Permissions()).lost().current)
-        assertEquals(listOf(Dashboard, Permissions()), moto(Scan, Permissions()).linked().current)
+        assertEquals(listOf(Scan, Permissions), moto(Dashboard, Permissions).lost().current)
+        assertEquals(listOf(Dashboard, Permissions), moto(Scan, Permissions).linked().current)
     }
 
     @Test
@@ -53,16 +56,27 @@ class SessionNavigationPolicyTest {
     }
 
     @Test
-    fun theFirstRunIntroIsNotSkippedByALink() {
-        assertEquals(moto(Permissions(isIntro = true)), moto(Permissions(isIntro = true)).linked())
+    fun aLinkPutsTheAssistantAsideWhereverItIs() {
+        assertEquals("on its first showing", moto(Dashboard), TabNavigation.initial(Setup).linked())
+        assertEquals("with its permissions open", moto(Dashboard), moto(Scan, Setup, Permissions).linked())
+        assertEquals("from the settings", listOf(Settings), TabNavigation.initial(Scan).then(TabAction.Select(SETTINGS)).then(TabAction.Push(Setup)).linked().current)
+        assertEquals("and losing the link does not bring it", moto(Scan), moto(Scan, Setup).linked().lost())
+    }
+
+    @Test
+    fun theAssistantIsOpenOnceAndOverWhatIsInFront() {
+        val opened = SessionNavigationPolicy.openSetup(moto(Scan, Setup, active = SETTINGS))
+        assertEquals(listOf(Settings, Setup), opened.current)
+        assertEquals(listOf(Scan), opened.stack(MOTO))
+        assertEquals(opened, SessionNavigationPolicy.openSetup(opened))
     }
 
     /** The process died with the menu up: there is no session, and nothing may look like one. */
     @Test
     fun aRestoredStateIsPutRightByTheLinkThereIsNow() {
-        val restored = TabNavigation.decode(TabNavigation.encode(moto(Dashboard, Permissions())))!!
+        val restored = TabNavigation.decode(TabNavigation.encode(moto(Dashboard, Permissions)))!!
 
-        assertEquals(listOf(Scan, Permissions()), restored.lost().current)
+        assertEquals(listOf(Scan, Permissions), restored.lost().current)
     }
 
     // endregion
@@ -73,7 +87,7 @@ class SessionNavigationPolicyTest {
     fun theMenuIsTheDashboardWithNothingOverItInTheActiveTab() {
         assertTrue(SessionNavigationPolicy.isMenuInFront(moto(Scan).linked()))
         assertFalse("no motorcycle", SessionNavigationPolicy.isMenuInFront(moto(Dashboard).lost()))
-        assertFalse("something over it", SessionNavigationPolicy.isMenuInFront(moto(Dashboard, Permissions())))
+        assertFalse("something over it", SessionNavigationPolicy.isMenuInFront(moto(Dashboard, Permissions)))
         assertFalse("another tab", SessionNavigationPolicy.isMenuInFront(moto(Dashboard, active = RIDES)))
     }
 
@@ -201,22 +215,13 @@ class SessionNavigationPolicyTest {
     @Test
     fun aNoticeNeverComesUpOverAnAlertNorOverTheMenu() {
         assertTrue(moto(Scan).hasRoomForNotice())
+        assertFalse("over the assistant", moto(Scan, Setup).hasRoomForNotice())
+        assertTrue("under its permissions", SessionNavigationPolicy.isSetupOpen(moto(Scan, Setup, Permissions)))
+        assertFalse(SessionNavigationPolicy.isSetupOpen(moto(Scan, Permissions)))
         assertTrue("Where the ride log is turned on", rides(Rides, RideSettings).hasRoomForNotice())
         assertFalse(moto(Scan).hasRoomForNotice(sosShown = true))
         assertFalse(moto(Dashboard).hasRoomForNotice())
-        assertTrue("with something over the menu", moto(Dashboard, Permissions()).hasRoomForNotice())
-    }
-
-    @Test
-    fun theFirstRunQuestionOnlyComesUpOverTheScan() {
-        fun TabsState.hasRoom(sosShown: Boolean = false) = SessionNavigationPolicy.hasRoomForQuestion(this, sosShown)
-        assertTrue(moto(Scan).hasRoom())
-        assertFalse("an alert", moto(Scan).hasRoom(sosShown = true))
-        for (request in listOf(OutsideRequest.Ride("a"), OutsideRequest.Maintenance, OutsideRequest.Update)) {
-            assertFalse("$request", moto(Scan).copy(waiting = request).hasRoom())
-        }
-        assertFalse("with a motorcycle", SessionNavigationPolicy.settle(moto(Scan), connected = true).hasRoom())
-        assertFalse("another tab", rides(Rides).hasRoom())
+        assertTrue("with something over the menu", moto(Dashboard, Permissions).hasRoomForNotice())
     }
 
     // endregion

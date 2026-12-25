@@ -42,11 +42,18 @@ class AppNavigator internal constructor(
     /** Whether the app may bring up a notice of its own. */
     val hasRoomForNotice: Boolean get() = SessionNavigationPolicy.hasRoomForNotice(tabs, sosShown.value)
 
-    val hasRoomForQuestion: Boolean get() = SessionNavigationPolicy.hasRoomForQuestion(tabs, sosShown.value)
-
     fun dispatch(action: TabAction) {
         val next = TabNavigation.reduce(tabs, action)
         if (next == null) exit() else kept.value = next
+    }
+
+    fun openSetup() {
+        kept.value = SessionNavigationPolicy.openSetup(tabs)
+    }
+
+    /** Makes what a link closed stay closed, or it would be back as soon as the link is lost. */
+    internal fun keepSettled() {
+        kept.value = tabs
     }
 
     fun openLastRide(rideId: String) {
@@ -76,7 +83,21 @@ fun rememberAppNavigator(start: AppRoute, connected: State<Boolean>, exit: () ->
     val kept = rememberSaveable(stateSaver = TabsStateSaver) { mutableStateOf(TabNavigation.initial(start)) }
     val sosShown = rememberUpdatedState(LocalSosShown.current)
     val latestExit = rememberUpdatedState(exit)
-    return remember(kept, connected) { AppNavigator(kept, connected, sosShown) { latestExit.value() } }
+    val navigator = remember(kept, connected) { AppNavigator(kept, connected, sosShown) { latestExit.value() } }
+    if (connected.value && navigator.tabs != kept.value) SideEffect { navigator.keepSettled() }
+    return navigator
+}
+
+/** Runs [action] once each time the app is opened, and never with the setup assistant in the way. */
+@Composable
+fun OnceOutOfSetup(navigator: AppNavigator, action: () -> Unit) {
+    var isDone by rememberSaveable { mutableStateOf(false) }
+    val isDue = !isDone && !SessionNavigationPolicy.isSetupOpen(navigator.tabs)
+    LaunchedEffect(isDue) {
+        if (!isDue) return@LaunchedEffect
+        isDone = true
+        action()
+    }
 }
 
 /**

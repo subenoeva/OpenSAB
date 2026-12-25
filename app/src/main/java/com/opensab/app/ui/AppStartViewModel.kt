@@ -3,6 +3,7 @@ package com.opensab.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.ui.navigation.AppRoute
+import com.opensab.app.ui.setup.SetupMoment
 import com.opensab.domain.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,12 +15,13 @@ import javax.inject.Inject
 /**
  * Which screen the app opens on. Not a `BaseViewModel`: no intents, no events, no screen.
  *
- * The flag is read **once per process and never observed**: observing it would mean that pressing
- * "Continue", which writes it, moved the rider off the screen he is standing on.
+ * The flag is read **once per activity and never observed**: the assistant writes it itself. Where it
+ * could not come up, because there was a motorcycle or a call, it waits for the next time.
  */
 @HiltViewModel
 class AppStartViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val setupMoment: SetupMoment
 ) : ViewModel() {
 
     private val _startRoute = MutableStateFlow<AppRoute?>(null)
@@ -34,12 +36,8 @@ class AppStartViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val introSeen = settingsRepository.getSettings().permissionsIntroSeen
-            _startRoute.value = if (introSeen) {
-                AppRoute.Scan
-            } else {
-                AppRoute.Permissions(isIntro = true)
-            }
+            val setupSeen = settingsRepository.getSettings().setupSeen
+            _startRoute.value = if (!setupSeen && setupMoment.isQuiet()) AppRoute.Setup else AppRoute.Scan
         }
     }
 }

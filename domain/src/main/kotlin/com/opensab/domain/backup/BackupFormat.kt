@@ -168,7 +168,7 @@ internal object BackupSettings {
     )
 
     /** Of this phone, and in no backup. */
-    val LOCAL = setOf("permissionsIntroSeen", "restoredBy", "ridingProfileAsked")
+    val LOCAL = setOf("setupSeen", "setupPage", "restoredBy")
 
     /** Sensitive, with a place of their own in [SensitiveSettings]. */
     private val APART = setOf("safety.emergencyContactName", "safety.emergencyContactPhone", "garage.enabled", "garage.actions", "garage.inRootMenu")
@@ -215,8 +215,8 @@ internal object BackupSettings {
                 safety = if (protects(current.safety)) current.safety else safety(settings.safety, sensitive, saysSafety),
                 // With no action to bring, the ones here stay. Its switches come all the same.
                 garage = if (fromBackup(settings, sensitive).isEmpty()) settings.garage.copy(actions = current.garage.actions) else settings.garage,
-                ridingProfileAsked = current.ridingProfileAsked,
-                permissionsIntroSeen = current.permissionsIntroSeen,
+                setupSeen = current.setupSeen,
+                setupPage = current.setupPage,
                 restoredBy = current.restoredBy,
             ),
             overlay.omitted,

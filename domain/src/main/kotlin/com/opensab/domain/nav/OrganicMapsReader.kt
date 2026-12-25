@@ -9,6 +9,7 @@ object OrganicMapsReader : NavigationReader {
         "app.organicmaps", "app.organicmaps.web",
         "app.comaps", "app.comaps.google", "app.comaps.fdroid", "app.comaps.huawei"
     )
+    override val appNames: List<String> = listOf("Organic Maps", "CoMaps")
 
     private val byDrawable: Map<String, ManeuverType> = mapOf(
         "ic_turn_straight" to STRAIGHT,

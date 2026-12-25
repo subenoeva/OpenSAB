@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -85,6 +86,8 @@ fun SettingsScreen(
     onExitSubScreen: (() -> Unit)? = null,
     onOpenUpdates: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
+    /** Null while there is a motorcycle, which the setup assistant never covers. */
+    onOpenSetup: (() -> Unit)? = null,
     clusterLabLauncher: ClusterLabLauncher = NoOpClusterLabLauncher,
     gpxRoute: @Composable () -> Unit = {},
     sosContact: StateFlow<SosContact?> = remember { MutableStateFlow(state.settings.safety.contact()) },
@@ -173,6 +176,7 @@ fun SettingsScreen(
                     onOpenSubScreen = { activeSubScreen = it },
                     onOpenUpdates = onOpenUpdates,
                     onOpenBackup = onOpenBackup,
+                    onOpenSetup = onOpenSetup,
                     onOpenCredits = { showCreditsSheet = true },
                     modifier = listModifier,
                     contentPadding = contentPadding,
@@ -439,6 +443,7 @@ private fun SettingsHubContent(
     onOpenSubScreen: (SettingsSubScreen) -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenSetup: (() -> Unit)?,
     onOpenCredits: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -591,6 +596,20 @@ private fun SettingsHubContent(
                 }
             }
             SettingsHubGroup(title = stringResource(R.string.settings_hub_group_system)) {
+                SettingsHubRow(
+                    icon = Icons.Default.Checklist,
+                    title = stringResource(R.string.setup_settings_title),
+                    subtitle = stringResource(
+                        when {
+                            onOpenSetup == null -> R.string.setup_settings_linked
+                            settings.setupPage != null -> R.string.setup_resume
+                            else -> R.string.setup_settings_desc
+                        }
+                    ),
+                    onClick = { onOpenSetup?.invoke() },
+                    enabled = onOpenSetup != null,
+                )
+                SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.AutoAwesome,
                     title = stringResource(R.string.settings_hub_ai_title),

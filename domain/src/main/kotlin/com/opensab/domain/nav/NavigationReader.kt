@@ -5,6 +5,9 @@ package com.opensab.domain.nav
  */
 interface NavigationReader {
     val packageNames: Set<String>
+
+    /** What the rider knows the apps as. */
+    val appNames: List<String>
     val arrowDrawables: Set<String>
 
     /** `null` when the notification is not guidance (an empty title, say). */

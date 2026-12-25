@@ -14,7 +14,7 @@ class FakeSettingsRepository(
      * How many one-shot reads this repository has served.
      *
      * A decision taken once per process is a different thing from a preference that is observed,
-     * and the difference only shows as a count: `AppStartViewModel` has to read the intro flag
+     * and the difference only shows as a count: `AppStartViewModel` has to read the assistant's flag
      * once and never move the rider again, however many times the flow emits afterwards.
      */
     var readCount: Int = 0

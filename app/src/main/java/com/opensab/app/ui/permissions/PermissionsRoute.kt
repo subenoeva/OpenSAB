@@ -17,15 +17,10 @@ import com.opensab.app.ui.common.ObserveAsEvents
 /** The stateful half of the permissions screen. The asking itself is [rememberPermissionRequest]'s. */
 @Composable
 fun PermissionsRoute(
-    isIntro: Boolean,
-    onNavigateToScan: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val viewModel: PermissionsViewModel =
-        hiltViewModel<PermissionsViewModel, PermissionsViewModel.Factory>(
-            creationCallback = { factory -> factory.create(isIntro) }
-        )
+    val viewModel: PermissionsViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val ask = rememberPermissionRequest { viewModel.sendIntent(PermissionsUiIntent.Refresh) }
@@ -40,7 +35,6 @@ fun PermissionsRoute(
     ObserveAsEvents(viewModel.uiEvents) { event ->
         when (event) {
             is PermissionsUiEvent.Ask -> ask(event.id)
-            is PermissionsUiEvent.NavigateToScan -> onNavigateToScan()
             is PermissionsUiEvent.NavigateBack -> onNavigateBack()
         }
     }

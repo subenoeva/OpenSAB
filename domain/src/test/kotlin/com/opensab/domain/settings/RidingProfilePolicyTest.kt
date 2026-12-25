@@ -13,7 +13,7 @@ import org.junit.Test
 class RidingProfilePolicyTest {
 
     private val all = RidingSetting.entries
-    private val fresh = AppSettings(permissionsIntroSeen = true)
+    private val fresh = AppSettings()
 
     private fun AppSettings.with(profile: RidingProfile?) = RidingProfilePolicy.apply(this, profile, shown = this)
     private fun AppSettings.values() = keepScreenOnWhileRiding to voiceVerbosity
@@ -35,7 +35,7 @@ class RidingProfilePolicyTest {
             val after = own.with(profile)
             val rest = after.copy(
                 keepScreenOnWhileRiding = own.keepScreenOnWhileRiding, voiceVerbosity = own.voiceVerbosity,
-                ridingProfile = null, ridingProfileAsked = false,
+                ridingProfile = null,
             )
             assertEquals(own, rest)
         }
@@ -96,15 +96,6 @@ class RidingProfilePolicyTest {
         assertEquals(emptyList<RidingSetting>(), RidingProfilePolicy.changes(mount, null))
     }
 
-    @Test
-    fun theQuestionIsAskedOnceAndAfterTheIntroduction() {
-        assertFalse(RidingProfilePolicy.asks(AppSettings()))
-        assertTrue(RidingProfilePolicy.asks(fresh))
-        assertFalse("answered", RidingProfilePolicy.asks(fresh.with(POCKET)))
-        assertFalse("skipped", RidingProfilePolicy.asks(fresh.with(null)))
-        assertFalse("brought by a backup", RidingProfilePolicy.asks(fresh.copy(ridingProfile = MOUNT)))
-    }
-
     /** An earlier version could open a screen by itself. What it saved about that is read and says nothing. */
     @Test
     fun whatWasSavedAboutOpeningByItselfIsIgnored() {
@@ -112,11 +103,5 @@ class RidingProfilePolicyTest {
             """{"permissionsIntroSeen":true,"ridingProfile":"MOUNT","autoOpenRiding":true,"autoOpenOffered":false,"voiceVerbosityChoice":"STANDARD"}""",
         )
         assertEquals(fresh.copy(ridingProfile = MOUNT, voiceVerbosity = VoiceVerbosity.STANDARD), before)
-        assertFalse("nor is there anything to ask again", RidingProfilePolicy.asks(before))
-    }
-
-    @Test
-    fun skippingTheQuestionChangesNoValue() {
-        assertEquals(fresh.copy(ridingProfileAsked = true), RidingProfilePolicy.skip(fresh))
     }
 }

@@ -255,21 +255,21 @@ class DataStoreSettingsRepositoryTest {
     }
 
     /**
-     * A rider who has never opened the app has not seen the permissions screen, so the flag has to
-     * default to "not seen" or the screen's one automatic showing never happens.
+     * Neither a new rider nor one who comes from an earlier version has seen the setup assistant, so the
+     * flag has to default to "not seen" or its one automatic showing never happens.
      */
     @Test
-    fun `should default the intro flag to not seen`() {
-        assertFalse(AppSettings().permissionsIntroSeen)
+    fun `should default the assistant to not seen`() {
+        assertFalse(AppSettings().setupSeen)
     }
 
     @Test
-    fun `should survive a restart with the intro flag intact`() = runBlocking {
+    fun `should survive a restart with the assistant seen`() = runBlocking {
         val store = FakePreferencesDataStore()
-        DataStoreSettingsRepository(store).updateSettings { it.copy(permissionsIntroSeen = true) }
+        DataStoreSettingsRepository(store).updateSettings { it.copy(setupSeen = true) }
 
         // A second repository over the same store is what a restart looks like from here.
-        assertTrue(DataStoreSettingsRepository(store).getSettings().permissionsIntroSeen)
+        assertTrue(DataStoreSettingsRepository(store).getSettings().setupSeen)
     }
 
     /**
@@ -289,7 +289,7 @@ class DataStoreSettingsRepositoryTest {
 
         val settings = DataStoreSettingsRepository(store).getSettings()
 
-        assertFalse("a document without the key means the intro has not been seen", settings.permissionsIntroSeen)
+        assertFalse("a document without the key means the assistant has not been seen", settings.setupSeen)
         assertFalse("and nothing else in it may be lost on the way", settings.autoConnect)
         assertEquals(7, settings.replySentLingerSeconds)
     }
@@ -336,7 +336,6 @@ class DataStoreSettingsRepositoryTest {
 
         assertEquals(VoiceVerbosity.STANDARD, settings.voiceVerbosity)
         assertFalse(settings.autoConnect)
-        assertTrue(settings.permissionsIntroSeen)
     }
 
     @Test
@@ -344,7 +343,7 @@ class DataStoreSettingsRepositoryTest {
         val repo = DataStoreSettingsRepository(FakePreferencesDataStore())
 
         assertEquals(VoiceVerbosity.ADVANCED, repo.getSettings().voiceVerbosity)
-        repo.updateSettings { it.copy(permissionsIntroSeen = true) }
+        repo.updateSettings { it.copy(setupSeen = true) }
         assertEquals(VoiceVerbosity.ADVANCED, repo.getSettings().voiceVerbosity)
     }
 
@@ -516,13 +515,13 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
-    fun whatWasSavedBeforeProfilesBringsNoneAndIsNotAskedForOne() = runBlocking {
-        val repo = repositoryHolding("""{"autoConnect":false}""")
-        for (when_ in listOf("read", "saved")) {
-            val settings = repo.getSettings()
-            assertEquals(when_, null, settings.ridingProfile)
-            assertFalse("$when_: not a newcomer", RidingProfilePolicy.asks(settings.copy(permissionsIntroSeen = true)))
-            repo.updateSettings { it.copy(autoDisconnect = false) }
+    fun whatEachReleaseSavedMeetsTheAssistantOnceAndKeepsItsValues() = runBlocking {
+        for (release in listOf("v1.0.0", "v1.0.2", "v1.1.0", "v1.1.1")) {
+            val repo = repositoryHolding(settingsOf(release))
+            val before = repo.getSettings()
+            assertFalse(release, before.setupSeen)
+            repo.updateSettings { it.copy(setupSeen = true) }
+            assertEquals(release, before.copy(setupSeen = true), repo.getSettings())
         }
     }
 
@@ -540,7 +539,6 @@ class DataStoreSettingsRepositoryTest {
             val repo = repositoryHolding("""{"themeMode":"DARK","keepScreenOnWhileRiding":false,"ridingProfileAsked":false,"permissionsIntroSeen":true,"manualRidingSettings":$manual}""")
             val settings = repo.getSettings()
             assertEquals(ThemeMode.DARK, settings.themeMode)
-            assertTrue("$manual: still to be asked", RidingProfilePolicy.asks(settings))
             assertTrue(RidingProfilePolicy.apply(settings, RidingProfile.MOUNT, shown = settings).keepScreenOnWhileRiding)
         }
     }

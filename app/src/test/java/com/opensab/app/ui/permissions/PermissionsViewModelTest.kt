@@ -2,12 +2,9 @@ package com.opensab.app.ui.permissions
 
 import app.cash.turbine.test
 import com.opensab.app.ui.MainDispatcherRule
-import com.opensab.domain.settings.FakeSettingsRepository
-import com.opensab.domain.settings.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,16 +18,12 @@ class PermissionsViewModelTest {
     private val entries = PermissionCatalog.entriesFor(sdkInt = 36)
 
     private fun createViewModel(
-        isIntro: Boolean = false,
         entries: List<PermissionEntry> = this.entries,
-        statusReader: PermissionStatusReader = FakePermissionStatusReader(),
-        settingsRepository: SettingsRepository = FakeSettingsRepository()
+        statusReader: PermissionStatusReader = FakePermissionStatusReader()
     ): PermissionsViewModel = mainDispatcherRule.register(
         PermissionsViewModel(
-            isIntro = isIntro,
             entries = entries,
-            statusReader = statusReader,
-            settingsRepository = settingsRepository
+            statusReader = statusReader
         )
     )
 
@@ -145,64 +138,14 @@ class PermissionsViewModelTest {
         assertTrue(viewModel.uiState.value.rows.all { it.status == PermissionStatus.GRANTED })
     }
 
-    /**
-     * The flag belongs to this ViewModel and it is written once, on the press. A second `Continue`
-     * — a double tap, a replayed intent — must not turn into a second write.
-     */
     @Test
-    fun `should write the intro flag once when the rider continues`() = runTest {
-        val repository = FakeSettingsRepository()
-        val viewModel = createViewModel(isIntro = true, settingsRepository = repository)
-
-        viewModel.sendIntent(PermissionsUiIntent.Continue)
-        viewModel.sendIntent(PermissionsUiIntent.Continue)
-
-        assertTrue(repository.getSettings().permissionsIntroSeen)
-        assertEquals(1, repository.updateCount)
-    }
-
-    @Test
-    fun `should go to the scan screen when the rider continues`() = runTest {
-        val viewModel = createViewModel(isIntro = true)
-
-        viewModel.uiEvents.test {
-            viewModel.sendIntent(PermissionsUiIntent.Continue)
-
-            assertEquals(PermissionsUiEvent.NavigateToScan, awaitItem())
-        }
-    }
-
-    /** There is no footer button to emit it from Settings — and the ViewModel does not rely on that. */
-    @Test
-    fun `should not write the intro flag when it was opened from settings`() = runTest {
-        val repository = FakeSettingsRepository()
-        val viewModel = createViewModel(isIntro = false, settingsRepository = repository)
-
-        viewModel.sendIntent(PermissionsUiIntent.Continue)
-
-        assertEquals(0, repository.updateCount)
-        assertFalse(repository.getSettings().permissionsIntroSeen)
-    }
-
-    @Test
-    fun `should ask to go back when it was opened from settings`() = runTest {
-        val viewModel = createViewModel(isIntro = false)
+    fun `should ask to go back`() = runTest {
+        val viewModel = createViewModel()
 
         viewModel.uiEvents.test {
             viewModel.sendIntent(PermissionsUiIntent.NavigateBack)
 
             assertEquals(PermissionsUiEvent.NavigateBack, awaitItem())
         }
-    }
-
-    /**
-     * The footer cannot flicker from "back arrow" to "Continue" on a first run, so `isIntro` has to
-     * be right in the **first** state emitted, which is why it rides in the route and arrives by
-     * assisted injection.
-     */
-    @Test
-    fun `should start on the footer the route asked for`() = runTest {
-        assertTrue(createViewModel(isIntro = true).uiState.value.isIntro)
-        assertFalse(createViewModel(isIntro = false).uiState.value.isIntro)
     }
 }

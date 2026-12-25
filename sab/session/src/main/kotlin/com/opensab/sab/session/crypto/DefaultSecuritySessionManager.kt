@@ -102,7 +102,7 @@ class DefaultSecuritySessionManager(
         exchangePayload[0] = CMD_SECURE_EXCHANGE
         System.arraycopy(modulus, 0, exchangePayload, 1, modulus.size)
 
-        transport.writeCharacteristic(
+        val _ = transport.writeCharacteristic(
             serviceUuid = SabGattUuids.SERVICE_SECURITY,
             characteristicUuid = SabGattUuids.CHAR_SECURITY_CONTROL_POINT,
             payload = exchangePayload,
@@ -181,7 +181,7 @@ class DefaultSecuritySessionManager(
             .put(encryptedCmd)
             .array()
 
-        transport.writeCharacteristic(
+        val _ = transport.writeCharacteristic(
             serviceUuid = SabGattUuids.SERVICE_SECURITY,
             characteristicUuid = SabGattUuids.CHAR_SECURITY_CONTROL_POINT,
             payload = writePayload,

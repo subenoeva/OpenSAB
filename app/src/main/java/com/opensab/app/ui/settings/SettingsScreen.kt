@@ -72,6 +72,8 @@ import com.opensab.domain.settings.resolveQuickReplies
 import com.opensab.domain.settings.resolveTemperatureUnit
 import com.opensab.domain.update.AppUpdateState
 import com.opensab.sab.session.vehicle.KnownVehicle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +87,7 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit = {},
     clusterLabLauncher: ClusterLabLauncher = NoOpClusterLabLauncher,
     gpxRoute: @Composable () -> Unit = {},
+    sosContact: StateFlow<SosContact?> = remember { MutableStateFlow(state.settings.safety.contact()) },
 ) {
     val settings = state.settings
     var activeSubScreen by rememberSaveable { mutableStateOf(initialSubScreen) }
@@ -266,7 +269,7 @@ fun SettingsScreen(
 
                         SettingsSubScreen.SAFETY -> {
                             item {
-                                SafetySection(state = state, onIntent = onIntent)
+                                SafetySection(state = state, onIntent = onIntent, contact = sosContact)
                             }
                         }
 

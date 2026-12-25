@@ -102,6 +102,8 @@ data class SettingsUiState(
 }
 
 sealed interface SettingsUiIntent {
+    data class EditSosContactName(val name: String) : SettingsUiIntent
+    data class EditSosContactPhone(val phone: String) : SettingsUiIntent
     data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : SettingsUiIntent
     /** [shown] is the settings whose changes were on screen as the rider accepted. */
     data class ApplyRidingProfile(val profile: RidingProfile?, val shown: AppSettings) : SettingsUiIntent

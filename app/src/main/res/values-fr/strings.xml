@@ -1223,6 +1223,8 @@
     <string name="settings_safety_contact_section">Contact d\'urgence et seuil</string>
     <string name="settings_safety_contact_name_label">Nom du contact</string>
     <string name="settings_safety_contact_phone_label">Téléphone du contact d\'urgence (SMS)</string>
+    <string name="settings_safety_contact_name_late">Pas encore enregistré</string>
+    <string name="settings_safety_contact_phone_late">Pas encore enregistré : un SOS n\'utiliserait pas ce numéro</string>
     <string name="settings_safety_sensitivity_title">Sensibilité aux chocs</string>
     <string name="settings_safety_sensitivity_low">Faible (6G)</string>
     <string name="settings_safety_sensitivity_normal">Normale (4,5G)</string>

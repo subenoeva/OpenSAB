@@ -3,6 +3,7 @@ package com.opensab.app.di
 import android.content.Context
 import com.opensab.app.ui.backup.BackupFiles
 import com.opensab.app.ui.backup.ContentBackupFiles
+import com.opensab.app.ui.settings.SosContactEditor
 import com.opensab.domain.backup.LocalBackup
 import com.opensab.domain.garage.GarageSecretStore
 import com.opensab.domain.ride.store.RideImporter
@@ -33,5 +34,14 @@ object BackupModule {
         secrets: GarageSecretStore,
         library: RideLibrary,
         importer: RideImporter,
-    ): LocalBackup = LocalBackup(settings, secrets, library, importer, File(context.filesDir, "restore.json"), System::currentTimeMillis)
+        sosContactEditor: SosContactEditor,
+    ): LocalBackup = LocalBackup(
+        settings = settings,
+        secrets = secrets,
+        library = library,
+        importer = importer,
+        journal = File(context.filesDir, "restore.json"),
+        clock = System::currentTimeMillis,
+        onContactRestored = sosContactEditor::discard,
+    )
 }

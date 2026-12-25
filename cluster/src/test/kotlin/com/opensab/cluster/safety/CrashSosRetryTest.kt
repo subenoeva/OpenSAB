@@ -32,6 +32,7 @@ class CrashSosRetryTest {
         var attempts = 0
         var commitFirst = true
         val texts = mutableListOf<String>()
+        val numbers = mutableListOf<String>()
         override suspend fun send(recipientNumber: String, text: String) = error("Expected the guarded send")
         override suspend fun send(
             recipientNumber: String,
@@ -41,6 +42,7 @@ class CrashSosRetryTest {
         ): SmsSendResult {
             if (commitFirst && !tryCommit()) return FAILED
             texts += text
+            numbers += recipientNumber
             return results[minOf(attempts++, results.lastIndex)]
         }
     }
@@ -49,12 +51,13 @@ class CrashSosRetryTest {
         val cues = MockCuePlayer()
         var awake = 0
         var position: Pair<Double, Double>? = null
+        var phone = "+34600111222"
         val controller = CrashAlertController(
             alertScope = test.backgroundScope,
             smsSender = sender,
             cuePlayer = cues,
             clockMillis = { test.testScheduler.currentTime },
-            currentSettings = { CrashAlertSettings(true, "Ana", "+34600111222", 15) },
+            currentSettings = { CrashAlertSettings(true, "Ana", phone, 15) },
             lastKnownPosition = { position },
             holdAwake = {
                 awake++
@@ -88,6 +91,16 @@ class CrashSosRetryTest {
         advanceTimeBy(3_600_000)
         assertEquals("Sent once is sent", 3, sender.attempts)
         assertEquals(0, rig.awake)
+    }
+
+    @Test
+    fun aNumberChangedDuringAnAlertIsForTheNextOne() = runTest {
+        val sender = ScriptedSender(FAILED, FAILED, SENT)
+        val rig = Rig(this, sender)
+        rig.controller.startCountdown()
+        rig.phone = "+34600333444"
+        advanceTimeBy(3_600_000)
+        assertEquals(List(3) { "+34600111222" }, sender.numbers)
     }
 
     @Test

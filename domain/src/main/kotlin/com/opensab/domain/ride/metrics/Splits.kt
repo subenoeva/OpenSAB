@@ -38,7 +38,7 @@ object Splits {
         }
 
         for (segment in segments) {
-            segment.zipWithNext { a, b ->
+            val _ = segment.zipWithNext { a, b ->
                 val legMeters = Distance.legMeters(a, b)
                 val legMillis = (b.timeMillis - a.timeMillis).toDouble()
                 if (legMeters <= 0.0) {

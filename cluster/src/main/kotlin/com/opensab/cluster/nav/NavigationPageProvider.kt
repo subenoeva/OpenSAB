@@ -60,6 +60,9 @@ class NavigationPageProvider(
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
 
+    /** It shows the turn itself. */
+    override val hidesNavigationStrip: Boolean get() = true
+
     override fun render(requestId: Int): ProjectionFrame {
         val instruction =
             navInstruction.value ?: return LiveScreenPresets.navigationStandby(

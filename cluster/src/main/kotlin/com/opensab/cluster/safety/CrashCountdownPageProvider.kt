@@ -40,6 +40,9 @@ class CrashCountdownPageProvider(
 
     override val isOver: Boolean get() = controller.alert.value.state is CrashAlertState.Idle
 
+    /** Nothing may compete with the alert. */
+    override val hidesNavigationStrip: Boolean get() = true
+
     override fun render(requestId: Int): ProjectionFrame.LiveScreen = frameOf(requestId, controller.alert.value.state)
 
     internal fun frameOf(requestId: Int, current: CrashAlertState): ProjectionFrame.LiveScreen {

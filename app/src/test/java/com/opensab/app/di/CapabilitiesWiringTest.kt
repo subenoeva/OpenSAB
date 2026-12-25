@@ -136,6 +136,7 @@ class CapabilitiesWiringTest {
             pageVoice = PageVoice({ "" }, MockSpeechSynthesizer(), sessionScope = backgroundScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
             cuePlayer = NoCuePlayer,
             pageFactory = createTestPageFactory(callManager, telecomAdapter),
+            navManager = OrchestratorModule.provideNavManager(NavigationNotificationBus(), OwnRouteGuidance.None),
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(
                 com.opensab.cluster.safety.CrashAlertController(
                     alertScope = backgroundScope,
@@ -197,6 +198,7 @@ class CapabilitiesWiringTest {
             pageVoice = PageVoice({ "" }, MockSpeechSynthesizer(), sessionScope = backgroundScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
             cuePlayer = NoCuePlayer,
             pageFactory = createTestPageFactory(callManager, telecomAdapter),
+            navManager = OrchestratorModule.provideNavManager(NavigationNotificationBus(), OwnRouteGuidance.None),
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(
                 com.opensab.cluster.safety.CrashAlertController(
                     alertScope = backgroundScope,

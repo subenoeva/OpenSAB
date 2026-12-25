@@ -289,6 +289,7 @@ object OrchestratorModule {
         pageVoice: PageVoice,
         cuePlayer: CuePlayer,
         pageFactory: PageProviderFactory,
+        navManager: NavigationManager,
         crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
     ): BaseStateManager = BaseStateManager(
@@ -305,7 +306,8 @@ object OrchestratorModule {
         ),
         pageVoice = pageVoice,
         cuePlayer = cuePlayer,
-        holdDownShortcut = pageFactory.holdDownShortcut
+        holdDownShortcut = pageFactory.holdDownShortcut,
+        navInstruction = navManager.currentInstruction
     )
 
     /**

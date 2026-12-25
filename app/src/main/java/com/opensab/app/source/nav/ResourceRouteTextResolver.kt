@@ -1,20 +1,18 @@
 package com.opensab.app.source.nav
 
-import android.content.Context
 import androidx.annotation.StringRes
 import com.opensab.app.R
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.domain.nav.route.RouteTextResolver
 import com.opensab.domain.nav.route.RouteWord
 import java.util.Locale
 
 /** The words of the GPX guidance, in the language the rest of the cluster is painted in. */
-class ResourceRouteTextResolver(context: Context) : RouteTextResolver {
+class ResourceRouteTextResolver(private val context: ClusterContext) : RouteTextResolver {
 
-    private val appContext = context.applicationContext
+    override val locale: Locale get() = context.current().resources.configuration.locales[0]
 
-    override val locale: Locale get() = appContext.resources.configuration.locales[0]
-
-    override fun resolve(word: RouteWord): String = appContext.getString(word.string())
+    override fun resolve(word: RouteWord): String = context.current().getString(word.string())
 }
 
 /** No `else` branch: a word without a string must not compile. */

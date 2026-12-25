@@ -15,6 +15,7 @@ import com.opensab.domain.settings.HoldDownAction
 internal fun DisplaySection(
     settings: AppSettings,
     onIntent: (SettingsUiIntent) -> Unit,
+    onPickClusterLanguage: () -> Unit,
     onPickTheme: () -> Unit
 ) {
     SettingsCategory(
@@ -51,6 +52,12 @@ internal fun DisplaySection(
             ),
             subtitle = stringResource(R.string.settings_root_menu_desc),
             onClick = { onIntent(SettingsUiIntent.OpenRootMenu) }
+        )
+        SettingsValueSelectorItem(
+            title = stringResource(R.string.settings_cluster_language_title),
+            value = clusterLanguageLabel(settings.clusterLanguageTag),
+            subtitle = stringResource(R.string.settings_cluster_language_desc),
+            onClick = onPickClusterLanguage
         )
         val garageHasNothingToOpen =
             settings.holdDownAction == HoldDownAction.GARAGE && settings.garage.actions.isEmpty()

@@ -222,6 +222,9 @@
     <string name="root_menu_settings_drag">Sposta %1$s</string>
     <string name="root_menu_settings_move_up">Sposta su</string>
     <string name="root_menu_settings_move_down">Sposta giù</string>
+    <string name="settings_cluster_language_title">Lingua del cruscotto</string>
+    <string name="settings_cluster_language_desc">Per lo schermo e la voce. Per parlarla, il telefono deve avere una voce in quella lingua</string>
+    <string name="settings_cluster_language_app">Come l\'app</string>
     <string name="settings_theme_title">Tema dell\'app</string>
     <string name="settings_theme_desc">Aspetto dell\'interfaccia</string>
 

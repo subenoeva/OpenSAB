@@ -6,6 +6,7 @@ import com.opensab.app.source.speech.AndroidBluetoothVoiceRouter
 import com.opensab.app.source.speech.AndroidSpeechRecognizer
 import com.opensab.app.source.speech.AndroidSpeechSynthesizer
 import com.opensab.app.source.speech.ResourceSpeechTextResolver
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.cluster.PageVoice
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
@@ -13,9 +14,11 @@ import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.ClusterLanguage
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.speech.BluetoothVoiceRouter
+import com.opensab.domain.speech.ClusterLanguageSpeechSynthesizer
 import com.opensab.domain.speech.MicrophoneGatedSpeechRecognizer
 import com.opensab.domain.speech.SpeechRecognizer
 import com.opensab.domain.speech.SpeechSynthesizer
@@ -53,7 +56,7 @@ object SpeechModule {
     @Provides
     @Singleton
     fun provideSpeechTextResolver(
-        @ApplicationContext context: Context,
+        context: ClusterContext,
         capabilitiesHolder: VehicleCapabilitiesHolder
     ): SpeechTextResolver = ResourceSpeechTextResolver(context, capabilitiesHolder.state)
 
@@ -61,16 +64,21 @@ object SpeechModule {
      * The voice of the session. A singleton because the `TextToSpeech` engine behind it is bound
      * once and kept: re-initializing costs seconds and the rider is already moving.
      *
-     * It gives way to a crash alert, which speaks with an engine of its own.
+     * It speaks the language the cluster is written in, and gives way to a crash alert, which has an
+     * engine of its own and always speaks the language of the app: a language chosen for the cluster
+     * may have no voice on this phone, and that must not leave the alert mute.
      */
     @Provides
     @Singleton
     fun provideSpeechSynthesizer(
         @ApplicationContext context: Context,
-        crashAlert: CrashAlertController
-    ): SpeechSynthesizer = YieldingSpeechSynthesizer(AndroidSpeechSynthesizer(context)) {
-        crashAlert.state.value.let { it is CrashAlertState.Countdown || it.isOutcome }
-    }
+        crashAlert: CrashAlertController,
+        @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>
+    ): SpeechSynthesizer = ClusterLanguageSpeechSynthesizer(
+        YieldingSpeechSynthesizer(AndroidSpeechSynthesizer(context)) {
+            crashAlert.state.value.let { it is CrashAlertState.Countdown || it.isOutcome }
+        }
+    ) { ClusterLanguage.localeOf(clusterLanguage.value) }
 
     /**
      * The ear of the session. A singleton for symmetry and not for state: it keeps none, and

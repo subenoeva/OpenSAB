@@ -224,6 +224,7 @@ class PersistenceFormatCompatibilityTest {
             "garage.actions",
             "garage.inRootMenu",
             "holdDownAction",
+            "clusterLanguageTag",
             "rides.privateZones",
             "rides.distanceUnit",
             "rides.notifyOnSave",

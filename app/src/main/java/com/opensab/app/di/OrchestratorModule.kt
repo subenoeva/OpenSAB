@@ -291,6 +291,7 @@ object OrchestratorModule {
         pageFactory: PageProviderFactory,
         crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
+        @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
     ): BaseStateManager = BaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -305,7 +306,8 @@ object OrchestratorModule {
         ),
         pageVoice = pageVoice,
         cuePlayer = cuePlayer,
-        holdDownShortcut = pageFactory.holdDownShortcut
+        holdDownShortcut = pageFactory.holdDownShortcut,
+        language = clusterLanguage,
     )
 
     /**

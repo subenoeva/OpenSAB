@@ -1,18 +1,25 @@
 package com.opensab.app.ui.settings
 
-/** One thing OpenSAB uses and has to credit: who made it, what it says, under which licence. */
-data class Credit(val name: String, val notice: String, val licence: String, val url: String)
+/** Somebody who helped, or a thing OpenSAB uses: who made it, what it says, under which licence. */
+data class Credit(val name: String, val notice: String = "", val licence: String = "", val url: String)
 
 /** A heading of the licences sheet and what goes under it. */
 data class CreditGroup(val title: Int, val credits: List<Credit>)
 
 /**
- * Everything OpenSAB credits, in one place: the map data and imagery, the weather, and the open
+ * Everything OpenSAB credits, in one place: the people who helped, the map data and imagery, the weather, and the open
  * source libraries in the APK. A map folds its own line behind an (i); here it is all whole.
  */
 object Credits {
 
+    /** The text of OpenSAB's own licence. */
+    const val LICENCE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
+
     val groups: List<CreditGroup> = listOf(
+        CreditGroup(
+            com.opensab.app.R.string.settings_credits_contributors,
+            listOf(Credit("M-Unimaster – Beta tester and iOS version contributor", url = "https://github.com/M-Unimaster")),
+        ),
         CreditGroup(
             com.opensab.app.R.string.settings_credits_maps,
             listOf(

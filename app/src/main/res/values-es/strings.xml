@@ -1242,6 +1242,8 @@
     <string name="settings_safety_contact_section">Contacto de emergencia y umbral</string>
     <string name="settings_safety_contact_name_label">Nombre del contacto</string>
     <string name="settings_safety_contact_phone_label">Teléfono de emergencia (SMS)</string>
+    <string name="settings_safety_contact_name_late">Sin guardar todavía</string>
+    <string name="settings_safety_contact_phone_late">Sin guardar todavía: un SOS no usaría este número</string>
     <string name="settings_safety_sensitivity_title">Sensibilidad de impacto</string>
     <string name="settings_safety_sensitivity_low">Baja (6G)</string>
     <string name="settings_safety_sensitivity_normal">Normal (4,5G)</string>

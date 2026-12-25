@@ -39,6 +39,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -94,7 +95,12 @@ class LocalBackupTest {
         val journal: File = folder.root.resolve("$name.restore")
         private var next = 0
         val store = FileRideStore(root, scope.backgroundScope) { "$name-${next++}" }
-        val backup = LocalBackup(this.settings, SteppedSecrets(secrets, step), store, SteppedImporter(store, step), journal, { T0 + 86_400_000L }, StandardTestDispatcher(scope.testScheduler))
+        val backup = LocalBackup(this.settings, SteppedSecrets(secrets, step), store, SteppedImporter(store, step), journal, { T0 + 86_400_000L }, StandardTestDispatcher(scope.testScheduler)) {
+            contactsRestored += runBlocking { settingsStore.getSettings().safety }
+        }
+
+        /** What the settings still had each time a contact was about to be replaced. */
+        val contactsRestored = mutableListOf<CrashAlertSettings>()
 
         fun record(segment: String, startSeconds: Long = 0) {
             store.submit(RideCommand.Open(segment, 7, "F8:55", "CB650R", T0 + startSeconds * 1_000, mergeWindowMillis = 0))
@@ -253,6 +259,25 @@ class LocalBackupTest {
         nobody.backup.apply(nobody.backup.read(file()))
         assertFalse(nobody.settings.getSettings().safety.enabled)
     }
+
+    @Test
+    fun aContactOnItsWayInIsToldFromInsideTheWriteThatBringsIt() = runTest {
+        Phone(this, "old", configured).backup.write(file("whole.zip"), includeSensitive = true)
+        Phone(this, "old2", configured).backup.write(file("plain.zip"), includeSensitive = false)
+        val mine = CrashAlertSettings(emergencyContactName = "Ana", emergencyContactPhone = "112")
+
+        for ((name, safety, file, told) in listOf(
+            Case("replaced", mine, "whole.zip", listOf(mine)),
+            Case("without a contact", mine, "plain.zip", emptyList()),
+            Case("kept", mine.copy(enabled = true), "whole.zip", emptyList()),
+        )) {
+            val phone = Phone(this, name, AppSettings(safety = safety))
+            phone.backup.apply(phone.backup.read(file(file)))
+            assertEquals(name, told, phone.contactsRestored)
+        }
+    }
+
+    private data class Case(val name: String, val safety: CrashAlertSettings, val file: String, val told: List<CrashAlertSettings>)
 
     private val protecting = CrashAlertSettings(enabled = true, emergencyContactName = "Ana", emergencyContactPhone = "112", countdownSeconds = 45, sensitivity = CrashSensitivity.HIGH)
 

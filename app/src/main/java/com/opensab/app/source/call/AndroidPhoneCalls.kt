@@ -153,7 +153,7 @@ class AndroidPhoneCalls(private val context: Context) : PhoneCalls {
                         trySend(null)
                     }
                 }
-                if (!lineThread.isShutdown) runCatching { lineThread.execute(guarded) }
+                if (!lineThread.isShutdown) { val _ = runCatching { lineThread.execute(guarded) } }
             }
             val followed = FollowedLines(
                 follow = { sim, onState ->

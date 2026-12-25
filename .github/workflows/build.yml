@@ -34,3 +34,8 @@ jobs:
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
+
+      - name: Check that the oldest supported Android has all it uses
+        run: |
+          versions=$(ls "$ANDROID_HOME"/platforms/android-*/data/api-versions.xml | sort -V | tail -1)
+          python3 .github/scripts/check_min_sdk.py app/build/outputs/apk/debug "$versions"

@@ -371,6 +371,7 @@ private fun OpenSabNavigation(
             RidesScreen(
                 state = state,
                 onIntent = viewModel::sendIntent,
+                query = viewModel.query,
                 modifier = Modifier.fillMaxSize(),
                 precise = precise.need,
                 onPrecise = precise.act,
@@ -567,5 +568,6 @@ private fun SettingsRoute(
         onOpenBackup = { dispatch(TabAction.Push(AppRoute.Backup)) },
         onOpenSetup = onOpenSetup,
         gpxRoute = { GpxRouteRoute() },
+        sosContact = viewModel.sosContact,
     )
 }

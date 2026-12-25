@@ -34,7 +34,7 @@ object Curves {
             run = 0.0
         }
 
-        fixes.zipWithNext { a, b ->
+        val _ = fixes.zipWithNext { a, b ->
             val from = a.bearingDegrees
             val to = b.bearingDegrees
             val seconds = (b.timeMillis - a.timeMillis) / 1_000.0

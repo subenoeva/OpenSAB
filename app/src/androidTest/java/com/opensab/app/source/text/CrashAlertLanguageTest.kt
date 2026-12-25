@@ -11,6 +11,7 @@ import androidx.test.filters.SdkSuppress
 import com.opensab.app.OpenSabApplication
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -32,7 +33,7 @@ class CrashAlertLanguageTest {
 
     @Test
     fun theAlertFollowsTheLanguageOfTheApp() {
-        val resolver = ResourceClusterTextResolver(context)
+        val resolver = ResourceClusterTextResolver(ClusterContext(context, MutableStateFlow(null)))
         val expected = mapOf(
             "es" to "¿Cancelar?",
             "de" to "Abbrechen?",

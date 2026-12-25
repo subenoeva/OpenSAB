@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import com.opensab.app.R
 import com.opensab.app.source.message.AndroidSmsSender
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.ui.permissions.PermissionProbe
 import com.opensab.domain.contacts.ContactDirectory
 import com.opensab.domain.message.DefaultMessageMenuAccess
@@ -72,33 +73,33 @@ object MessageModule {
      *
      * The module sees `Context` and `R`, the engine sees neither, and what crosses is a flow of
      * strings already resolved: the rider's own, or the four the app ships translated when he has
-     * written none.
+     * written none, in the language of the cluster they are offered on.
      */
     @Provides
     @Singleton
     @QuickReplies
     fun provideQuickReplies(
-        @ApplicationContext context: Context,
+        context: ClusterContext,
         settingsRepository: SettingsRepository,
         applicationScope: CoroutineScope
     ): StateFlow<List<String>> {
-        val defaults = context.resources.getStringArray(R.array.default_quick_replies).toList()
+        val defaults = { tag: String? -> context.of(tag).resources.getStringArray(R.array.default_quick_replies).toList() }
         return settingsRepository.settingsFlow
-            .map { resolveQuickReplies(it.quickReplies, defaults) }
-            .stateIn(applicationScope, SharingStarted.Eagerly, defaults)
+            .map { resolveQuickReplies(it.quickReplies, defaults(it.clusterLanguageTag)) }
+            .stateIn(applicationScope, SharingStarted.Eagerly, defaults(null))
     }
 
     @Provides
     @Singleton
     @QuickMessages
     fun provideQuickMessages(
-        @ApplicationContext context: Context,
+        context: ClusterContext,
         settingsRepository: SettingsRepository,
         applicationScope: CoroutineScope
     ): StateFlow<List<String>> {
-        val defaults = context.resources.getStringArray(R.array.default_quick_messages).toList()
+        val defaults = { tag: String? -> context.of(tag).resources.getStringArray(R.array.default_quick_messages).toList() }
         return settingsRepository.settingsFlow
-            .map { resolveQuickMessages(it, defaults) }
+            .map { resolveQuickMessages(it, defaults(it.clusterLanguageTag)) }
             .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
     }
 

@@ -1102,10 +1102,12 @@
     <string name="rides_map_credits_close">Fermer</string>
     <string name="settings_credits_title">Licences et crédits</string>
     <string name="settings_credits_desc">Données cartographiques, images satellite, météo et bibliothèques open source</string>
+    <string name="settings_credits_contributors">Contributeurs</string>
+    <string name="settings_credits_read_licence">Lire la licence</string>
     <string name="settings_credits_maps">Cartes</string>
     <string name="settings_credits_weather">Météo</string>
     <string name="settings_credits_libraries">Bibliothèques open source</string>
-    <string name="settings_credits_app">OpenSAB est un logiciel libre sous licence GNU GPL v3.</string>
+    <string name="settings_credits_app">OpenSAB est un logiciel libre sous licence GNU GPL v3 ou ultérieure. Il est distribué sans aucune garantie.</string>
     <string name="rides_detail_split_speed">Vitesse moy.</string>
     <string name="rides_detail_splits_show">Afficher</string>
     <string name="rides_detail_splits_hide">Masquer</string>

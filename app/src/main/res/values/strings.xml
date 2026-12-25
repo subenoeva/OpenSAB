@@ -1120,10 +1120,12 @@
     <string name="rides_map_credits_close">Close</string>
     <string name="settings_credits_title">Licences and credits</string>
     <string name="settings_credits_desc">Map data, satellite imagery, weather and the open source libraries</string>
+    <string name="settings_credits_contributors">Contributors</string>
+    <string name="settings_credits_read_licence">Read the licence</string>
     <string name="settings_credits_maps">Maps</string>
     <string name="settings_credits_weather">Weather</string>
     <string name="settings_credits_libraries">Open source libraries</string>
-    <string name="settings_credits_app">OpenSAB is free software under the GNU GPL v3.</string>
+    <string name="settings_credits_app">OpenSAB is free software under the GNU GPL v3 or later. It comes without any warranty.</string>
     <string name="rides_detail_split_speed">Avg speed</string>
     <string name="rides_detail_splits_show">Show</string>
     <string name="rides_detail_splits_hide">Hide</string>

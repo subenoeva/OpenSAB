@@ -258,7 +258,7 @@
 
     <string name="settings_category_navigation">Navigazione e GPS (indicazioni stradali)</string>
     <string name="settings_intercept_gps_title">Leggi le notifiche GPS</string>
-    <string name="settings_intercept_gps_desc">Porta sul cruscotto le indicazioni di Google Maps, Organic Maps e CoMaps</string>
+    <string name="settings_intercept_gps_desc">Porta sul cruscotto le indicazioni di Google Maps, Organic Maps, CoMaps e OsmAnd</string>
     <string name="gpx_route_title">Segui un percorso GPX</string>
     <string name="gpx_route_desc">Scegli un file .gpx e il cruscotto mostra la distanza e la direzione del punto successivo, senza altre app. Non indica le svolte, e un\'app di navigazione che sta guidando ha la precedenza.</string>
     <string name="gpx_route_pick">Scegli file</string>

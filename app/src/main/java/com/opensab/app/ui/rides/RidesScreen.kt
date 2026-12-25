@@ -71,8 +71,11 @@ import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.backup.WaitingRidesNotice
 import com.opensab.app.ui.common.AlertDialog
+import com.opensab.app.ui.common.rememberFieldText
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.settings.RideDistanceUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -85,6 +88,7 @@ fun RidesScreen(
     precise: PreciseLocationNeed = PreciseLocationNeed.NONE,
     onPrecise: () -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
+    query: StateFlow<String> = remember { MutableStateFlow(state.query) },
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     // The search lives behind the bar's icon; a query typed in keeps it open.
@@ -164,7 +168,7 @@ fun RidesScreen(
                 return@LazyColumn
             }
             item(key = "header") { TotalsHeader(state, locale) { onIntent(RidesUiIntent.OpenStats) } }
-            item(key = "search") { SearchAndFilters(state, searching || state.query.isNotEmpty(), onIntent) }
+            item(key = "search") { SearchAndFilters(state, query, searching || state.query.isNotEmpty(), onIntent) }
             if (state.months.isEmpty() && state.loaded) {
                 item(key = "nomatch") {
                     Text(
@@ -310,17 +314,21 @@ private fun TotalsHeader(state: RidesUiState, locale: Locale, onOpenStats: () ->
 }
 
 @Composable
-private fun SearchAndFilters(state: RidesUiState, searching: Boolean, onIntent: (RidesUiIntent) -> Unit) {
+private fun SearchAndFilters(state: RidesUiState, query: StateFlow<String>, searching: Boolean, onIntent: (RidesUiIntent) -> Unit) {
+    var typed by rememberFieldText(query) { it }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedVisibility(visible = searching) {
             OutlinedTextField(
-                value = state.query,
-                onValueChange = { onIntent(RidesUiIntent.SetQuery(it)) },
+                value = typed,
+                onValueChange = {
+                    typed = it
+                    onIntent(RidesUiIntent.SetQuery(it))
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = if (state.query.isNotEmpty()) {
+                trailingIcon = if (typed.isNotEmpty()) {
                     {
                         IconButton(onClick = { onIntent(RidesUiIntent.SetQuery("")) }) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.rides_cd_search_close))

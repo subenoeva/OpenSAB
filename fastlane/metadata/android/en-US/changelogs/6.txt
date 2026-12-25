@@ -1,0 +1,6 @@
+- Your bike tab is now the OpenSAB menu: it appears as soon as you connect, with large buttons.
+- Crash alert: speaks through your intercom, survives losing the bike's link, retries a failed SOS text.
+- Calls: answering from the handlebar works on recent Android.
+- If a Google Maps route doesn't reach the bike, it says why.
+- GPX routes (distance and direction, no turns), maintenance reminders, backups and quick messages.
+- French, German, Italian and Portuguese, not reviewed by natives.

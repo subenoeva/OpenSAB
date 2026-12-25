@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     id("com.android.application")
 }
@@ -24,4 +26,12 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// A test often calls something only to see that it does not throw. The option of the Kotlin plugin for this,
+// returnValueCheckerModeForTests, does not reach the test tasks that the Android plugin creates.
+tasks.withType<KotlinCompile>().configureEach {
+    if (name.endsWith("TestKotlin")) {
+        compilerOptions.freeCompilerArgs.add("-Xreturn-value-checker=disable")
+    }
 }

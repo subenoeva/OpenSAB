@@ -132,7 +132,7 @@ class AndroidGattTransport(
         }
 
         link.requestingMtu()
-        requestMtu().getOrElse {
+        val _ = requestMtu().getOrElse {
             // A short MTU is survivable; a dead link is not, and there is nothing left to continue on.
             if (it is BleDisconnectedException) throw it
             Log.w(it, "MTU negotiation failed; continuing with ${link.negotiatedMtu}")

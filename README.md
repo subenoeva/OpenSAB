@@ -47,7 +47,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 | Feature | What it does |
 |---|---|
 | **Music** | Shows the current track, play/pause, skip and handlebar volume for any Android media player (Spotify, Tidal, YouTube Music, podcasts...). Optional auto-start on connect and auto-pause on disconnect |
-| **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. It can also follow a **.gpx** file with no other app, showing the distance and bearing to its next point. *(The bike's cluster itself only displays turn prompts, not a full map)* |
+| **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. It can also follow a **.gpx** file with no other app, showing the distance and bearing to its next point. The next turn stays at the bottom of the dash while you use music, calls or any other menu, on color dashes that accept pop-ups. *(The bike's cluster itself only displays turn prompts, not a full map)* |
 | **Calls** | Caller ID on the dash with answer and decline from the handlebar; call starred contacts or dial by voice |
 | **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies, or text a favorite contact a predefined message (optional) |
 | **Weather** | Current conditions and the next few hours from Open-Meteo |

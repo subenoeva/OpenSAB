@@ -68,6 +68,24 @@ class RecordingScreenProjector : ScreenProjector {
         return Result.success(Unit)
     }
 
+    /** Every write to the bottom strip in order, a null for each time it was cleared. */
+    val strips = mutableListOf<ProjectionFrame.PopUp?>()
+
+    /** When set, every write to the bottom strip is recorded and fails with it. */
+    var failStripWith: Throwable? = null
+
+    override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> = writeStrip(frame)
+
+    override suspend fun clearBottomStrip(): Result<Receipt> = writeStrip(null)
+
+    private fun writeStrip(frame: ProjectionFrame.PopUp?): Result<Receipt> {
+        strips += frame
+        failStripWith?.let { return Result.failure(it) }
+        return Result.success(
+            Receipt(com.opensab.sab.protocol.projection.CommandId.POP_UP, frame?.requestId ?: 0, ReceiptStatus.SUCCESS)
+        )
+    }
+
     val indicatorMasks = mutableListOf<Int>()
 
     override suspend fun updateActiveIndicators(mask: Int): Result<Receipt> {

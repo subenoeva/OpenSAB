@@ -70,6 +70,23 @@ class PolicyScreenProjectorTest {
     }
 
     @Test
+    fun `the bottom strip is adapted to the cluster like any other frame`() = runBlocking {
+        connect(ClusterDisplay.COLOR, seriesCode = "0536", firmware = FirmwareVersion("10", "01"))
+        val strip = ProjectionFrame.PopUp(
+            requestId = 1,
+            bgColorId = ColorId.GREEN_DARK,
+            iconId = IconId.NAVIGATION,
+            iconTintColorId = ColorId.PURE_WHITE,
+            text = "200 m ▶",
+            textColorId = ColorId.PURE_WHITE
+        )
+
+        projector.showBottomStrip(strip)
+
+        assertEquals(strip.copy(iconId = IconId.IC_NONE, iconTintColorId = null, text = "200 m >"), delegate.strips.single())
+    }
+
+    @Test
     fun `degrades nothing before a motorcycle has been adopted`() = runBlocking {
         val frame = TestFrames.music(1, "Music", "Café", "Artist", playing = true)
 

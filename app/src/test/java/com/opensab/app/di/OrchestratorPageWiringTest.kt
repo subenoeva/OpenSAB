@@ -176,6 +176,7 @@ class OrchestratorPageWiringTest {
             pageVoice = PageVoice({ "" }, MockSpeechSynthesizer(), sessionScope = scope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false)),
             cuePlayer = NoCuePlayer,
             pageFactory = pageFactory,
+            navManager = navigation,
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashController, englishReadyText),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garageController, englishReadyText),
         )

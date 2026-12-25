@@ -258,7 +258,7 @@
 
     <string name="settings_category_navigation">Navigation &amp; GPS (Abbiegehinweise)</string>
     <string name="settings_intercept_gps_title">GPS-Benachrichtigungen auslesen</string>
-    <string name="settings_intercept_gps_desc">Übernimmt Abbiegehinweise aus Google Maps, Organic Maps und CoMaps ins Cockpit</string>
+    <string name="settings_intercept_gps_desc">Übernimmt Abbiegehinweise aus Google Maps, Organic Maps, CoMaps und OsmAnd ins Cockpit. Auch aus calimoto, bisher nur mit englischen Benachrichtigungen geprüft</string>
     <string name="gpx_route_title">Einer GPX-Route folgen</string>
     <string name="gpx_route_desc">Wähle eine .gpx-Datei und das Cockpit zeigt Entfernung und Richtung zum nächsten Punkt, ganz ohne andere App. Abbiegehinweise gibt es nicht, und eine Navigations-App, die gerade führt, hat Vorrang.</string>
     <string name="gpx_route_pick">Datei wählen</string>

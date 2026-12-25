@@ -47,7 +47,7 @@ Controlled from your left handlebar switch, with voice and sound cues through yo
 | Feature | What it does |
 |---|---|
 | **Music** | Shows the current track, play/pause, skip and handlebar volume for any Android media player (Spotify, Tidal, YouTube Music, podcasts...). Optional auto-start on connect and auto-pause on disconnect |
-| **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, and **CoMaps** on the dash. Voice destination search launches **Google Maps**. It can also follow a **.gpx** file with no other app, showing the distance and bearing to its next point. *(The bike's cluster itself only displays turn prompts, not a full map)* |
+| **Navigation** | Turn arrows and distances from **Google Maps**, **Organic Maps**, **CoMaps**, and **OsmAnd** on the dash. **calimoto** is experimental: only two of its notifications have been checked, both in English, a right turn and a roundabout. Voice destination search launches **Google Maps**. It can also follow a **.gpx** file with no other app, showing the distance and bearing to its next point. *(The bike's cluster itself only displays turn prompts, not a full map)* |
 | **Calls** | Caller ID on the dash with answer and decline from the handlebar; call starred contacts or dial by voice |
 | **Messages** | WhatsApp, Telegram, Signal and SMS shown on the dash and read aloud in your helmet; reply by voice or with quick replies, or text a favorite contact a predefined message (optional) |
 | **Weather** | Current conditions and the next few hours from Open-Meteo |
@@ -79,7 +79,7 @@ OpenSAB is ridden daily on a **2024 Honda CB650R** (5" colour TFT) with a Google
 
 **Requirements:**
 - **Android 8.0 or newer**, 64-bit (`arm64-v8a`), with Bluetooth. No iOS version.
-- **Google Maps**, **Organic Maps**, or **CoMaps** for turn-by-turn guidance. Starting a route by destination requires **Google Maps**.
+- **Google Maps**, **Organic Maps**, **CoMaps**, or **OsmAnd** for turn-by-turn guidance (**calimoto** only in English, and barely checked). Starting a route by destination requires **Google Maps**.
 
 Tried it on your bike? A quick [compatibility report](../../issues/new/choose) helps a lot, even if it just works. See the [Compatible Bikes](../../wiki/Compatible-Bikes) list in the wiki.
 

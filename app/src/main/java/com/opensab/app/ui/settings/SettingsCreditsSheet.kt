@@ -10,7 +10,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -28,11 +30,19 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.ModalBottomSheet
 
-/** Every licence and credit, grouped: maps, weather, libraries. A tap opens the credit's page. */
+/** The licence of OpenSAB, and every credit, grouped: people, maps, weather, libraries. A tap opens the credit's page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CreditsSheet(onDismiss: () -> Unit) {
     val uri = LocalUriHandler.current
+    val open = { url: String ->
+        // A phone with no browser has nothing to open the page with.
+        try {
+            uri.openUri(url)
+        } catch (noBrowser: IllegalArgumentException) {
+        } catch (noBrowser: android.content.ActivityNotFoundException) {
+        }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -49,6 +59,12 @@ internal fun CreditsSheet(onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_credits_read_licence)) },
+                    leadingContent = { Icon(Icons.Default.Gavel, contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickableCredit { open(Credits.LICENCE_URL) },
+                )
             }
             for (group in Credits.groups) {
                 item(key = group.title) {
@@ -63,22 +79,17 @@ internal fun CreditsSheet(onDismiss: () -> Unit) {
                 items(group.credits, key = { it.name }) { credit ->
                     ListItem(
                         headlineContent = { Text(credit.name) },
-                        supportingContent = {
-                            Column {
-                                Text(credit.notice, style = MaterialTheme.typography.bodySmall)
-                                Text(credit.licence, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        supportingContent = if (credit.notice.isEmpty() && credit.licence.isEmpty()) null else {
+                            {
+                                Column {
+                                    Text(credit.notice, style = MaterialTheme.typography.bodySmall)
+                                    Text(credit.licence, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         },
                         leadingContent = { Icon(iconFor(group.title), contentDescription = null) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickableCredit {
-                            // A phone with no browser has nothing to open the page with.
-                            try {
-                                uri.openUri(credit.url)
-                            } catch (noBrowser: IllegalArgumentException) {
-                            } catch (noBrowser: android.content.ActivityNotFoundException) {
-                            }
-                        },
+                        modifier = Modifier.clickableCredit { open(credit.url) },
                     )
                 }
             }
@@ -88,6 +99,7 @@ internal fun CreditsSheet(onDismiss: () -> Unit) {
 }
 
 private fun iconFor(group: Int) = when (group) {
+    R.string.settings_credits_contributors -> Icons.Default.People
     R.string.settings_credits_maps -> Icons.Default.Map
     R.string.settings_credits_weather -> Icons.Default.Cloud
     else -> Icons.AutoMirrored.Filled.LibraryBooks

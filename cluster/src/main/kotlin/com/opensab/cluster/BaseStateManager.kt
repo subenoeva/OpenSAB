@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
@@ -78,7 +79,9 @@ class BaseStateManager(
     private val cuePlayer: CuePlayer,
     /** What holding ▼ opens when the rider gave that press a job of its own. */
     private val holdDownShortcut: HoldDownShortcut = HoldDownShortcut.None,
-    popUpQueue: PopUpQueue = PopUpQueue()
+    popUpQueue: PopUpQueue = PopUpQueue(),
+    /** The language the pages are written in. Whatever page is on screen is drawn again when it changes. */
+    private val language: StateFlow<*> = MutableStateFlow(null),
 ) {
 
     val stack = NavigationStack<PageProvider>()
@@ -107,6 +110,7 @@ class BaseStateManager(
     private var eventJob: Job? = null
     private var indicatorJob: Job? = null
     private var interruptJob: Job? = null
+    private var languageJob: Job? = null
     private var redrawJob: Job? = null
 
     /**
@@ -289,6 +293,14 @@ class BaseStateManager(
             interruptSource.interrupting.collect { onInterruptChanged(it) }
         }
 
+        // Apart from the redraws of the page, which knows nothing of languages and must miss none of its own.
+        languageJob = scope.launch {
+            redrawOn(language).collect {
+                pageVoice?.pageChanged()
+                invalidate()
+            }
+        }
+
         handoverHintOwed = true
         offerHandoverHint()
 
@@ -323,6 +335,8 @@ class BaseStateManager(
         indicatorJob = null
         interruptJob?.cancel()
         interruptJob = null
+        languageJob?.cancel()
+        languageJob = null
         actionJob?.cancel()
         actionJob = null
         dropHandoverHint()

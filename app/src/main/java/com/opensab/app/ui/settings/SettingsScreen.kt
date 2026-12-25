@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,6 +62,7 @@ import com.opensab.app.debug.ClusterLabLauncher
 import com.opensab.app.debug.NoOpClusterLabLauncher
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.update.hasActionableUpdate
+import com.opensab.domain.settings.ClusterLanguage
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.TemperatureUnit
@@ -95,6 +95,7 @@ fun SettingsScreen(
     var vehicleToEdit by remember { mutableStateOf<KnownVehicle?>(null) }
     var showResetKeysDialog by remember { mutableStateOf(false) }
     var showResetDefaultsDialog by remember { mutableStateOf(false) }
+    var showClusterLanguageDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showTemperatureDialog by remember { mutableStateOf(false) }
     var showMusicAppDialog by remember { mutableStateOf(false) }
@@ -209,6 +210,7 @@ fun SettingsScreen(
                                 DisplaySection(
                                     settings = settings,
                                     onIntent = onIntent,
+                                    onPickClusterLanguage = { showClusterLanguageDialog = true },
                                     onPickTheme = { showThemeDialog = true }
                                 )
                             }
@@ -347,7 +349,7 @@ fun SettingsScreen(
     }
 
     if (showQuickRepliesDialog) {
-        val defaults = stringArrayResource(R.array.default_quick_replies).toList()
+        val defaults = clusterStringArray(R.array.default_quick_replies, settings.clusterLanguageTag)
         QuickRepliesDialog(
             title = stringResource(R.string.settings_quick_replies_title),
             description = stringResource(R.string.settings_quick_replies_desc),
@@ -364,7 +366,7 @@ fun SettingsScreen(
     }
 
     if (showQuickMessagesDialog) {
-        val defaults = stringArrayResource(R.array.default_quick_messages).toList()
+        val defaults = clusterStringArray(R.array.default_quick_messages, settings.clusterLanguageTag)
         QuickRepliesDialog(
             title = stringResource(R.string.settings_quick_messages_edit_title),
             description = stringResource(R.string.settings_quick_messages_edit_desc),
@@ -388,6 +390,20 @@ fun SettingsScreen(
                 tunableBeingEdited = null
             },
             onDismiss = { tunableBeingEdited = null }
+        )
+    }
+
+    if (showClusterLanguageDialog) {
+        SelectionDialog(
+            title = stringResource(R.string.settings_cluster_language_title),
+            options = listOf(null) + ClusterLanguage.TAGS,
+            selected = settings.clusterLanguageTag.takeIf { it in ClusterLanguage.TAGS },
+            optionLabel = { clusterLanguageLabel(it) },
+            onSelect = {
+                onIntent(SettingsUiIntent.UpdateSettings { s -> s.copy(clusterLanguageTag = it) })
+                showClusterLanguageDialog = false
+            },
+            onDismiss = { showClusterLanguageDialog = false }
         )
     }
 

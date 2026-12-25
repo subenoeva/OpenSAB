@@ -23,6 +23,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.flow.emptyFlow
 import com.opensab.app.di.SessionModule
+import com.opensab.app.di.TextModule
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
 import com.opensab.app.ui.dashboard.DashboardViewModel
@@ -108,6 +109,7 @@ import com.opensab.sab.session.vehicle.VehicleRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -391,8 +393,11 @@ class SessionHarness(
 
     val garagePromptController = com.opensab.cluster.garage.GaragePromptController(garageGate)
 
-    /** A change of language reaches it with `refresh()`, which is what the application does. */
-    val readyText = ReadyClusterText(clusterResolver, sessionScope)
+    /** The setting as the engine and the words see it. */
+    val clusterLanguage: StateFlow<String?> = TextModule.provideClusterLanguage(settings, sessionScope)
+
+    /** Another language for the app reaches it with `refresh()`, which is what the application does. */
+    val readyText: ReadyClusterText = TextModule.provideReadyClusterText(clusterResolver, clusterLanguage, sessionScope)
 
     val engine: BaseStateManager = OrchestratorModule.provideBaseStateManager(
         screenProjector = screenProjector,
@@ -405,6 +410,7 @@ class SessionHarness(
         pageFactory = pageFactory,
         crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
+        clusterLanguage = clusterLanguage,
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)

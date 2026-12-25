@@ -148,6 +148,7 @@ class CapabilitiesWiringTest {
                 ),
                 copy = englishReadyText,
             ),
+            clusterLanguage = MutableStateFlow(null),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
                     com.opensab.cluster.garage.garageGate(
@@ -209,6 +210,7 @@ class CapabilitiesWiringTest {
                 ),
                 copy = englishReadyText,
             ),
+            clusterLanguage = MutableStateFlow(null),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
                     com.opensab.cluster.garage.garageGate(

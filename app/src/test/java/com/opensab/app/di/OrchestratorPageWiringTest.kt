@@ -178,6 +178,7 @@ class OrchestratorPageWiringTest {
             pageFactory = pageFactory,
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashController, englishReadyText),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garageController, englishReadyText),
+            clusterLanguage = MutableStateFlow(null),
         )
 
         init {

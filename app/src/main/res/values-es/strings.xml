@@ -224,6 +224,9 @@
     <string name="root_menu_settings_drag">Reordenar %1$s</string>
     <string name="root_menu_settings_move_up">Subir</string>
     <string name="root_menu_settings_move_down">Bajar</string>
+    <string name="settings_cluster_language_title">Idioma del cuadro</string>
+    <string name="settings_cluster_language_desc">Para la pantalla y la voz. Para hablarlo, el móvil necesita una voz en ese idioma</string>
+    <string name="settings_cluster_language_app">Seguir a la app</string>
     <string name="settings_theme_title">Tema de la aplicación</string>
     <string name="settings_theme_desc">Modo de apariencia de la interfaz</string>
 

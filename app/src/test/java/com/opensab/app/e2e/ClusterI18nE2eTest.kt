@@ -79,6 +79,37 @@ class ClusterI18nE2eTest {
     }
 
     /**
+     * The setting, changed in the middle of a ride: the page on the cluster changes language there and
+     * then, the words of the alerts too, and undoing it leaves everything as it was.
+     */
+    @Test
+    fun `should follow the language of the cluster when it is changed on the way`() = testScope.runTest {
+        lateinit var harness: SessionHarness
+        val words = mapOf(null to "Weather", "it" to "Meteo")
+        harness = SessionHarness(
+            backgroundScope,
+            clusterResolver = ClusterTextResolver { token ->
+                val language = harness.clusterLanguage.value
+                when (token) {
+                    ClusterToken.HEADER_WEATHER -> words.getValue(language)
+                    ClusterToken.CRASH_CANCEL -> if (language == "it") "Annullare?" else "Cancel?"
+                    else -> token.name
+                }
+            }
+        )
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        runCurrent()
+
+        for (language in listOf(null, "it", null)) {
+            harness.settings.updateSettings { it.copy(clusterLanguageTag = language) }
+            runCurrent()
+            assertTrue("$language", harness.btu.baseFrames().last().payload.containsUtf8(words.getValue(language)))
+            assertEquals(if (language == "it") "Annullare?" else "Cancel?", harness.readyText.resolve(ClusterToken.CRASH_CANCEL))
+        }
+    }
+
+    /**
      * A recognition failure in the reply page: the frame reaching the simulator carries the
      * localized error line in Spanish («Sin red»).
      */

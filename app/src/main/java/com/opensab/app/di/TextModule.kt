@@ -1,18 +1,31 @@
 package com.opensab.app.di
 
 import android.content.Context
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.source.text.ResourceClusterTextResolver
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.WeatherCaptionResolver
+import com.opensab.domain.settings.SettingsRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** The rider's choice of language for the cluster, as stored: null follows the app. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ClusterLanguageSetting
 
 /**
  * The words the cluster paints.
@@ -27,8 +40,25 @@ object TextModule {
 
     @Provides
     @Singleton
+    @ClusterLanguageSetting
+    fun provideClusterLanguage(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope,
+    ): StateFlow<String?> = settingsRepository.settingsFlow
+        .map { it.clusterLanguageTag }
+        .stateIn(applicationScope, SharingStarted.Eagerly, null)
+
+    @Provides
+    @Singleton
+    fun provideClusterContext(
+        @ApplicationContext context: Context,
+        @ClusterLanguageSetting language: StateFlow<@JvmSuppressWildcards String?>,
+    ): ClusterContext = ClusterContext(context, language)
+
+    @Provides
+    @Singleton
     fun provideResourceClusterTextResolver(
-        @ApplicationContext context: Context
+        context: ClusterContext
     ): ResourceClusterTextResolver = ResourceClusterTextResolver(context)
 
     @Provides
@@ -39,9 +69,12 @@ object TextModule {
     @Provides
     @Singleton
     fun provideReadyClusterText(
-        resolver: ResourceClusterTextResolver,
+        resolver: ClusterTextResolver,
+        @ClusterLanguageSetting language: StateFlow<@JvmSuppressWildcards String?>,
         applicationScope: CoroutineScope,
-    ): ReadyClusterText = ReadyClusterText(resolver, applicationScope)
+    ): ReadyClusterText = ReadyClusterText(resolver, applicationScope).also { words ->
+        applicationScope.launch { language.collect { words.refresh() } }
+    }
 
     @Provides
     fun provideWeatherCaptionResolver(

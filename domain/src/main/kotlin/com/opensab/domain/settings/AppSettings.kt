@@ -16,6 +16,11 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
 
     /**
+     * The language of the cluster and of its voice, one of [ClusterLanguage.TAGS]. Null follows the app.
+     */
+    val clusterLanguageTag: String? = null,
+
+    /**
      * The root carousel as the rider arranged it, stored as names.
      *
      * Empty means untouched: [resolveRootMenu] answers with the factory order, every entry visible.

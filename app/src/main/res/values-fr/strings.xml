@@ -222,6 +222,9 @@
     <string name="root_menu_settings_drag">Déplacer %1$s</string>
     <string name="root_menu_settings_move_up">Monter</string>
     <string name="root_menu_settings_move_down">Descendre</string>
+    <string name="settings_cluster_language_title">Langue du tableau de bord</string>
+    <string name="settings_cluster_language_desc">Pour l\'écran et la voix. Pour la parler, le téléphone a besoin d\'une voix dans cette langue</string>
+    <string name="settings_cluster_language_app">Comme l\'appli</string>
     <string name="settings_theme_title">Thème de l\'appli</string>
     <string name="settings_theme_desc">Apparence de l\'interface</string>
 

@@ -6,6 +6,7 @@ import com.opensab.app.source.nav.AndroidDeviceUnlockSource
 import com.opensab.app.source.nav.AndroidNavigationLauncher
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.app.source.nav.ResourceRouteTextResolver
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.ui.settings.RouteDocumentOpener
 import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.NavigationLauncher
@@ -63,13 +64,14 @@ object NavModule {
     fun provideRouteNavigator(
         @ApplicationContext context: Context,
         positions: RidePositionSource,
-        conditions: DeviceConditions
+        conditions: DeviceConditions,
+        clusterContext: ClusterContext
     ): RouteNavigator = RouteNavigator(
         store = FileRouteStore(File(context.filesDir, "navigation/route.gpx")),
         positions = positions,
         locationGranted = conditions.locationGranted,
         gnssAvailable = conditions.gnssAvailable,
-        writer = RouteInstructionWriter(ResourceRouteTextResolver(context))
+        writer = RouteInstructionWriter(ResourceRouteTextResolver(clusterContext))
     )
 
     @Provides

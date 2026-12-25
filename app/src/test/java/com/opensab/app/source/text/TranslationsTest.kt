@@ -5,6 +5,7 @@ import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.TextBudget
 import com.opensab.domain.weather.WmoCaption
 import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
+import com.opensab.domain.settings.ClusterLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,7 @@ class TranslationsTest {
 
         assertEquals(listOf("de", "en", "es", "fr", "it", "pt"), offered.sorted())
         assertEquals(offered.sorted(), (translations.keys.map { it.removePrefix("values-") } + "en").sorted())
+        assertEquals("the languages of the cluster", offered, ClusterLanguage.TAGS)
         val manifest = File(resDir().parentFile, "AndroidManifest.xml").readText()
         assertTrue("android:localeConfig=\"@xml/locales_config\"" in manifest)
     }

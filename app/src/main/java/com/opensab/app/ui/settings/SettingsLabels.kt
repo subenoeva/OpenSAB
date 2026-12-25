@@ -1,8 +1,14 @@
 package com.opensab.app.ui.settings
 
+import androidx.annotation.ArrayRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
+import com.opensab.app.source.text.speaking
+import com.opensab.domain.settings.ClusterLanguage
 import com.opensab.domain.settings.TemperatureUnit
 import com.opensab.domain.settings.ThemeMode
 import com.opensab.domain.settings.VoiceVerbosity
@@ -32,4 +38,19 @@ internal fun VoiceVerbosity.localizedDescription(): String = when (this) {
     VoiceVerbosity.NONE -> stringResource(R.string.settings_voice_verbosity_none_desc)
     VoiceVerbosity.STANDARD -> stringResource(R.string.settings_voice_verbosity_standard_desc)
     VoiceVerbosity.ADVANCED -> stringResource(R.string.settings_voice_verbosity_advanced_desc)
+}
+
+/** Each language by its own name, and anything that is not one of them as what it does: follow the app. */
+@Composable
+internal fun clusterLanguageLabel(tag: String?): String =
+    if (tag in ClusterLanguage.TAGS) ClusterLanguage.nameOf(tag.orEmpty())
+    else stringResource(R.string.settings_cluster_language_app)
+
+/** The strings of [id] as the cluster offers them, which may not be the language of this screen. */
+@Composable
+internal fun clusterStringArray(@ArrayRes id: Int, tag: String?): List<String> {
+    val here = stringArrayResource(id).toList()
+    val locale = ClusterLanguage.localeOf(tag) ?: return here
+    val context = LocalContext.current
+    return remember(context, locale, id) { context.speaking(locale).resources.getStringArray(id).toList() }
 }

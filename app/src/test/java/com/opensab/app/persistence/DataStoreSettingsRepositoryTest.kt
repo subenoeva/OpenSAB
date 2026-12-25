@@ -103,6 +103,21 @@ class DataStoreSettingsRepositoryTest {
         assertEquals(TemperatureUnit.FAHRENHEIT, repository.getSettings().temperatureUnit)
     }
 
+    /** Unset is "the same as the app" and has to survive a write of something else, and be there to go back to. */
+    @Test
+    fun theLanguageOfTheClusterIsKeptAndCanGoBackToFollowingTheApp() = runBlocking {
+        val store = FakePreferencesDataStore()
+        val repository: SettingsRepository = DataStoreSettingsRepository(store)
+        repository.updateSettings { it.copy(verboseLogging = true) }
+        assertEquals(null, repository.getSettings().clusterLanguageTag)
+
+        repository.updateSettings { it.copy(clusterLanguageTag = "it") }
+        assertEquals("it", DataStoreSettingsRepository(store).getSettings().clusterLanguageTag)
+
+        repository.updateSettings { it.copy(clusterLanguageTag = null) }
+        assertEquals(null, DataStoreSettingsRepository(store).getSettings().clusterLanguageTag)
+    }
+
     @Test
     fun theOldVerboseLoggingKeyIsDroppedSoTheBuildDefaultApplies() = runBlocking {
         val store = FakePreferencesDataStore()

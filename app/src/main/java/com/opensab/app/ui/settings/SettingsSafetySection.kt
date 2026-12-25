@@ -25,16 +25,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensab.app.R
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.PermissionNotice
+import com.opensab.app.ui.common.rememberFieldText
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.rememberPermissionRequest
 import com.opensab.app.ui.permissions.resolveSystemScreen
@@ -45,15 +45,18 @@ import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.domain.safety.SosLocationGap
 import com.opensab.domain.safety.SosProblem
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun SafetySection(
     state: SettingsUiState,
     onIntent: (SettingsUiIntent) -> Unit,
+    contact: StateFlow<SosContact?>,
 ) {
     val safety = state.settings.safety
-    var contactName by remember(safety.emergencyContactName) { mutableStateOf(safety.emergencyContactName) }
-    var contactPhone by remember(safety.emergencyContactPhone) { mutableStateOf(safety.emergencyContactPhone) }
+    var contactName by rememberFieldText(contact) { it?.name.orEmpty() }
+    var contactPhone by rememberFieldText(contact) { it?.phone.orEmpty() }
+    val written = contact.collectAsStateWithLifecycle().value
 
     val ask = rememberPermissionRequest { onIntent(SettingsUiIntent.RefreshPermissions) }
 
@@ -110,11 +113,13 @@ internal fun SafetySection(
                 value = contactName,
                 onValueChange = {
                     contactName = it
-                    onIntent(
-                        SettingsUiIntent.UpdateSettings { s ->
-                            s.copy(safety = s.safety.copy(emergencyContactName = it))
-                        }
-                    )
+                    onIntent(SettingsUiIntent.EditSosContactName(it))
+                },
+                enabled = written != null,
+                supportingText = if (written?.isNameLate == true) {
+                    { Text(stringResource(R.string.settings_safety_contact_name_late)) }
+                } else {
+                    null
                 },
                 label = { Text(stringResource(R.string.settings_safety_contact_name_label)) },
                 singleLine = true,
@@ -124,11 +129,14 @@ internal fun SafetySection(
                 value = contactPhone,
                 onValueChange = {
                     contactPhone = it
-                    onIntent(
-                        SettingsUiIntent.UpdateSettings { s ->
-                            s.copy(safety = s.safety.copy(emergencyContactPhone = it))
-                        }
-                    )
+                    onIntent(SettingsUiIntent.EditSosContactPhone(it))
+                },
+                enabled = written != null,
+                isError = written?.isPhoneLate == true,
+                supportingText = if (written?.isPhoneLate == true) {
+                    { Text(stringResource(R.string.settings_safety_contact_phone_late)) }
+                } else {
+                    null
                 },
                 label = { Text(stringResource(R.string.settings_safety_contact_phone_label)) },
                 singleLine = true,

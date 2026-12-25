@@ -90,7 +90,7 @@ class DefaultAssignmentManager(
                 val requestId = record.requestId?.toInt()
                 Log.d("Writing assignment record #$index (${record.javaClass.simpleName}) [${payload.size} bytes]")
 
-                transport.writeCharacteristic(
+                val _ = transport.writeCharacteristic(
                     serviceUuid = SabGattUuids.SERVICE_ASSIGNMENT,
                     characteristicUuid = SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
                     payload = payload,
@@ -131,7 +131,7 @@ class DefaultAssignmentManager(
 
             // END_ASSIGNMENT is a control write of its own, sent after the batch and never
             // correlated: the BTU answers it with an event, not with an AssignmentResult.
-            transport.writeCharacteristic(
+            val _ = transport.writeCharacteristic(
                 serviceUuid = SabGattUuids.SERVICE_ASSIGNMENT,
                 characteristicUuid = SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
                 payload = AssignmentRecord.EndAssignment.encode(),

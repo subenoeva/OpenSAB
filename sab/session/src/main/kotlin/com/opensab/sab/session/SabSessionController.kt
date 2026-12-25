@@ -200,7 +200,7 @@ class SabSessionController(
     }
 
     /** Only until it is connected: from then on its name is what a disconnect is confirmed for. */
-    private fun join(session: SabSession, attempt: SessionAttemptId?) = synchronized(stampLock) {
+    private fun join(session: SabSession, attempt: SessionAttemptId?): Unit = synchronized(stampLock) {
         val shown = _state.value
         if (attempt == null || shown is SabSessionState.Connected) return
         session.attempt = attempt

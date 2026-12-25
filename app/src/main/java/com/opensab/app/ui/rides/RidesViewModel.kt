@@ -13,6 +13,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -29,11 +31,17 @@ class RidesViewModel @Inject constructor(
     private val clock: Clock,
 ) : BaseViewModel<RidesUiState, RidesUiIntent, RidesUiEvent>(RidesUiState(zone = clock.zone)) {
 
-    private val view = MutableStateFlow(Triple(RideFilter(), "", emptySet<String>()))
+    private val view = MutableStateFlow(RideFilter() to emptySet<String>())
+
+    /** What is being searched for, ahead of the list that has it applied. */
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
 
     init {
         viewModelScope.launch {
-            combine(library.rides, settingsRepository.settingsFlow, rideRecorder.live, view, library.waiting) { rides, settings, live, (filter, query, selection), waiting ->
+            val shown = combine(view, _query, ::Pair)
+            combine(library.rides, settingsRepository.settingsFlow, rideRecorder.live, shown, library.waiting) { rides, settings, live, (view, query), waiting ->
+                val (filter, selection) = view
                 val zone = clock.zone
                 val known = rides.map { it.id }.toSet()
                 RidesUiState(
@@ -55,31 +63,38 @@ class RidesViewModel @Inject constructor(
         }
     }
 
+    /** Each letter has to be here before the next one is typed. */
+    override fun handleAtOnce(intent: RidesUiIntent): Boolean {
+        if (intent !is RidesUiIntent.SetQuery) return false
+        _query.value = intent.query
+        return true
+    }
+
     override suspend fun handleIntent(intent: RidesUiIntent) {
         when (intent) {
             is RidesUiIntent.Open ->
-                if (view.value.third.isNotEmpty()) toggle(intent.rideId) else sendEvent(RidesUiEvent.NavigateToDetail(intent.rideId))
+                if (view.value.second.isNotEmpty()) toggle(intent.rideId) else sendEvent(RidesUiEvent.NavigateToDetail(intent.rideId))
             is RidesUiIntent.ToggleSelection -> toggle(intent.rideId)
             RidesUiIntent.ClearSelection -> setSelection(emptySet())
-            is RidesUiIntent.SetQuery -> view.value = view.value.copy(second = intent.query)
+            is RidesUiIntent.SetQuery -> Unit // Done in handleAtOnce.
             is RidesUiIntent.SetFilter -> view.value = view.value.copy(first = intent.filter)
             RidesUiIntent.DeleteSelected -> {
-                view.value.third.forEach { library.submit(RideCommand.Delete(it)) }
+                view.value.second.forEach { library.submit(RideCommand.Delete(it)) }
                 exportFiles.clear()
                 setSelection(emptySet())
             }
-            RidesUiIntent.ExportSelected -> export(view.value.third)
+            RidesUiIntent.ExportSelected -> export(view.value.second)
             RidesUiIntent.OpenStats -> sendEvent(RidesUiEvent.NavigateToStats)
         }
     }
 
     private fun toggle(rideId: String) {
-        val current = view.value.third
+        val current = view.value.second
         setSelection(if (rideId in current) current - rideId else current + rideId)
     }
 
     private fun setSelection(selection: Set<String>) {
-        view.value = view.value.copy(third = selection)
+        view.value = view.value.copy(second = selection)
         updateState { copy(selection = selection) }
     }
 

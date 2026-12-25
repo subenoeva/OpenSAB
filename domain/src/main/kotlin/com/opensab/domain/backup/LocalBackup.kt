@@ -73,6 +73,8 @@ class LocalBackup(
     private val journal: File,
     private val clock: () -> Long,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Called inside the write that puts the emergency contact of a backup in the settings. */
+    private val onContactRestored: () -> Unit = {},
 ) {
 
     /** See [RideLibrary.waiting]. */
@@ -222,7 +224,7 @@ class LocalBackup(
             Log.e("Restore failed, putting everything back")
             // What cannot be put back now stays in the journal, and [recover] tries again.
             settleNowOrLater()
-            runCatching { importer.discard(pending.staged) }
+            val _ = runCatching { importer.discard(pending.staged) }
             throw if (settled) IOException("Restore failed", failure) else RestoreNotUndoneException(failure)
         }
         // The receipt goes with the journal, never before it: without one, the other would undo a finished restore.
@@ -238,6 +240,7 @@ class LocalBackup(
         repeat(ATTEMPTS) {
             val before = settings.getSettings()
             val after = BackupSettings.merge(before, pending.settings, pending.sensitive).settings.copy(restoredBy = pending.staged.folder)
+            val bringsContact = pending.sensitive?.hasContact == true && !BackupSettings.protects(before.safety)
             val slots = BackupSettings.fromBackup(after, pending.sensitive).map { TokenSlot(it.id, it.url) }
             val entry = RestoreJournal(pending.staged.folder, before, after, slots)
             RestoreJournal.save(journal, entry)
@@ -247,6 +250,7 @@ class LocalBackup(
             var written = false
             settings.updateSettings {
                 written = it == before
+                if (written && bringsContact) onContactRestored()
                 if (written) after else it
             }
             if (written) return entry

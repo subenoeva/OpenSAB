@@ -141,7 +141,7 @@ class MediaSessionManagerSource(
             }
             isListenerRegistered = false
         }
-        runCatching { sessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
+        val _ = runCatching { sessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
         bindTo(null)
     }
 

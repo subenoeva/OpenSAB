@@ -106,7 +106,7 @@ class DefaultSessionPipeline(
         session.onClose("input") { inputDispatcher.stopListening() }
 
         report(ConnectionStep.RUNNING_ASSIGNMENT)
-        assignmentManager.executeAssignment(transport, scope).getOrThrow()
+        val _ = assignmentManager.executeAssignment(transport, scope).getOrThrow()
 
         report(ConnectionStep.STARTING_ADAPTERS)
         screenProjector.start(transport, inputDispatcher.currentMode, scope)

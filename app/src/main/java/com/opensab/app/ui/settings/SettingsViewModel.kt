@@ -43,6 +43,7 @@ import com.opensab.sab.session.crypto.SecureKeyStore
 import com.opensab.sab.session.vehicle.VehicleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -78,6 +79,7 @@ class SettingsViewModel @Inject constructor(
     private val garagePromptController: GaragePromptController,
     private val localNetwork: LocalNetworkAccess,
     private val appUpdateController: AppUpdateController,
+    private val sosContactEditor: SosContactEditor,
 ) : BaseViewModel<SettingsUiState, SettingsUiIntent, SettingsUiEvent>(
     SettingsUiState(
         appUpdateState = appUpdateController.state.value,
@@ -158,11 +160,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val sosContact: StateFlow<SosContact?> = sosContactEditor.contact
+
     override fun handleAtOnce(intent: SettingsUiIntent): Boolean {
         when (intent) {
             is SettingsUiIntent.CancelSimulatedCrashAlert ->
                 crashAlertController.cancelIfCurrent(intent.runId, simulationOnly = true)
             is SettingsUiIntent.CancelCrashAlert -> crashAlertController.cancelIfCurrent(intent.runId)
+            is SettingsUiIntent.EditSosContactName -> sosContactEditor.editName(intent.name)
+            is SettingsUiIntent.EditSosContactPhone -> sosContactEditor.editPhone(intent.phone)
             else -> return false
         }
         return true
@@ -197,6 +203,7 @@ class SettingsViewModel @Inject constructor(
                 garagePromptController.dismiss()
                 cancelActiveGarageTest()
                 val actionIds = settingsRepository.getSettings().garage.actions.map { it.id }
+                sosContactEditor.discard()
                 settingsRepository.resetToDefaults()
                 actionIds.forEach { garageSecretStore.removeAllForAction(it) }
                 garagePromptController.dismiss()
@@ -266,7 +273,9 @@ class SettingsViewModel @Inject constructor(
                 simulateCrashAlert()
             }
             is SettingsUiIntent.CancelSimulatedCrashAlert,
-            is SettingsUiIntent.CancelCrashAlert -> Unit // Done in handleAtOnce.
+            is SettingsUiIntent.CancelCrashAlert,
+            is SettingsUiIntent.EditSosContactName,
+            is SettingsUiIntent.EditSosContactPhone -> Unit // Done in handleAtOnce.
             is SettingsUiIntent.SaveGarageAction -> {
                 saveGarageAction(intent.action, intent.bearerToken)
             }

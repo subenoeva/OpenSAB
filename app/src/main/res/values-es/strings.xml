@@ -345,6 +345,8 @@
     <string name="settings_voice_verbosity_standard_desc">Solo información esencial (llamadas, mensajes, tiempo)</string>
     <string name="settings_voice_verbosity_advanced_label">Detallado</string>
     <string name="settings_voice_verbosity_advanced_desc">Información esencial y qué hace cada botón en cada pantalla</string>
+    <string name="settings_voice_menus_title">Leer los menús en voz alta</string>
+    <string name="settings_voice_menus_desc">Dice cada entrada al moverte. Si lo desactivas, sigues oyendo llamadas, mensajes e indicaciones</string>
 
     <string name="settings_category_time">Servidor horario (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Sincronización del reloj de la moto</string>

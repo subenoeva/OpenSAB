@@ -323,6 +323,7 @@ class DataStoreSettingsRepositoryTest {
                 val repo = repositoryHolding(settingsOf(release).replace("\"voiceVerbosity\":\"STANDARD\"", "\"voiceVerbosity\":\"$mode\""))
 
                 assertEquals("$mode in $release", mode, repo.getSettings().voiceVerbosity)
+                assertTrue("$mode in $release, menus", repo.getSettings().readMenusAloud)
                 repo.updateSettings { it.copy(autoConnect = false) }
                 assertEquals("$mode in $release, after a save", mode, repo.getSettings().voiceVerbosity)
             }
@@ -377,6 +378,13 @@ class DataStoreSettingsRepositoryTest {
             // It may still be tidying up in the folder that goes away after the test.
             scope.coroutineContext.job.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun `should keep the menus quiet without touching the level`() = runBlocking {
+        val repo = repositoryHolding(settingsOf("v1.1.1"))
+        repo.updateSettings { it.copy(readMenusAloud = false) }
+        assertEquals(VoiceVerbosity.STANDARD to false, repo.getSettings().let { it.voiceVerbosity to it.readMenusAloud })
     }
 
     private fun settingsOf(release: String): String =

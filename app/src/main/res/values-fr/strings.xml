@@ -342,6 +342,8 @@
     <string name="settings_voice_verbosity_standard_desc">Seulement l\'essentiel (appels, messages, météo)</string>
     <string name="settings_voice_verbosity_advanced_label">Détaillé</string>
     <string name="settings_voice_verbosity_advanced_desc">L\'essentiel, plus ce que fait chaque bouton sur chaque écran</string>
+    <string name="settings_voice_menus_title">Lire les menus à voix haute</string>
+    <string name="settings_voice_menus_desc">Annonce chaque entrée quand tu te déplaces. Désactivé, tu entends toujours les appels, les messages et les indications</string>
 
     <string name="settings_category_time">Serveur de temps (CTS 0x1805)</string>
     <string name="settings_cts_sync_title">Synchronisation de l\'horloge de la moto</string>

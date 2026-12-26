@@ -355,9 +355,45 @@ class NavigationStripTest {
         assertEquals(listOf("200 m - Calle Mayor", null), texts)
     }
 
+    @Test
+    fun `a turn left up on one motorcycle is not cleared on another that takes no popups`() = runTest {
+        rideAndDrop(vehicle(ClusterDisplay.COLOR, capability = 0x07))
+
+        holder.adopt(vehicle(ClusterDisplay.COLOR, capability = 0x05, macAddress = OTHER_MAC))
+        ride()
+
+        assertEquals(listOf("200 m - Calle Mayor"), texts)
+    }
+
+    @Test
+    fun `a turn left up is cleared on its own motorcycle even after riding another`() = runTest {
+        val first = vehicle(ClusterDisplay.COLOR, capability = 0x07)
+        rideAndDrop(first)
+        guide(null)
+
+        val second = backgroundScope + Job()
+        holder.adopt(vehicle(ClusterDisplay.COLOR, capability = 0x07, macAddress = OTHER_MAC))
+        ride(second)
+        assertEquals("the other one has nothing to clear", listOf("200 m - Calle Mayor"), texts)
+        disconnect(second)
+
+        holder.adopt(first)
+        ride()
+        assertEquals(listOf("200 m - Calle Mayor", null), texts)
+    }
+
+    private suspend fun TestScope.rideAndDrop(vehicle: KnownVehicle) {
+        val session = backgroundScope + Job()
+        holder.adopt(vehicle)
+        ride(session)
+        guide(turn())
+        disconnect(session)
+    }
+
     private suspend fun TestScope.disconnect(session: CoroutineScope) {
         engine.stop()
         session.cancel()
+        holder.reset()
         input.enterMode(DashboardMode.HU_MODE)
         runCurrent()
     }
@@ -384,6 +420,21 @@ class NavigationStripTest {
         runCurrent()
 
         assertEquals(3, recorder.strips.size)
+    }
+
+    /** The write goes out before its Receipt, so the cluster may be showing the turn it never confirmed. */
+    @Test
+    fun `a turn is written again when the one after it was never confirmed`() = runTest {
+        ride()
+        guide(turn("200 m"))
+        recorder.failStripWith = ProjectionTimeoutException("no Receipt")
+        guide(turn("100 m"))
+        advanceTimeBy(5_000)
+        recorder.failStripWith = null
+        guide(turn("200 m"))
+
+        val unconfirmed = List(3) { "100 m - Calle Mayor" }
+        assertEquals(listOf("200 m - Calle Mayor") + unconfirmed + "200 m - Calle Mayor", texts)
     }
 
     /** Both use the one slot the cluster has. */
@@ -426,8 +477,8 @@ class NavigationStripTest {
         assertEquals("100 m - Calle Mayor", texts.last())
     }
 
-    private fun vehicle(display: ClusterDisplay, capability: Int) = KnownVehicle(
-        macAddress = "02:00:00:12:34:56",
+    private fun vehicle(display: ClusterDisplay, capability: Int, macAddress: String = MAC) = KnownVehicle(
+        macAddress = macAddress,
         displayName = "test",
         vehicleInfo = VehicleInformation(
             vehicleType = 0x01,
@@ -440,4 +491,9 @@ class NavigationStripTest {
         firmwareVersion = null,
         clusterDisplay = display
     )
+
+    private companion object {
+        const val MAC = "02:00:00:12:34:56"
+        const val OTHER_MAC = "02:00:00:65:43:21"
+    }
 }

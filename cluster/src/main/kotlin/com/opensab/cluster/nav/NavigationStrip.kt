@@ -53,10 +53,11 @@ class NavigationStrip(
     private var shown: ProjectionFrame.PopUp? = null
 
     /**
-     * Whether the cluster may still have a strip up. It outlives the session on purpose: a link that
-     * drops takes the chance to clear it along, and the next session has to do it.
+     * The motorcycles whose cluster may still have a strip up, by address. It outlives the session on
+     * purpose: a link that drops takes the chance to clear it along, and the next session with that same
+     * motorcycle has to do it.
      */
-    private var mayBeUp = false
+    private val mayBeUpOn = MutableStateFlow(emptySet<String?>())
 
     fun start(scope: CoroutineScope) {
         stop()
@@ -83,7 +84,7 @@ class NavigationStrip(
 
     /** A popup is taking the band, and clearing the strip now would take the popup down. */
     fun giveWay() {
-        mayBeUp = false
+        mayBeUpOn.update { it - capabilities.vehicleAddress }
         forgetShown()
         setVisible(false)
     }
@@ -98,17 +99,20 @@ class NavigationStrip(
     }
 
     private suspend fun write(next: ProjectionFrame.PopUp?): Boolean {
+        val vehicle = capabilities.vehicleAddress
         if (next == null) {
-            if (!mayBeUp) return true
+            if (vehicle !in mayBeUpOn.value || !capabilities.state.value.supportsModals) return true
             shown = null
             return screenProjector.clearBottomStrip()
-                .onSuccess { mayBeUp = false }
+                .onSuccess { mayBeUpOn.update { it - vehicle } }
                 .onFailure { Log.w(it, "Could not clear the navigation strip") }
                 .isSuccess
         }
         if (next == shown) return true
         val epoch = stage.value.epoch
-        mayBeUp = true
+        mayBeUpOn.update { it + vehicle }
+        // Sent before it is confirmed: if the Receipt never comes, either of the two may be up.
+        shown = null
         return screenProjector.showBottomStrip(next.copy(requestId = requestIdGenerator.nextId()))
             .onSuccess { if (epoch == stage.value.epoch) shown = next }
             .onFailure { Log.w(it, "Could not project the navigation strip") }

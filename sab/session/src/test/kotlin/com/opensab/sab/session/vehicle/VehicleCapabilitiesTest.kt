@@ -72,11 +72,14 @@ class VehicleCapabilitiesTest {
     @Test
     fun `holder resets to permissive on disconnect`() {
         val holder = VehicleCapabilitiesHolder()
-        holder.adopt(vehicle(ClusterDisplay.SEGMENT))
+        val vehicle = vehicle(ClusterDisplay.SEGMENT)
+        holder.adopt(vehicle)
         assertFalse(holder.state.value.supportsColor)
+        assertEquals(vehicle.macAddress, holder.vehicleAddress)
 
         holder.reset()
 
+        assertEquals(null, holder.vehicleAddress)
         assertEquals(VehicleCapabilities.Permissive, holder.state.value)
     }
 

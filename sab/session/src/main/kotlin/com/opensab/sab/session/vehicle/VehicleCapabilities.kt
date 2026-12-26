@@ -80,8 +80,15 @@ class VehicleCapabilitiesHolder {
     val state: StateFlow<VehicleCapabilities> = _state.asStateFlow()
     val capabilities: StateFlow<VehicleCapabilities> get() = state
 
+    /** The motorcycle [state] describes, or null while none is connected. */
+    @Volatile
+    var vehicleAddress: String? = null
+        private set
+
     fun adopt(vehicle: KnownVehicle) {
         val adopted = VehicleCapabilities.from(vehicle)
+        // Before the state, which is what wakes whoever reads this.
+        vehicleAddress = vehicle.macAddress
         _state.value = adopted
         // Logged at info because it is the only evidence, in a garage with one shot at a session,
         // that degradation was in force before the first frame went out. It has to appear above
@@ -98,6 +105,7 @@ class VehicleCapabilitiesHolder {
     }
 
     fun reset() {
+        vehicleAddress = null
         _state.value = VehicleCapabilities.Permissive
     }
 }

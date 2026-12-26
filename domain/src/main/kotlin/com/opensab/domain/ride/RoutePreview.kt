@@ -17,13 +17,11 @@ object RoutePreview {
 
     fun simplify(points: List<LatLon>, maxPoints: Int = MAX_POINTS): List<LatLon> {
         if (points.size <= 2) return points
-        var tolerance = 1.0
-        var result = douglasPeucker(points, tolerance)
-        while (result.size > maxPoints) {
-            tolerance *= 2
-            result = douglasPeucker(points, tolerance)
-        }
-        return result
+        val budget = maxPoints.coerceAtLeast(2) // Both endpoints are mandatory.
+        val levels = splitLevels(points)
+        var level = 0
+        while (levels.count { it > level } > budget) level++
+        return points.filterIndexed { i, _ -> levels[i] > level }
     }
 
     fun encode(points: List<LatLon>): String = buildString {
@@ -74,17 +72,21 @@ object RoutePreview {
         append((v.toInt() + 63).toChar())
     }
 
-    private fun douglasPeucker(points: List<LatLon>, toleranceMeters: Double): List<LatLon> {
-        val keep = BooleanArray(points.size).apply {
-            this[0] = true
-            this[lastIndex] = true
+    // At higher tolerances Douglas-Peucker still picks the same farthest point
+    // until it stops splitting. A split survives only while every ancestor does.
+    // Store the first level that drops a point (0 = 1 m, 1 = 2 m, 2 = 4 m, ...).
+    // Even a full circumference is under 2^26 metres, so one byte suffices.
+    private fun splitLevels(points: List<LatLon>): ByteArray {
+        val levels = ByteArray(points.size).apply {
+            this[0] = Byte.MAX_VALUE
+            this[lastIndex] = Byte.MAX_VALUE
         }
         val stack = ArrayDeque<Pair<Int, Int>>().apply { add(0 to points.lastIndex) }
         val lat0 = Math.toRadians(points.first().latitude)
         while (stack.isNotEmpty()) {
             val (first, last) = stack.removeLast()
             var farthest = -1
-            var farthestDistance = toleranceMeters
+            var farthestDistance = 1.0
             for (i in first + 1 until last) {
                 val d = distanceToSegment(points[i], points[first], points[last], lat0)
                 if (d > farthestDistance) {
@@ -93,12 +95,20 @@ object RoutePreview {
                 }
             }
             if (farthest >= 0) {
-                keep[farthest] = true
+                // The most recent ancestor is one of this segment's endpoints.
+                val parentLevel = minOf(levels[first], levels[last])
+                var level = 0
+                var tolerance = 1.0
+                while (level < parentLevel && tolerance < farthestDistance) {
+                    level++
+                    tolerance *= 2
+                }
+                levels[farthest] = level.toByte()
                 stack.add(first to farthest)
                 stack.add(farthest to last)
             }
         }
-        return points.filterIndexed { i, _ -> keep[i] }
+        return levels
     }
 
     /** Planar distance in metres on a local equirectangular projection, good at the scale of one ride. */

@@ -8,6 +8,10 @@ import org.junit.Test
 
 class RoutePreviewTest {
 
+    private val unevenBend = listOf(
+        LatLon(0.0, 0.0), LatLon(0.00005, 0.0009), LatLon(-0.00004, 0.001), LatLon(0.0, 0.0019),
+    )
+
     @Test
     fun encodesThePublishedPolylineExample() {
         val points = listOf(LatLon(38.5, -120.2), LatLon(40.7, -120.95), LatLon(43.252, -126.453))
@@ -44,7 +48,7 @@ class RoutePreviewTest {
     fun aTighterBudgetDropsTheWholeBendWithoutRescanningTheTrack() {
         // Both deviations from the baseline are below 8 m, but the second point
         // lies over 8 m from the segment between the first bend and the end.
-        val track = listOf(LatLon(0.0, 0.0), LatLon(0.00005, 0.0009), LatLon(-0.00004, 0.001), LatLon(0.0, 0.0019))
+        val track = unevenBend
         var reads = 0
         val points = object : AbstractList<LatLon>() {
             override val size = track.size
@@ -56,6 +60,15 @@ class RoutePreviewTest {
         reads = 0
         assertEquals(listOf(track.first(), track.last()), RoutePreview.simplify(points, maxPoints = 3))
         assertTrue(reads <= onePass)
+    }
+
+    @Test
+    fun aTighterBudgetDropsTheWholeBendInReverse() {
+        // In reverse, the parent split is the last endpoint of the child segment.
+        val track = unevenBend.reversed()
+
+        assertEquals(track, RoutePreview.simplify(track))
+        assertEquals(listOf(track.first(), track.last()), RoutePreview.simplify(track, maxPoints = 3))
     }
 
     @Test

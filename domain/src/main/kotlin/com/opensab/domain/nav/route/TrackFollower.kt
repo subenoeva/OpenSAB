@@ -341,7 +341,7 @@ internal class TrackFollower(route: GpxRoute) : RouteFollower {
         route.points.mapIndexedNotNull { i, point -> point.name?.let { Target(path.alongOf(i), point.position, it) } }
     } else {
         route.waypoints.take(MAX_WAYPOINTS).mapNotNull { waypoint ->
-            path.best(waypoint.position, 0.0, path.totalMeters) { match -> match.lateralMeters.takeIf { it <= waypointMeters } }
+            path.nearestWithin(waypoint.position, waypointMeters)
                 ?.let { Target(it.alongMeters, it.point, waypoint.name) }
         }.sortedBy { it.along }
     }

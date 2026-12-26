@@ -328,6 +328,11 @@
     <string name="settings_category_sound_cues">Sinais sonoros</string>
     <string name="settings_sound_cues_title">Sinais sonoros</string>
     <string name="settings_sound_cues_desc">Sons curtos ao navegar, ao entrar numa página e para saber se uma ação resultou</string>
+    <string name="settings_sound_cues_loudness_title">Volume dos sinais sonoros</string>
+    <string name="settings_sound_cues_loudness_desc">Com o intercomunicador ligado, seguem também o volume da música</string>
+    <string name="settings_sound_cues_loudness_soft">Baixo</string>
+    <string name="settings_sound_cues_loudness_normal">Normal</string>
+    <string name="settings_sound_cues_loudness_loud">Alto</string>
     <string name="settings_mode_off">Desligado</string>
     <string name="settings_mode_on">Ligado</string>
 

@@ -15,7 +15,11 @@ data class Tone(val hertz: Int, val millis: Int)
  */
 data class Envelope(val attackMillis: Int, val decayMillis: Int)
 
-/** Pure data: the platform half only pours the samples into a track. */
+/**
+ * Pure data: the platform half only pours the samples into a track and sets its volume.
+ *
+ * [gain] is the amplitude at [CueLoudness.SOFT], the balance the other levels start from.
+ */
 data class CueRecipe(val tones: List<Tone>, val envelope: Envelope, val gain: Float)
 
 /**
@@ -55,7 +59,7 @@ object CueRecipes {
             listOf(Tone(800, 60), Tone(1200, 60), Tone(1600, 60)), ENVELOPE, gain = 0.60f
         ),
         Cue.FAILURE to CueRecipe(listOf(Tone(500, 90), Tone(350, 90)), ENVELOPE, gain = 0.70f),
-        // The one tone already verified in the field; keep it untouched.
+        // The one tone already verified in the field; keep its recipe untouched.
         Cue.LISTEN to CueRecipe(listOf(Tone(1000, 150)), ENVELOPE, gain = 0.55f),
         // Like ENTER, lower and longer: it is not a page, it is the motorcycle.
         Cue.LINK_UP to CueRecipe(listOf(Tone(600, 80), Tone(900, 80)), ENVELOPE, gain = 0.60f),
@@ -67,15 +71,13 @@ object CueRecipes {
     fun samplesFor(cue: Cue): ShortArray = samplesOf(recipeFor(cue))
 
     /**
-     * The 16-bit mono PCM of one recipe.
+     * The 16-bit mono PCM of one recipe, at full scale whatever its gain: a track can be turned down
+     * and never up, so the gain is the volume it is played at.
      *
      * The envelope is applied **per tone and not per cue**, so the seam between the 800 and the 1200
      * of [Cue.ENTER] is click-free too and the pair is heard as two notes rather than as a glide.
      */
     fun samplesOf(recipe: CueRecipe): ShortArray {
-        // Truncate rather than round: rounding would put the peak one LSB above the recipe's gain
-        // for the gains that land on a half-LSB (0.50, 0.55, 0.70), and the peak must never exceed it.
-        val peak = (recipe.gain * Short.MAX_VALUE).toInt()
         val out = ShortArray(recipe.tones.sumOf { samplesOfMillis(it.millis) })
         // Each tone's offset comes from the lengths of the previous tones, not from a running var.
         recipe.tones.forEachIndexed { index, tone ->
@@ -92,7 +94,7 @@ object CueRecipes {
                     i >= length - decay -> (length - i).toDouble() / decay
                     else -> 1.0
                 }
-                out[at + i] = (sin(step * i) * shape * peak).roundToInt().toShort()
+                out[at + i] = (sin(step * i) * shape * Short.MAX_VALUE).roundToInt().toShort()
             }
         }
         return out

@@ -46,11 +46,11 @@ class CueRecipeTest {
     }
 
     @Test
-    fun `should reach the gain of its recipe and no more`() {
+    fun `should fill the whole range and leave the gain to the player`() {
+        // A track can only be turned down, so what is not in the samples cannot be asked for later.
         Cue.entries.forEach { cue ->
-            val wanted = (CueRecipes.recipeFor(cue).gain * Short.MAX_VALUE).toInt()
             val peak = peakOf(cue)
-            assertTrue("$cue peaks at $peak, wanted $wanted", peak in (wanted * 95 / 100)..wanted)
+            assertTrue("$cue peaks at $peak", peak in (Short.MAX_VALUE * 95 / 100)..Short.MAX_VALUE.toInt())
         }
     }
 

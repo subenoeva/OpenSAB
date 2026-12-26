@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.opensab.domain.audio.Cue
+import com.opensab.domain.audio.CueLoudness
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -22,7 +23,7 @@ class AndroidCuePlayerTest {
         AndroidCuePlayer(
             context.getSystemService(AudioManager::class.java),
             context.getSystemService(NotificationManager::class.java)
-        ).use { player ->
+        ) { CueLoudness.LOUD }.use { player ->
             repeat(3) {
                 for (cue in Cue.entries) {
                     player.play(cue)

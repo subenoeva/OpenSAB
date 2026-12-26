@@ -1,6 +1,7 @@
 package com.opensab.domain.settings
 
 import com.opensab.domain.ai.AiSettings
+import com.opensab.domain.audio.CueLoudness
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.safety.CrashAlertSettings
 import kotlinx.serialization.SerialName
@@ -66,6 +67,9 @@ data class AppSettings(
      * vice versa. Read by nothing but `GatedCuePlayer`, the one place a cue is decided.
      */
     val soundCuesEnabled: Boolean = true,
+
+    /** How loud the earcons are, next to the volume of the phone. The tones of a crash alert do not follow it. */
+    val soundCueLoudness: CueLoudness = CueLoudness.NORMAL,
 
     /**
      * In [VoiceVerbosity.NONE] nothing is spoken, but earcons still follow [soundCuesEnabled].

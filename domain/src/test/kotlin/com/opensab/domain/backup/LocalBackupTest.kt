@@ -1,5 +1,6 @@
 package com.opensab.domain.backup
 
+import com.opensab.domain.audio.CueLoudness
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageGeofence
 import com.opensab.domain.garage.GarageHttpMethod
@@ -565,7 +566,7 @@ class LocalBackupTest {
 
     @Test
     fun theRidingPreferencesComeBack() = runTest {
-        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, readMenusAloud = false)
+        val theirs = AppSettings(ridingProfile = RidingProfile.MOUNT, readMenusAloud = false, soundCueLoudness = CueLoudness.LOUD)
         Phone(this, "old", theirs).backup.write(file(), includeSensitive = false)
         val phone = Phone(this, "new", AppSettings())
         phone.backup.apply(phone.backup.read(file()))

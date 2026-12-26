@@ -328,6 +328,11 @@
     <string name="settings_category_sound_cues">Signaltöne</string>
     <string name="settings_sound_cues_title">Signaltöne</string>
     <string name="settings_sound_cues_desc">Kurze Töne beim Blättern, beim Öffnen einer Seite und als Rückmeldung auf eine Aktion</string>
+    <string name="settings_sound_cues_loudness_title">Lautstärke der Signaltöne</string>
+    <string name="settings_sound_cues_loudness_desc">Mit verbundenem Headset folgen sie auch der Musiklautstärke</string>
+    <string name="settings_sound_cues_loudness_soft">Leise</string>
+    <string name="settings_sound_cues_loudness_normal">Normal</string>
+    <string name="settings_sound_cues_loudness_loud">Laut</string>
     <string name="settings_mode_off">Aus</string>
     <string name="settings_mode_on">An</string>
 

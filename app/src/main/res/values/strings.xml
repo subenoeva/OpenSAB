@@ -330,6 +330,11 @@
     <string name="settings_category_sound_cues">Sound Cues</string>
     <string name="settings_sound_cues_title">Sound cues</string>
     <string name="settings_sound_cues_desc">Short tones for moving, entering a page and whether an action went through</string>
+    <string name="settings_sound_cues_loudness_title">Cue loudness</string>
+    <string name="settings_sound_cues_loudness_desc">With a headset connected they also follow the music volume</string>
+    <string name="settings_sound_cues_loudness_soft">Soft</string>
+    <string name="settings_sound_cues_loudness_normal">Normal</string>
+    <string name="settings_sound_cues_loudness_loud">Loud</string>
     <string name="settings_mode_off">Off</string>
     <string name="settings_mode_on">On</string>
 

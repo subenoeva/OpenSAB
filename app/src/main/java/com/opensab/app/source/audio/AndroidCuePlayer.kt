@@ -10,6 +10,7 @@ import android.media.AudioTrack
 import android.os.Build
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CueChannel
+import com.opensab.domain.audio.CueLoudness
 import com.opensab.domain.audio.CueOutput
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.CueRecipes
@@ -37,7 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * **The crash alert has its own way out**, [alert], which silent mode does not mute ([CueChannel.forAlert]).
  * The volume of alarms is still the rider's, and so is total silence, the one Do Not Disturb that stops
- * alarms too.
+ * alarms too. Nor does it follow the [loudness] the rider chose for the cues.
  *
  * `MODE_STATIC`, one track per cue and channel, all synthesised once and written into their buffers
  * at construction: firing is then `stop()` + `reloadStaticData()` + `play()`, with nothing to
@@ -52,7 +53,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  */
 class AndroidCuePlayer(
     private val audioManager: AudioManager,
-    private val notificationManager: NotificationManager
+    private val notificationManager: NotificationManager,
+    private val loudness: () -> CueLoudness
 ) : CuePlayer, CueOutput, HeadsetPresence, AutoCloseable {
 
     private val attributes: Map<CueChannel, AudioAttributes> = mapOf(
@@ -84,7 +86,7 @@ class AndroidCuePlayer(
 
     /** The same tones, where a crash alert has to be heard. */
     val alert: CuePlayer = object : CuePlayer {
-        override fun play(cue: Cue) = play(cue, alertChannel())
+        override fun play(cue: Cue) = play(cue, alertChannel(), CueRecipes.recipeFor(cue).gain)
     }
 
     /** How the voice of a crash alert has to sound now, to come out where its tones do. */
@@ -94,14 +96,16 @@ class AndroidCuePlayer(
         return AudioAttributes.Builder(attributes.getValue(channel)).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     }
 
-    override fun play(cue: Cue) = play(cue, channel())
+    override fun play(cue: Cue) = play(cue, channel(), loudness().gainOf(CueRecipes.recipeFor(cue)))
 
-    private fun play(cue: Cue, channel: CueChannel) {
+    private fun play(cue: Cue, channel: CueChannel, gain: Float) {
         val track = tracks.getValue(channel).getValue(cue)
         track.stop()
         // Up to the end of the track, or what is left of a longer cue would sound after this one.
         if (!hasTrackPerCue) track.write(CueRecipes.samplesFor(cue).copyOf(longestCue), 0, longestCue)
         track.reloadStaticData()
+        // At every cue: the alert plays on the tracks of the others.
+        track.setVolume(gain)
         track.play()
     }
 

@@ -328,6 +328,11 @@
     <string name="settings_category_sound_cues">Signaux sonores</string>
     <string name="settings_sound_cues_title">Signaux sonores</string>
     <string name="settings_sound_cues_desc">Sons courts pour les déplacements, l\'entrée dans une page et le résultat d\'une action</string>
+    <string name="settings_sound_cues_loudness_title">Volume des signaux sonores</string>
+    <string name="settings_sound_cues_loudness_desc">Avec un casque audio connecté, ils suivent aussi le volume de la musique</string>
+    <string name="settings_sound_cues_loudness_soft">Faible</string>
+    <string name="settings_sound_cues_loudness_normal">Normal</string>
+    <string name="settings_sound_cues_loudness_loud">Fort</string>
     <string name="settings_mode_off">Désactivé</string>
     <string name="settings_mode_on">Activé</string>
 

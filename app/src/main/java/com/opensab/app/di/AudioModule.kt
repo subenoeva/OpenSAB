@@ -7,10 +7,12 @@ import androidx.core.content.getSystemService
 import com.opensab.app.source.audio.AndroidAudioFocus
 import com.opensab.app.source.audio.AndroidCuePlayer
 import com.opensab.domain.audio.AudioFocus
+import com.opensab.domain.audio.CueLoudness
 import com.opensab.domain.audio.CueOutput
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.GatedCuePlayer
 import com.opensab.domain.audio.HeadsetPresence
+import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
 import dagger.Module
 import dagger.Provides
@@ -68,6 +70,16 @@ object AudioModule {
         .map { it.soundCuesEnabled }
         .stateIn(applicationScope, SharingStarted.Eagerly, true)
 
+    /** Resolved like [provideSoundCuesEnabled], and for the same reason. */
+    @Provides
+    @Singleton
+    fun provideSoundCueLoudness(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<CueLoudness> = settingsRepository.settingsFlow
+        .map { it.soundCueLoudness }
+        .stateIn(applicationScope, SharingStarted.Eagerly, AppSettings().soundCueLoudness)
+
     /**
      * The one player of the session, already wrapped in the decorator that decides whether a cue
      * sounds. Nothing downstream knows the setting exists.
@@ -93,11 +105,12 @@ object AudioModule {
     @Provides
     @Singleton
     fun provideAndroidCuePlayer(
-        @ApplicationContext context: Context
+        @ApplicationContext context: Context,
+        loudness: StateFlow<@JvmSuppressWildcards CueLoudness>
     ): AndroidCuePlayer = AndroidCuePlayer(
         context.getSystemService<AudioManager>()!!,
         context.getSystemService<NotificationManager>()!!
-    )
+    ) { loudness.value }
 
     /** The same player: the headset the link cue waits for is the one [CuePlayer] routes by. */
     @Provides

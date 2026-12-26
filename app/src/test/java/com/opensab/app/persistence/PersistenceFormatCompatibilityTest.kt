@@ -205,6 +205,7 @@ class PersistenceFormatCompatibilityTest {
             "verboseLoggingChoice",
             "voiceVerbosityChoice",
             "readMenusAloud",
+            "soundCueLoudness",
             "weatherRefreshMinutes",
             "sabModeWaitSeconds",
             "sabModeRerequestOnHuMode",

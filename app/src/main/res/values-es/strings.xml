@@ -331,6 +331,11 @@
     <string name="settings_category_sound_cues">Tonos</string>
     <string name="settings_sound_cues_title">Tonos de aviso</string>
     <string name="settings_sound_cues_desc">Tonos cortos al moverte, al entrar en una página y para saber si la acción salió</string>
+    <string name="settings_sound_cues_loudness_title">Volumen de los tonos</string>
+    <string name="settings_sound_cues_loudness_desc">Con el intercomunicador conectado siguen también el volumen de la música</string>
+    <string name="settings_sound_cues_loudness_soft">Suave</string>
+    <string name="settings_sound_cues_loudness_normal">Normal</string>
+    <string name="settings_sound_cues_loudness_loud">Alto</string>
     <string name="settings_mode_off">Desactivado</string>
     <string name="settings_mode_on">Activado</string>
 

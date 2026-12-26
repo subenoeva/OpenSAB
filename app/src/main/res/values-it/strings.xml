@@ -328,6 +328,11 @@
     <string name="settings_category_sound_cues">Segnali acustici</string>
     <string name="settings_sound_cues_title">Segnali acustici</string>
     <string name="settings_sound_cues_desc">Toni brevi quando ti sposti, entri in una pagina e per sapere se un\'azione è riuscita</string>
+    <string name="settings_sound_cues_loudness_title">Volume dei segnali acustici</string>
+    <string name="settings_sound_cues_loudness_desc">Con l\'interfono collegato seguono anche il volume della musica</string>
+    <string name="settings_sound_cues_loudness_soft">Basso</string>
+    <string name="settings_sound_cues_loudness_normal">Normale</string>
+    <string name="settings_sound_cues_loudness_loud">Alto</string>
     <string name="settings_mode_off">Disattivato</string>
     <string name="settings_mode_on">Attivato</string>
 

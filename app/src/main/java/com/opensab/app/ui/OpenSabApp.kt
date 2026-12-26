@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
@@ -126,13 +127,17 @@ fun OpenSabApp(
         // NavDisplay with Scan and correcting it once DataStore answers would flash the scan
         // screen on every first run.
         null -> Unit
-        else -> OpenSabNavigation(
-            route = route,
-            inbox = inbox,
-            onMenuInFront = onMenuInFront,
-            onOutOfSetup = onOutOfSetup,
-            modifier = modifier,
-        )
+        else -> {
+            OpenSabNavigation(
+                route = route,
+                restoresSetup = startViewModel.restoresSetup,
+                inbox = inbox,
+                onMenuInFront = onMenuInFront,
+                onOutOfSetup = onOutOfSetup,
+                modifier = modifier,
+            )
+            SideEffect(startViewModel::onNavigationRestored)
+        }
     }
 }
 
@@ -143,6 +148,7 @@ fun OpenSabApp(
 @Composable
 private fun OpenSabNavigation(
     route: AppRoute,
+    restoresSetup: Boolean,
     inbox: OutsideInbox,
     onMenuInFront: (Boolean) -> Unit,
     onOutOfSetup: () -> Unit,
@@ -155,6 +161,7 @@ private fun OpenSabNavigation(
         start = route,
         // Also in the background, so that coming back never shows the root of a link that is gone.
         connected = tabsViewModel.connected.collectAsState(),
+        restoresSetup = restoresSetup,
         exit = { activity?.finish() },
     )
     OnceOutOfSetup(navigator, onOutOfSetup)

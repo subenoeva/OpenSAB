@@ -27,6 +27,9 @@ object SessionNavigationPolicy {
     fun openSetup(tabs: TabsState): TabsState =
         tabs.withoutSetup().let { it.copy(stacks = it.stacks + (it.active to it.current + AppRoute.Setup)) }
 
+    /** [tabs] as they are restored when it is no moment for the assistant. Its step is kept for when it is opened again. */
+    fun putSetupAside(tabs: TabsState): TabsState = tabs.withoutSetup()
+
     /** With what was open over it gone too. It is never a root, so no stack is left empty. */
     private fun TabsState.withoutSetup(): TabsState =
         if (!isSetupOpen(this)) this else copy(stacks = stacks.mapValues { (_, stack) -> stack.takeWhile { it != AppRoute.Setup } })

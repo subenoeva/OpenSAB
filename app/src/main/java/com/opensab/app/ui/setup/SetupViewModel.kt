@@ -161,7 +161,7 @@ internal class SetupViewModel @Inject constructor(
         val now = currentState.assistant?.takeUnless { isOver } ?: return
         savedState[MEMORY] = Json.encodeToString(
             Memory.serializer(),
-            Memory(now.steps, now.page, SetupChoices.of(now.draft), now.answers, now.isVoiceChosen, now.isReview, asking),
+            Memory(now.steps, now.page, SetupChoices.of(now.saved), SetupChoices.of(now.draft), now.answers, now.isVoiceChosen, now.isReview, asking),
         )
     }
 
@@ -171,11 +171,15 @@ internal class SetupViewModel @Inject constructor(
         null
     }
 
-    /** All that a process that ends takes with it. */
+    /**
+     * All that a process that ends takes with it. [draft] goes with the [saved] it was made over: the settings
+     * may change before it is opened again, and only what was touched may be written over them.
+     */
     @Serializable
     private data class Memory(
         val steps: List<SetupStep>,
         val page: Int,
+        val saved: SetupChoices,
         val draft: SetupChoices,
         val answers: Map<SetupAsk, Boolean>,
         val isVoiceChosen: Boolean,
@@ -183,7 +187,12 @@ internal class SetupViewModel @Inject constructor(
         val asking: SetupAsk?,
     ) {
         fun over(fresh: SetupState): SetupState = fresh.copy(
-            steps = steps, page = page, draft = draft.over(fresh.saved), answers = answers, isVoiceChosen = isVoiceChosen, isReview = isReview,
+            steps = steps,
+            page = page,
+            draft = fresh.saved.with(before = saved, after = draft),
+            answers = answers,
+            isVoiceChosen = isVoiceChosen,
+            isReview = isReview,
         )
     }
 

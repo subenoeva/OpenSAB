@@ -79,6 +79,19 @@ class SessionNavigationPolicyTest {
         assertEquals(listOf(Scan, Permissions), restored.lost().current)
     }
 
+    /** The process died with the assistant up, and there is a call or a motorcycle on its way by now. */
+    @Test
+    fun theAssistantComesBackWithTheRestOnlyAtAQuietMoment() {
+        fun restored(kept: TabsState, isQuiet: Boolean) = tabsStateSaver(restoresSetup = isQuiet).restore(TabNavigation.encode(kept))!!
+
+        for (kept in listOf(moto(Scan, Setup), moto(Scan, Setup, Permissions))) {
+            assertEquals(kept, restored(kept, isQuiet = true))
+            assertEquals(moto(Scan), restored(kept, isQuiet = false).lost())
+        }
+        val without = moto(Scan, Permissions, active = RIDES)
+        assertEquals("nothing else is closed", without, restored(without, isQuiet = false))
+    }
+
     // endregion
 
     // region The menu in front

@@ -55,9 +55,9 @@ internal data class SetupChoices(
 }
 
 /** These settings, with only what differs between what was [shown] and what was [chosen]. */
-internal fun AppSettings.with(shown: AppSettings, chosen: AppSettings): AppSettings {
-    val before = SetupChoices.of(shown)
-    val after = SetupChoices.of(chosen)
+internal fun AppSettings.with(shown: AppSettings, chosen: AppSettings): AppSettings = with(SetupChoices.of(shown), SetupChoices.of(chosen))
+
+internal fun AppSettings.with(before: SetupChoices, after: SetupChoices): AppSettings {
     val now = SetupChoices.of(this)
     fun <T> pick(value: SetupChoices.() -> T): T = if (before.value() == after.value()) now.value() else after.value()
     return SetupChoices(

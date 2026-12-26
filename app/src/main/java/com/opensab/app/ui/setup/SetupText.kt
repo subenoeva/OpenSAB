@@ -130,3 +130,12 @@ internal fun SetupState.costOf(ask: SetupAsk): Int = when {
     ask == SetupAsk.BATTERY && saved.safety.enabled -> R.string.settings_safety_battery_title
     else -> ask.cost
 }
+
+/** What the location there is now gives, for the summary. */
+@get:StringRes
+internal val SetupState.ridesSummary: Int
+    get() = when {
+        isGranted(SetupAsk.RIDES) -> R.string.setup_sum_rides
+        hasForecast -> R.string.setup_sum_rides_rough
+        else -> R.string.setup_sum_rides_none
+    }

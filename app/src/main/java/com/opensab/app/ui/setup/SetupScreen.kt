@@ -63,7 +63,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.ui.common.signalGreen
-import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.settings.SelectionDialog
 import com.opensab.app.ui.settings.SettingsSegmentedTabSelector
 import com.opensab.app.ui.settings.SettingsSwitchItem
@@ -530,13 +529,7 @@ private fun SetupStep.summary(state: SetupState, players: List<MediaAppInfo>): S
             },
             if (settings.inboundCallMode == InboundCallMode.ALERT) R.string.setup_sum_calls_shown else R.string.setup_sum_calls_hidden,
         )
-        SetupStep.RIDES -> listOf(
-            when {
-                PermissionId.LOCATION_RIDES !in state.missing -> R.string.setup_sum_rides
-                state.hasForecast -> R.string.setup_sum_rides_rough
-                else -> R.string.setup_sum_rides_none
-            }
-        )
+        SetupStep.RIDES -> listOf(state.ridesSummary)
         SetupStep.CRASH -> when {
             !settings.safety.enabled -> listOf(R.string.setup_sum_crash_off)
             state.sosProblems.isNotEmpty() -> listOf(R.string.setup_sum_crash_unable)

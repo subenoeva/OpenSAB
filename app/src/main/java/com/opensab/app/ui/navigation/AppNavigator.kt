@@ -77,10 +77,13 @@ class AppNavigator internal constructor(
     }
 }
 
-/** [start] is where the bike tab begins, decided once and never re-evaluated. */
+/**
+ * [start] is where the bike tab begins, decided once and never re-evaluated. [restoresSetup] is whether
+ * the setup assistant may come back with what was kept, and only counts as it is restored.
+ */
 @Composable
-fun rememberAppNavigator(start: AppRoute, connected: State<Boolean>, exit: () -> Unit): AppNavigator {
-    val kept = rememberSaveable(stateSaver = TabsStateSaver) { mutableStateOf(TabNavigation.initial(start)) }
+fun rememberAppNavigator(start: AppRoute, connected: State<Boolean>, restoresSetup: Boolean = true, exit: () -> Unit): AppNavigator {
+    val kept = rememberSaveable(stateSaver = tabsStateSaver(restoresSetup)) { mutableStateOf(TabNavigation.initial(start)) }
     val sosShown = rememberUpdatedState(LocalSosShown.current)
     val latestExit = rememberUpdatedState(exit)
     val navigator = remember(kept, connected) { AppNavigator(kept, connected, sosShown) { latestExit.value() } }
@@ -137,7 +140,7 @@ fun OutsideRequests(navigator: AppNavigator, inbox: OutsideInbox, showUpdate: ()
     if (inbox.asked == null && navigator.hasRoomForNotice) notice()
 }
 
-private val TabsStateSaver = Saver<TabsState, String>(
+internal fun tabsStateSaver(restoresSetup: Boolean) = Saver<TabsState, String>(
     save = { TabNavigation.encode(it) },
-    restore = { TabNavigation.decode(it) },
+    restore = { text -> TabNavigation.decode(text)?.let { if (restoresSetup) it else SessionNavigationPolicy.putSetupAside(it) } },
 )

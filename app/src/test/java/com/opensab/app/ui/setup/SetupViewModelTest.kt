@@ -164,6 +164,29 @@ class SetupViewModelTest {
         assertFalse("and nothing of it is in force", half.saved.safety.enabled)
     }
 
+    /** What Android keeps of the process that ends now: the one in the test goes on living and would write to it. */
+    private fun processEnds() = SavedStateHandle(memory.keys().associateWith { memory.get<Any?>(it) })
+
+    @Test
+    fun `an emergency contact changed after the process ended is not written over`() = runTest {
+        settings.updateSettings { it.copy(safety = CrashAlertSettings(enabled = true, emergencyContactName = "Ana", emergencyContactPhone = "111111111")) }
+        val viewModel = open()
+        viewModel.sendIntent(SetupUiIntent.GoTo(SetupStep.PHONE))
+        viewModel.edit { it.copy(keepScreenOnWhileRiding = false) }
+        viewModel.sendIntent(SetupUiIntent.Pause)
+        val kept = processEnds()
+        val changed = CrashAlertSettings(enabled = true, emergencyContactName = "Eva", emergencyContactPhone = "222222222")
+        settings.updateSettings { it.copy(safety = changed) }
+
+        val back = create(memory = kept).also { it.sendIntent(SetupUiIntent.Open) }
+        assertEquals(SetupStep.PHONE, back.now.step)
+        assertEquals("what is shown", changed, back.now.draft.safety)
+        back.next()
+
+        assertEquals("what is saved", changed, settings.getSettings().safety)
+        assertFalse("and what was touched is still touched", settings.getSettings().keepScreenOnWhileRiding)
+    }
+
     @Test
     fun `one question goes on until it has all it needs`() = runTest {
         val viewModel = open()

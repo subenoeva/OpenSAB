@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -100,6 +101,19 @@ class AppStartViewModelTest {
 
         assertEquals(AppRoute.Scan, viewModel.startRoute.value)
         assertFalse("and it is still to come", repository.getSettings().setupSeen)
+    }
+
+    @Test
+    fun `should bring back an open assistant only at a quiet moment, whether or not it has been seen`() = runTest {
+        for (seen in listOf(false, true)) for (quiet in listOf(false, true)) {
+            isQuiet = quiet
+            val viewModel = createViewModel(FakeSettingsRepository(AppSettings(setupSeen = seen)))
+            runCurrent()
+            assertEquals("seen $seen", quiet, viewModel.restoresSetup)
+
+            viewModel.onNavigationRestored()
+            assertTrue("a rotation leaves alone what the rider opened since", viewModel.restoresSetup)
+        }
     }
 
     @Test

@@ -200,7 +200,7 @@ fun NavigationScenarioHost(scenario: NavigationScenario, exit: () -> Unit) {
         onCancel = { runId, isSimulation -> scenario.crash.cancelIfCurrent(runId, simulationOnly = isSimulation) },
         onDismiss = { runId -> scenario.crash.dismissIfCurrent(runId) },
     ) {
-        val navigator = rememberAppNavigator(AppRoute.Scan, scenario.connected.collectAsState(), exit)
+        val navigator = rememberAppNavigator(AppRoute.Scan, scenario.connected.collectAsState(), exit = exit)
         val menuInFront = navigator.isMenuInFront
         DisposableEffect(menuInFront) {
             scenario.menuInFront.value = menuInFront

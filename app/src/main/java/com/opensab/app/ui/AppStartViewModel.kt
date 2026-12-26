@@ -34,10 +34,24 @@ class AppStartViewModel @Inject constructor(
      */
     val startRoute: StateFlow<AppRoute?> = _startRoute.asStateFlow()
 
+    /**
+     * Whether an assistant that was open when the process ended may come back by itself. It is asked
+     * once, like [startRoute] and before it: from then on, the one on screen is there by choice.
+     */
+    var restoresSetup: Boolean = true
+        private set
+
+    /** What was open is back, or put aside: a rotation later on restores whatever there is. */
+    fun onNavigationRestored() {
+        restoresSetup = true
+    }
+
     init {
         viewModelScope.launch {
             val setupSeen = settingsRepository.getSettings().setupSeen
-            _startRoute.value = if (!setupSeen && setupMoment.isQuiet()) AppRoute.Setup else AppRoute.Scan
+            val isQuiet = setupMoment.isQuiet()
+            restoresSetup = isQuiet
+            _startRoute.value = if (!setupSeen && isQuiet) AppRoute.Setup else AppRoute.Scan
         }
     }
 }

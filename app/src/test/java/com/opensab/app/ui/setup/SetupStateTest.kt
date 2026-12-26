@@ -165,6 +165,16 @@ class SetupStateTest {
     }
 
     @Test
+    fun `the summary promises of the rides only what the location gives now`() {
+        fun summary(vararg missing: PermissionId) = SetupState.start(AppSettings(), missing.toSet()).ridesSummary
+
+        assertEquals(R.string.setup_sum_rides, summary())
+        assertEquals(R.string.setup_sum_rides_rough, summary(PermissionId.LOCATION_RIDES))
+        assertEquals("allowed, with the location of the phone off", R.string.setup_sum_rides_none, summary(PermissionId.LOCATION_SERVICES))
+        assertEquals(R.string.setup_sum_rides_none, summary(PermissionId.LOCATION_RIDES, PermissionId.LOCATION_WEATHER))
+    }
+
+    @Test
     fun `what changes elsewhere is taken without losing what was touched here`() {
         val touched = start().open(SetupStep.CALLS).edit { it.copy(inboundCallMode = InboundCallMode.IGNORE) }
         val now = touched.settingsAre(AppSettings(autoConnect = false, inboundMessageMode = InboundMessageMode.IGNORE))

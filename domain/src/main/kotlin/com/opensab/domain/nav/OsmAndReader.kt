@@ -76,7 +76,7 @@ object OsmAndReader : NavigationReader {
         if (turn.isEmpty()) {
             val offRoute = notification.app.offRoute
             // Before it has measured how far the route is, OsmAnd writes 0: then the words go alone.
-            return if (DIGIT.findAll(distance).all { it.value.single().digitToInt() == 0 }) {
+            return if (DIGIT.findAll(distance).all { Character.digit(it.value.codePointAt(0), 10) == 0 }) {
                 NavInstruction(offRoute, "", "", UNKNOWN, etaFormatted = arrival)
             } else {
                 NavInstruction(offRoute, offRoute, distance, UNKNOWN, etaFormatted = arrival)
@@ -86,14 +86,20 @@ object OsmAndReader : NavigationReader {
         val languages = notification.app.languages
         val language = (languages.firstOrNull { namesOf(turn, it).isNotEmpty() } ?: languages.firstOrNull()).orEmpty()
         val name = namesOf(turn, language).singleOrNull()
-        val isLastLeg = lines.size == 1
-        val sentence = lines.first().takeIf { !isLastLeg && SEPARATOR !in it }.orEmpty().withoutNextDistance(language)
+        val hasSentence = SEPARATOR !in lines.first() && (lines.size > 1 || lines.first().startsWith(turn))
+        val sentence = if (hasSentence) lines.first().withoutNextDistance(language) else ""
         val street = sentence.removePrefix(turn).trim()
 
         val maneuver = when (name) {
             ROUNDABOUT_STRING -> notification.bySide({ roundaboutSide() }, left = ROUNDABOUT_CW, right = ROUNDABOUT)
             U_TURN_STRING -> notification.bySide({ uTurnSide() }, left = UTURN, right = UTURN_RIGHT)
-            else -> (if (isLastLeg) toDestination[name] else null) ?: byString[name] ?: UNKNOWN
+            // Without what is left below, the sentence may just be missing: no arrival is made up.
+            in toDestination -> when {
+                hasSentence || lines.size > 1 -> byString[name]
+                lines.single().isSummary() -> toDestination[name]
+                else -> null
+            } ?: UNKNOWN
+            else -> byString[name] ?: UNKNOWN
         }
 
         return NavInstruction(
@@ -105,6 +111,10 @@ object OsmAndReader : NavigationReader {
             etaFormatted = arrival
         )
     }
+
+    /** Whether this is the line of what is left: distance, time and arrival, each with its figures. */
+    private fun String.isSummary(): Boolean =
+        split(SEPARATOR).let { parts -> parts.size >= 3 && parts.take(3).all { DIGIT.containsMatchIn(it) } }
 
     /** The turns [turn] is the text of in one [language]: two when its translation tells them apart badly. */
     private fun namesOf(turn: String, language: Map<String, String>): List<String> =

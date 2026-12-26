@@ -28,6 +28,7 @@ import com.opensab.domain.nav.ArrowRecognition
 import com.opensab.domain.nav.IconPixels
 import com.opensab.domain.nav.NavigationAppView
 import com.opensab.domain.nav.NavigationNotificationBus
+import com.opensab.domain.notifications.GuidanceOrder
 import com.opensab.domain.notifications.ListenedNotification
 import com.opensab.domain.notifications.NotificationAction
 import com.opensab.domain.notifications.NotificationDispatcher
@@ -61,6 +62,9 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
     lateinit var navigationBus: NavigationNotificationBus
 
     @Inject
+    lateinit var guidanceOrder: GuidanceOrder
+
+    @Inject
     lateinit var arrowCatalog: MapsArrowCatalog
 
     @Inject
@@ -88,6 +92,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             opensScreen = { it.opensScreen },
             isOfThePhone = phoneCalls::isOfThePhone,
             callAudio = phoneCalls::audioNow,
+            guidanceOrder = guidanceOrder,
             sendReply = ::sendReply
         )
     }
@@ -110,6 +115,8 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             dispatcher.onListenerConnected(active.values.asSequence().mapNotNull { it.toListened() }) { active[it.key]?.drawArrow() }
         } catch (_: SecurityException) {
             Log.w("Cannot restore calls and guidance after listener reconnect")
+            // An app that may be gone must not hold back the others.
+            guidanceOrder.clear()
         }
         Log.i("Notification listener connected: media and navigation access available")
     }

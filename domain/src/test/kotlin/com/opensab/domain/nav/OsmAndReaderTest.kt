@@ -125,6 +125,39 @@ class OsmAndReaderTest {
         assertEquals(ManeuverType.STRAIGHT, read("150 m • Head", "Head 100 m\n250 m • <1 min • 12:23")!!.maneuver)
     }
 
+    /** Without the line of what is left, a missing sentence may be a missing text: no arrival is made up. */
+    @Test
+    fun withoutTheSummaryNoArrivalIsTold() {
+        for (text in listOf(null, "", "3 km • Home", "150 m • <1 min", "150 m • <1 min • ")) {
+            for (turn in listOf("Head", "Keep left and go", "Keep right and go")) {
+                val read = read("150 m • $turn", text)!!
+                assertEquals("$turn, $text", ManeuverType.UNKNOWN, read.maneuver)
+                assertEquals("150 m", read.distanceFormatted)
+                assertEquals(turn, read.streetName)
+            }
+            assertEquals("no arrival to mistake it for", ManeuverType.TURN_RIGHT, read("150 m • Turn right and go", text)!!.maneuver)
+        }
+    }
+
+    @Test
+    fun aSentenceAloneIsATurnAndNotTheArrival() {
+        val read = read("150 m • Keep right and go", "Keep right and go Main St 200 m")!!
+
+        assertEquals(ManeuverType.FORK_RIGHT, read.maneuver)
+        assertEquals("Main St", read.streetName)
+        assertEquals(ManeuverType.FORK_LEFT, read("150 m • Keep left and go", "Keep left and go Main St 200 m")!!.maneuver)
+        assertEquals(ManeuverType.STRAIGHT, read("150 m • Head", "Head Main St 200 m")!!.maneuver)
+    }
+
+    @Test
+    fun theDistanceOfTheNextTurnIsDroppedInEveryUnit() {
+        for (next in listOf("80 m", "1.2 km", "0.3 mi", "500 ft", "150 yd", "0,5 nmi")) {
+            val read = read("$next • Turn left and go", "Turn left and go Main Street $next\n$SUMMARY")!!
+            assertEquals(next, "Main Street", read.streetName)
+            assertEquals(next, read.distanceFormatted)
+        }
+    }
+
     @Test
     fun theArrivalTimeComesFromTheLastLine() {
         assertEquals("14:32", read("850 m • Head", "850 m • 2 min • 14:32 • 42 km/h")!!.etaFormatted)
@@ -150,6 +183,17 @@ class OsmAndReaderTest {
         assertEquals("Off route", read.title)
         assertEquals("", read.distanceFormatted)
         assertEquals("", read.streetName)
+    }
+
+    /** U+1D7CE and its like take two chars each. */
+    @Test
+    fun digitsOutsideTheBasicPlaneAreReadToo() {
+        val zero = String(Character.toChars(0x1D7CE))
+        val one = String(Character.toChars(0x1D7CF))
+
+        assertEquals("", read("$zero m • ", SUMMARY)!!.distanceFormatted)
+        assertEquals("", read("\u0660 م • ", SUMMARY)!!.distanceFormatted)
+        assertEquals("$one$zero m", read("$one$zero m • ", SUMMARY)!!.distanceFormatted)
     }
 
     @Test
@@ -250,12 +294,12 @@ class OsmAndReaderTest {
     private fun IconPixels.mirrored() =
         IconPixels(width, height, IntArray(argb.size) { argb[it / width * width + width - 1 - it % width] })
 
-    private fun read(title: String, text: String, icon: IconPixels? = null) =
+    private fun read(title: String, text: String?, icon: IconPixels? = null) =
         OsmAndReader.read(notification(title, text, icon = icon))
 
     private fun presence(title: String, text: String) = OsmAndReader.presence(notification(title, text))
 
-    private fun notification(title: String, bigText: String, summary: Boolean = true, icon: IconPixels? = null) =
+    private fun notification(title: String, bigText: String?, summary: Boolean = true, icon: IconPixels? = null) =
         NavigationNotification(
             packageName = "net.osmand.plus",
             arrow = null,

@@ -50,7 +50,10 @@ class NotificationDispatcherTest {
     private var phoneApp: String? = null
     private var audio = "normal"
 
-    private val dispatcher = NotificationDispatcher<String, String>(
+    private val guidanceOrder = GuidanceOrder()
+    private val dispatcher = newDispatcher()
+
+    private fun newDispatcher() = NotificationDispatcher<String, String>(
         callBus = callBus,
         messageBus = messageBus,
         navigationBus = navigationBus,
@@ -63,6 +66,7 @@ class NotificationDispatcherTest {
         opensScreen = { it == "answer" },
         isOfThePhone = { it == phoneApp },
         callAudio = { audio },
+        guidanceOrder = guidanceOrder,
         sendReply = { packageName, action, text -> sentReplies += Triple(packageName, action, text); true }
     )
 
@@ -627,6 +631,100 @@ class NotificationDispatcherTest {
         dispatcher.onPosted(maps(title = "Gira").copy(postTimeMillis = silent), drawing(departArrow))
 
         assertEquals("Gira", collected.instructions.last()?.title)
+    }
+
+    /** Maps spoke last, but OsmAnd started last: losing the listener for a moment changes neither. */
+    @Test
+    fun reconnectingKeepsTheClusterWithTheAppThatStartedLast() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps().copy(postTimeMillis = 1000), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head", postTimeMillis = 2000), drawing(null))
+        val latestOfMaps = maps(title = "Gira").copy(postTimeMillis = 3000)
+        assertEquals(PostedOutcome.Ignored, dispatcher.onPosted(latestOfMaps, drawing(departArrow)))
+
+        repeat(2) {
+            dispatcher.onListenerDisconnected()
+            assertNull(collected.instructions.last())
+            dispatcher.onListenerConnected(sequenceOf(latestOfMaps, osmAnd("200 m • Head", postTimeMillis = 2000))) { departArrow }
+            assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+        }
+
+        dispatcher.onPosted(osmAnd("180 m • Head", postTimeMillis = 4000), drawing(null))
+        assertEquals("180 m", collected.instructions.last()?.distanceFormatted)
+        assertEquals(PostedOutcome.Ignored, dispatcher.onPosted(maps(title = "Sigue").copy(postTimeMillis = 5000), drawing(departArrow)))
+    }
+
+    /** Android may bring the listener back as another instance, and the old one say goodbye after it is in. */
+    @Test
+    fun anotherListenerInstanceKeepsTheOrderToo() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps().copy(postTimeMillis = 1000), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head", postTimeMillis = 2000), drawing(null))
+
+        val another = newDispatcher()
+        another.onListenerConnected(sequenceOf(maps().copy(postTimeMillis = 3000), osmAnd("200 m • Head", postTimeMillis = 2000))) { departArrow }
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+
+        dispatcher.onListenerDisconnected()
+        assertEquals(PostedOutcome.Ignored, another.onPosted(maps().copy(postTimeMillis = 4000), drawing(departArrow)))
+        another.onPosted(osmAnd("180 m • Head", postTimeMillis = 5000), drawing(null))
+        assertEquals("180 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    @Test
+    fun anAppGoneWhileDisconnectedLosesItsPlace() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps().copy(postTimeMillis = 1000), drawing(departArrow))
+        dispatcher.onPosted(osmAnd("200 m • Head", postTimeMillis = 2000), drawing(null))
+
+        dispatcher.onListenerDisconnected()
+        dispatcher.onListenerConnected(sequenceOf(maps(title = "Gira").copy(postTimeMillis = 3000))) { departArrow }
+        assertEquals("Gira", collected.instructions.last()?.title)
+        assertTrue(dispatcher.onPosted(maps(title = "Sigue").copy(postTimeMillis = 4000), drawing(departArrow)) is PostedOutcome.Navigation)
+
+        dispatcher.onPosted(osmAnd("900 m • Head", postTimeMillis = 5000), drawing(null))
+        dispatcher.onPosted(maps().copy(postTimeMillis = 6000), drawing(departArrow))
+        assertEquals("it starts again, and last", "900 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    @Test
+    fun anAppThatStartedWhileDisconnectedComesAfterTheKnownOnes() = runTest {
+        val collected = collectAll()
+        dispatcher.onPosted(maps().copy(postTimeMillis = 1000), drawing(departArrow))
+
+        dispatcher.onListenerDisconnected()
+        val active = sequenceOf(maps(title = "Gira").copy(postTimeMillis = 3000), osmAnd("200 m • Head", postTimeMillis = 2000))
+        dispatcher.onListenerConnected(active) { departArrow }
+
+        assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    @Test
+    fun anAppSilentForTooLongDoesNotKeepItsPlaceOnReconnecting() = runTest {
+        val silent = DefaultNavigationManager.APP_SILENT_MILLIS
+        for ((age, winner) in listOf(silent - 1 to "net.osmand.plus", silent to "com.google.android.apps.maps")) {
+            val collected = collectAll()
+            dispatcher.onPosted(maps().copy(postTimeMillis = 1000), drawing(departArrow))
+            dispatcher.onPosted(osmAnd("200 m • Head", postTimeMillis = 2000), drawing(null))
+
+            dispatcher.onListenerDisconnected()
+            val active = sequenceOf(osmAnd("200 m • Head", postTimeMillis = 2000), maps().copy(postTimeMillis = 2000 + age))
+            dispatcher.onListenerConnected(active) { departArrow }
+
+            assertEquals(winner, collected.instructions.last()?.sourcePackage)
+            dispatcher.onRemoved(maps())
+            dispatcher.onRemoved(osmAnd("200 m • Head"))
+        }
+    }
+
+    /** With nothing known of before, the time of the last post is all there is to tell who started last. */
+    @Test
+    fun connectingForTheFirstTimeTakesTheLastToSpeakForTheLastToStart() = runTest {
+        val collected = collectAll()
+        val active = sequenceOf(maps().copy(postTimeMillis = 3000), osmAnd("200 m • Head", postTimeMillis = 2000))
+        dispatcher.onListenerConnected(active) { departArrow }
+
+        assertEquals("com.google.android.apps.maps", collected.instructions.last()?.sourcePackage)
     }
 
     @Test

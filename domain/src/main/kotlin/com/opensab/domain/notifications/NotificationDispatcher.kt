@@ -9,7 +9,6 @@ import com.opensab.domain.message.RemoteInputReplyCommands
 import com.opensab.domain.nav.ArrowBits
 import com.opensab.domain.nav.ArrowRecognition
 import com.opensab.domain.nav.ArrowRecognizer
-import com.opensab.domain.nav.DefaultNavigationManager
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.nav.NavigationPresence
@@ -37,7 +36,7 @@ sealed interface PostedOutcome {
  * Posts each listened notification to the call, message and navigation buses. The listener
  * translates and logs; every decision about where a notification goes is taken here.
  *
- * **Owner of [arrowsByPackage], [activeNavigationKey], [onCluster], [guidingApps] and [unreadableKeys].**
+ * **Owner of [arrowsByPackage], [activeNavigationKey], [onCluster] and [unreadableKeys].**
  * One dispatcher serves one listener and is fed from its main thread only.
  *
  * @param interceptNavigation the rider's "Intercept GPS Notifications", read on every notification.
@@ -46,6 +45,7 @@ sealed interface PostedOutcome {
  * @param opensScreen whether that call intent starts an activity.
  * @param isOfThePhone whether the calls that package posts are the phone's own.
  * @param callAudio what the phone's audio is doing right now, for the log.
+ * @param guidanceOrder shared by every dispatcher of the process, so that it outlives a reconnection.
  * @param sendReply fills the free-form `RemoteInput`s of the action with the text and fires it; the
  *   first argument is the package that posted the notification, for the log.
  */
@@ -59,6 +59,7 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val opensScreen: (I) -> Boolean = { false },
     private val isOfThePhone: (packageName: String) -> Boolean = { false },
     private val callAudio: () -> String = { "unknown" },
+    private val guidanceOrder: GuidanceOrder = GuidanceOrder(),
     private val sendReply: suspend (packageName: String, action: A, text: String) -> Boolean
 ) {
 
@@ -69,14 +70,6 @@ class NotificationDispatcher<I : Any, A : Any>(
 
     /** What the maneuver on the cluster was read from, to read it again: see [readAgain]. */
     private var onCluster: Guidance<I, A>? = null
-
-    /**
-     * The notification each app is guiding with, in the order they started. With two apps at once the
-     * cluster keeps to the last to start, instead of swapping maneuvers with every update.
-     */
-    private val guidingApps = LinkedHashMap<String, Guiding>()
-
-    private data class Guiding(val key: String, val lastPostMillis: Long)
 
     private class Guidance<I : Any, A : Any>(
         val notification: ListenedNotification<I, A>,
@@ -106,7 +99,7 @@ class NotificationDispatcher<I : Any, A : Any>(
 
             NotificationRoute.NAVIGATION -> {
                 if (!interceptNavigation()) {
-                    guidingApps.clear()
+                    guidanceOrder.clear()
                     clearCluster()
                     return PostedOutcome.Ignored
                 }
@@ -120,7 +113,7 @@ class NotificationDispatcher<I : Any, A : Any>(
                         return PostedOutcome.Ignored
                     }
                 }
-                if (givesWay(notification)) return PostedOutcome.Ignored
+                if (guidanceOrder.givesWay(notification)) return PostedOutcome.Ignored
                 val arrows = arrowsByPackage.getOrPut(packageName) {
                     ArrowRecognizer { arrowReferences(packageName) }
                 }
@@ -131,7 +124,7 @@ class NotificationDispatcher<I : Any, A : Any>(
                 if (!navigationBus.post(instruction, timesOff)) return PostedOutcome.Ignored
                 activeNavigationKey = notification.key
                 onCluster = Guidance(notification, name, timesOff)
-                guidingApps[packageName] = Guiding(notification.key, notification.postTimeMillis)
+                guidanceOrder.guides(notification)
                 PostedOutcome.Navigation(arrow, instruction)
             }
 
@@ -167,9 +160,8 @@ class NotificationDispatcher<I : Any, A : Any>(
         read(guidance.notification, guidance.arrow)?.let { navigationBus.post(it, guidance.timesOff) }
     }
 
-    /** Only the notification an app guides with ends its guidance: the others it posts do not count. */
     private fun stoppedGuiding(notification: ListenedNotification<I, A>) {
-        if (guidingApps[notification.packageName]?.key == notification.key) guidingApps.remove(notification.packageName)
+        guidanceOrder.stopped(notification)
         if (notification.key == activeNavigationKey) clearCluster()
     }
 
@@ -177,22 +169,6 @@ class NotificationDispatcher<I : Any, A : Any>(
         activeNavigationKey = null
         onCluster = null
         navigationBus.post(null)
-    }
-
-    /** `true` while another app that started guiding after this one is still at it. */
-    private fun givesWay(notification: ListenedNotification<I, A>): Boolean {
-        val packageName = notification.packageName
-        val postTimeMillis = notification.postTimeMillis
-        val lastPost = guidingApps[packageName]?.lastPostMillis ?: return false
-        val (leader, leading) = guidingApps.entries.last()
-        if (leader == packageName) return false
-        val silent = DefaultNavigationManager.APP_SILENT_MILLIS
-        if (postTimeMillis - leading.lastPostMillis < silent && postTimeMillis - lastPost < silent) {
-            guidingApps[packageName] = Guiding(notification.key, postTimeMillis)
-            return true
-        }
-        guidingApps.remove(packageName)
-        return false
     }
 
     /**
@@ -264,16 +240,16 @@ class NotificationDispatcher<I : Any, A : Any>(
         val timesOff = navigationBus.timesOff
         val (calls, others) = active.partition { it.route == NotificationRoute.CALL || it.isOfAPhoneCall }
         calls.forEach { onPosted(it) { null } }
-        // Oldest first, so that the app that spoke last is the one left on the cluster.
-        others.filter { it.route == NotificationRoute.NAVIGATION && it.postTimeMillis > navigationBus.forgottenUntilMillis }
-            .sortedBy { it.postTimeMillis }
+        val guidance = others.filter { it.route == NotificationRoute.NAVIGATION && it.postTimeMillis > navigationBus.forgottenUntilMillis }
+        // In the order they started, so that the last app to start is the one left on the cluster.
+        guidanceOrder.restore(guidance)
             .forEach { onPosted(it, timesOff) { drawArrow(it) } }
     }
 
+    /** Forgets everything but [guidanceOrder], which [onListenerConnected] needs. */
     fun onListenerDisconnected() {
         unreadableKeys.clear()
         arrowsByPackage.clear()
-        guidingApps.clear()
         clearCluster()
         messageBus.post(MessageNotificationEvent.ListenerDisconnected)
         callBus.post(CallNotificationEvent.ListenerDisconnected)

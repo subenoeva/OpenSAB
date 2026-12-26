@@ -93,7 +93,7 @@ internal fun SetupScreen(state: SetupState, players: List<MediaAppInfo>, onInten
     val dash: @Composable () -> Unit = {
         if (scene != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasRoom) DashView(scene, state.draft.safety.normalizedCountdownSeconds())
+                if (hasRoom) DashView(scene, state.draft.safety.normalizedCountdownSeconds(), state.saved.clusterLanguageTag)
                 CaptionLine(scene)
             }
         }
@@ -225,7 +225,7 @@ private fun ColumnScope.StepContent(
         SetupStep.CALLS -> CallsChoice(state.draft, onIntent, onInterruption)
         SetupStep.CRASH -> CrashChoice(state, onIntent)
     }
-    scene?.spoken?.let { SpokenLine(it, state.draft.voiceVerbosity) }
+    scene?.spoken?.let { SpokenLine(it, state.draft.voiceVerbosity, state.saved.clusterLanguageTag) }
     if (step == SetupStep.PHONE && !state.isVoiceChosen && RidingProfilePolicy.keepsSilence(state.saved, state.draft.ridingProfile)) {
         Text(stringResource(R.string.setup_voice_kept), style = MaterialTheme.typography.bodyMedium)
     }

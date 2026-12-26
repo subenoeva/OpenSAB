@@ -1,5 +1,6 @@
 package com.opensab.app.ui.setup
 
+import android.content.Context
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ import com.opensab.app.R
 import com.opensab.app.source.speech.HandlebarNames
 import com.opensab.app.source.speech.helpString
 import com.opensab.app.source.speech.phrases
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.source.text.ResourceClusterTextResolver
 import com.opensab.app.theme.Graphite0
 import com.opensab.app.theme.Graphite40
@@ -76,15 +78,17 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * The screen of the motorcycle with [scene] on it. What it says, its colours and its icons are those of
  * the frame the engine would send; where they sit is an approximation, because each dash lays them out by itself.
+ * [languageTag] is the language chosen for the motorcycle, or null for the one of the app.
  */
 @Composable
-internal fun DashView(scene: DashScene, countdownSeconds: Int, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val texts = remember(context) { ResourceClusterTextResolver(context) }
+internal fun DashView(scene: DashScene, countdownSeconds: Int, languageTag: String?, modifier: Modifier = Modifier) {
+    val cluster = rememberClusterContext(languageTag)
+    val texts = remember(cluster) { ResourceClusterTextResolver(cluster) }
     val samples = DashSamples(
         message = stringResource(R.string.setup_sample_message),
         street = stringResource(R.string.setup_sample_street),
@@ -122,6 +126,12 @@ internal fun DashView(scene: DashScene, countdownSeconds: Int, modifier: Modifie
             }
         }
     }
+}
+
+@Composable
+private fun rememberClusterContext(languageTag: String?): ClusterContext {
+    val context = LocalContext.current
+    return remember(context, languageTag) { ClusterContext(context, MutableStateFlow(languageTag)) }
 }
 
 private val ProjectionFrame.words: List<String>
@@ -244,9 +254,10 @@ internal fun CaptionLine(scene: DashScene) {
     }
 }
 
-/** What is heard in the helmet with that page, in the words the voice uses. */
+/** What is heard in the helmet with that page, in the words the voice uses, which speaks the language of the motorcycle. */
 @Composable
-internal fun SpokenLine(request: SpeechRequest, verbosity: VoiceVerbosity) {
+internal fun SpokenLine(request: SpeechRequest, verbosity: VoiceVerbosity, languageTag: String?) {
+    val cluster = rememberClusterContext(languageTag)
     val isSilent = verbosity == VoiceVerbosity.NONE
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(12.dp)) {
         Icon(
@@ -257,18 +268,17 @@ internal fun SpokenLine(request: SpeechRequest, verbosity: VoiceVerbosity) {
         )
         Text(
             text = if (isSilent) stringResource(R.string.setup_heard_nothing)
-            else stringResource(R.string.setup_heard, request.words(withHelp = verbosity == VoiceVerbosity.ADVANCED)),
+            else stringResource(R.string.setup_heard, request.words(cluster.current(), withHelp = verbosity == VoiceVerbosity.ADVANCED)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
-@Composable
-private fun SpeechRequest.words(withHelp: Boolean): String {
+private fun SpeechRequest.words(context: Context, withHelp: Boolean): String {
     val args = args.map { (it as SpeechArg.Text).value }.toTypedArray()
-    val said = stringResource(token.phrases().tft, *args)
+    val said = context.getString(token.phrases().tft, *args)
     val help = helpString()?.takeIf { withHelp } ?: return said
-    val buttons = HandlebarNames.FOUR_WAY_PAD.inOrder.map { stringResource(it) }.toTypedArray()
-    return "${said.trimEnd('.')}${if (said.last() in "?!") "" else "."} ${stringResource(help, *buttons)}"
+    val buttons = HandlebarNames.FOUR_WAY_PAD.inOrder.map { context.getString(it) }.toTypedArray()
+    return "${said.trimEnd('.')}${if (said.last() in "?!") "" else "."} ${context.getString(help, *buttons)}"
 }

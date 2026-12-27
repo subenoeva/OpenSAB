@@ -1,0 +1,7 @@
+- No primeiro arranque, a app guia-te passo a passo na configuração.
+- A próxima viragem fica visível no fundo do painel enquanto usas outros menus.
+- O painel pode ter um idioma diferente do da app.
+- Indicações passo a passo do OsmAnd e do calimoto (experimental).
+- Podes silenciar os menus e manter o resto da voz.
+- Bipes dos botões do guiador mais altos e ajustáveis: Baixo, Normal ou Alto.
+- Waypoints GPX e miniaturas de rotas carregam mais depressa.

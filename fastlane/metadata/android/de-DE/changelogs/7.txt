@@ -1,0 +1,7 @@
+- Beim ersten Start führt dich die App Schritt für Schritt durch die Einrichtung.
+- Der nächste Abbiegehinweis bleibt auch in anderen Menüs unten im Cockpit sichtbar.
+- Eigene Sprache fürs Cockpit, unabhängig von der App.
+- Abbiegehinweise aus OsmAnd und calimoto (experimentell).
+- Menüansagen lassen sich abschalten, die übrigen Ansagen bleiben.
+- Lautere Signaltöne der Lenkertasten: Leise, Normal oder Laut.
+- GPX-Wegpunkte und Routenvorschauen laden schneller.

@@ -41,8 +41,8 @@ jobs:
             echo "Could not read one versionCode from app/build.gradle.kts" >&2
             exit 1
           fi
-          EN="fastlane/metadata/android/en-US/changelogs/$VERSION_CODE.txt"
-          ES="fastlane/metadata/android/es-ES/changelogs/$VERSION_CODE.txt"
+          CHANGELOGS="fastlane/metadata/android"
+          EN="$CHANGELOGS/en-US/changelogs/$VERSION_CODE.txt"
           if [[ ! -s "$EN" ]]; then
             echo "Required English changelog is missing or empty: $EN" >&2
             exit 1
@@ -50,10 +50,13 @@ jobs:
           {
             printf '%s\n' '<!-- lang:en -->'
             cat "$EN"
-            if [[ -s "$ES" ]]; then
-              printf '\n%s\n' '<!-- lang:es -->'
-              cat "$ES"
-            fi
+            for LOCALE in es-ES de-DE fr-FR it-IT pt-PT; do
+              NOTES="$CHANGELOGS/$LOCALE/changelogs/$VERSION_CODE.txt"
+              if [[ -s "$NOTES" ]]; then
+                printf '\n<!-- lang:%s -->\n' "${LOCALE%%-*}"
+                cat "$NOTES"
+              fi
+            done
           } > "$RUNNER_TEMP/release-notes.md"
 
       - name: Set up JDK 17

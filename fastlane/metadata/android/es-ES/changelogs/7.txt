@@ -1,8 +1,7 @@
-2ad9a4a Move SAB wire protocol and tests to Kotlin Multiplatform, preserving JVM adapters (#55)
-3a8b62f Make the sound cues louder and let the rider choose how much (#77) (#84)
-d6e4f81 Read calimoto's guidance (#48)
-d66f1da Read OsmAnd's guidance (#52)
-94cd30e Set the app up step by step on its first run (#62)
-519492b Keep the next turn at the bottom of the dash on every other page (#80)
-23c0c11 Let the rider silence the menus and keep the rest of the voice (#68)
-61db42a Credit M-Unimaster and
+- El primer arranque te guía paso a paso por la configuración.
+- El próximo giro sigue visible abajo en el cuadro mientras usas otros menús.
+- El cuadro puede ir en un idioma distinto al de la app.
+- Indicaciones giro a giro de OsmAnd y calimoto (experimental).
+- Puedes silenciar los menús y mantener el resto de la voz.
+- Pitidos de la piña más altos y ajustables: Suave, Normal o Alto.
+- Los waypoints GPX y las miniaturas de rutas cargan más rápido.

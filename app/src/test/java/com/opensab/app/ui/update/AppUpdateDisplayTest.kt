@@ -32,10 +32,33 @@ class AppUpdateDisplayTest {
     }
 
     @Test
-    fun selectsOnlyEnglishNotesForEnglishAndFrenchLocales() {
+    fun selectsEnglishNotesForEnglishAndForLanguagesWithoutNotes() {
         val notes = "<!-- lang:en -->\n- English\n<!-- lang:es -->\n- Espa\u00f1ol"
         for (locale in listOf(Locale.US, Locale.FRENCH)) {
             assertEquals(listOf(ReleaseNoteBlock.Bullet("English")), parseReleaseNotesBlocks(notes, locale))
+        }
+    }
+
+    @Test
+    fun selectsTheNotesOfEverySupportedLanguageAndFallsBackToEnglish() {
+        val languages = listOf("en", "es", "de", "fr", "it", "pt")
+        val notes = languages.joinToString("\n") { "<!-- lang:$it -->\n- Notes $it" }
+        val expected = mapOf(
+            Locale.US to "en",
+            Locale.forLanguageTag("es-ES") to "es",
+            Locale.GERMAN to "de",
+            Locale.FRENCH to "fr",
+            Locale.ITALIAN to "it",
+            Locale.forLanguageTag("pt-PT") to "pt",
+            Locale.forLanguageTag("pt-BR") to "pt",
+            Locale.JAPANESE to "en",
+        )
+        for ((locale, language) in expected) {
+            assertEquals(
+                "Notes for $locale",
+                listOf(ReleaseNoteBlock.Bullet("Notes $language")),
+                parseReleaseNotesBlocks(notes, locale),
+            )
         }
     }
 

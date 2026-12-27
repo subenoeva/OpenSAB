@@ -139,7 +139,7 @@ private fun selectReleaseNotes(markdown: String, locale: Locale): String {
         val end = markers.getOrNull(index + 1)?.range?.first ?: markdown.length
         return markdown.substring(markers[index].range.last + 1, end).takeIf { it.isNotBlank() }
     }
-    return if (locale.language == "es") section("es") ?: section("en").orEmpty() else section("en").orEmpty()
+    return section(locale.language) ?: section("en").orEmpty()
 }
 
 private val inlineLinkRegex = Regex("\\[([^\\]]+)]\\([^)]+\\)")

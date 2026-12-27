@@ -1,0 +1,7 @@
+- Au premier lancement, l'app te guide pas à pas dans la configuration.
+- Le prochain virage reste affiché en bas du tableau de bord dans les autres menus.
+- Le tableau de bord peut avoir sa propre langue.
+- Guidage pas à pas depuis OsmAnd et calimoto (expérimental).
+- Coupe la lecture des menus et garde le reste de la voix.
+- Bips du guidon plus forts et réglables : Faible, Normal ou Fort.
+- Waypoints GPX et miniatures d'itinéraires plus rapides à charger.

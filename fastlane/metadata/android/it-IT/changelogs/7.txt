@@ -1,0 +1,7 @@
+- Al primo avvio, l'app ti guida passo passo nella configurazione.
+- La prossima svolta resta visibile in basso sul cruscotto mentre usi altri menu.
+- Il cruscotto può avere una lingua diversa dall'app.
+- Indicazioni passo passo da OsmAnd e calimoto (sperimentale).
+- Puoi silenziare i menu e mantenere il resto della voce.
+- Suoni dei comandi al manubrio più forti e regolabili: Basso, Normale o Alto.
+- Waypoint GPX e miniature dei percorsi si caricano più in fretta.

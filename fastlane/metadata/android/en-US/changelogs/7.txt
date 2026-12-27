@@ -1,0 +1,8 @@
+2ad9a4a Move SAB wire protocol and tests to Kotlin Multiplatform, preserving JVM adapters (#55)
+3a8b62f Make the sound cues louder and let the rider choose how much (#77) (#84)
+d6e4f81 Read calimoto's guidance (#48)
+d66f1da Read OsmAnd's guidance (#52)
+94cd30e Set the app up step by step on its first run (#62)
+519492b Keep the next turn at the bottom of the dash on every other page (#80)
+23c0c11 Let the rider silence the menus and keep the rest of the voice (#68)
+61db42a Credit M-Unimaster and

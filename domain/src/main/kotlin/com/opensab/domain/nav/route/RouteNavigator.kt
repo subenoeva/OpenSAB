@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -129,10 +130,13 @@ class RouteNavigator(
         result
     }
 
-    override suspend fun clear() = changes.withLock {
-        withContext(io) { store.clear() }
-        restored = true
-        choose(null)
+    override suspend fun clear() = withContext(NonCancellable) {
+        changes.withLock {
+            // Before the file, so that a session starting meanwhile does not find the route.
+            restored = true
+            choose(null)
+            withContext(io) { store.clear() }
+        }
     }
 
     private fun choose(route: Active?) {

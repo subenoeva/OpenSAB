@@ -8,9 +8,14 @@ import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.RidePositionSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -217,9 +222,53 @@ class RouteNavigatorTest {
         assertNull(manager.currentInstruction.value)
     }
 
+    /** Stops the route on the cluster and closes the session before anything else gets to run. */
+    private fun TestScope.stopAndClose(manager: DefaultNavigationManager, beforeStop: () -> Unit = {}) {
+        val session = CoroutineScope(backgroundScope.coroutineContext + Job())
+        manager.start(session)
+        runCurrent()
+        assertTrue(manager.currentInstruction.value!!.fromOwnRoute)
+
+        beforeStop()
+        assertTrue(manager.stopGuidance())
+        manager.stop()
+        session.cancel()
+    }
+
+    @Test
+    fun `a route stopped just before the session closes does not come back`() = runTest {
+        val manager = DefaultNavigationManager(NavigationNotificationBus(), navigator())
+        stopAndClose(manager)
+
+        // The motorcycle is back before the file is gone.
+        manager.start(backgroundScope)
+        runCurrent()
+        assertNull("stored", store.stored)
+        assertNull("next session", manager.currentInstruction.value)
+
+        val nextProcess = navigator()
+        nextProcess.restore()
+        assertEquals(RoutePhase.NONE, nextProcess.state.value.phase)
+    }
+
+    @Test
+    fun `a stop that has to wait for the store survives the close too`() = runTest {
+        val navigator = navigator()
+        val manager = DefaultNavigationManager(NavigationNotificationBus(), navigator)
+        stopAndClose(manager) {
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { navigator.load("junk".byteInputStream()) }
+        }
+        runCurrent()
+
+        assertNull("stored", store.stored)
+        manager.start(backgroundScope)
+        runCurrent()
+        assertNull("next session", manager.currentInstruction.value)
+    }
+
     private class OwnRoute(shown: NavInstruction) : OwnRouteGuidance {
         override val instruction = MutableStateFlow<NavInstruction?>(shown)
-        override fun start(scope: kotlinx.coroutines.CoroutineScope) = Unit
+        override fun start(scope: CoroutineScope) = Unit
         override fun stop() = Unit
         override suspend fun clear() = Unit
     }

@@ -120,12 +120,12 @@ class AndroidAppOpenerSeam(
     }
 ) : AppOpenerSeam {
     override fun openApp(packageName: String): OpenRequestResult {
-        val intent = launchIntentProvider(packageName)
-            ?: return OpenRequestResult.UNAVAILABLE
-        if (intent is android.content.Intent) {
-            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
         return try {
+            val intent = launchIntentProvider(packageName)
+                ?: return OpenRequestResult.UNAVAILABLE
+            if (intent is android.content.Intent) {
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             val hasOverlay = canDrawOverlaysProvider()
             val isLocked = isKeyguardLockedProvider()
             if (hasOverlay) {

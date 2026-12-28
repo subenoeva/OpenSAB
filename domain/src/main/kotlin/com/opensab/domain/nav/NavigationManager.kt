@@ -1,6 +1,7 @@
 package com.opensab.domain.nav
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +45,10 @@ interface OwnRouteGuidance {
     fun start(scope: CoroutineScope)
     fun stop()
 
-    /** Lets go of the route, which does not come back with the next session. */
+    /**
+     * Lets go of the route, which does not come back with the next session. Once called it finishes,
+     * even if the caller is cancelled.
+     */
     suspend fun clear()
 
     object None : OwnRouteGuidance {
@@ -141,7 +145,8 @@ class DefaultNavigationManager(
         if (!shown.fromOwnRoute) return stopOf(shown)?.send() ?: false
         val scope = session ?: return false
         Log.i("The rider stops following the route")
-        scope.launch { ownRoute.clear() }
+        // Undispatched: a session that closes right after the press would cancel it before it began.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { ownRoute.clear() }
         return true
     }
 

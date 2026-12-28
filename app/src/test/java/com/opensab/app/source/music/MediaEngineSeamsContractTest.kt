@@ -71,4 +71,19 @@ class MediaEngineSeamsContractTest {
         assertEquals(OpenRequestResult.REQUESTED, result)
         assertTrue("Activity should be started when overlay permission is granted", started)
     }
+
+    @Test
+    fun androidAppOpenerSeamReturnsRejectedWhenTheLaunchIntentCannotBeRead() {
+        var started = false
+        val seam = AndroidAppOpenerSeam(
+            context = null,
+            launchIntentProvider = { error("package manager has died") },
+            activityStarter = { started = true },
+            isKeyguardLockedProvider = { false },
+            canDrawOverlaysProvider = { true }
+        )
+
+        assertEquals(OpenRequestResult.REJECTED, seam.openApp("com.spotify.music"))
+        assertFalse(started)
+    }
 }

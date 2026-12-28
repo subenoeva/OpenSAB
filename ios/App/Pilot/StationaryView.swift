@@ -107,7 +107,7 @@ struct StationaryView: View {
         case .subscribing: "Waiting for notification channels…"
         case .assigning: "Assigning controls…"
         case .waiting: "Waiting for display grant"
-        case .hint: "Use the D-pad to select RoadSync on the motorcycle."
+        case .hint: "Use the D-pad to select the smartphone menu on the motorcycle."
         case .honda: "Honda menu"
         case .drawing: "Waiting for page receipt"
         case .drawFailed: "Page not confirmed"

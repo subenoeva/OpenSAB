@@ -1327,19 +1327,19 @@
         }
       }
     },
-    "Use the D-pad to select RoadSync on the motorcycle.": {
+    "Use the D-pad to select the smartphone menu on the motorcycle.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle am Motorrad mit dem Steuerkreuz RoadSync aus."
+            "value": "Wähle am Motorrad mit dem Steuerkreuz das Smartphone-Menü aus."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the D-pad to select RoadSync on the motorcycle."
+            "value": "Use the D-pad to select the smartphone menu on the motorcycle."
           }
         }
       }

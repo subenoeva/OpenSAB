@@ -98,6 +98,10 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_root_navigation_guiding,
         help = R.string.speech_root_navigation_guiding_help
     )
+    SpeechToken.ROOT_STOP_NAVIGATION -> SpeechPhrases(
+        both = R.string.speech_root_stop_navigation,
+        help = R.string.speech_root_stop_navigation_help
+    )
     SpeechToken.ROOT_CALL -> SpeechPhrases(
         both = R.string.speech_root_call,
         help = R.string.speech_root_call_help

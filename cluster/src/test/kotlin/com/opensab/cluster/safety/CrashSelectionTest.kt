@@ -73,6 +73,7 @@ class CrashSelectionTest {
         )
 
         private fun newRoot() = RootMenuPageProvider(
+            navigationStop = null,
             entries = allRootMenuEntries(),
             pageFactory = {
                 StubPageProvider(name = "opened", frame = LiveScreenPresets.music(0, "Music", "a", "b", true))

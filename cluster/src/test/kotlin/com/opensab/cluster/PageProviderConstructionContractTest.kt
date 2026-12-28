@@ -20,7 +20,6 @@ import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
-import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishWeatherCaptions
@@ -45,6 +44,7 @@ import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.domain.weather.WeatherInfo
@@ -161,6 +161,7 @@ class PageProviderConstructionContractTest {
                 clockReads = { 0 }
             ) {
                 RootMenuPageProvider(
+                    navigationStop = null,
                     entries = allRootMenuEntries(),
                     musicState = rootMusic,
                     navInstruction = rootNav,
@@ -495,7 +496,7 @@ class PageProviderConstructionContractTest {
         assertEquals(
             "the catalog must cover one page per carousel entry, the root menu, and every page " +
                 "the engine mounts by another route",
-            RootMenuItem.entries.size + 1 + pagesOutsideTheCarousel.size,
+            RootMenuEntry.entries.size + 1 + pagesOutsideTheCarousel.size,
             scenarios.size
         )
         assertTrue(

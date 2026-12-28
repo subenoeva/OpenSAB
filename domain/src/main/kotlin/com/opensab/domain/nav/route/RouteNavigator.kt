@@ -129,7 +129,7 @@ class RouteNavigator(
         result
     }
 
-    suspend fun clear() = changes.withLock {
+    override suspend fun clear() = changes.withLock {
         withContext(io) { store.clear() }
         restored = true
         choose(null)

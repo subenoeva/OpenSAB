@@ -14,8 +14,9 @@ class IconPixels(val width: Int, val height: Int, val argb: IntArray) {
 interface NavigationAppView {
 
     /**
-     * The app's own texts named in [NavigationReader.stringNames], by name: one map for each
-     * language it is translated to, the phone's first. Empty until they have been read, or if they
+     * The app's own texts named in [NavigationReader.stringNames] and
+     * [NavigationReader.stopButtonString], by name: one map for each language it is translated to, the
+     * phone's first. Empty until they have been read, or if they
      * cannot be; when they arrive, what the app is guiding is read again.
      */
     val languages: List<Map<String, String>>

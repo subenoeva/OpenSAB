@@ -116,6 +116,7 @@ class CapabilitiesWiringTest {
         replyQuickReplies = MutableStateFlow(emptyList()),
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
+        bringAppToFront = {},
     )
 
     @Test

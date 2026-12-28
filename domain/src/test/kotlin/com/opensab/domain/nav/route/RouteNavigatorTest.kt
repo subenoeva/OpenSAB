@@ -221,6 +221,7 @@ class RouteNavigatorTest {
         override val instruction = MutableStateFlow<NavInstruction?>(shown)
         override fun start(scope: kotlinx.coroutines.CoroutineScope) = Unit
         override fun stop() = Unit
+        override suspend fun clear() = Unit
     }
 
     private val own = RouteInstructionWriter(Words).searching()

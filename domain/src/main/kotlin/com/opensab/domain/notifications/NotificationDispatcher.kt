@@ -9,6 +9,7 @@ import com.opensab.domain.message.RemoteInputReplyCommands
 import com.opensab.domain.nav.ArrowBits
 import com.opensab.domain.nav.ArrowRecognition
 import com.opensab.domain.nav.ArrowRecognizer
+import com.opensab.domain.nav.GuidanceStop
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.nav.NavigationPresence
@@ -46,6 +47,7 @@ sealed interface PostedOutcome {
  * @param isOfThePhone whether the calls that package posts are the phone's own.
  * @param callAudio what the phone's audio is doing right now, for the log.
  * @param guidanceOrder shared by every dispatcher of the process, so that it outlives a reconnection.
+ * @param fireStop presses the button that ends the guidance of a navigation app. It may throw.
  * @param sendReply fills the free-form `RemoteInput`s of the action with the text and fires it; the
  *   first argument is the package that posted the notification, for the log.
  */
@@ -60,6 +62,7 @@ class NotificationDispatcher<I : Any, A : Any>(
     private val isOfThePhone: (packageName: String) -> Boolean = { false },
     private val callAudio: () -> String = { "unknown" },
     private val guidanceOrder: GuidanceOrder = GuidanceOrder(),
+    private val fireStop: (A) -> Unit,
     private val sendReply: suspend (packageName: String, action: A, text: String) -> Boolean
 ) {
 
@@ -121,7 +124,7 @@ class NotificationDispatcher<I : Any, A : Any>(
                 val name = (arrow as? ArrowRecognition.Known)?.match?.name
                 val instruction = read(notification, name)
                     ?: return PostedOutcome.UnreadableNavigation(arrow, unreadableKeys.add(notification.key))
-                if (!navigationBus.post(instruction, timesOff)) return PostedOutcome.Ignored
+                if (!navigationBus.post(instruction, timesOff, stopOf(notification))) return PostedOutcome.Ignored
                 activeNavigationKey = notification.key
                 onCluster = Guidance(notification, name, timesOff)
                 guidanceOrder.guides(notification)
@@ -149,6 +152,9 @@ class NotificationDispatcher<I : Any, A : Any>(
             ?.read(notification.toNavigationNotification(arrow))
             ?.copy(timestamp = notification.postTimeMillis, sourcePackage = notification.packageName)
 
+    private fun stopOf(notification: ListenedNotification<I, A>): GuidanceStop? =
+        notification.stopAction()?.let { button -> GuidanceStop(notification.packageName) { fireStop(button) } }
+
     /**
      * Reads again what [packageName] has on the cluster, now that more is known about the app. It is
      * always its latest notification, so nothing newer is replaced; once retired, or with another app
@@ -157,7 +163,7 @@ class NotificationDispatcher<I : Any, A : Any>(
     fun readAgain(packageName: String) {
         val guidance = onCluster?.takeIf { it.notification.packageName == packageName } ?: return
         if (!interceptNavigation()) return
-        read(guidance.notification, guidance.arrow)?.let { navigationBus.post(it, guidance.timesOff) }
+        read(guidance.notification, guidance.arrow)?.let { navigationBus.post(it, guidance.timesOff, stopOf(guidance.notification)) }
     }
 
     private fun stoppedGuiding(notification: ListenedNotification<I, A>) {

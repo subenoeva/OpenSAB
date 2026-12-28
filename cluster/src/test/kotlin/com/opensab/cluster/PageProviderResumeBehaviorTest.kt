@@ -43,6 +43,7 @@ class PageProviderResumeBehaviorTest {
     @Test
     fun `all providers declare the correct resume behavior`() {
         val rootMenu = RootMenuPageProvider(
+            navigationStop = null,
             entries = allRootMenuEntries(),
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
             copy = englishClusterText,

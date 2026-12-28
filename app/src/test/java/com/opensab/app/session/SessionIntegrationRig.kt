@@ -113,6 +113,7 @@ internal fun TestScope.sessionIntegrationRig(
         projectionMirror = projectionMirror,
         rootPageFactory = {
             RootMenuPageProvider(
+                navigationStop = null,
                 entries = allRootMenuEntries(),
                 pageFactory = { item ->
                     if (item == RootMenuItem.MUSIC) {

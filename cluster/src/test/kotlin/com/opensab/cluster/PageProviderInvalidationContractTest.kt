@@ -77,6 +77,7 @@ class PageProviderInvalidationContractTest {
             Scenario(
                 "RootMenu",
                 RootMenuPageProvider(
+                    navigationStop = null,
                     entries = allRootMenuEntries(),
                     musicState = rootMusic,
                     navInstruction = rootNav,

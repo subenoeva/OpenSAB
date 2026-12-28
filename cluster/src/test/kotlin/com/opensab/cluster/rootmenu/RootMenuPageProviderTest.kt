@@ -59,8 +59,11 @@ import kotlin.time.Duration.Companion.milliseconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class RootMenuPageProviderTest {
 
+    /** The entries a rider can have, without the one that comes with the guidance. */
+    private val carousel = RootMenuEntry.entries.map(::rootMenuItemOf)
+
     private fun provider(
-        items: List<RootMenuItem> = RootMenuItem.entries,
+        items: List<RootMenuItem> = carousel,
         musicPage: PageProvider? = null,
         musicLoadingPage: PageProvider? = null,
         volumePage: PageProvider? = null,
@@ -75,6 +78,7 @@ class RootMenuPageProviderTest {
         currentWeather: StateFlow<WeatherInfo?>? = null,
         currentMessage: StateFlow<MessageInfo?>? = null
     ) = RootMenuPageProvider(
+        navigationStop = null,
         entries = MutableStateFlow(items.map { RootMenuEntry.valueOf(it.name) }),
         musicState = musicState,
         navInstruction = navInstruction,
@@ -89,7 +93,7 @@ class RootMenuPageProviderTest {
                 RootMenuItem.CALL -> callPage
                 RootMenuItem.WEATHER -> weatherPage
                 RootMenuItem.MESSAGE -> messagePage
-                RootMenuItem.GARAGE -> null
+                RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> null
             }
             // Every entry opens something; a test only names the page whose identity it asserts.
             wired ?: StubPageProvider(item.title.name, ProjectionFrame.RequestSabMode(1))
@@ -106,7 +110,7 @@ class RootMenuPageProviderTest {
         assertTrue("Root page must project a MENU body", frame is ProjectionFrame.MenuScreen)
         val menu = frame as ProjectionFrame.MenuScreen
         assertEquals(0x08, menu.requestId)
-        assertEquals(englishClusterText.resolve(RootMenuItem.entries.first().title), menu.headerText)
+        assertEquals(englishClusterText.resolve(carousel.first().title), menu.headerText)
         // The first entry is WEATHER, which renders NO_WEATHER until a forecast arrives.
         assertEquals(IconId.NO_WEATHER, menu.contentIconId)
     }
@@ -120,7 +124,7 @@ class RootMenuPageProviderTest {
         assertEquals(1, page.selectionIndex)
         assertEquals(NavigationAction.Invalidate, action)
         assertEquals(
-            englishClusterText.resolve(RootMenuItem.entries[1].title),
+            englishClusterText.resolve(carousel[1].title),
             (page.render(1) as ProjectionFrame.MenuScreen).headerText
         )
     }
@@ -138,9 +142,9 @@ class RootMenuPageProviderTest {
     @Test
     fun clampsTheCursorAtTheLastItem() {
         val page = provider()
-        repeat(RootMenuItem.entries.size + 3) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.size + 3) { page.onInput(FunctionId.NEXT) }
 
-        assertEquals(RootMenuItem.entries.lastIndex, page.selectionIndex)
+        assertEquals(carousel.lastIndex, page.selectionIndex)
     }
 
     @Test
@@ -171,7 +175,7 @@ class RootMenuPageProviderTest {
         assertEquals(IconId.IC_NONE, first.leftActionIconId)
         assertEquals(IconId.MENU_ARROW_RIGHT, first.rightActionIconId)
 
-        repeat(RootMenuItem.entries.size) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.size) { page.onInput(FunctionId.NEXT) }
         val last = page.render(2) as ProjectionFrame.MenuScreen
         assertEquals(IconId.MENU_ARROW_UP, last.upActionIconId)
         assertEquals(IconId.IC_NONE, last.downActionIconId)
@@ -181,7 +185,7 @@ class RootMenuPageProviderTest {
     fun pushesTheMusicPageWhenSelectIsPressedOnTheMusicEntry() {
         val musicPage = StubPageProvider("music", ProjectionFrame.RequestSabMode(1))
         val page = provider(musicPage = musicPage)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MUSIC)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MUSIC)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
 
@@ -200,7 +204,7 @@ class RootMenuPageProviderTest {
             musicPage = livePage,
             musicLoadingPage = loadingPage
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MUSIC)) { coldPage.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MUSIC)) { coldPage.onInput(FunctionId.NEXT) }
         val coldAction = coldPage.onInput(FunctionId.SELECT)
         assertTrue(coldAction is NavigationAction.Next)
         assertSame(loadingPage, (coldAction as NavigationAction.Next).page)
@@ -211,7 +215,7 @@ class RootMenuPageProviderTest {
             musicPage = livePage,
             musicLoadingPage = loadingPage
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MUSIC)) { warmPage.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MUSIC)) { warmPage.onInput(FunctionId.NEXT) }
         val warmAction = warmPage.onInput(FunctionId.SELECT)
         assertTrue(warmAction is NavigationAction.Next)
         assertSame(livePage, (warmAction as NavigationAction.Next).page)
@@ -232,7 +236,7 @@ class RootMenuPageProviderTest {
     @Test
     fun rendersStaticIconAndNoTextOnVolumeMenuItem() {
         val page = provider()
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.VOLUME)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.VOLUME)) { page.onInput(FunctionId.NEXT) }
 
         val frame = page.render(42) as ProjectionFrame.MenuScreen
         assertEquals("Volume", frame.headerText)
@@ -245,7 +249,7 @@ class RootMenuPageProviderTest {
     fun pushesVolumePageWhenSelectPressedOnVolumeItem() {
         val volumePage = StubPageProvider("volume", ProjectionFrame.RequestSabMode(1))
         val page = provider(volumePage = volumePage)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.VOLUME)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.VOLUME)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -264,7 +268,7 @@ class RootMenuPageProviderTest {
                 RootMenuItem.VOLUME,
                 RootMenuItem.GARAGE
             ),
-            RootMenuItem.entries
+            carousel
         )
     }
 
@@ -279,7 +283,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(navInstruction = navInstruction)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.NAVIGATION)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.NAVIGATION)) { page.onInput(FunctionId.NEXT) }
         val frame = page.render(50) as ProjectionFrame.MenuScreen
         assertEquals("Navigation", frame.headerText)
         assertEquals(IconId.DA_TURN_LEFT, frame.contentIconId)
@@ -309,7 +313,7 @@ class RootMenuPageProviderTest {
     @Test
     fun rendersStaticNavigationIconWhenInactive() {
         val page = provider(navInstruction = MutableStateFlow(null))
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.NAVIGATION)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.NAVIGATION)) { page.onInput(FunctionId.NEXT) }
         val frame = page.render(51) as ProjectionFrame.MenuScreen
         assertEquals(IconId.NAVIGATION, frame.contentIconId)
         assertEquals("", frame.contentTextLine1)
@@ -320,7 +324,7 @@ class RootMenuPageProviderTest {
     fun pushesNavigationPageWhenSelectPressedOnNavigationItem() {
         val navPage = StubPageProvider("nav", ProjectionFrame.RequestSabMode(1))
         val page = provider(navPage = navPage)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.NAVIGATION)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.NAVIGATION)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -337,7 +341,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(activeCall = activeCall)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
 
         val frame = page.render(60) as ProjectionFrame.MenuScreen
         assertEquals("Phone", frame.headerText)
@@ -349,7 +353,7 @@ class RootMenuPageProviderTest {
     @Test
     fun rendersStaticCallIconWhenInactive() {
         val page = provider(activeCall = MutableStateFlow(null))
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
         val frame = page.render(61) as ProjectionFrame.MenuScreen
         assertEquals(IconId.CALL, frame.contentIconId)
         assertEquals("", frame.contentTextLine1)
@@ -360,7 +364,7 @@ class RootMenuPageProviderTest {
     fun pushesCallPageWhenSelectPressedOnCallItem() {
         val callPage = StubPageProvider("call", ProjectionFrame.RequestSabMode(1))
         val page = provider(callPage = callPage)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -379,7 +383,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(currentWeather = currentWeather)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
 
         val frame = page.render(70) as ProjectionFrame.MenuScreen
         assertEquals("Weather", frame.headerText)
@@ -424,7 +428,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(musicState = musicState)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MUSIC)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MUSIC)) { page.onInput(FunctionId.NEXT) }
 
         val frame = page.render(73) as ProjectionFrame.MenuScreen
         assertEquals(IconId.ACTIVE_MUSIC, frame.contentIconId)
@@ -439,7 +443,7 @@ class RootMenuPageProviderTest {
     fun opensTheWeatherPageWithoutAForecastSoTheRiderCanAskForOne() {
         val weatherPage = StubPageProvider("weather", ProjectionFrame.RequestSabMode(1))
         val page = provider(weatherPage = weatherPage, currentWeather = MutableStateFlow(null))
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -459,7 +463,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(weatherPage = weatherPage, currentWeather = currentWeather)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -470,7 +474,7 @@ class RootMenuPageProviderTest {
     fun mirrorKeepsTheOpenZoneEnabledOnTheWeatherEntryWithoutAForecast() {
         val weatherPage = StubPageProvider("weather", ProjectionFrame.RequestSabMode(1))
         val page = provider(weatherPage = weatherPage, currentWeather = MutableStateFlow(null))
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.WEATHER)) { page.onInput(FunctionId.NEXT) }
 
         assertTrue(openAction(page).enabled)
     }
@@ -478,7 +482,7 @@ class RootMenuPageProviderTest {
     @Test
     fun rendersStaticIconAndNoTextOnMessageMenuItem() {
         val page = provider()
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
 
         val frame = page.render(80) as ProjectionFrame.MenuScreen
         assertEquals("Messages", frame.headerText)
@@ -492,7 +496,7 @@ class RootMenuPageProviderTest {
         val page = provider(
             currentMessage = MutableStateFlow(MessageInfo(sender = "Elena", body = "Are you far?"))
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
 
         val frame = page.render(81) as ProjectionFrame.MenuScreen
         assertEquals("Messages", frame.headerText)
@@ -518,7 +522,7 @@ class RootMenuPageProviderTest {
             messageMenuPage = messageMenuPage,
             currentMessage = MutableStateFlow(null)
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue("SELECT on MESSAGE entry must push a page", action is NavigationAction.Next)
@@ -539,7 +543,7 @@ class RootMenuPageProviderTest {
             messageMenuPage = messageMenuPage,
             currentMessage = MutableStateFlow(MessageInfo(sender = "Elena", body = "Are you far?"))
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -554,7 +558,7 @@ class RootMenuPageProviderTest {
             messageMenuPage = null,
             currentMessage = MutableStateFlow(null)
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
 
         assertEquals(NavigationAction.None, page.onInput(FunctionId.SELECT))
         assertEquals(
@@ -571,7 +575,7 @@ class RootMenuPageProviderTest {
             messagePage = messagePage,
             currentMessage = MutableStateFlow(MessageInfo(sender = "Elena", body = "Are you far?"))
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
 
         val action = page.onInput(FunctionId.SELECT)
         assertTrue(action is NavigationAction.Next)
@@ -608,7 +612,7 @@ class RootMenuPageProviderTest {
     fun tintsEveryIconItProjectsSoTheBtuKeepsTheFieldOffsets() {
         val page = provider()
 
-        RootMenuItem.entries.forEachIndexed { index, item ->
+        carousel.forEachIndexed { index, item ->
             val frame = page.render(index) as ProjectionFrame.MenuScreen
             val pairs = listOf(
                 "up" to (frame.upActionIconId to frame.upActionIconTintColorId),
@@ -657,7 +661,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(musicState = musicState)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MUSIC)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MUSIC)) { page.onInput(FunctionId.NEXT) }
 
         val encoded = page.render(0x2A).encode()
 
@@ -697,7 +701,7 @@ class RootMenuPageProviderTest {
         )
         val page = provider()
 
-        RootMenuItem.entries.forEachIndexed { index, item ->
+        carousel.forEachIndexed { index, item ->
             val frame = page.render(index) as ProjectionFrame.MenuScreen
             val (header, body) = expected.getValue(item)
             assertEquals("$item header background", header, frame.headerBgColorId)
@@ -714,7 +718,7 @@ class RootMenuPageProviderTest {
     fun neverPaintsACarouselEntryOnTheColourlessFixedBackground() {
         val page = provider()
 
-        RootMenuItem.entries.forEachIndexed { index, item ->
+        carousel.forEachIndexed { index, item ->
             val frame = page.render(index) as ProjectionFrame.MenuScreen
             assertNotEquals("$item header background", ColorId.PURE_BLACK, frame.headerBgColorId)
             assertNotEquals("$item body background", ColorId.PURE_BLACK, frame.bodyBgColorId)
@@ -783,7 +787,7 @@ class RootMenuPageProviderTest {
         val page = provider(currentMessage = MutableStateFlow(null))
 
         // MESSAGE with no unread message and no compose menu wired leads nowhere.
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.MESSAGE)) { page.onInput(FunctionId.NEXT) }
         assertFalse(openAction(page).enabled)
 
         page.onInput(FunctionId.NEXT)
@@ -826,7 +830,7 @@ class RootMenuPageProviderTest {
             )
         )
         val page = provider(activeCall = activeCall)
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
 
         val mirror = page.mirror()
         val frame = page.render(0) as ProjectionFrame.MenuScreen
@@ -840,7 +844,7 @@ class RootMenuPageProviderTest {
     @Test
     fun mirrorsNoContentLinesOnAnEntryThatProjectsNone() {
         val page = provider()
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.VOLUME)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.VOLUME)) { page.onInput(FunctionId.NEXT) }
 
         val mirror = page.mirror()
 
@@ -905,6 +909,7 @@ class RootMenuPageProviderTest {
      * says so.
      */
     private fun countingProvider(onBuild: () -> Unit) = RootMenuPageProvider(
+        navigationStop = null,
         entries = allRootMenuEntries(),
         currentWeather = MutableStateFlow(
             WeatherInfo(
@@ -961,12 +966,12 @@ class RootMenuPageProviderTest {
         val heard = cuesOf(page)
 
         page.onInput(FunctionId.PREVIOUS) // already at the top
-        repeat(RootMenuItem.entries.lastIndex) { page.onInput(FunctionId.NEXT) } // walk to the bottom
+        repeat(carousel.lastIndex) { page.onInput(FunctionId.NEXT) } // walk to the bottom
         page.onInput(FunctionId.NEXT) // already at the bottom
 
         runCurrent()
 
-        val moves = List(RootMenuItem.entries.lastIndex) { Cue.MOVE }
+        val moves = List(carousel.lastIndex) { Cue.MOVE }
         assertEquals(listOf(Cue.EDGE) + moves + listOf(Cue.EDGE), heard)
     }
 
@@ -994,6 +999,7 @@ class RootMenuPageProviderTest {
     @Test
     fun `should take every carousel header from the resolver`() {
         val page = RootMenuPageProvider(
+            navigationStop = null,
             entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
             copy = ClusterTextResolver { "[${it.name}]" },
@@ -1006,7 +1012,7 @@ class RootMenuPageProviderTest {
             messageMenuPageFactory = null
         )
 
-        val headers = RootMenuItem.entries.indices.map { index ->
+        val headers = carousel.indices.map { index ->
             repeat(index) { page.onInput(FunctionId.NEXT) }
             val header = (page.render(1) as ProjectionFrame.MenuScreen).headerText
             repeat(index) { page.onInput(FunctionId.PREVIOUS) }
@@ -1033,6 +1039,7 @@ class RootMenuPageProviderTest {
             CallInfo(callerName = "", callerNumber = "", status = CallStatus.RINGING)
         )
         val page = RootMenuPageProvider(
+            navigationStop = null,
             entries = allRootMenuEntries(),
             activeCall = activeCall,
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
@@ -1044,7 +1051,7 @@ class RootMenuPageProviderTest {
             musicLoadingPageFactory = null,
             messageMenuPageFactory = null
         )
-        repeat(RootMenuItem.entries.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
+        repeat(carousel.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
 
         val ringing = page.render(1) as ProjectionFrame.MenuScreen
         assertEquals("[HEADER_PHONE]", ringing.headerText)
@@ -1117,6 +1124,7 @@ class RootMenuPageProviderTest {
     fun speechAnnouncesNeighboringItemWhenCurrentItemIsRemovedFromEntriesWhileCursorStationary() = runTest {
         val entriesFlow = MutableStateFlow(listOf(RootMenuEntry.WEATHER, RootMenuEntry.MUSIC))
         val page = RootMenuPageProvider(
+            navigationStop = null,
             entries = entriesFlow,
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
             copy = englishClusterText,
@@ -1146,6 +1154,7 @@ class RootMenuPageProviderTest {
     fun speechNamesTheEntryTheClusterPaintsWhenEntriesAreReorderedBeforeAnyMove() = runTest {
         val entriesFlow = MutableStateFlow(listOf(RootMenuEntry.WEATHER, RootMenuEntry.MUSIC))
         val page = RootMenuPageProvider(
+            navigationStop = null,
             entries = entriesFlow,
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
             copy = englishClusterText,
@@ -1177,6 +1186,7 @@ class RootMenuPageProviderTest {
             listOf(RootMenuEntry.WEATHER, RootMenuEntry.MUSIC, RootMenuEntry.VOLUME)
         )
         val page = RootMenuPageProvider(
+            navigationStop = null,
             entries = entriesFlow,
             pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
             copy = englishClusterText,

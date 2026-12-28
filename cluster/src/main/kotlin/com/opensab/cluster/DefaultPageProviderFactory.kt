@@ -26,6 +26,7 @@ import com.opensab.cluster.music.musicEntryPage
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.nav.NavigationStop
 import com.opensab.cluster.nav.navEntryPage
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
@@ -103,6 +104,8 @@ class DefaultPageProviderFactory(
     private val replyQuickReplies: StateFlow<List<String>>,
     private val summaryLookup: MessageSummaryLookup,
     private val onChoosingStateChanged: (Boolean) -> Unit,
+    /** Shows OpenSAB on the phone, if Android lets it. It must not throw. */
+    private val bringAppToFront: () -> Unit,
 ) : PageProviderFactory {
 
     private val callPageInstance: CallPageProvider by lazy {
@@ -193,6 +196,7 @@ class DefaultPageProviderFactory(
             activeCall = callManager.activeCall,
             currentWeather = weatherSource.currentWeather,
             currentMessage = messageSource.currentMessage,
+            navigationStop = navigationStop,
             copy = presentation.text,
             musicLoadingPageFactory = { createMusicLoadingPage() },
             messageMenuPageFactory = { createMessageMenuPage() },
@@ -213,9 +217,15 @@ class DefaultPageProviderFactory(
                         menuPage = { createMessageMenuPage() }
                     )
                     RootMenuItem.GARAGE -> garagePageInstance
+                    RootMenuItem.STOP_NAVIGATION -> error("It stops the guidance and opens no page")
                 }
             }
         )
+
+    /** Whatever stopping leaves on the phone, such as the map, OpenSAB goes on top of it. */
+    private val navigationStop = NavigationStop(navManager.canStopGuidance) {
+        navManager.stopGuidance().also { stopped -> if (stopped) bringAppToFront() }
+    }
 
     private fun navigationEntry(): PageProvider = navEntryPage(
         navInstruction = navManager.currentInstruction.value,

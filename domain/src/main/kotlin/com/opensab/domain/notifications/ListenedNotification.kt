@@ -5,6 +5,7 @@ import com.opensab.domain.message.HistoricMessage
 import com.opensab.domain.message.MessageNotification
 import com.opensab.domain.nav.NavigationAppView
 import com.opensab.domain.nav.NavigationNotification
+import com.opensab.domain.nav.NavigationReaders
 
 /** The `android.app.Person` a notification names, reduced to the two fields OpenSAB reads. */
 data class NotificationPerson(val name: String?, val uri: String?) {
@@ -12,14 +13,16 @@ data class NotificationPerson(val name: String?, val uri: String?) {
 }
 
 /**
- * One notification action as the reply picker reads it: the handle to fire, the semantic the app
- * gave it, whether one of its `RemoteInput`s takes free-form text, and whether it has an intent.
+ * One notification action as OpenSAB picks among them: the handle to fire, the semantic the app gave
+ * it, whether one of its `RemoteInput`s takes free-form text, whether it has an intent, and the words
+ * on its button.
  */
 data class NotificationAction<out A : Any>(
     val handle: A,
     val semanticAction: Int,
     val acceptsFreeFormInput: Boolean,
-    val hasIntent: Boolean
+    val hasIntent: Boolean,
+    val title: String? = null
 ) {
     companion object {
         /** Mirror `NotificationCompat.Action.SEMANTIC_ACTION_*`, which the JVM cannot see. */
@@ -102,6 +105,22 @@ data class ListenedNotification<out I : Any, out A : Any>(
         .filter { it.acceptsFreeFormInput && it.hasIntent }
         .minByOrNull { if (it.semanticAction == NotificationAction.SEMANTIC_ACTION_REPLY) 0 else 1 }
         ?.handle
+
+    /**
+     * The button that ends the guidance of a navigation app, or `null` unless it is surely that one.
+     *
+     * Android has no semantic for it, and the order of the buttons says nothing: OsmAnd puts another
+     * next to it that only pauses. So it is the one that says exactly what the app itself calls it, in
+     * any of the languages of the app. With none like that, or more than one, there is nothing to press.
+     */
+    fun stopAction(): A? {
+        val name = NavigationReaders.readerFor(packageName)?.stopButtonString ?: return null
+        val buttons = actions.filter { it.hasIntent && !it.title.isNullOrBlank() }
+        // The texts are only asked for when there is something to compare them with.
+        if (buttons.isEmpty()) return null
+        val words = navigationApp.languages.mapNotNull { it[name]?.trim() }.toSet()
+        return buttons.filter { it.title?.trim() in words }.singleOrNull()?.handle
+    }
 
     /** [arrow] is the name of the app's drawing its large icon matched, or `null`. */
     fun toNavigationNotification(arrow: String?): NavigationNotification = NavigationNotification.fromExtras(

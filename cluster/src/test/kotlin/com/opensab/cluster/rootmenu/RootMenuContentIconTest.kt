@@ -46,6 +46,7 @@ class RootMenuContentIconTest {
 
     private fun frames(): List<Pair<String, ProjectionFrame.MenuScreen>> {
         val menu = RootMenuPageProvider(
+            navigationStop = null,
             entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             musicState = MutableStateFlow(
                 MusicState(
@@ -79,7 +80,7 @@ class RootMenuContentIconTest {
             messageMenuPageFactory = null
         )
 
-        return RootMenuItem.entries.mapIndexed { index, item ->
+        return RootMenuEntry.entries.mapIndexed { index, item ->
             repeat(index) { menu.onInput(com.opensab.sab.protocol.assignment.FunctionId.NEXT) }
             val frame = menu.render(1) as ProjectionFrame.MenuScreen
             repeat(index) { menu.onInput(com.opensab.sab.protocol.assignment.FunctionId.PREVIOUS) }
@@ -120,6 +121,7 @@ class RootMenuContentIconTest {
     @Test
     fun `should keep the feature icon on an entry with no second line`() {
         val idle = RootMenuPageProvider(
+            navigationStop = null,
             entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             pageFactory = { _ -> error("no entry is opened here") },
             copy = englishClusterText,
@@ -132,7 +134,7 @@ class RootMenuContentIconTest {
             messageMenuPageFactory = null
         )
 
-        RootMenuItem.entries.forEachIndexed { index, item ->
+        RootMenuEntry.entries.map(::rootMenuItemOf).forEachIndexed { index, item ->
             repeat(index) { idle.onInput(com.opensab.sab.protocol.assignment.FunctionId.NEXT) }
             val frame = idle.render(1) as ProjectionFrame.MenuScreen
             repeat(index) { idle.onInput(com.opensab.sab.protocol.assignment.FunctionId.PREVIOUS) }
@@ -157,6 +159,7 @@ class RootMenuContentIconTest {
     @Test
     fun `should keep the icon when a track has no artist`() {
         val menu = RootMenuPageProvider(
+            navigationStop = null,
             entries = MutableStateFlow(RootMenuEntry.entries.toList()),
             musicState = MutableStateFlow(
                 MusicState(

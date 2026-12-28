@@ -146,6 +146,7 @@ class OrchestratorPageWiringTest {
             replyQuickReplies = MutableStateFlow(emptyList()),
             summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
             onChoosingStateChanged = {},
+        bringAppToFront = {},
         )
 
         val crashController = com.opensab.cluster.safety.CrashAlertController(

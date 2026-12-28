@@ -71,6 +71,7 @@ class TouchActsOnWhatWasDrawnTest {
     private val projector = RecordingScreenProjector()
 
     private val root = RootMenuPageProvider(
+        navigationStop = null,
         entries = entries,
         pageFactory = { item ->
             opened += item

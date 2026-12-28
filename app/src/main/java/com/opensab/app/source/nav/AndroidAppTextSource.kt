@@ -23,7 +23,8 @@ class AndroidAppTextSource(private val context: Context) : AppTextSource {
     }
 
     override fun read(packageName: String): List<Map<String, String>> {
-        val names = NavigationReaders.readerFor(packageName)?.stringNames.orEmpty()
+        val reader = NavigationReaders.readerFor(packageName)
+        val names = reader?.stringNames.orEmpty() + setOfNotNull(reader?.stopButtonString)
         val app = context.createPackageContext(packageName, 0)
         val ids = names.mapNotNull { name ->
             @Suppress("DiscouragedApi")

@@ -499,6 +499,7 @@
     <string name="mirror_action_place_call">Appeler</string>
     <string name="mirror_action_retry_call">Réessayer</string>
     <string name="mirror_action_repeat_maneuver">Répéter</string>
+    <string name="mirror_action_stop_navigation">Arrêter</string>
     <string name="mirror_action_repeat_forecast">Répéter les prévisions</string>
     <string name="mirror_action_refresh_weather">Actualiser</string>
     <string name="mirror_action_read_message">Lire</string>
@@ -588,6 +589,8 @@
     <string name="speech_root_navigation_help">Appuie sur %1$s pour ouvrir la recherche de destination.</string>
     <string name="speech_root_navigation_guiding">Navigation, guidage en cours</string>
     <string name="speech_root_navigation_guiding_help">Appuie sur %1$s pour ouvrir le guidage.</string>
+    <string name="speech_root_stop_navigation">Arrêter la navigation</string>
+    <string name="speech_root_stop_navigation_help">Appuie sur %1$s pour terminer le trajet.</string>
     <string name="speech_root_call">Téléphone</string>
     <string name="speech_root_call_help">Appuie sur %1$s pour ouvrir le menu des appels.</string>
     <string name="speech_root_message_unread">Messages, message de %1$s</string>
@@ -798,6 +801,7 @@
     <string name="cluster_reply_not_sent">Non envoyé</string>
     <string name="cluster_volume_mute">Muet</string>
     <string name="cluster_nav_menu_voice_search">Recherche vocale</string>
+    <string name="cluster_nav_stop">Arrêter la navigation</string>
     <string name="cluster_nav_voice_listening">Je t\'écoute...</string>
     <string name="cluster_nav_launching">Lancement du trajet...</string>
     <string name="cluster_nav_voice_nothing_understood">Rien compris</string>

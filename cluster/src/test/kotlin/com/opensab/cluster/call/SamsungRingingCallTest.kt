@@ -69,6 +69,7 @@ class SamsungRingingCallTest {
         interceptNavigation = { false },
         sendIntent = { orders += it },
         isOfThePhone = { it == CALL_SCREEN },
+        fireStop = {},
         sendReply = { _, _, _ -> false }
     )
     private var shown: ListenedNotification<String, String>? = null

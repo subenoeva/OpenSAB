@@ -19,6 +19,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.music.musicEntryPage
+import com.opensab.cluster.nav.NavigationStop
 import com.opensab.cluster.redrawOn
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -69,7 +71,10 @@ enum class RootMenuItem(
     MESSAGE(ClusterToken.HEADER_MESSAGES, IconId.MESSAGE, ColorId.BLUE, ColorId.BLUE_LIGHT),
     MUSIC(ClusterToken.HEADER_MUSIC, IconId.MUSIC, ColorId.ORANGE, ColorId.ORANGE_LIGHT),
     VOLUME(ClusterToken.HEADER_VOLUME, IconId.VOLUME, ColorId.GREY, ColorId.GREY_LIGHT),
-    GARAGE(ClusterToken.HEADER_GARAGE, IconId.PARKING, ColorId.BLUE, ColorId.BLUE_LIGHT)
+    GARAGE(ClusterToken.HEADER_GARAGE, IconId.PARKING, ColorId.BLUE, ColorId.BLUE_LIGHT),
+
+    /** Not one of the rider's entries: it comes and goes with the guidance. It opens no page. */
+    STOP_NAVIGATION(ClusterToken.HEADER_NAVIGATION, IconId.CANCEL, ColorId.GREEN, ColorId.GREEN_LIGHT)
 }
 
 /**
@@ -89,7 +94,8 @@ internal fun rootMenuItemOf(entry: RootMenuEntry): RootMenuItem = when (entry) {
 /**
  * Where the rider is on the carousel. [item] is `null` until the first move, which means "the first
  * entry, whichever it is now"; after that the focus follows the entry, and [index] is where it was
- * the last time it moved, so an entry that vanishes hands over to its neighbour. [seq] only grows,
+ * the last time it moved, so an entry that vanishes hands over to its neighbour. For the one that stops
+ * the guidance, [index] is that of the entry before it: it vanishes when it is used. [seq] only grows,
  * on MENU, so the same entry can be announced twice in a row.
  */
 internal data class RootMenuFocus(val item: RootMenuItem?, val index: Int, val seq: Long) {
@@ -100,8 +106,14 @@ internal data class RootMenuFocus(val item: RootMenuItem?, val index: Int, val s
     }
 }
 
-private fun itemsOf(entries: List<RootMenuEntry>): List<RootMenuItem> =
-    entries.map(::rootMenuItemOf).ifEmpty { FACTORY_ROOT_MENU.map(::rootMenuItemOf) }
+/** @param canStop puts [RootMenuItem.STOP_NAVIGATION] after Navigation, or last if the rider hid that one. */
+private fun itemsOf(entries: List<RootMenuEntry>, canStop: Boolean): List<RootMenuItem> {
+    val chosen = entries.map(::rootMenuItemOf).ifEmpty { FACTORY_ROOT_MENU.map(::rootMenuItemOf) }
+    if (!canStop) return chosen
+    val navigation = chosen.indexOf(RootMenuItem.NAVIGATION)
+    val place = if (navigation >= 0) navigation + 1 else chosen.size
+    return chosen.take(place) + RootMenuItem.STOP_NAVIGATION + chosen.drop(place)
+}
 
 /**
  * Root page mounted when the cluster switches to SAB mode: a vertical carousel list of features
@@ -109,6 +121,7 @@ private fun itemsOf(entries: List<RootMenuEntry>): List<RootMenuItem> =
  *
  * @param entries the visible entries in the rider's order, owned by the graph. Read on every frame,
  *   because the rider can rearrange them while this page is on the cluster.
+ * @param navigationStop what puts [RootMenuItem.STOP_NAVIGATION] on the carousel. It never reaches [pageFactory].
  * @param pageFactory the page an entry opens. Total by construction: every entry of the carousel
  *   opens something, and an entry added without wiring one fails to compile rather than appearing
  *   as a zone that leads nowhere.
@@ -123,6 +136,7 @@ class RootMenuPageProvider(
     private val activeCall: StateFlow<CallInfo?>?,
     private val currentWeather: StateFlow<WeatherInfo?>?,
     private val currentMessage: StateFlow<MessageInfo?>?,
+    private val navigationStop: NavigationStop?,
     private val pageFactory: (RootMenuItem) -> PageProvider,
     /** No default: one would be a page painting English because the graph forgot. */
     private val copy: ClusterTextResolver,
@@ -150,8 +164,10 @@ class RootMenuPageProvider(
      */
     private var introduced = false
 
-    override val speech: Flow<List<SpeechRequest>> = combine(focus, entries) { focus, entryList ->
-        val list = itemsOf(entryList)
+    override val speech: Flow<List<SpeechRequest>> = combine(
+        focus, entries, navigationStop?.available ?: flowOf(false)
+    ) { focus, entryList, canStop ->
+        val list = itemsOf(entryList, canStop)
         list[focus.indexIn(list)] to focus.seq
     }.distinctUntilChanged().map { (item, _) ->
         val request = speechFor(item)
@@ -173,7 +189,7 @@ class RootMenuPageProvider(
      * arrived, the factory list keeps the cluster from painting nothing.
      */
     private val items: List<RootMenuItem>
-        get() = itemsOf(entries.value)
+        get() = itemsOf(entries.value, canStop = navigationStop?.available?.value == true)
 
     val selectionIndex: Int
         get() = focus.value.indexIn(items)
@@ -263,6 +279,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.sender ?: ""
+            RootMenuItem.STOP_NAVIGATION -> copy.resolve(ClusterToken.NAV_STOP)
             RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
         }
 
@@ -286,7 +303,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.body ?: ""
-            RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
+            RootMenuItem.VOLUME, RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> ""
         }
 
         // The MENU body follows the same rule as the live one: an entry sends **either** a content
@@ -339,6 +356,8 @@ class RootMenuPageProvider(
      * the arrow, the press and this zone read that one property, so a source going quiet closes the
      * three together. Building a page to find out would be answering a question by doing work, and
      * this method runs on every projected frame.
+     *
+     * On [RootMenuItem.STOP_NAVIGATION] the same key stops the guidance instead of opening anything.
      */
     override fun mirror(): MirrorPage = mirrorPageOf(
         name,
@@ -347,7 +366,11 @@ class RootMenuPageProvider(
             MirrorAction(MirrorActionToken.CAROUSEL_PREVIOUS, FunctionId.PREVIOUS, MirrorSlot.UP),
             MirrorAction(MirrorActionToken.CAROUSEL_NEXT, FunctionId.NEXT, MirrorSlot.DOWN),
             MirrorAction(
-                token = MirrorActionToken.OPEN,
+                token = if (selectedItem == RootMenuItem.STOP_NAVIGATION) {
+                    MirrorActionToken.STOP_NAVIGATION
+                } else {
+                    MirrorActionToken.OPEN
+                },
                 functionId = FunctionId.SELECT,
                 slot = MirrorSlot.PRIMARY,
                 enabled = canEnter,
@@ -379,12 +402,14 @@ class RootMenuPageProvider(
         RootMenuItem.MESSAGE -> item to currentMessage?.value?.subject
         RootMenuItem.CALL -> item to activeCall?.value?.identity
         RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
+        RootMenuItem.STOP_NAVIGATION -> item to navInstruction?.value?.sourcePackage
         RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.GARAGE -> item
     }
 
     override val invalidations: Flow<Unit> = redrawOn(
-        *listOfNotNull(entries, musicState, navInstruction, activeCall, currentWeather, currentMessage)
-            .toTypedArray()
+        *listOfNotNull(
+            entries, musicState, navInstruction, activeCall, currentWeather, currentMessage, navigationStop?.available
+        ).toTypedArray()
     )
 
     override fun onInput(functionId: FunctionId): NavigationAction = when (functionId) {
@@ -399,7 +424,9 @@ class RootMenuPageProvider(
         }
 
         FunctionId.SELECT ->
-            if (canEnter) {
+            if (selectedItem == RootMenuItem.STOP_NAVIGATION) {
+                stopNavigation()
+            } else if (canEnter) {
                 val targetPage = when (selectedItem) {
                     RootMenuItem.MUSIC if musicLoadingPageFactory != null && musicState != null -> {
                         musicEntryPage(
@@ -436,13 +463,25 @@ class RootMenuPageProvider(
         return NavigationAction.Invalidate
     }
 
+    /** The entry stays until the guidance is over, so the cursor is taken off it here. */
+    private fun stopNavigation(): NavigationAction {
+        val index = (selectionIndex - 1).coerceAtLeast(0)
+        val before = items[index]
+        val stopped = navigationStop?.press?.invoke() == true
+        _cues.tryEmit(if (stopped) Cue.SUCCESS else Cue.FAILURE)
+        if (!stopped) return NavigationAction.None
+        focus.update { it.copy(item = before, index = index) }
+        return NavigationAction.Reset
+    }
+
     private fun moveCursor(step: Int) {
         val list = items
         val before = selectionIndex
         val after = (before + step).coerceIn(0, list.lastIndex)
         // Written at the edge too: that anchors a focus still on "the first entry" to the entry
         // itself, and the voice stays quiet because the entry it resolves to did not change.
-        focus.update { it.copy(item = list[after], index = after) }
+        val handsOverTo = if (list[after] == RootMenuItem.STOP_NAVIGATION) after - 1 else after
+        focus.update { it.copy(item = list[after], index = handsOverTo) }
         _cues.tryEmit(if (after == before) Cue.EDGE else Cue.MOVE)
     }
 
@@ -468,6 +507,8 @@ class RootMenuPageProvider(
                 SpeechRequest(SpeechToken.ROOT_NAVIGATION)
             }
         }
+
+        RootMenuItem.STOP_NAVIGATION -> SpeechRequest(SpeechToken.ROOT_STOP_NAVIGATION)
 
         RootMenuItem.CALL -> {
             val live = activeCall?.value?.status.let { it == CallStatus.RINGING || it == CallStatus.ACTIVE }

@@ -25,6 +25,17 @@ interface NavigationManager {
     fun stop()
 
     fun repeatManeuver()
+
+    /** Whether [stopGuidance] has something to stop: OpenSAB's own route, or an app that offers a button for it. */
+    val canStopGuidance: StateFlow<Boolean>
+
+    /**
+     * Ends the guidance in [currentInstruction], and only that one: an app by its own button, OpenSAB's
+     * route by letting go of it. The instruction stays until whoever gives it says that it is over.
+     *
+     * @return false when there was nothing to stop or it could not be done.
+     */
+    fun stopGuidance(): Boolean
 }
 
 /** Guidance OpenSAB works out itself. [NavigationManager] starts and stops it with the session. */
@@ -33,10 +44,14 @@ interface OwnRouteGuidance {
     fun start(scope: CoroutineScope)
     fun stop()
 
+    /** Lets go of the route, which does not come back with the next session. */
+    suspend fun clear()
+
     object None : OwnRouteGuidance {
         override val instruction: StateFlow<NavInstruction?> = MutableStateFlow(null)
         override fun start(scope: CoroutineScope) = Unit
         override fun stop() = Unit
+        override suspend fun clear() = Unit
     }
 }
 
@@ -61,6 +76,10 @@ class DefaultNavigationManager(
     private val _currentInstruction = MutableStateFlow<NavInstruction?>(null)
     override val currentInstruction: StateFlow<NavInstruction?> = _currentInstruction.asStateFlow()
 
+    private val _canStopGuidance = MutableStateFlow(false)
+    override val canStopGuidance: StateFlow<Boolean> = _canStopGuidance.asStateFlow()
+
+    private var session: CoroutineScope? = null
     private var busJob: Job? = null
     private var ownRouteJob: Job? = null
 
@@ -71,6 +90,7 @@ class DefaultNavigationManager(
     override fun start(scope: CoroutineScope) {
         Log.i("Starting NavigationManager service")
 
+        session = scope
         busJob?.cancel()
         ownRouteJob?.cancel()
         busJob = scope.launch {
@@ -91,6 +111,7 @@ class DefaultNavigationManager(
     }
 
     override fun stop() {
+        session = null
         busJob?.cancel()
         busJob = null
         ownRouteJob?.cancel()
@@ -99,13 +120,29 @@ class DefaultNavigationManager(
         synchronized(choice) {
             fromApp = null
             _currentInstruction.value = null
+            _canStopGuidance.value = false
         }
     }
 
     private inline fun choose(update: () -> Unit = {}) = synchronized(choice) {
         update()
         val route = ownRoute.instruction.value
-        _currentInstruction.value = fromApp?.takeUnless { route != null && isSilent(it) } ?: route
+        val shown = fromApp?.takeUnless { route != null && isSilent(it) } ?: route
+        _currentInstruction.value = shown
+        _canStopGuidance.value = shown != null && (shown.fromOwnRoute || stopOf(shown) != null)
+    }
+
+    /** The bus may already hold the button of another app, whose instruction has not been collected yet. */
+    private fun stopOf(instruction: NavInstruction): GuidanceStop? =
+        notifications.stop.value?.takeIf { it.sourcePackage == instruction.sourcePackage }
+
+    override fun stopGuidance(): Boolean {
+        val shown = _currentInstruction.value ?: return false
+        if (!shown.fromOwnRoute) return stopOf(shown)?.send() ?: false
+        val scope = session ?: return false
+        Log.i("The rider stops following the route")
+        scope.launch { ownRoute.clear() }
+        return true
     }
 
     /** Never negative: a clock set back must not keep an old maneuver young for longer. */

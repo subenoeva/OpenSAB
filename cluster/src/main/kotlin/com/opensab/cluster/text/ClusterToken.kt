@@ -116,6 +116,9 @@ enum class ClusterToken(val budget: TextBudget) {
     CRASH_UNCONFIRMED(TextBudget.LINE),
     CRASH_TEST(TextBudget.LINE),
 
+    // ── Navigation ──────────────────────────────────────────────────────────
+    NAV_STOP(TextBudget.LINE),
+
     // ── Navigation voice search ─────────────────────────────────────────────
     NAV_MENU_VOICE_SEARCH(TextBudget.LINE),
     NAV_VOICE_LISTENING(TextBudget.LINE),

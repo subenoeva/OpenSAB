@@ -89,6 +89,7 @@ enum class SpeechToken(val arity: Int, val isMenuEntry: Boolean = false) {
     ROOT_WEATHER_EMPTY(0, isMenuEntry = true),
     ROOT_NAVIGATION(0, isMenuEntry = true),
     ROOT_NAVIGATION_GUIDING(0, isMenuEntry = true),
+    ROOT_STOP_NAVIGATION(0, isMenuEntry = true),
     ROOT_CALL(0, isMenuEntry = true),
     ROOT_MESSAGE_UNREAD(1, isMenuEntry = true),
     ROOT_MESSAGE(0, isMenuEntry = true),

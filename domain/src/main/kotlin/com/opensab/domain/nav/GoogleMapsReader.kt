@@ -12,6 +12,9 @@ object GoogleMapsReader : NavigationReader {
     override val appNames: List<String> = listOf("Google Maps")
     override val arrowDrawables: Set<String> get() = GoogleMapsArrows.byDrawable.keys
 
+    /** The only button of its notification in Maps 26.49, "Exit navigation" in English. */
+    override val stopButtonString: String = "EXIT_NAVIGATION"
+
     private val DISTANCE_PREFIX = Regex("""^(\d[\d.,]*[\s\u00A0]?\p{L}+)\s·\s(.+)$""")
     private val ARRIVAL_TIME = Regex("""\d{1,2}[:.]\d{2}(\s?[AaPp]\.?\s?[Mm]\.?)?""")
 

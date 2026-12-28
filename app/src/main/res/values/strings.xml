@@ -501,6 +501,7 @@
     <string name="mirror_action_place_call">Call</string>
     <string name="mirror_action_retry_call">Try again</string>
     <string name="mirror_action_repeat_maneuver">Repeat</string>
+    <string name="mirror_action_stop_navigation">Stop</string>
     <string name="mirror_action_repeat_forecast">Repeat forecast</string>
     <string name="mirror_action_refresh_weather">Refresh</string>
     <string name="mirror_action_read_message">Read</string>
@@ -590,6 +591,8 @@
     <string name="speech_root_navigation_help">Press %1$s to open destination search.</string>
     <string name="speech_root_navigation_guiding">Navigation, guiding</string>
     <string name="speech_root_navigation_guiding_help">Press %1$s to open the directions.</string>
+    <string name="speech_root_stop_navigation">Stop navigation</string>
+    <string name="speech_root_stop_navigation_help">Press %1$s to end the route.</string>
     <string name="speech_root_call">Phone</string>
     <string name="speech_root_call_help">Press %1$s to open the call menu.</string>
     <string name="speech_root_message_unread">Messages, message from %1$s</string>
@@ -808,6 +811,7 @@
     <string name="cluster_reply_not_sent">Not sent</string>
     <string name="cluster_volume_mute">Mute</string>
     <string name="cluster_nav_menu_voice_search">Voice Search</string>
+    <string name="cluster_nav_stop">Stop navigation</string>
     <string name="cluster_nav_voice_listening">Listening...</string>
     <string name="cluster_nav_launching">Starting route...</string>
     <string name="cluster_nav_voice_nothing_understood">Nothing understood</string>

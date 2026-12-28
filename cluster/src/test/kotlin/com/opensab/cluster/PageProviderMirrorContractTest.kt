@@ -27,6 +27,7 @@ import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.nav.NavigationStop
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishWeatherCaptions
@@ -108,7 +109,7 @@ class PageProviderMirrorContractTest {
 
         MirrorScenario("RootMenuPageProvider / entry with a page") {
             MirrorProbe(
-                provider = RootMenuPageProvider(entries = allRootMenuEntries(), pageFactory = { stubPage() }, copy = englishClusterText, musicState = null, navInstruction = null, activeCall = null, currentWeather = null, currentMessage = null, musicLoadingPageFactory = null, messageMenuPageFactory = null),
+                provider = RootMenuPageProvider(navigationStop = null, entries = allRootMenuEntries(), pageFactory = { stubPage() }, copy = englishClusterText, musicState = null, navInstruction = null, activeCall = null, currentWeather = null, currentMessage = null, musicLoadingPageFactory = null, messageMenuPageFactory = null),
                 doubles = RecordingDoubles()
             )
         },
@@ -116,6 +117,7 @@ class PageProviderMirrorContractTest {
         MirrorScenario("RootMenuPageProvider / entry that cannot be entered") {
             MirrorProbe(
                 provider = RootMenuPageProvider(
+                    navigationStop = null,
                     entries = allRootMenuEntries(),
                     currentWeather = MutableStateFlow(null),
                     pageFactory = { stubPage() },
@@ -128,6 +130,27 @@ class PageProviderMirrorContractTest {
                     messageMenuPageFactory = null
                 ),
                 doubles = RecordingDoubles()
+            )
+        },
+
+        MirrorScenario("RootMenuPageProvider / stop navigation") {
+            val navigation = RecordingNavigationManager()
+            navigation.canStopGuidance.value = true
+            MirrorProbe(
+                provider = RootMenuPageProvider(
+                    navigationStop = NavigationStop(navigation.canStopGuidance, navigation::stopGuidance),
+                    entries = allRootMenuEntries(),
+                    pageFactory = { stubPage() },
+                    copy = englishClusterText,
+                    musicState = null,
+                    navInstruction = navigation.currentInstruction,
+                    activeCall = null,
+                    currentWeather = null,
+                    currentMessage = null,
+                    musicLoadingPageFactory = null,
+                    messageMenuPageFactory = null
+                ).also { it.onItemSelected(2) },
+                doubles = RecordingDoubles(navigation = navigation)
             )
         },
 

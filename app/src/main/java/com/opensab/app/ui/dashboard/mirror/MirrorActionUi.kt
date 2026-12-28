@@ -93,6 +93,9 @@ fun MirrorActionToken.ui(): MirrorActionUi = when (this) {
     MirrorActionToken.REPEAT_MANEUVER ->
         MirrorActionUi(R.string.mirror_action_repeat_maneuver, Icons.Filled.Replay)
 
+    MirrorActionToken.STOP_NAVIGATION ->
+        MirrorActionUi(R.string.mirror_action_stop_navigation, Icons.Filled.Close)
+
     MirrorActionToken.REPEAT_FORECAST ->
         MirrorActionUi(R.string.mirror_action_repeat_forecast, Icons.Filled.Replay)
 

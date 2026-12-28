@@ -2,8 +2,11 @@ package com.opensab.domain.nav
 
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The pipe from `OpenSabNotificationListenerService` (`:app`) to [NavigationManager]. Built only by
@@ -19,6 +22,11 @@ class NavigationNotificationBus(private val wallClock: () -> Long = System::curr
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     val instructions: SharedFlow<NavInstruction?> = _instructions.asSharedFlow()
+
+    private val _stop = MutableStateFlow<GuidanceStop?>(null)
+
+    /** What ends the guidance last posted, or null if there is none or it has no such button. Set before it. */
+    val stop: StateFlow<GuidanceStop?> = _stop.asStateFlow()
 
     /** Guards [accepting] together with the emission, so a late instruction cannot follow the clearing. */
     private val lock = Any()
@@ -38,10 +46,15 @@ class NavigationNotificationBus(private val wallClock: () -> Long = System::curr
         private set
 
     /** @return false when it was refused: it is off, or was at some moment since [timesOff] was read. */
-    fun post(instruction: NavInstruction?, since: Int = timesOff): Boolean = synchronized(lock) {
+    fun post(instruction: NavInstruction?, since: Int = timesOff, stop: GuidanceStop? = null): Boolean = synchronized(lock) {
         val admitted = instruction == null || accepting && since == timesOff
-        if (admitted) _instructions.tryEmit(instruction)
+        if (admitted) emit(instruction, stop)
         admitted
+    }
+
+    private fun emit(instruction: NavInstruction?, stop: GuidanceStop?) {
+        _stop.value = stop.takeIf { instruction != null }
+        _instructions.tryEmit(instruction)
     }
 
     /** The rider's "Intercept GPS Notifications". Off, what is kept is forgotten and nothing gets in. */
@@ -49,7 +62,7 @@ class NavigationNotificationBus(private val wallClock: () -> Long = System::curr
         if (accept && !accepting) forgottenUntilMillis = wallClock()
         if (!accept) {
             timesOff++
-            _instructions.tryEmit(null)
+            emit(null, stop = null)
         }
         accepting = accept
         Unit

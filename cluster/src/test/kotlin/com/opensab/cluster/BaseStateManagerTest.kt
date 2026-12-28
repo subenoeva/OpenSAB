@@ -80,6 +80,7 @@ class BaseStateManagerTest {
         pageVoice = pageVoice,
         rootPageFactory = {
             RootMenuPageProvider(
+                navigationStop = null,
                 entries = allRootMenuEntries(),
                 pageFactory = { item ->
                     val stub = StubPageProvider("stub", ProjectionFrame.RequestSabMode(1))
@@ -332,6 +333,7 @@ class BaseStateManagerTest {
             rootPageFactory = {
                 rootsBuilt++
                 RootMenuPageProvider(
+                    navigationStop = null,
                     entries = allRootMenuEntries(),
                     pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
                     copy = englishClusterText,

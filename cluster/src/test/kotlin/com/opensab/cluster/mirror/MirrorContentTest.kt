@@ -55,6 +55,7 @@ class MirrorContentTest {
     @Test
     fun `the carousel carries every entry with its live lines and not only the active one`() {
         val page = RootMenuPageProvider(
+            navigationStop = null,
             entries = allRootMenuEntries(),
             pageFactory = { StubPageProvider("stub", LiveScreenPresets.music(0, "Music", "a", "b", true)) },
             copy = englishClusterText,

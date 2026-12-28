@@ -140,6 +140,7 @@ internal fun frameOf(
     fun weather(info: WeatherInfo?) = WeatherPageProvider(MutableStateFlow(info), copy, captions, null, null)
     val provider: PageProvider = when (page) {
         DashPage.MENU -> RootMenuPageProvider(
+            navigationStop = null,
             entries = MutableStateFlow(listOf(RootMenuEntry.MESSAGE, RootMenuEntry.MUSIC, RootMenuEntry.VOLUME)),
             musicState = MutableStateFlow(MusicState(SONG, PlaybackStatus.PLAYING)),
             navInstruction = null,

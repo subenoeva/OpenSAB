@@ -47,6 +47,9 @@ object OsmAndReader : NavigationReader {
 
     override val stringNames: Set<String> = byString.keys + U_TURN_STRING + ROUNDABOUT_STRING + unitStrings
 
+    /** The other button pauses or resumes, which does not end anything. */
+    override val stopButtonString: String = "shared_string_control_stop"
+
     private const val SEPARATOR = " • "
     private const val EXIT = "%1\$d"
     private const val NUMBER = """\p{Nd}+(?:[.,\u066B]\p{Nd}+)?"""

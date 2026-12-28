@@ -73,6 +73,7 @@ class SessionParticipantsTest {
             projectionMirror = ProjectionMirror(),
             rootPageFactory = {
                 RootMenuPageProvider(
+                    navigationStop = null,
                     entries = allRootMenuEntries(),
                     pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
                     copy = englishClusterText,

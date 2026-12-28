@@ -35,6 +35,7 @@ class BaseStateManagerSelectionTest {
     private val cues = MockCuePlayer()
 
     private val root = RootMenuPageProvider(
+        navigationStop = null,
         entries = allRootMenuEntries(),
         pageFactory = { StubPageProvider(name = "opened", frame = LiveScreenPresets.music(0, "Music", "a", "b", true)) },
         copy = englishClusterText,

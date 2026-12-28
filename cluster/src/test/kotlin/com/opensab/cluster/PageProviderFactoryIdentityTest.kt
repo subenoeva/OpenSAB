@@ -8,6 +8,7 @@ import com.opensab.cluster.music.musicAutoReturnOff
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.text.englishPresentation
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.call.CallNotificationBus
@@ -82,6 +83,8 @@ class PageProviderFactoryIdentityTest {
     private val garageGate = garageGate()
     private val holdDownAction = MutableStateFlow(HoldDownAction.MUTE)
 
+    private var timesInFront = 0
+
     private fun createFactory(
         callMode: Flow<InboundCallMode> = inboundCallMode,
         messageMode: Flow<InboundMessageMode> = inboundMessageMode
@@ -116,7 +119,36 @@ class PageProviderFactoryIdentityTest {
         replyQuickReplies = quickReplies,
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
+        bringAppToFront = { timesInFront++ },
     )
+
+    private fun stopNavigationFromTheMenu() {
+        val menu = createFactory().createRootMenuPage()
+        repeat(2) { menu.onInput(FunctionId.NEXT) }
+        assertEquals(RootMenuItem.STOP_NAVIGATION, menu.selectedItem)
+        menu.onInput(FunctionId.SELECT)
+    }
+
+    @Test
+    fun stoppingTheNavigationBringsOpenSabToTheFront() {
+        navManager.canStopGuidance.value = true
+
+        stopNavigationFromTheMenu()
+
+        assertEquals(1, navManager.stopGuidanceCalls)
+        assertEquals(1, timesInFront)
+    }
+
+    @Test
+    fun aNavigationThatCouldNotBeStoppedStaysInFront() {
+        navManager.canStopGuidance.value = true
+        navManager.stops = false
+
+        stopNavigationFromTheMenu()
+
+        assertEquals(1, navManager.stopGuidanceCalls)
+        assertEquals(0, timesInFront)
+    }
 
     @Test
     fun byDefaultHoldingDownIsLeftToThePage() {

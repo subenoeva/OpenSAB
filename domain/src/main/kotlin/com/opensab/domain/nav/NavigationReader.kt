@@ -26,6 +26,13 @@ interface NavigationReader {
     /** The app's own strings the reader compares with, found in [NavigationAppView.languages]. */
     val stringNames: Set<String> get() = emptySet()
 
+    /**
+     * The app's own string on the button of its notification that ends the guidance, looked up in
+     * [NavigationAppView.languages] like [stringNames]. `null` when it is not known: that app cannot
+     * be stopped from the motorcycle.
+     */
+    val stopButtonString: String? get() = null
+
     /** `false` when the app does not mark its guidance as `category=navigation`: [presence] tells it apart. */
     val postsCategory: Boolean get() = true
 

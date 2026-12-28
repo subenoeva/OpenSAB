@@ -1,10 +1,12 @@
 package com.opensab.app.di
 
 import android.content.Context
+import com.opensab.app.BuildConfig
 import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.cluster.RideParticipant
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideRecorder
+import com.opensab.app.source.music.AppOpenerSeam
 import com.opensab.app.source.music.FavoriteMediaRepository
 import com.opensab.app.source.music.NotificationListenerLink
 import com.opensab.cluster.AutoResumeMusicParticipant
@@ -244,7 +246,8 @@ object OrchestratorModule {
         @HoldDown holdDownAction: StateFlow<@JvmSuppressWildcards HoldDownAction>,
         settingsRepository: SettingsRepository,
         messageAiCoordinator: MessageAiCoordinator,
-        presentation: ClusterPresentation
+        presentation: ClusterPresentation,
+        appOpener: AppOpenerSeam
     ): PageProviderFactory = DefaultPageProviderFactory(
         musicManager = musicManager,
         navManager = navManager,
@@ -276,6 +279,7 @@ object OrchestratorModule {
         replyQuickReplies = messageAiCoordinator.contextualQuickReplies,
         summaryLookup = messageAiCoordinator,
         onChoosingStateChanged = messageAiCoordinator::setChoosingFrozen,
+        bringAppToFront = { appOpener.openApp(BuildConfig.APPLICATION_ID) },
     )
 
     @Provides

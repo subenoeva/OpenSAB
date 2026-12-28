@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * [NavigationManager] double that records the one action a page can ask of it.
+ * [NavigationManager] double that records the actions a page can ask of it.
  *
  * **Owner: the mirror contract harness.**
  *
@@ -23,8 +23,16 @@ class RecordingNavigationManager : NavigationManager {
     var repeatManeuverCalls = 0
         private set
 
+    var stopGuidanceCalls = 0
+        private set
+
     val totalCalls: Int
-        get() = repeatManeuverCalls
+        get() = repeatManeuverCalls + stopGuidanceCalls
+
+    override val canStopGuidance = MutableStateFlow(false)
+
+    /** What [stopGuidance] answers. */
+    var stops = true
 
     override fun start(scope: CoroutineScope) = Unit
 
@@ -35,6 +43,11 @@ class RecordingNavigationManager : NavigationManager {
     }
 
     override fun repeatManeuver() { repeatManeuverCalls++ }
+
+    override fun stopGuidance(): Boolean {
+        stopGuidanceCalls++
+        return stops
+    }
 }
 
 /** **Owner: the test that constructs it.** */

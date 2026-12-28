@@ -22,6 +22,7 @@ class RootMenuLiveLayoutTest {
     private val layout = MutableStateFlow(RootMenuEntry.entries.toList())
 
     private val page = RootMenuPageProvider(
+        navigationStop = null,
         entries = layout,
         pageFactory = { StubPageProvider(it.title.name, ProjectionFrame.RequestSabMode(1)) },
         copy = englishClusterText,

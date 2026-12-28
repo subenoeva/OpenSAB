@@ -29,6 +29,9 @@ object OrganicMapsReader : NavigationReader {
 
     override val arrowDrawables: Set<String> get() = byDrawable.keys
 
+    /** From `NavigationService.java`, the same in both apps. */
+    override val stopButtonString: String = "navigation_stop_button"
+
     private val distanceTitle = Regex("""[0-9]+(?:[.,\u066B][0-9]+)?\u00A0.*\p{L}.*""")
 
     override fun read(notification: NavigationNotification): NavInstruction? {

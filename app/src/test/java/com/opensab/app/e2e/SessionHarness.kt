@@ -345,6 +345,10 @@ class SessionHarness(
         clockMillis = { System.nanoTime() / 1_000_000 },
     )
 
+    /** How many times OpenSAB was asked to show itself on the phone. */
+    var timesInFront = 0
+        private set
+
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
         musicManager = music,
         navManager = nav,
@@ -376,6 +380,7 @@ class SessionHarness(
         replyQuickReplies = quickReplies,
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
+        bringAppToFront = { timesInFront++ },
     )
 
     private val latestSafetySettings = settings.settingsFlow

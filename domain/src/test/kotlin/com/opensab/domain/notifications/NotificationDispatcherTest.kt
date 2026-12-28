@@ -41,6 +41,7 @@ class NotificationDispatcherTest {
     private val navigationBus = NavigationNotificationBus()
 
     private val sentIntents = mutableListOf<String>()
+    private val sentStops = mutableListOf<String>()
     private val sentReplies = mutableListOf<Triple<String, String, String>>()
 
     private val departArrow = ArrowBits.of(4, 4, IntArray(16) { if (it % 4 == 1) OPAQUE else 0 })!!
@@ -67,6 +68,7 @@ class NotificationDispatcherTest {
         isOfThePhone = { it == phoneApp },
         callAudio = { audio },
         guidanceOrder = guidanceOrder,
+        fireStop = { sentStops += it },
         sendReply = { packageName, action, text -> sentReplies += Triple(packageName, action, text); true }
     )
 
@@ -620,6 +622,110 @@ class NotificationDispatcherTest {
         dispatcher.onRemoved(call)
         assertEquals(CallNotificationEvent.Removed(DIALER_KEY), collected.calls.last())
         assertEquals("200 m", collected.instructions.last()?.distanceFormatted)
+    }
+
+    private fun button(handle: String, title: String?, hasIntent: Boolean = true) = NotificationAction(
+        handle, NotificationAction.SEMANTIC_ACTION_NONE, acceptsFreeFormInput = false, hasIntent = hasIntent, title = title
+    )
+
+    private fun textsOf(languages: () -> List<Map<String, String>>) = object : NavigationAppView {
+        override val languages get() = languages()
+        override val offRoute = ""
+        override fun icon(): IconPixels? = null
+    }
+
+    private val mapsTexts = listOf(mapOf("EXIT_NAVIGATION" to "Exit navigation"), mapOf("EXIT_NAVIGATION" to "Salir de la navegación"))
+
+    @Test
+    fun theExitButtonOfMapsStopsItInAnyOfItsLanguages() {
+        for (title in listOf("Exit navigation", "Salir de la navegación")) {
+            sentStops.clear()
+            dispatcher.onPosted(maps().copy(actions = listOf(button("exit", title)), navigationApp = textsOf { mapsTexts }), drawing(null))
+
+            assertEquals("com.google.android.apps.maps", navigationBus.stop.value?.sourcePackage)
+            assertTrue(navigationBus.stop.value!!.send())
+            assertEquals(listOf("exit"), sentStops)
+        }
+    }
+
+    @Test
+    fun osmAndIsStoppedAndNotPaused() {
+        val texts = listOf(mapOf("shared_string_control_stop" to "Stop"))
+        val buttons = listOf(button("stop", "Stop"), button("pause", "Pause"))
+        dispatcher.onPosted(osmAnd("200 m • Head").copy(actions = buttons, navigationApp = textsOf { texts }), drawing(null))
+
+        navigationBus.stop.value!!.send()
+
+        assertEquals(listOf("stop"), sentStops)
+    }
+
+    @Test
+    fun withoutAButtonThatIsSurelyTheOneToStopThereIsNoneToPress() {
+        val unsure = mapOf(
+            "no button" to emptyList(),
+            "another button" to listOf(button("mute", "Mute")),
+            "no title" to listOf(button("exit", null)),
+            "nothing behind it" to listOf(button("exit", "Exit navigation", hasIntent = false)),
+            "two that match" to listOf(button("exit", "Exit navigation"), button("other", "Salir de la navegación"))
+        )
+        for ((why, buttons) in unsure) {
+            dispatcher.onPosted(maps().copy(actions = buttons, navigationApp = textsOf { mapsTexts }), drawing(null))
+            assertNull(why, navigationBus.stop.value)
+        }
+    }
+
+    @Test
+    fun theButtonIsFoundWhenTheTextsOfTheAppArriveLate() {
+        var texts = emptyList<Map<String, String>>()
+        dispatcher.onPosted(maps().copy(actions = listOf(button("exit", "Exit navigation")), navigationApp = textsOf { texts }), drawing(null))
+        assertNull(navigationBus.stop.value)
+
+        texts = mapsTexts
+        dispatcher.readAgain("com.google.android.apps.maps")
+
+        assertEquals("com.google.android.apps.maps", navigationBus.stop.value?.sourcePackage)
+    }
+
+    @Test
+    fun theButtonGoesWithTheGuidance() {
+        val guiding = maps().copy(actions = listOf(button("exit", "Exit navigation")), navigationApp = textsOf { mapsTexts })
+        dispatcher.onPosted(guiding, drawing(null))
+        dispatcher.onRemoved(guiding)
+        assertNull(navigationBus.stop.value)
+
+        dispatcher.onPosted(guiding, drawing(null))
+        navigationBus.setAccepting(false)
+        assertNull(navigationBus.stop.value)
+    }
+
+    @Test
+    fun ofTwoAppsGuidingTheButtonIsTheOneOfTheAppOnTheCluster() {
+        val google = maps().copy(actions = listOf(button("exit", "Exit navigation")), navigationApp = textsOf { mapsTexts })
+        val osmAndWords = listOf(mapOf("shared_string_control_stop" to "Stop"))
+        fun osmAndWithStop(title: String) =
+            osmAnd(title).copy(actions = listOf(button("stop", "Stop")), navigationApp = textsOf { osmAndWords })
+
+        dispatcher.onPosted(google, drawing(null))
+        dispatcher.onPosted(osmAndWithStop("200 m • Head"), drawing(null))
+        dispatcher.onPosted(google, drawing(null))
+        assertEquals("net.osmand.plus", navigationBus.stop.value?.sourcePackage)
+
+        dispatcher.onListenerDisconnected()
+        assertNull(navigationBus.stop.value)
+        newDispatcher().onListenerConnected(sequenceOf(osmAndWithStop("200 m • Head"), google))
+        assertEquals("the order outlives the listener", "net.osmand.plus", navigationBus.stop.value?.sourcePackage)
+
+        navigationBus.stop.value!!.send()
+        assertEquals(listOf("stop"), sentStops)
+    }
+
+    @Test
+    fun organicMapsAndCoMapsAreStoppedWithTheirButtonAndCalimotoHasNoneKnown() {
+        val words = listOf(mapOf("navigation_stop_button" to "Stop"))
+        for ((app, expected) in mapOf("app.organicmaps" to true, "app.comaps.fdroid" to true, "com.calimoto.calimoto" to false)) {
+            val posted = maps().copy(packageName = app, actions = listOf(button("stop", "Stop")), navigationApp = textsOf { words })
+            assertEquals(app, "stop".takeIf { expected }, posted.stopAction())
+        }
     }
 
     private var osmAndTexts = emptyList<Map<String, String>>()

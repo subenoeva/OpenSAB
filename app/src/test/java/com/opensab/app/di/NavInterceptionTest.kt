@@ -38,6 +38,7 @@ class NavInterceptionTest {
         arrowReferences = { emptyMap() },
         interceptNavigation = { intercept.value },
         sendIntent = {},
+        fireStop = {},
         sendReply = { _, _, _ -> true },
     )
 

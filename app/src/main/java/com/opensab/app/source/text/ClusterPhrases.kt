@@ -67,6 +67,7 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.CRASH_RETRYING -> R.string.cluster_crash_retrying
     ClusterToken.CRASH_UNCONFIRMED -> R.string.cluster_crash_unconfirmed
     ClusterToken.CRASH_TEST -> R.string.cluster_crash_test
+    ClusterToken.NAV_STOP -> R.string.cluster_nav_stop
     ClusterToken.NAV_MENU_VOICE_SEARCH -> R.string.cluster_nav_menu_voice_search
     ClusterToken.NAV_VOICE_LISTENING -> R.string.cluster_nav_voice_listening
     ClusterToken.NAV_LAUNCHING -> R.string.cluster_nav_launching

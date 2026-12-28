@@ -9,7 +9,8 @@ package com.opensab.domain.nav
  * goes on with "onto" and the street. Another sentence in the same form cannot be told from a turn
  * not seen yet, and whatever follows "onto" is taken for the street.
  * Only the two turns seen are named. Any other keeps its whole sentence in place of the street, so
- * the rider reads it instead of a guess. There is no arrow and no category.
+ * the rider reads it instead of a guess. There is no arrow and no category. Its buttons have not been
+ * seen, so it has no [stopButtonString].
  */
 object CalimotoReader : NavigationReader {
 

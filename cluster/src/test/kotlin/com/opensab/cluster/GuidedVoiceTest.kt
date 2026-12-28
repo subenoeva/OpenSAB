@@ -145,6 +145,7 @@ class GuidedVoiceTest {
             ),
             rootPageFactory = {
                 RootMenuPageProvider(
+                    navigationStop = null,
                     entries = entries,
                     pageFactory = { item ->
                         when (item) {

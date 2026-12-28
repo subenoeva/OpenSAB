@@ -93,6 +93,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
             isOfThePhone = phoneCalls::isOfThePhone,
             callAudio = phoneCalls::audioNow,
             guidanceOrder = guidanceOrder,
+            fireStop = { it.actionIntent?.sendFromBackground() },
             sendReply = ::sendReply
         )
     }
@@ -236,7 +237,8 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
                     handle = action,
                     semanticAction = action.semanticAction,
                     acceptsFreeFormInput = action.remoteInputs?.any { it.allowFreeFormInput } == true,
-                    hasIntent = action.actionIntent != null
+                    hasIntent = action.actionIntent != null,
+                    title = action.title?.toString()
                 )
             }
 

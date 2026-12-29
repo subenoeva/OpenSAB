@@ -4,6 +4,8 @@ import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
+import com.opensab.domain.ride.referenceRide
+import com.opensab.domain.ride.rideResource
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -81,6 +83,23 @@ class FileRideStoreRecoveryTest {
         next.flush()
 
         assertTrue(root.resolve(rideId).resolve("s").resolve("segment.json").exists())
+    }
+
+    @Test
+    fun aVersionFiveSummaryIsNotRebuilt() = runTest {
+        val ride = root.resolve("old-ride")
+        val segment = ride.resolve("s1").apply { mkdirs() }
+        // Not what the track measures, so a rebuilt summary would show.
+        ride.resolve("ride.json").writeText(rideResource("ride-v5.json").replaceFirst("\"distanceMeters\": 2640.2663147223066", "\"distanceMeters\": 2641.0"))
+        segment.resolve("segment.json").writeText(
+            """{"id":"s1","sessionId":7,"startMillis":$T0,"endMillis":${T0 + 180_000},"closeKind":"SESSION_CLOSED","closeReason":"DISCONNECT","fixCount":4}""",
+        )
+        segment.resolve("track.bin").writeBytes(referenceRide.fold(TrackCodec.header(T0)) { bytes, fix -> bytes + TrackCodec.encode(fix) })
+
+        val store = store()
+        store.flush()
+
+        assertEquals(2_641.0, store.rides.value.single().summary!!.distanceMeters, 0.0)
     }
 
     @Test

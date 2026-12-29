@@ -54,4 +54,13 @@ object TrackPieces {
         }
         return pieces
     }
+
+    /** [pieces] in groups that only an ignition-off parts: what is smoothed or drawn in one go. */
+    fun betweenPauses(pieces: List<TrackPiece>): List<List<TrackPiece>> {
+        val runs = mutableListOf<MutableList<TrackPiece>>()
+        for (piece in pieces) {
+            if (runs.isEmpty() || piece.gap == GapBefore.PAUSE) runs += mutableListOf(piece) else runs.last() += piece
+        }
+        return runs
+    }
 }

@@ -86,6 +86,49 @@ class RoutePreviewTest {
     }
 
     @Test
+    fun runsAreKeptApart() {
+        val origin = LatLon(42.5, -8.8)
+        val first = (0..9).map { east(origin, it * 10.0) }
+        val second = (0..9).map { east(origin, 5_000 + it * 10.0) }
+
+        val runs = RoutePreview.simplifyRuns(listOf(first, second))
+
+        assertEquals(listOf(first.first(), first.last(), second.first(), second.last()), runs.points)
+        assertEquals(listOf(2), runs.breaks)
+    }
+
+    @Test
+    fun oneRunIsSimplifiedAsAlways() {
+        assertEquals(PreviewRuns(RoutePreview.simplify(unevenBend), emptyList()), RoutePreview.simplifyRuns(listOf(unevenBend)))
+        assertEquals(PreviewRuns(emptyList(), emptyList()), RoutePreview.simplifyRuns(emptyList()))
+    }
+
+    @Test
+    fun aRunOfOnePointHasNoLine() {
+        val origin = LatLon(42.5, -8.8)
+        val line = listOf(origin, east(origin, 100.0))
+
+        assertEquals(PreviewRuns(line, emptyList()), RoutePreview.simplifyRuns(listOf(listOf(east(origin, -50.0)), line, listOf(east(origin, 900.0)))))
+    }
+
+    @Test
+    fun aHundredPausesKeepThePreviewWithinItsBudget() {
+        val origin = LatLon(42.5, -8.8)
+        // The even runs are the long ones, and every run bends.
+        val runs = (0..100).map { run ->
+            (0..40).map { GeoMath.offsetMeters(origin, northMeters = if (it % 2 == 0) 0.0 else 30.0, eastMeters = run * 1_000 + it * (if (run % 2 == 0) 20.0 else 5.0)) }
+        }
+
+        val preview = RoutePreview.simplifyRuns(runs)
+
+        assertTrue(preview.points.size <= 64)
+        assertEquals(31, preview.breaks.size)
+        val starts = (listOf(0) + preview.breaks).map(preview.points::get)
+        assertTrue("the longest stay", starts.all { it in runs.filterIndexed { i, _ -> i % 2 == 0 }.map(List<LatLon>::first) })
+        assertEquals("in order", starts.sortedBy { it.longitude }, starts)
+    }
+
+    @Test
     fun aWindingRouteKeepsAtMostSixtyFourPointsAndBothEnds() {
         val origin = LatLon(42.5, -8.8)
         val winding = (0..499).map { GeoMath.offsetMeters(origin, northMeters = if (it % 2 == 0) 0.0 else 30.0 + it, eastMeters = it * 20.0) }

@@ -1,0 +1,29 @@
+{
+  "id": "old-ride",
+  "title": "Costa da Morte",
+  "notes": "Viento",
+  "favorite": true,
+  "vehicleAddress": "F8:55",
+  "vehicleName": "CB650R",
+  "segmentIds": ["s1"],
+  "summary": {
+    "summaryVersion": 5,
+    "startMillis": 1781429400000,
+    "endMillis": 1781429580000,
+    "distanceMeters": 2640.2663147223066,
+    "durationMillis": 180000,
+    "movingMillis": 180000,
+    "averageMovingSpeedMps": 14.668146192901704,
+    "averageSpeedMps": 14.668146192901704,
+    "maxSpeedMps": 13.663583222636259,
+    "splits": [
+      { "index": 1, "distanceMeters": 1000.0, "durationMillis": 70803, "endMillis": 1781429470803 },
+      { "index": 2, "distanceMeters": 1000.0, "durationMillis": 62331, "endMillis": 1781429533134 },
+      { "index": 3, "distanceMeters": 640.2663147223063, "durationMillis": 46866, "endMillis": 1781429580000 }
+    ],
+    "preview": "_xkbG~vut@?o}@gw@??n}@"
+  },
+  "mileage": [
+    { "segmentId": "s1", "vehicleAddress": "F8:55", "meters": 2640.2663147223066, "endMillis": 1781429580000 }
+  ]
+}

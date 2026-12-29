@@ -47,6 +47,18 @@ class SplitsTest {
     }
 
     @Test
+    fun whatWasClimbedInAPauseIsInNoSplit() {
+        val first = straight(500) { it * 0.1 }
+        val second = straight(800) { 300 + it * 0.1 }.map { it.copy(timeMillis = it.timeMillis + 3_600_000) }
+
+        val splits = Splits.of(listOf(TrackPiece(first, GapBefore.NONE), TrackPiece(second, GapBefore.PAUSE)))
+
+        assertEquals(10.0, splits[0].elevationDeltaMeters!!, 0.05)
+        assertEquals(3.0, splits[1].elevationDeltaMeters!!, 0.05)
+        assertEquals(130_000.0, splits.sumOf { it.durationMillis }.toDouble(), 1.0)
+    }
+
+    @Test
     fun theTimeWithTheIgnitionOffIsNotInAnySplit() {
         val first = straight(500)
         val second = straight(500).map { it.copy(timeMillis = it.timeMillis + 3_600_000) }

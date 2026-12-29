@@ -46,6 +46,16 @@ class StopsTest {
     }
 
     @Test
+    fun aSegmentEndedInAPauseLeavesNoIgnitionStop() {
+        fun piece(second: Long, gap: GapBefore) = TrackPiece(listOf(fixAt(second, origin), fixAt(second + 10, east(origin, 100.0))), gap)
+
+        val stops = Stops.betweenPieces(listOf(piece(0, GapBefore.NONE), piece(500, GapBefore.PAUSE), piece(900, GapBefore.IGNITION_OFF)))
+
+        assertEquals(listOf(T0 + 510_000), stops.map { it.startMillis })
+        assertEquals(StopKind.IGNITION_OFF, stops.single().kind)
+    }
+
+    @Test
     fun theTimeBetweenSegmentsIsAnIgnitionOffStop() {
         val first = listOf(fixAt(0, origin), fixAt(60, east(origin, 500.0)))
         val second = listOf(fixAt(780, east(origin, 520.0)), fixAt(840, east(origin, 1_000.0)))

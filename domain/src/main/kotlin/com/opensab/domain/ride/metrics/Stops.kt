@@ -44,10 +44,13 @@ object Stops {
     }
 
     /** The ignition was off from the last fix of one segment to the first of the next. */
-    fun betweenSegments(segments: List<List<Fix>>): List<Stop> =
-        segments.filter { it.isNotEmpty() }.zipWithNext { previous, next ->
-            val at = previous.last()
-            Stop(StopKind.IGNITION_OFF, at.latitude, at.longitude, at.timeMillis, next.first().timeMillis - at.timeMillis)
+    fun betweenSegments(segments: List<List<Fix>>): List<Stop> = betweenPieces(TrackPieces.of(segments.map { RecordedTrack(it) }))
+
+    /** Only where the ignition was off: a pause is no stop. */
+    fun betweenPieces(pieces: List<TrackPiece>): List<Stop> =
+        pieces.filter { it.fixes.isNotEmpty() }.zipWithNext().filter { (_, next) -> next.gap == GapBefore.IGNITION_OFF }.map { (previous, next) ->
+            val at = previous.fixes.last()
+            Stop(StopKind.IGNITION_OFF, at.latitude, at.longitude, at.timeMillis, next.fixes.first().timeMillis - at.timeMillis)
         }
 
     private fun close(run: List<Fix>): Stop? {

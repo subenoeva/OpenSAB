@@ -1,5 +1,6 @@
 package com.opensab.domain.ride
 
+import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.metrics.AltitudeSource
 import com.opensab.domain.ride.metrics.CurveStats
 import com.opensab.domain.ride.metrics.ElevationStats
@@ -31,7 +32,17 @@ data class RideSummary(
     /** Encoded polyline of at most [RoutePreview.MAX_POINTS] points. */
     val preview: String = "",
     val weather: RideWeather? = null,
+    /** Where in [preview] each line after the first starts: a pause is not drawn. Read through [previewLines]. */
+    val previewBreaks: List<Int> = emptyList(),
 ) {
+    /** The lines of [preview], each of two points or more. */
+    fun previewLines(): List<List<LatLon>> {
+        if (preview.isEmpty()) return emptyList()
+        val points = RoutePreview.decode(preview)
+        val edges = (listOf(0) + previewBreaks.filter { it in 1 until points.size } + points.size).sorted()
+        return edges.zipWithNext(points::subList).filter { it.size >= 2 }
+    }
+
     override fun toString(): String =
         "RideSummary(startMillis=$startMillis, distanceMeters=$distanceMeters, stops=${stops.size})"
 }

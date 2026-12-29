@@ -34,13 +34,18 @@ object Elevation {
      * Barometer when at least four fixes in five carry a pressure, GNSS otherwise, smoothed by time
      * (a short median for spikes, then a mean for swings), then counted with hysteresis.
      */
-    fun of(fixes: List<Fix>): ElevationStats {
-        val (source, smoothed) = series(fixes)
+    fun of(fixes: List<Fix>): ElevationStats = of(listOf(TrackPiece(fixes, GapBefore.NONE)))
+
+    /** The same source and anchor for the whole ride; smoothing and counting start over after each pause. */
+    @JvmName("ofPieces")
+    fun of(pieces: List<TrackPiece>): ElevationStats {
+        val (source, runs) = smoothed(pieces)
         if (source == AltitudeSource.NONE) return ElevationStats(AltitudeSource.NONE)
-        val series = smoothed.map { it.second }
         val threshold = if (source == AltitudeSource.BAROMETER) BAROMETER_THRESHOLD_METERS else GNSS_THRESHOLD_METERS
-        val gainLoss = accumulate(series, threshold)
-        return ElevationStats(source, gainLoss.gainMeters, gainLoss.lossMeters, series.min(), series.max())
+        val altitudes = runs.map { run -> run.map { it.second } }
+        val counted = altitudes.map { accumulate(it, threshold) }
+        val all = altitudes.flatten()
+        return ElevationStats(source, counted.sumOf { it.gainMeters }, counted.sumOf { it.lossMeters }, all.min(), all.max())
     }
 
     /** One anchor; a rise or a drop of at least [threshold] from it counts and moves the anchor. */
@@ -62,21 +67,33 @@ object Elevation {
     }
 
     /** The smoothed altitude the climb is counted on, with the time of each sample: what a chart should draw. */
-    fun series(fixes: List<Fix>): Pair<AltitudeSource, List<Pair<Long, Double>>> {
+    fun series(fixes: List<Fix>): Pair<AltitudeSource, List<Pair<Long, Double>>> = series(listOf(TrackPiece(fixes, GapBefore.NONE)))
+
+    @JvmName("seriesOfPieces")
+    fun series(pieces: List<TrackPiece>): Pair<AltitudeSource, List<Pair<Long, Double>>> =
+        smoothed(pieces).let { (source, runs) -> source to runs.flatten() }
+
+    /** One list for each stretch between pauses, none of them empty. */
+    private fun smoothed(pieces: List<TrackPiece>): Pair<AltitudeSource, List<List<Pair<Long, Double>>>> {
+        val fixes = pieces.flatMap { it.fixes }
         val withPressure = fixes.filter { it.pressureHpa != null }
-        val (source, samples) = when {
+        val (source, altitudeOf) = when {
             fixes.isNotEmpty() && withPressure.size >= BAROMETER_SHARE * fixes.size ->
-                AltitudeSource.BAROMETER to withPressure.zip(barometricSeries(withPressure)) { fix, altitude -> fix.timeMillis to altitude }
+                AltitudeSource.BAROMETER to barometricAltitudes(withPressure)
             fixes.any { it.altitudeMeters != null } -> {
                 // One reference only: sea level when the receiver gives it, else the ellipsoid. Mixing
                 // them steps by the geoid height (~50 m in Spain) every time the receiver flips.
                 val msl = fixes.any { it.altitudeMeters != null && it.altitudeIsMsl }
-                AltitudeSource.GNSS to fixes.filter { it.altitudeIsMsl == msl }.mapNotNull { fix -> fix.altitudeMeters?.let { fix.timeMillis to it } }
+                AltitudeSource.GNSS to { fix: Fix -> fix.altitudeMeters.takeIf { fix.altitudeIsMsl == msl } }
             }
             else -> return AltitudeSource.NONE to emptyList()
         }
-        val times = samples.map { it.first }
-        return source to times.zip(meanOverTime(times, medianOverTime(times, samples.map { it.second })))
+        val runs = TrackPieces.betweenPauses(pieces).map { run ->
+            val samples = run.flatMap { it.fixes }.mapNotNull { fix -> altitudeOf(fix)?.let { fix.timeMillis to it } }
+            val times = samples.map { it.first }
+            times.zip(meanOverTime(times, medianOverTime(times, samples.map { it.second })))
+        }
+        return source to runs.filter { it.isNotEmpty() }
     }
 
     /** Centred median over [halfWindowMillis] each side, by time: a lone spike goes. */
@@ -107,7 +124,7 @@ object Elevation {
      * median sea-level altitude the receiver gave there with a good vertical accuracy. Without such
      * fixes it stays relative to standard pressure.
      */
-    private fun barometricSeries(fixes: List<Fix>): List<Double> {
+    private fun barometricAltitudes(fixes: List<Fix>): (Fix) -> Double? {
         val start = fixes.first().timeMillis
         val anchors = fixes.filter {
             it.timeMillis - start <= ANCHOR_WINDOW_MILLIS && it.altitudeIsMsl && it.altitudeMeters != null &&
@@ -118,7 +135,7 @@ object Elevation {
         } else {
             median(anchors.map { it.altitudeMeters!! }) - median(anchors.map { barometricAltitude(it.pressureHpa!!) })
         }
-        return fixes.map { barometricAltitude(it.pressureHpa!!) + offset }
+        return { fix -> fix.pressureHpa?.let { barometricAltitude(it) + offset } }
     }
 
     private fun median(values: List<Double>): Double = values.sorted()[values.size / 2]

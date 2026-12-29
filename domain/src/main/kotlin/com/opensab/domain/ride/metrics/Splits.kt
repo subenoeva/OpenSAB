@@ -14,14 +14,17 @@ data class Split(
     val endMillis: Long = 0,
 )
 
-/** Per-kilometre table: time and climb for each full kilometre, plus the remainder. Ignition-off time is in none. */
+/** Per-kilometre table: time and climb for each full kilometre, plus the remainder. Ignition-off time is in none, and nothing of a pause is. */
 object Splits {
 
     const val SPLIT_METERS = 1_000.0
     private const val MIN_PARTIAL_METERS = 0.5
 
-    fun of(segments: List<List<Fix>>): List<Split> {
-        val fixes = segments.flatten()
+    fun of(segments: List<List<Fix>>): List<Split> = of(TrackPieces.of(segments.map { RecordedTrack(it) }))
+
+    @JvmName("ofPieces")
+    fun of(pieces: List<TrackPiece>): List<Split> {
+        val fixes = pieces.flatMap { it.fixes }
         if (fixes.size < 2) return emptyList()
         val withAltitude = fixes.all { it.altitudeMeters != null }
         val splits = mutableListOf<Split>()
@@ -37,8 +40,15 @@ object Splits {
             millis = 0.0
         }
 
-        for (segment in segments) {
-            val _ = segment.zipWithNext { a, b ->
+        var before: Fix? = null
+        for ((piece, gap) in pieces) {
+            if (piece.isEmpty()) continue
+            // The split goes on from the altitude after the pause, so what changed meanwhile is in none.
+            val from = before?.altitudeMeters
+            val to = piece.first().altitudeMeters
+            if (gap == GapBefore.PAUSE && from != null && to != null) startAltitude = startAltitude?.plus(to - from)
+            before = piece.last()
+            val _ = piece.zipWithNext { a, b ->
                 val legMeters = Distance.legMeters(a, b)
                 val legMillis = (b.timeMillis - a.timeMillis).toDouble()
                 if (legMeters <= 0.0) {

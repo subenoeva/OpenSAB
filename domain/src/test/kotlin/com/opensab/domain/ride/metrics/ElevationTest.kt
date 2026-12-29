@@ -52,6 +52,35 @@ class ElevationTest {
     private fun pressureAt(altitude: Double): Double = 1_013.25 * Math.pow(1.0 - altitude / 44_330.0, 5.255)
 
     @Test
+    fun aPauseNeitherClimbsNorBlursTheSidesOfIt() {
+        val low = (0L..60L).map { fixAt(it, east(origin, it * 10.0), altitude = 100.0) }
+        val high = (61L..121L).map { fixAt(it, east(origin, it * 10.0), altitude = 300.0) }
+
+        val paused = listOf(TrackPiece(low, GapBefore.NONE), TrackPiece(high, GapBefore.PAUSE))
+        val stats = Elevation.of(paused)
+
+        assertEquals(0.0, stats.gainMeters!!, 1e-9)
+        assertEquals(100.0, stats.minMeters!!, 1e-9)
+        assertEquals(300.0, stats.maxMeters!!, 1e-9)
+        assertEquals(low.map { it.timeMillis to 100.0 } + high.map { it.timeMillis to 300.0 }, Elevation.series(paused).second)
+
+        val ignitionOff = listOf(TrackPiece(low, GapBefore.NONE), TrackPiece(high, GapBefore.IGNITION_OFF))
+        assertEquals("only a pause starts over", Elevation.of(low + high), Elevation.of(ignitionOff))
+    }
+
+    @Test
+    fun theBarometerIsAnchoredOnceForTheWholeRide() {
+        fun fixes(from: Long, altitude: Double) = (from..from + 60).map {
+            fixAt(it, east(origin, it * 10.0), altitude = 500.0, verticalAccuracy = 3.0, pressure = pressureAt(altitude))
+        }
+
+        val series = Elevation.series(listOf(TrackPiece(fixes(0, 100.0), GapBefore.NONE), TrackPiece(fixes(600, 150.0), GapBefore.PAUSE))).second
+
+        assertEquals(500.0, series.first().second, 0.01)
+        assertEquals(550.0, series.last().second, 0.01)
+    }
+
+    @Test
     fun usesTheBarometerWhenFourFixesInFiveCarryPressure() {
         val fixes = (0L..4L).map { fixAt(it, east(origin, it * 10.0), altitude = 50.0, pressure = if (it == 0L) null else 1_000.0) }
 

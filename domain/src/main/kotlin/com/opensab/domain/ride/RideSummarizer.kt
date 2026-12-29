@@ -6,19 +6,28 @@ import com.opensab.domain.ride.metrics.Distance
 import com.opensab.domain.ride.metrics.Durations
 import com.opensab.domain.ride.metrics.Elevation
 import com.opensab.domain.ride.metrics.Lean
+import com.opensab.domain.ride.metrics.RecordedTrack
 import com.opensab.domain.ride.metrics.Speeds
 import com.opensab.domain.ride.metrics.Splits
 import com.opensab.domain.ride.metrics.Stops
+import com.opensab.domain.ride.metrics.TrackPiece
+import com.opensab.domain.ride.metrics.TrackPieces
 
-/** Builds a [RideSummary] from the fixes of each segment, in order. Pure. */
+/** Builds a [RideSummary] from the recorded pieces of a ride, in order. Pure. */
 object RideSummarizer {
 
     /** Bump when any metric changes: older summaries are then rebuilt from their tracks. */
     const val VERSION = 5
 
-    fun summarize(segments: List<List<Fix>>, events: List<RideEvent> = emptyList()): RideSummary? {
-        val ridden = segments.filter { it.isNotEmpty() }
-        if (ridden.isEmpty()) return null
+    /** Segments with no pause in them. */
+    fun summarize(segments: List<List<Fix>>, events: List<RideEvent> = emptyList()): RideSummary? =
+        summarizePieces(TrackPieces.of(segments.map { RecordedTrack(it) }), events)
+
+    /** No figure takes in what happened between two pieces: every sum is made piece by piece. */
+    fun summarizePieces(pieces: List<TrackPiece>, events: List<RideEvent> = emptyList()): RideSummary? {
+        val recorded = pieces.filter { it.fixes.isNotEmpty() }
+        if (recorded.isEmpty()) return null
+        val ridden = recorded.map { it.fixes }
         val all = ridden.flatten()
 
         val distance = Distance.rideMeters(ridden)
@@ -27,6 +36,7 @@ object RideSummarizer {
         val moving = durations.sumOf { it.movingMillis }
         val curves = ridden.map(Curves::of)
         val lean = ridden.flatMap(Lean::series)
+        val preview = RoutePreview.simplifyRuns(TrackPieces.betweenPauses(recorded).map { run -> run.flatMap { it.fixes }.map { it.position } })
         val curved = ridden.zip(curves).sumOf { (fixes, stats) -> stats.curvinessDegreesPerKm * Distance.meters(fixes) / 1_000.0 }
 
         return RideSummary(
@@ -39,8 +49,8 @@ object RideSummarizer {
             averageMovingSpeedMps = Speeds.average(distance, moving),
             averageSpeedMps = Speeds.average(distance, total),
             maxSpeedMps = Speeds.robustMax(ridden.flatMap(Speeds::perFix)),
-            elevation = Elevation.of(all),
-            stops = (ridden.flatMap(Stops::detect) + Stops.betweenSegments(ridden)).sortedBy { it.startMillis },
+            elevation = Elevation.of(recorded),
+            stops = (ridden.flatMap(Stops::detect) + Stops.betweenPieces(recorded)).sortedBy { it.startMillis },
             curves = CurveStats(
                 left = curves.sumOf { it.left },
                 right = curves.sumOf { it.right },
@@ -48,9 +58,10 @@ object RideSummarizer {
             ),
             maxLeanRightDegrees = Lean.maxRight(lean),
             maxLeanLeftDegrees = Lean.maxLeft(lean),
-            splits = Splits.of(ridden),
-            preview = RoutePreview.encode(RoutePreview.simplify(all.map { it.position })),
+            splits = Splits.of(recorded),
+            preview = RoutePreview.encode(preview.points),
             weather = RideWeather.of(events),
+            previewBreaks = preview.breaks,
         )
     }
 }

@@ -3,7 +3,9 @@ package com.opensab.domain.ride.store
 import com.opensab.domain.ride.GnssRequest
 import com.opensab.domain.ride.MarkerKind
 import com.opensab.domain.ride.RideEvent
+import com.opensab.domain.ride.RoutePreview
 import com.opensab.domain.ride.T0
+import com.opensab.domain.ride.rideResource
 import com.opensab.domain.weather.WeatherConditionType
 import com.opensab.domain.weather.WmoCaption
 import org.junit.Assert.assertEquals
@@ -84,6 +86,28 @@ class RideDocumentsTest {
         assertEquals(listOf("s1"), document.segmentIds)
         assertEquals(false, document.favorite)
         assertNull(document.summary)
+    }
+
+    @Test
+    fun aVersionFiveRideReadsWithoutPreviewBreaks() {
+        val ride = RideJson.decodeRide(rideResource("ride-v5.json"))
+
+        val summary = ride.summary!!
+        assertEquals(5, summary.summaryVersion)
+        assertEquals(2_640.266, summary.distanceMeters, 0.001)
+        assertEquals(3, summary.splits.size)
+        assertEquals("Costa da Morte", ride.title)
+        assertEquals(1, ride.mileage.size)
+        assertEquals(emptyList<Int>(), summary.previewBreaks)
+        assertEquals(listOf(RoutePreview.decode(summary.preview)), summary.previewLines())
+    }
+
+    @Test
+    fun aRideWithoutPausesIsWrittenAsBefore() {
+        val ride = RideJson.decodeRide(rideResource("ride-v5.json"))
+
+        assertEquals(false, "previewBreaks" in RideJson.encodeRide(ride))
+        assertEquals(ride, RideJson.decodeRide(RideJson.encodeRide(ride)))
     }
 
     @Test

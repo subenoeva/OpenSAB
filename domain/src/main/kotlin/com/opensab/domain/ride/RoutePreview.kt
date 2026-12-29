@@ -6,6 +6,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToLong
 
+/** [points] of every line in a row, and where in them each line after the first starts. */
+data class PreviewRuns(val points: List<LatLon>, val breaks: List<Int>)
+
 /**
  * The small drawing of a ride for the list: Douglas-Peucker down to [MAX_POINTS], stored as an
  * encoded polyline at 1e-5 precision so the list never has to open a track.
@@ -22,6 +25,27 @@ object RoutePreview {
         var level = 0
         while (levels.count { it > level } > budget) level++
         return points.filterIndexed { i, _ -> levels[i] > level }
+    }
+
+    /**
+     * [simplify] for a ride with pauses: every run shares one tolerance and the budget, so the detail
+     * goes where the bends are. A run of one point has no line, and when not even two points fit for
+     * each run the longest ones stay.
+     */
+    fun simplifyRuns(runs: List<List<LatLon>>, maxPoints: Int = MAX_POINTS): PreviewRuns {
+        if (runs.size <= 1) return PreviewRuns(simplify(runs.firstOrNull().orEmpty(), maxPoints), emptyList())
+        val lines = runs.filter { it.size >= 2 }
+        val kept = lines.indices
+            .sortedByDescending { i -> lines[i].zipWithNext(GeoMath::haversineMeters).sum() }
+            .take((maxPoints / 2).coerceAtLeast(1))
+            .sorted()
+            .map(lines::get)
+        val levels = kept.map(::splitLevels)
+        val budget = maxPoints.coerceAtLeast(2)
+        var level = 0
+        while (levels.sumOf { line -> line.count { it > level } } > budget) level++
+        val simplified = kept.zip(levels) { line, at -> line.filterIndexed { i, _ -> at[i] > level } }
+        return PreviewRuns(simplified.flatten(), simplified.runningFold(0) { from, line -> from + line.size }.drop(1).dropLast(1))
     }
 
     fun encode(points: List<LatLon>): String = buildString {

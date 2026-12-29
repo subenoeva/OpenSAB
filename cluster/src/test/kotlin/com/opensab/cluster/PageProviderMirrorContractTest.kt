@@ -29,6 +29,7 @@ import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.nav.NavigationStop
 import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RideActionsPageProvider
 import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
@@ -513,6 +514,14 @@ class PageProviderMirrorContractTest {
 
         MirrorScenario("RidePageProvider / stopped") {
             rideProbe(RecordingRideController(halted = RideHalt(RideHaltCause.RIDER, ride)))
+        },
+
+        MirrorScenario("RideActionsPageProvider") {
+            val controller = RecordingRideController(ride)
+            MirrorProbe(
+                provider = RideActionsPageProvider("seg", controller, englishClusterText, onDone = {}),
+                doubles = RecordingDoubles(ride = controller)
+            )
         },
 
         MirrorScenario("MusicLoadingPageProvider") {

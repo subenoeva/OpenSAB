@@ -20,6 +20,8 @@ import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RideActionsPageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishWeatherCaptions
@@ -139,6 +141,8 @@ class PageProviderConstructionContractTest {
         val dialDirectory = MockContactDirectory()
         val dialDialer = MockCallDialer()
         val dialVolume = RecordingVolumeSource()
+
+        val ride = RecordingRideController()
 
         val menuAccess = MockCallMenuAccess()
         val messageMenuAccess = MockMessageMenuAccess()
@@ -368,6 +372,14 @@ class PageProviderConstructionContractTest {
                 )
             },
 
+            ConstructionScenario("RideActionsPageProvider",
+                sources = listOf(ride.live, ride.halted),
+                doubles = RecordingDoubles(ride = ride),
+                clockReads = { 0 }
+            ) {
+                RideActionsPageProvider("seg", ride, englishClusterText, onDone = {})
+            },
+
             ConstructionScenario("NavMenuPageProvider",
                 sources = emptyList(),
                 doubles = RecordingDoubles(),
@@ -481,7 +493,8 @@ class PageProviderConstructionContractTest {
         "MessageMenuPageProvider",
         "MessageContactSelectPageProvider",
         "MessageComposePageProvider",
-        "QuickMessagePageProvider"
+        "QuickMessagePageProvider",
+        "RideActionsPageProvider"
     )
 
     /**

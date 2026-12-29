@@ -13,6 +13,7 @@ import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RideActionsPageProvider
 import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
@@ -148,6 +149,20 @@ class PageProviderInvalidationContractTest {
             job.cancel()
             assertTrue("${scenario.name} should not tick on mount", collected.isEmpty())
         }
+    }
+
+    @Test
+    fun `the ride actions never tick by themselves`() = runTest {
+        val controller = RecordingRideController(LiveRide("seg", 0L, 0.0, LiveRideStatus.RECORDING))
+        val page = RideActionsPageProvider("seg", controller, englishClusterText, onDone = {})
+        val collected = mutableListOf<Unit>()
+        val redraws = launch { page.invalidations.toList(collected) }
+        delay(50.milliseconds)
+        controller.live.value = LiveRide("seg", 0L, 5_000.0, LiveRideStatus.RECORDING)
+        delay(50.milliseconds)
+        redraws.cancel()
+
+        assertTrue("a frame that changed by itself would drop the press that confirms", collected.isEmpty())
     }
 
     /**

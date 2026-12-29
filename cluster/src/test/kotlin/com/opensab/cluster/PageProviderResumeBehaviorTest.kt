@@ -14,6 +14,7 @@ import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RideActionsPageProvider
 import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
@@ -126,5 +127,8 @@ class PageProviderResumeBehaviorTest {
             actionsPageFactory = { _, _ -> StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) }
         )
         assertEquals(ResumeBehavior.RETAIN, ride.onResumeBehavior)
+
+        val rideActions = RideActionsPageProvider("seg", RecordingRideController(), englishClusterText, onDone = {})
+        assertEquals(ResumeBehavior.RETAIN, rideActions.onResumeBehavior)
     }
 }

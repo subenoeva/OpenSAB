@@ -81,12 +81,13 @@ class RidePageVoiceTest {
 
         /** What the actions page does on SELECT before it leaves. */
         var notice = RideNotice.SPOT_MARKED
+        var realActions = false
 
         private val projector = RecordingScreenProjector()
         private val page = RidePageProvider(
             controller, settings, englishClusterText, englishRideFigures, volumeSource = null,
-            actionsPageFactory = { _, onDone ->
-                StubPageProvider("actions", LiveScreenPresets.idle(1), inputResult = {
+            actionsPageFactory = { segmentId, onDone ->
+                if (realActions) RideActionsPageProvider(segmentId, controller, englishClusterText, onDone) else StubPageProvider("actions", LiveScreenPresets.idle(1), inputResult = {
                     onDone(notice)
                     NavigationAction.Pop
                 })
@@ -334,6 +335,20 @@ class RidePageVoiceTest {
 
             assertEquals(listOf(heard.first), rig.said)
             assertEquals(listOf(Cue.LEAVE to left, heard.second to left + 120), rig.cues)
+        }
+    }
+
+    @Test
+    fun theMissingGpsIsHeardWithQuietMenus() = runTest {
+        for (aloud in listOf(true, false)) {
+            readMenusAloud = aloud
+            val rig = riding()
+            rig.realActions = true
+            rig.controller.accepts = false
+            rig.forget()
+            rig.press(FunctionId.SELECT, FunctionId.SELECT)
+            val rows = if (aloud) listOf("MENU_TITLE MENU_RIDE", "RIDE_MENU_MARK") else emptyList()
+            assertEquals(rows + "RIDE_SPOT_NO_GPS", rig.said)
         }
     }
 

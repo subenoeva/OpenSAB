@@ -31,7 +31,7 @@ object RideExporter {
         "id,title,vehicle,start,end,distance_m,duration_s,moving_s,average_moving_speed_mps,max_speed_mps,elevation_gain_m,elevation_loss_m,favorite"
 
     fun trimmed(ride: LoadedRide, settings: RideSettings): ExportableTrack =
-        PrivacyTrimmer.trim(ride.segments.filter { it.readable }.map { it.fixes }, settings.exportTrimMeters, settings.privateZones)
+        PrivacyTrimmer.trim(ride.segments.filter { it.readable }.map { it.track }, settings.exportTrimMeters, settings.privateZones)
 
     fun write(ride: LoadedRide, format: RideExportFormat, settings: RideSettings, zone: ZoneId): String {
         val track = trimmed(ride, settings)
@@ -39,7 +39,7 @@ object RideExporter {
         val name = title(ride.document, start, zone)
         return when (format) {
             RideExportFormat.GPX -> GpxWriter.write(name, start, track, track.segments.flatMap(Stops::detect))
-            RideExportFormat.GEOJSON -> GeoJsonWriter.write(name, properties(ride.document, RideSummarizer.summarize(track.segments)), track)
+            RideExportFormat.GEOJSON -> GeoJsonWriter.write(name, properties(ride.document, RideSummarizer.summarizePieces(track.pieces)), track)
             RideExportFormat.CSV -> CsvWriter.write(track)
         }
     }
@@ -68,7 +68,7 @@ object RideExporter {
         for (loaded in rides) {
             val ride = loaded.document
             val track = trimmed(loaded, settings)
-            val summary = RideSummarizer.summarize(track.segments)
+            val summary = RideSummarizer.summarizePieces(track.pieces)
             val cells = listOf(
                 ride.id,
                 CsvWriter.cell(title(ride, startOf(track), zone)),

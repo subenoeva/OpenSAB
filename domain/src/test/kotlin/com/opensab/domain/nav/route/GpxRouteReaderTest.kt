@@ -4,6 +4,8 @@ import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.export.ExportableTrack
 import com.opensab.domain.ride.export.GpxWriter
+import com.opensab.domain.ride.metrics.GapBefore
+import com.opensab.domain.ride.metrics.TrackPiece
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,7 +61,7 @@ class GpxRouteReaderTest {
     @Test
     fun `it reads what the ride log exports`() {
         val fixes = listOf(Fix(0, 40.0, -3.0), Fix(1_000, 40.001, -3.0))
-        val gpx = GpxWriter.write("Mine", 0, ExportableTrack(listOf(fixes)))
+        val gpx = GpxWriter.write("Mine", 0, ExportableTrack(listOf(TrackPiece(fixes, GapBefore.NONE))))
         val result = GpxRouteReader.read(gpx.byteInputStream()) as GpxReadResult.Success
         assertEquals("Mine", result.route.name)
         assertEquals(fixes.map { it.position }, result.route.points.map { it.position })

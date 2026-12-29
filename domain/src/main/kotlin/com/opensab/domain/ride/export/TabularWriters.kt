@@ -1,14 +1,19 @@
 package com.opensab.domain.ride.export
 
+import com.opensab.domain.ride.Fix
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-/** A `FeatureCollection` with one `LineString` per segment, `[lon, lat, ele]` as GeoJSON orders them. */
+/**
+ * A `FeatureCollection` with one `LineString` per piece, `[lon, lat, ele]` as GeoJSON orders them. A
+ * piece of one fix is a `Point`: a line of one position is not valid.
+ */
 object GeoJsonWriter {
 
     fun write(name: String, properties: Map<String, Any?>, track: ExportableTrack): String = buildJsonObject {
@@ -19,16 +24,9 @@ object GeoJsonWriter {
                     buildJsonObject {
                         put("type", "Feature")
                         putJsonObject("geometry") {
-                            put("type", "LineString")
-                            putJsonArray("coordinates") {
-                                for (fix in segment) {
-                                    addJsonArray {
-                                        add(fix.longitude)
-                                        add(fix.latitude)
-                                        fix.altitudeMeters?.let { add(it) }
-                                    }
-                                }
-                            }
+                            val positions = segment.map(::position)
+                            put("type", if (positions.size == 1) "Point" else "LineString")
+                            put("coordinates", positions.singleOrNull() ?: JsonArray(positions))
                         }
                         putJsonObject("properties") {
                             put("name", name)
@@ -49,6 +47,12 @@ object GeoJsonWriter {
             }
         }
     }.toString()
+
+    private fun position(fix: Fix): JsonArray = buildJsonArray {
+        add(fix.longitude)
+        add(fix.latitude)
+        fix.altitudeMeters?.let { add(it) }
+    }
 }
 
 /** One fix per line, SI units, an empty cell for a field the receiver did not report. */

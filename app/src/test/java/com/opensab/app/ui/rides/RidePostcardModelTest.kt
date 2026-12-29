@@ -3,6 +3,7 @@ package com.opensab.app.ui.rides
 import com.opensab.domain.geo.GeoMath
 import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.metrics.RecordedTrack
 import com.opensab.domain.settings.PrivateZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -28,8 +29,8 @@ class RidePostcardModelTest {
     @Test
     fun postcardRespectsTrimMetersAndPrivateZones() {
         val fixes = track(20) // ~1000 m total
-        val full = RidePostcardBuilder.build(listOf(fixes), trimMeters = 0, zones = emptyList())
-        val trimmed = RidePostcardBuilder.build(listOf(fixes), trimMeters = 200, zones = emptyList())
+        val full = RidePostcardBuilder.build(listOf(RecordedTrack(fixes)), trimMeters = 0, zones = emptyList())
+        val trimmed = RidePostcardBuilder.build(listOf(RecordedTrack(fixes)), trimMeters = 200, zones = emptyList())
 
         val fullBounds = requireNotNull(full.bounds)
         val trimmedBounds = requireNotNull(trimmed.bounds)
@@ -39,7 +40,7 @@ class RidePostcardModelTest {
 
         val mid = fixes[10]
         val withZone = RidePostcardBuilder.build(
-            listOf(fixes),
+            listOf(RecordedTrack(fixes)),
             trimMeters = 0,
             zones = listOf(PrivateZone(mid.latitude, mid.longitude, 120)),
         )
@@ -48,7 +49,7 @@ class RidePostcardModelTest {
 
     @Test
     fun elevationSilhouetteIsNormalizedBetweenZeroAndOne() {
-        val data = RidePostcardBuilder.build(listOf(track(20)), trimMeters = 0, zones = emptyList())
+        val data = RidePostcardBuilder.build(listOf(RecordedTrack(track(20))), trimMeters = 0, zones = emptyList())
 
         assertTrue(data.elevation.size >= 2)
         assertEquals(0f, data.elevation.min(), 0.01f)

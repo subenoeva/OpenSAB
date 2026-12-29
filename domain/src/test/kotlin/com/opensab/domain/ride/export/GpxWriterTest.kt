@@ -1,6 +1,7 @@
 package com.opensab.domain.ride.export
 
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.metrics.RecordedTrack
 import com.opensab.domain.ride.metrics.Stop
 import com.opensab.domain.ride.metrics.StopKind
 import org.junit.Assert.assertEquals
@@ -48,7 +49,7 @@ class GpxWriterTest {
         </gpx>
     """.trimIndent() + "\n"
 
-    private fun track(vararg segments: List<Fix>) = PrivacyTrimmer.trim(segments.toList(), 0, emptyList())
+    private fun track(vararg segments: List<Fix>) = PrivacyTrimmer.trim(segments.map { RecordedTrack(it) }, 0, emptyList())
 
     @Test
     fun goldenVectorG8CharacterByCharacter() {

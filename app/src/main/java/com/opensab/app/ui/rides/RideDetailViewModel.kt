@@ -79,8 +79,8 @@ class RideDetailViewModel @AssistedInject constructor(
         val current = rides ?: return
         val zones = current.privateZones
         val (first, last) = ends() ?: return
-        val segmentFixes = loaded?.segments?.filter { it.readable && it.fixes.isNotEmpty() }?.map { it.fixes }.orEmpty()
-        val postcard = RidePostcardBuilder.build(segmentFixes, current.exportTrimMeters, zones)
+        val recorded = loaded?.segments?.filter { it.readable && it.fixes.isNotEmpty() }?.map { it.track }.orEmpty()
+        val postcard = RidePostcardBuilder.build(recorded, current.exportTrimMeters, zones)
         updateState { copy(startHidden = covered(zones, first), endHidden = covered(zones, last), postcard = postcard) }
     }
 
@@ -131,9 +131,9 @@ class RideDetailViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            settingsRepository.settingsFlow.map { it.rides }.distinctUntilChanged().collect { rides ->
-                this@RideDetailViewModel.rides = rides
-                updateState { copy(unit = rides.distanceUnit, trimMeters = rides.exportTrimMeters) }
+            settingsRepository.settingsFlow.map { it.rides }.distinctUntilChanged().collect { latest ->
+                rides = latest
+                updateState { copy(unit = latest.distanceUnit, trimMeters = latest.exportTrimMeters) }
                 privacy()
             }
         }

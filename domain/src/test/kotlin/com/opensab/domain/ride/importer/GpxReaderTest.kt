@@ -3,6 +3,7 @@ package com.opensab.domain.ride.importer
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.export.GpxWriter
 import com.opensab.domain.ride.export.PrivacyTrimmer
+import com.opensab.domain.ride.metrics.RecordedTrack
 import com.opensab.domain.ride.referenceRide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,7 +31,7 @@ class GpxReaderTest {
     @Test
     fun whatTheAppExportsReadsBack() {
         val fixes = referenceRide.map { it.copy(altitudeMeters = 12.5, altitudeIsMsl = true, speedMps = 8.25, bearingDegrees = 90.0) }
-        val text = GpxWriter.write("Costa & <mar> ñ", T0, PrivacyTrimmer.trim(listOf(fixes), 0, emptyList()))
+        val text = GpxWriter.write("Costa & <mar> ñ", T0, PrivacyTrimmer.trim(listOf(RecordedTrack(fixes)), 0, emptyList()))
 
         val track = read(text).single()
 

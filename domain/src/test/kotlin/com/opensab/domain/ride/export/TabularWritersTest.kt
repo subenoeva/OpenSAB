@@ -1,10 +1,14 @@
 package com.opensab.domain.ride.export
 
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.MarkerKind
+import com.opensab.domain.ride.RideEvent
+import com.opensab.domain.ride.metrics.RecordedTrack
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -26,7 +30,7 @@ class TabularWritersTest {
         pressureHpa = 1013.2,
     )
     private val bare = Fix(timeMillis = g7.timeMillis + 60_000, latitude = 42.5, longitude = -8.79)
-    private val track = PrivacyTrimmer.trim(listOf(listOf(g7, bare)), 0, emptyList())
+    private val track = PrivacyTrimmer.trim(listOf(RecordedTrack(listOf(g7, bare))), 0, emptyList())
 
     @Test
     fun geoJsonPutsLongitudeFirstAndLeavesOutAMissingAltitude() {
@@ -40,6 +44,46 @@ class TabularWritersTest {
         assertEquals(listOf(-8.79, 42.5), coordinates[1].jsonArray.map { it.jsonPrimitive.double })
         assertEquals(1234.5, (feature["properties"] as JsonObject)["distanceMeters"]!!.jsonPrimitive.double, 0.0)
         assertEquals("Ride", feature["properties"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+    }
+
+    /** One segment paused so that it is left in pieces of these [sizes]. */
+    private fun pieces(vararg sizes: Int): ExportableTrack {
+        val fixes = (0 until sizes.sum()).map { bare.copy(timeMillis = g7.timeMillis + it * 1_000, longitude = -8.8 + it * 0.001) }
+        val pauses = sizes.runningFold(0, Int::plus).drop(1).dropLast(1)
+        return PrivacyTrimmer.trim(
+            listOf(RecordedTrack(fixes, pauses.map { RideEvent.Marker(g7.timeMillis, null, null, MarkerKind.RIDER_PAUSED, fixIndex = it) })),
+            0,
+            emptyList(),
+        )
+    }
+
+    private data class Geometry(val type: String, val segment: Int, val coordinates: JsonArray)
+
+    private fun geometries(track: ExportableTrack) =
+        Json.parseToJsonElement(GeoJsonWriter.write("Ride", emptyMap(), track)).jsonObject["features"]!!.jsonArray.map { it.jsonObject }.map {
+            val geometry = it["geometry"]!!.jsonObject
+            Geometry(geometry["type"]!!.jsonPrimitive.content, it["properties"]!!.jsonObject["segment"]!!.jsonPrimitive.int, geometry["coordinates"]!!.jsonArray)
+        }
+
+    @Test
+    fun aPieceOfOneFixIsAPoint() {
+        val written = geometries(pieces(2, 1))
+
+        assertEquals(listOf("LineString", "Point"), written.map { it.type })
+        assertEquals(listOf(1, 2), written.map { it.segment })
+        assertEquals("a position, not a list of them", listOf(-8.798, 42.5), written[1].coordinates.map { it.jsonPrimitive.double })
+    }
+
+    @Test
+    fun noLineHasLessThanTwoPositions() {
+        for (geometry in geometries(pieces(1, 3, 1, 2, 1))) {
+            assertEquals(geometry.type == "LineString", geometry.coordinates.size >= 2 && geometry.coordinates.first() is JsonArray)
+        }
+    }
+
+    @Test
+    fun csvCountsAPauseAsAnotherSegment() {
+        assertEquals(listOf("1", "1", "2"), CsvWriter.write(pieces(2, 1)).trimEnd().lines().drop(1).map { it.substringBefore(',') })
     }
 
     @Test

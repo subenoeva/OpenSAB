@@ -2,9 +2,9 @@ package com.opensab.app.ui.rides
 
 import com.opensab.app.ui.rides.map.SceneBounds
 import com.opensab.domain.geo.LatLon
-import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.export.PrivacyTrimmer
 import com.opensab.domain.ride.metrics.Elevation
+import com.opensab.domain.ride.metrics.RecordedTrack
 import com.opensab.domain.settings.PrivateZone
 import kotlin.math.roundToInt
 
@@ -22,7 +22,7 @@ object RidePostcardBuilder {
 
     private const val SILHOUETTE_POINTS = 72
 
-    fun build(segments: List<List<Fix>>, trimMeters: Int, zones: List<PrivateZone>): RidePostcardData {
+    fun build(segments: List<RecordedTrack>, trimMeters: Int, zones: List<PrivateZone>): RidePostcardData {
         val trimmed = PrivacyTrimmer.trim(segments, trimMeters, zones)
         val lines = trimmed.segments.filter { it.size >= 2 }.map { seg -> seg.map { it.position } }
         val allPoints = lines.flatten()

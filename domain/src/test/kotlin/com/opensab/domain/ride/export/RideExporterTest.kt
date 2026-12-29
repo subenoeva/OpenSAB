@@ -1,7 +1,10 @@
 package com.opensab.domain.ride.export
 
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.MarkerKind
+import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.RideSummary
+import com.opensab.domain.ride.pausedRide
 import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.LoadedRide
 import com.opensab.domain.ride.store.LoadedSegment
@@ -115,6 +118,45 @@ class RideExporterTest {
         val line = entries(sink.toByteArray()).getValue("rides.csv").trimEnd().lines()[1]
         assertTrue(line, line.contains(",2026-06-14T09:30:40.000Z,"))
         assertFalse(line, line.contains(",1230.00,"))
+    }
+
+    /** Two kilometres at 10 m/s, with 5 km, 600 s and 200 m of climb while paused between them. */
+    private fun paused(): LoadedRide {
+        val pieces = pausedRide().map { it.fixes }
+        val pause = RideEvent.Marker(start, null, null, MarkerKind.RIDER_PAUSED, fixIndex = pieces.first().size)
+        val document = SegmentDocument("s1", startMillis = start, endMillis = pieces.last().last().timeMillis, closeKind = CloseKind.SESSION_CLOSED)
+        return LoadedRide(RideDocument(id = "p", title = "Paused", segmentIds = listOf("s1")), listOf(LoadedSegment(document, pieces.flatten(), listOf(pause))))
+    }
+
+    @Test
+    fun aPauseIsAGapInTheGpxAndNoWaypoint() {
+        val gpx = RideExporter.write(paused(), RideExportFormat.GPX, RideSettings(), ZoneOffset.UTC)
+
+        assertEquals(2, Regex("<trkseg>").findAll(gpx).count())
+        assertFalse(gpx.contains("<wpt "))
+    }
+
+    @Test
+    fun theSummaryLineLeavesThePauseOut() {
+        val line = RideExporter.summaryCsv(listOf(paused()), RideSettings(), ZoneOffset.UTC).trimEnd().lines()[1].split(',')
+        val column = RideExporter.SUMMARY_HEADER.split(',')
+        fun cell(name: String) = line[column.indexOf(name)]
+
+        assertEquals(2_000.0, cell("distance_m").toDouble(), 5.0)
+        assertEquals("200", cell("duration_s"))
+        assertEquals("200", cell("moving_s"))
+        assertEquals(10.0, cell("average_moving_speed_mps").toDouble(), 0.05)
+        assertEquals(0.0, cell("elevation_gain_m").toDouble(), 0.5)
+        assertEquals("2026-06-14T09:30:00.000Z", cell("start"))
+        assertEquals("2026-06-14T09:43:20.000Z", cell("end"))
+    }
+
+    @Test
+    fun theGeoJsonFiguresLeaveThePauseOut() {
+        val geoJson = RideExporter.write(paused(), RideExportFormat.GEOJSON, RideSettings(), ZoneOffset.UTC)
+
+        assertTrue(geoJson, geoJson.contains("\"durationSeconds\":200"))
+        assertEquals(2, Regex("LineString").findAll(geoJson).count())
     }
 
     @Test

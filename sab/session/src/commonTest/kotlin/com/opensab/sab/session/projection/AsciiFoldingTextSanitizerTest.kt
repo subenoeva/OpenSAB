@@ -88,4 +88,10 @@ class AsciiFoldingTextSanitizerTest {
         assertEquals("Ok ?", sanitizer.toAscii("Ok 👍"))
         assertEquals("??", sanitizer.toAscii("🎵🎵"))
     }
+
+    @Test
+    fun `a middle dot between figures reads as a dash`() {
+        assertEquals("12.3 km - 0:42", sanitizer.sanitize("12.3 km · 0:42", segmentDisplay = true))
+        assertEquals("12.3 km · 0:42", sanitizer.sanitize("12.3 km · 0:42", segmentDisplay = false))
+    }
 }

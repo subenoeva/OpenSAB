@@ -60,6 +60,7 @@ class AsciiFoldingTextSanitizer : TextSanitizer {
             '—' to "-",
             '–' to "-",
             '―' to "-",
+            '·' to "-",
             '«' to "\"",
             '»' to "\"",
             '“' to "\"",

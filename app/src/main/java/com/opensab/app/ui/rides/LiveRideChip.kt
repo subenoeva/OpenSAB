@@ -77,6 +77,10 @@ fun RideChip(
             Pill(stringResource(R.string.rides_chip_starting), MaterialTheme.colorScheme.outline, warning = false, Modifier.weight(1f))
             Switch(checked = true, onCheckedChange = onToggle, modifier = Modifier.padding(start = 8.dp))
         }
+        RideChipState.Stopped -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Pill(stringResource(R.string.rides_chip_stopped), MaterialTheme.colorScheme.outline, warning = false, Modifier.weight(1f))
+            Switch(checked = true, onCheckedChange = onToggle, modifier = Modifier.padding(start = 8.dp))
+        }
         RideChipState.Off -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             Pill(stringResource(R.string.rides_chip_off), MaterialTheme.colorScheme.outline, warning = false, Modifier.weight(1f))
             Switch(checked = false, onCheckedChange = onToggle, modifier = Modifier.padding(start = 8.dp))
@@ -142,12 +146,12 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
     }
 }
 
-/** What of [state] is worth a line over the menu. That it is off, or about to begin, is not. */
+/** What of [state] is worth a line over the menu. That it is off, stopped or about to begin is not. */
 fun rideLineOf(state: RideChipState, unit: RideDistanceUnit, nowMillis: @Composable () -> Long, onAllow: () -> Unit): (@Composable () -> Unit)? =
     when (state) {
         is RideChipState.Live -> { -> LiveRideChip(state.ride, unit, nowMillis()) }
         RideChipState.NeedsPrecise -> { -> RideChip(state, unit, nowMillis = 0, onToggle = {}, onAllow = onAllow) }
-        RideChipState.Starting, RideChipState.Off -> null
+        RideChipState.Starting, RideChipState.Stopped, RideChipState.Off -> null
     }
 
 @Preview(showBackground = true)

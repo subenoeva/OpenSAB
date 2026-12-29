@@ -14,6 +14,7 @@ import com.opensab.domain.ride.PressureSource
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideMarkers
 import com.opensab.domain.ride.RidePositionSource
+import com.opensab.domain.ride.RideController
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.RideSignals
 import com.opensab.domain.ride.store.FileRideStore
@@ -160,6 +161,11 @@ object RideModule {
         clock = System::currentTimeMillis,
         newId = { UUID.randomUUID().toString() },
     )
+
+    /** The same recorder as the rider's controls see it: they neither open nor close the session. */
+    @Provides
+    @Singleton
+    fun provideRideController(recorder: RideRecorder): RideController = recorder
 
     /**
      * Retention runs as each session starts: a ride never expires while it is being recorded. It

@@ -957,6 +957,7 @@
     <string name="rides_channel_desc">Um aviso sempre que uma viagem é guardada</string>
     <string name="rides_saved_title">Viagem guardada</string>
     <string name="rides_chip_starting">Diário de viagens pronto</string>
+    <string name="rides_chip_stopped">Viagem parada</string>
     <string name="rides_chip_off">Diário de viagens desligado</string>
     <string name="rides_chip_needs_precise">As viagens precisam da localização exata</string>
     <string name="rides_chip_allow">Permitir</string>

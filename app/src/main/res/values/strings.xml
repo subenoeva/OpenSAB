@@ -973,6 +973,7 @@
     <string name="rides_channel_desc">A notice each time a ride is saved</string>
     <string name="rides_saved_title">Ride saved</string>
     <string name="rides_chip_starting">Ride log ready</string>
+    <string name="rides_chip_stopped">Ride stopped</string>
     <string name="rides_chip_off">Ride log off</string>
     <string name="rides_chip_needs_precise">Rides need precise location</string>
     <string name="rides_chip_allow">Allow</string>

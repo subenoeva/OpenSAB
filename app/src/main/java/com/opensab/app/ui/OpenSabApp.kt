@@ -288,7 +288,7 @@ private fun OpenSabNavigation(
 
             val menuViewModel: RidingMenuViewModel = hiltViewModel()
             val menu by menuViewModel.uiState.collectAsStateWithLifecycle()
-            val rideChip = RideChipState.of(chip.live, chip.enabled, precise.need == PreciseLocationNeed.NONE)
+            val rideChip = RideChipState.of(chip.live, chip.halted, chip.enabled, precise.need == PreciseLocationNeed.NONE)
 
             DashboardLiveScreen(
                 state = state,

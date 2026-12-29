@@ -3,6 +3,7 @@ package com.opensab.app.source.ride
 import com.opensab.domain.ride.BatteryState
 import com.opensab.domain.ride.DeviceConditions
 import com.opensab.domain.ride.RideCommandSink
+import com.opensab.domain.ride.RidePositionSource
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.RideSignals
 import com.opensab.domain.settings.RideSettings
@@ -14,13 +15,17 @@ import kotlinx.coroutines.flow.flowOf
 object IdleRideRecorder {
     val sink = RideCommandSink { }
 
-    fun create(): RideRecorder = RideRecorder(
+    fun create(
+        settings: RideSettings = RideSettings(enabled = false),
+        located: Boolean = false,
+        positions: RidePositionSource = RidePositionSource { emptyFlow() },
+    ): RideRecorder = RideRecorder(
         sink = sink,
-        positions = { emptyFlow() },
+        positions = positions,
         pressure = { emptyFlow() },
-        conditions = DeviceConditions(MutableStateFlow(BatteryState(100, true)), MutableStateFlow(true), MutableStateFlow(false), MutableStateFlow(false)),
+        conditions = DeviceConditions(MutableStateFlow(BatteryState(100, true)), MutableStateFlow(true), MutableStateFlow(located), MutableStateFlow(located)),
         signals = RideSignals(emptyFlow(), emptyFlow()),
-        settings = flowOf(RideSettings(enabled = false)),
+        settings = flowOf(settings),
         clock = { 0L },
         newId = { "idle" },
     )

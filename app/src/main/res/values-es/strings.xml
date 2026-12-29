@@ -974,6 +974,7 @@
     <string name="rides_channel_desc">Un aviso cada vez que se guarda una ruta</string>
     <string name="rides_saved_title">Ruta guardada</string>
     <string name="rides_chip_starting">Diario listo</string>
+    <string name="rides_chip_stopped">Ruta parada</string>
     <string name="rides_chip_off">Diario de rutas apagado</string>
     <string name="rides_chip_needs_precise">Las rutas necesitan ubicación precisa</string>
     <string name="rides_chip_allow">Permitir</string>

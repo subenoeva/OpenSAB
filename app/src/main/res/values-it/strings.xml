@@ -957,6 +957,7 @@
     <string name="rides_channel_desc">Un avviso ogni volta che un giro viene salvato</string>
     <string name="rides_saved_title">Giro salvato</string>
     <string name="rides_chip_starting">Diario dei giri pronto</string>
+    <string name="rides_chip_stopped">Giro fermato</string>
     <string name="rides_chip_off">Diario dei giri disattivato</string>
     <string name="rides_chip_needs_precise">Per i giri serve la posizione esatta</string>
     <string name="rides_chip_allow">Consenti</string>

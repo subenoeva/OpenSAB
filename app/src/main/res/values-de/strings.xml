@@ -957,6 +957,7 @@
     <string name="rides_channel_desc">Eine Meldung, wenn eine Fahrt gespeichert wurde</string>
     <string name="rides_saved_title">Fahrt gespeichert</string>
     <string name="rides_chip_starting">Fahrtenbuch bereit</string>
+    <string name="rides_chip_stopped">Fahrt beendet</string>
     <string name="rides_chip_off">Fahrtenbuch aus</string>
     <string name="rides_chip_needs_precise">Fahrten brauchen den genauen Standort</string>
     <string name="rides_chip_allow">Erlauben</string>

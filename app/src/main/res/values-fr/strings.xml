@@ -957,6 +957,7 @@
     <string name="rides_channel_desc">Une notification à chaque trajet enregistré</string>
     <string name="rides_saved_title">Trajet enregistré</string>
     <string name="rides_chip_starting">Journal de trajets prêt</string>
+    <string name="rides_chip_stopped">Trajet arrêté</string>
     <string name="rides_chip_off">Journal de trajets désactivé</string>
     <string name="rides_chip_needs_precise">Les trajets ont besoin de la position exacte</string>
     <string name="rides_chip_allow">Autoriser</string>

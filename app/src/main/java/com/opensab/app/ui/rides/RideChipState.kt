@@ -1,6 +1,7 @@
 package com.opensab.app.ui.rides
 
 import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.RideHalt
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.settings.RideDistanceUnit
 import java.util.Locale
@@ -10,14 +11,17 @@ sealed interface RideChipState {
     data class Live(val ride: LiveRide) : RideChipState
     /** The session is up and the recorder has not opened its segment yet. */
     data object Starting : RideChipState
+    /** The session is up and its ride has ended: the rider, the battery or the setting stopped it. */
+    data object Stopped : RideChipState
     data object NeedsPrecise : RideChipState
     data object Off : RideChipState
 
     companion object {
-        fun of(live: LiveRide?, enabled: Boolean, preciseGranted: Boolean): RideChipState = when {
+        fun of(live: LiveRide?, halted: RideHalt?, enabled: Boolean, preciseGranted: Boolean): RideChipState = when {
             !enabled -> Off
             !preciseGranted -> NeedsPrecise
             live != null -> Live(live)
+            halted != null -> Stopped
             else -> Starting
         }
     }

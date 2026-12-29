@@ -1,6 +1,8 @@
 package com.opensab.domain.maintenance
 
 import com.opensab.domain.geo.LatLon
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
@@ -76,6 +78,17 @@ class OdometerLedgerTest {
     }
 
     private fun FileRideStore.rideOf(segment: String) = rides.value.single { segment in it.segmentIds }
+
+    /** 5 of the 7 km were ridden while paused: the track will measure them, and the reading had them. */
+    @Test
+    fun aReadingTakenAfterAPauseDoesNotCountThePauseTwice() {
+        val live = LiveRide("s", T0, 2_000.0, LiveRideStatus.RECORDING, odometerMeters = 7_000.0)
+        val closed = RideDocument("r", vehicleAddress = a, segmentIds = listOf("s"), mileage = listOf(SegmentMileage("s", a, 7_500.0, T0 + hour)))
+
+        val ledger = OdometerLedger.from(T0 + 60_000, live).reconcile(a, listOf(closed))
+
+        assertEquals(500.0, ledger.totalMeters, 0.0)
+    }
 
     @Test
     fun joiningTheRidesOfTwoBikesMovesNoDistanceBetweenThem() = runTest {

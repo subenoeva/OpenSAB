@@ -42,6 +42,6 @@ data class OdometerLedger(
     companion object {
         /** An empty count from [nowMillis]; [live] is the ride being recorded, whose past does not count. */
         fun from(nowMillis: Long, live: LiveRide?): OdometerLedger =
-            OdometerLedger(nowMillis, alreadyCounted = live?.let { mapOf(it.segmentId to it.distanceMeters) }.orEmpty())
+            OdometerLedger(nowMillis, alreadyCounted = live?.let { mapOf(it.segmentId to it.odometerMeters) }.orEmpty())
     }
 }

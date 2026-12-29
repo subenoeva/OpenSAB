@@ -876,6 +876,7 @@
     <string name="rides_delete_failed">Einige Fahrten konnten nicht gelöscht werden. Prüfe den freien Speicherplatz.</string>
     <string name="rides_change_failed">Die Fahrten konnten nicht geändert werden. Prüfe den freien Speicherplatz.</string>
     <string name="rides_live_recording">Aufzeichnung · %1$s · %2$s</string>
+    <string name="rides_live_paused">Pausiert · %1$s · %2$s</string>
     <string name="rides_live_waiting">Aufzeichnung · warten auf GPS</string>
     <string name="rides_live_needs_app">Öffne die App einmal, um diese Fahrt aufzuzeichnen</string>
     <string name="rides_detail_distance">Distanz</string>

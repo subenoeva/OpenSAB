@@ -40,12 +40,28 @@ fun interface RideCommandSink {
 
 data class RideSessionInfo(val sessionId: Long, val vehicleAddress: String?, val vehicleName: String?)
 
-enum class LiveRideStatus { WAITING_FOR_FIX, RECORDING, LOCATION_NEEDS_APP, GNSS_OFF }
+enum class LiveRideStatus { WAITING_FOR_FIX, RECORDING, PAUSED, LOCATION_NEEDS_APP, GNSS_OFF }
 
 /** The ride being recorded now, for the live screen. */
 data class LiveRide(
     val segmentId: String,
     val startMillis: Long,
+    /** Of what was recorded: what was ridden while paused is not in it. */
     val distanceMeters: Double,
     val status: LiveRideStatus,
-)
+    /** The pauses of this segment that are over. */
+    val pausedMillis: Long = 0L,
+    /** Start of the pause going on; null when there is none. */
+    val pausedSinceMillis: Long? = null,
+    /** What the whole track will measure, pauses included. Only for maintenance. */
+    val odometerMeters: Double = distanceMeters,
+) {
+    /** Time recording, by the phone's clock. A function because it goes on without [LiveRide] changing. */
+    fun elapsedActiveMillis(nowMillis: Long): Long =
+        ((pausedSinceMillis ?: nowMillis) - startMillis - pausedMillis).coerceAtLeast(0L)
+}
+
+enum class RideHaltCause { RIDER, LOW_BATTERY, LOG_OFF }
+
+/** Why nothing is recorded with a session open. [last] is the ride that has just closed, frozen. */
+data class RideHalt(val cause: RideHaltCause, val last: LiveRide?)

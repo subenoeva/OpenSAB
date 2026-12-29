@@ -33,6 +33,7 @@ import java.util.Locale
 /** What the chip says, decided without Compose so it can be tested. */
 sealed interface LiveChipText {
     data class Recording(val distance: String, val clock: String) : LiveChipText
+    data class Paused(val distance: String, val clock: String) : LiveChipText
     data object WaitingForFix : LiveChipText
     data object NeedsApp : LiveChipText
     data object GnssOff : LiveChipText
@@ -41,7 +42,11 @@ sealed interface LiveChipText {
         fun of(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, locale: Locale): LiveChipText = when (live.status) {
             LiveRideStatus.RECORDING -> Recording(
                 RideFormat.distance(live.distanceMeters, unit, locale),
-                RideFormat.clock((nowMillis - live.startMillis).coerceAtLeast(0)),
+                RideFormat.clock(live.elapsedActiveMillis(nowMillis)),
+            )
+            LiveRideStatus.PAUSED -> Paused(
+                RideFormat.distance(live.distanceMeters, unit, locale),
+                RideFormat.clock(live.elapsedActiveMillis(nowMillis)),
             )
             LiveRideStatus.WAITING_FOR_FIX -> WaitingForFix
             LiveRideStatus.LOCATION_NEEDS_APP -> NeedsApp
@@ -124,6 +129,7 @@ fun LiveRideChip(live: LiveRide, unit: RideDistanceUnit, nowMillis: Long, modifi
             SlidingText(
                 when (text) {
                     is LiveChipText.Recording -> stringResource(R.string.rides_live_recording, text.distance, text.clock)
+                    is LiveChipText.Paused -> stringResource(R.string.rides_live_paused, text.distance, text.clock)
                     LiveChipText.WaitingForFix -> stringResource(R.string.rides_live_waiting)
                     LiveChipText.NeedsApp -> stringResource(R.string.rides_live_needs_app)
                     LiveChipText.GnssOff -> stringResource(R.string.rides_live_gnss_off)

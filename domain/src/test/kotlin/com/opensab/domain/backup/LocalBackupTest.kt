@@ -17,6 +17,7 @@ import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
 import com.opensab.domain.ride.importer.GpxException
 import com.opensab.domain.ride.importer.GpxProblem
+import com.opensab.domain.ride.pausedRide
 import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.LoadedRide
@@ -975,6 +976,25 @@ class LocalBackupTest {
         val segment = new.store.load(new.store.rides.value.single().id)!!.segments.single()
         assertEquals(events, segment.events)
         assertEquals(CloseKind.RIDER_ENDED, segment.document!!.closeKind)
+    }
+
+    /** The backup carries no summary: the restore measures the track. */
+    @Test
+    fun aVersionTwoBackupWithAPauseRebuildsItsSummary() = runTest {
+        val old = Phone(this, "old")
+        val pieces = pausedRide().map { it.fixes }
+        old.store.submit(RideCommand.Open("s1", 7, null, null, T0, mergeWindowMillis = 0))
+        old.store.submit(RideCommand.Append("s1", pieces.flatten(), listOf(RideEvent.Marker(T0, null, null, MarkerKind.RIDER_PAUSED, fixIndex = pieces.first().size))))
+        old.store.submit(RideCommand.Close("s1", CloseKind.SESSION_CLOSED, null, pieces.last().last().timeMillis))
+        old.backup.write(file(), includeSensitive = false)
+        assertFalse("summary" in entries(file()).entries.single { it.key.endsWith("/ride.json") }.value.decodeToString())
+
+        val new = Phone(this, "new")
+        new.backup.apply(new.backup.read(file()))
+
+        val summary = new.store.rides.value.single().summary!!
+        assertEquals(2_000.0, summary.distanceMeters, 5.0)
+        assertEquals(1, summary.previewBreaks.size)
     }
 
     /** Every text by hand, as the version before wrote it. */

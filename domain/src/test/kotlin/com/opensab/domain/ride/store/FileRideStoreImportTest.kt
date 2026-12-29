@@ -1,9 +1,12 @@
 package com.opensab.domain.ride.store
 
 import com.opensab.domain.geo.LatLon
+import com.opensab.domain.ride.MarkerKind
+import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
+import com.opensab.domain.ride.pausedRide
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -53,6 +56,26 @@ class FileRideStoreImportTest {
         assertEquals(180.0, a.document.summary!!.distanceMeters, 0.5)
         assertEquals(10, a.segments.first().document!!.fixCount)
         assertEquals(ride("a", "a1").segments.single().fixes.map { it.timeMillis }, a.segments.first().fixes.map { it.timeMillis })
+    }
+
+    @Test
+    fun anImportedPauseCountsAsLittleAsARecordedOne() = runTest {
+        val pieces = pausedRide().map { it.fixes }
+        val events = listOf(RideEvent.Marker(T0, null, null, MarkerKind.RIDER_PAUSED, fixIndex = pieces.first().size))
+        val store = store()
+        store.submit(RideCommand.Open("recorded", 1, null, null, T0, 0))
+        store.submit(RideCommand.Append("recorded", pieces.flatten(), events))
+        store.submit(RideCommand.Close("recorded", CloseKind.SESSION_CLOSED, null, pieces.last().last().timeMillis))
+        val document = SegmentDocument("s", startMillis = T0, endMillis = pieces.last().last().timeMillis, closeKind = CloseKind.SESSION_CLOSED)
+        // As a backup brings them, with the precision of a track.
+        store.flush()
+        val fixes = store.load("id0")!!.segments.single().fixes
+
+        store.commit(store.stage(sequenceOf(RideToImport(RideDocument("imported", segmentIds = listOf("s")), listOf(SegmentToImport(document, fixes, events))))))
+
+        val summary = store.load("imported")!!.document.summary!!
+        assertEquals(2_000.0, summary.distanceMeters, 5.0)
+        assertEquals(store.load("id0")!!.document.summary, summary)
     }
 
     @Test

@@ -1,9 +1,12 @@
 package com.opensab.domain.ride.store
 
 import com.opensab.domain.geo.LatLon
+import com.opensab.domain.ride.MarkerKind
+import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
+import com.opensab.domain.ride.metrics.GapBefore
 import com.opensab.domain.ride.referenceRide
 import com.opensab.domain.ride.rideResource
 import kotlinx.coroutines.test.TestScope
@@ -48,6 +51,43 @@ class FileRideStoreRecoveryTest {
         assertEquals(CloseKind.TRUNCATED, segment.closeKind)
         assertEquals(T0 + 19_000, segment.endMillis)
         assertEquals(190.0, recovered.rides.value.single().summary!!.distanceMeters, 0.5)
+    }
+
+    /** Dies paused, and with [after] more fixes if it got to resume. */
+    private suspend fun TestScope.dieAfterPausing(after: Int): String {
+        val store = store()
+        store.submit(open("s"))
+        store.submit(RideCommand.Append("s", (0 until 10).map { fixAt(it.toLong(), east(origin, it * 10.0), speed = 10.0) }, emptyList()))
+        store.submit(RideCommand.Append("s", emptyList(), listOf(RideEvent.Marker(T0 + 10_000, null, null, MarkerKind.RIDER_PAUSED, fixIndex = 10))))
+        if (after > 0) store.submit(RideCommand.Append("s", (0 until after).map { fixAt(100L + it, east(origin, 5_000 + it * 10.0), speed = 10.0) }, emptyList()))
+        store.flush()
+        return root.listFiles()!!.single { it.isDirectory }.name
+    }
+
+    @Test
+    fun aRideCutByTheProcessWhilePausedIsRecovered() = runTest {
+        val rideId = dieAfterPausing(after = 0)
+
+        val recovered = store()
+        recovered.flush()
+
+        val ride = recovered.load(rideId)!!
+        assertEquals(CloseKind.TRUNCATED, ride.segments.single().document!!.closeKind)
+        assertEquals(T0 + 9_000, ride.segments.single().document!!.endMillis)
+        assertEquals(listOf(GapBefore.NONE), ride.pieces.map { it.gap })
+        assertEquals(90.0, ride.document.summary!!.distanceMeters, 0.5)
+    }
+
+    @Test
+    fun aCutBeforeTheProcessDiedIsKept() = runTest {
+        val rideId = dieAfterPausing(after = 5)
+
+        val recovered = store()
+        recovered.flush()
+
+        val ride = recovered.load(rideId)!!
+        assertEquals(listOf(10, 5), ride.pieces.map { it.fixes.size })
+        assertEquals(130.0, ride.document.summary!!.distanceMeters, 0.5)
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
+import com.opensab.domain.ride.metrics.GapBefore
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -73,6 +74,29 @@ class FileRideStoreTest {
 
         assertEquals(listOf(store.rides.value.single().id), saved.map { it.id })
         assertEquals(90.0, saved.single().summary!!.distanceMeters, 0.5)
+    }
+
+    /** 10 fixes from [fromSecond], 10 m apart, [meters] east of the origin. */
+    private fun tenFixes(fromSecond: Long, meters: Double) = (0 until 10).map { fixAt(fromSecond + it, east(origin, meters + it * 10.0), speed = 10.0) }
+
+    private fun pause(second: Long, fixIndex: Int) = RideEvent.Marker(T0 + second * 1_000, null, null, MarkerKind.RIDER_PAUSED, fixIndex = fixIndex)
+
+    @Test
+    fun aPausedRideIsSavedWithoutItsPause() = runTest {
+        val store = store()
+        store.submit(open("s"))
+        store.submit(RideCommand.Append("s", tenFixes(0, 0.0), emptyList()))
+        store.submit(RideCommand.Append("s", emptyList(), listOf(pause(10, fixIndex = 10))))
+        store.submit(RideCommand.Append("s", tenFixes(700, 5_000.0), emptyList()))
+        store.submit(RideCommand.Close("s", CloseKind.SESSION_CLOSED, null, T0 + 710_000))
+        store.flush()
+
+        val ride = store.rides.value.single()
+        assertEquals(180.0, ride.summary!!.distanceMeters, 0.5)
+        assertEquals(18_000L, ride.summary!!.durationMillis)
+        assertEquals(1, ride.summary!!.previewBreaks.size)
+        assertEquals("the motorcycle did ride it", 5_090.0, ride.mileage.single().meters, 0.5)
+        assertEquals(listOf(GapBefore.NONE to 10, GapBefore.PAUSE to 10), store.load(ride.id)!!.pieces.map { it.gap to it.fixes.size })
     }
 
     @Test

@@ -9,6 +9,9 @@ import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.RideSummarizer
 import com.opensab.domain.ride.RideSummary
 import com.opensab.domain.ride.metrics.Distance
+import com.opensab.domain.ride.metrics.RecordedTrack
+import com.opensab.domain.ride.metrics.TrackPiece
+import com.opensab.domain.ride.metrics.TrackPieces
 import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -94,9 +97,14 @@ data class LoadedSegment(
     val events: List<RideEvent>,
     /** False when the track is in a format this version cannot read; its files are kept untouched. */
     val readable: Boolean = true,
-)
+) {
+    val track: RecordedTrack get() = RecordedTrack(fixes, events)
+}
 
-data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegment>)
+data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegment>) {
+    /** What was recorded without interruption, of every segment this version can read: also of one still open. */
+    val pieces: List<TrackPiece> by lazy { TrackPieces.of(segments.filter { it.readable }.map { it.track }) }
+}
 
 /**
  * **Sole owner of the ride directory**: the only class that creates, appends to, closes, recovers,
@@ -277,7 +285,7 @@ class FileRideStore(
         }
         val ride = document.copy(
             segmentIds = segments.map { it.document.id },
-            summary = RideSummarizer.summarize(segments.map { it.fixes }, segments.flatMap { it.events }),
+            summary = RideSummarizer.summarizePieces(TrackPieces.of(segments.map { RecordedTrack(it.fixes, it.events) }), segments.flatMap { it.events }),
             unsupported = false,
             // Of no motorcycle, so it counts for none, now or after any edit: maintenance goes by what was ridden with this phone.
             mileage = segments.map { SegmentMileage(it.document.id, null, Distance.meters(it.fixes), it.document.endMillis) },
@@ -826,7 +834,7 @@ class FileRideStore(
         // the distance. If it cannot be written the ride is still shown, and measured again later.
         val kept = guarded("mileage of $rideId") { keepMileage(mileage - known.toSet()) } != null
         val closed = loaded.segments.filter { it.document != null }
-        val summary = RideSummarizer.summarize(closed.map { it.fixes }, closed.flatMap { it.events })
+        val summary = RideSummarizer.summarizePieces(TrackPieces.of(closed.map { it.track }), closed.flatMap { it.events })
         val unsupported = loaded.segments.any { !it.readable }
         writeDocument(loaded.document.copy(summary = summary, unsupported = unsupported, mileage = if (kept) mileage else known))
         refreshList()

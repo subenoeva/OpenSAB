@@ -40,6 +40,43 @@ class RideDocumentsTest {
     }
 
     @Test
+    fun aMarkerWithoutAFixIndexIsWrittenAsBefore() {
+        assertEquals(
+            """{"type":"marker","timeMillis":1,"latitude":42.5,"longitude":-8.8,"kind":"CALL_INCOMING"}""",
+            RideEventCodec.encodeLine(RideEvent.Marker(1, 42.5, -8.8, MarkerKind.CALL_INCOMING)),
+        )
+    }
+
+    @Test
+    fun anOldMarkerLineReadsWithoutAFixIndex() {
+        val decoded = RideEventCodec.decodeLines("""{"type":"marker","timeMillis":1,"latitude":42.5,"longitude":-8.8,"kind":"LOW_BATTERY"}""")
+
+        assertEquals(listOf(RideEvent.Marker(1, 42.5, -8.8, MarkerKind.LOW_BATTERY, fixIndex = null)), decoded.events)
+        assertEquals(0, decoded.corruptLines)
+    }
+
+    @Test
+    fun aPauseKeepsItsFixIndex() {
+        val pause = RideEvent.Marker(T0, 42.5, -8.8, MarkerKind.RIDER_PAUSED, fixIndex = 12)
+
+        assertEquals(pause, RideEventCodec.decodeLines(RideEventCodec.encodeLine(pause)).events.single())
+    }
+
+    @Test
+    fun anOldSegmentDocumentStillReads() {
+        val old = """{"id":"s1","sessionId":7,"startMillis":1,"endMillis":2,"closeKind":"SESSION_CLOSED","closeReason":"DISCONNECT","fixCount":3,"endLatitude":42.5,"endLongitude":-8.8}"""
+
+        assertEquals(SegmentDocument("s1", 7, 1, 2, CloseKind.SESSION_CLOSED, "DISCONNECT", 3, 42.5, -8.8), RideJson.decodeSegment(old))
+    }
+
+    @Test
+    fun aRiderEndedSegmentSurvivesTheRoundTrip() {
+        val segment = SegmentDocument("s1", startMillis = T0, endMillis = T0 + 1, closeKind = CloseKind.RIDER_ENDED, fixCount = 2)
+
+        assertEquals(segment, RideJson.decodeSegment(RideJson.encodeSegment(segment)))
+    }
+
+    @Test
     fun aRideDocumentWrittenBeforeAnyNewFieldStillReads() {
         val document = RideJson.decodeRide("""{"id":"r1","segmentIds":["s1"],"someFutureField":3}""")
 

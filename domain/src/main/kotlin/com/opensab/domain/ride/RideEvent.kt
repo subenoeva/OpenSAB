@@ -20,6 +20,9 @@ enum class MarkerKind {
     GNSS_DISABLED,
     LOCATION_NEEDS_APP,
     LOW_BATTERY,
+    RIDER_BOOKMARK,
+    RIDER_PAUSED,
+    RIDER_RESUMED,
 }
 
 /** Something that happened during a segment, at the position of the last fix when there was one. */
@@ -36,6 +39,8 @@ sealed interface RideEvent {
         override val latitude: Double?,
         override val longitude: Double?,
         val kind: MarkerKind,
+        /** Only on [MarkerKind.RIDER_PAUSED]: how many fixes the segment had by then. The next one starts another piece. */
+        val fixIndex: Int? = null,
     ) : RideEvent {
         override fun toString(): String = "Marker(timeMillis=$timeMillis, kind=$kind)"
     }

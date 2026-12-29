@@ -52,7 +52,7 @@ class BackupException(val problem: BackupProblem, cause: Throwable? = null) : IO
  */
 internal object BackupFormat {
     const val ID = "opensab-backup"
-    const val VERSION = 1
+    const val VERSION = 2
 
     const val MANIFEST = "manifest.json"
     const val SETTINGS = "settings.json"

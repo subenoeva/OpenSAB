@@ -15,6 +15,9 @@ enum class CloseKind {
 
     /** Not one valid fix: the segment is deleted and never shown. */
     NO_FIX,
+
+    /** The rider said the ride was over: no later segment continues it. */
+    RIDER_ENDED,
 }
 
 /** `segment.json`: written once, when the segment closes. Its absence is what marks a truncated segment. */

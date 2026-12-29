@@ -15,6 +15,9 @@ import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.GpsOff
 import androidx.compose.material.icons.filled.LinkOff
@@ -1819,6 +1822,9 @@ private fun eventIcon(event: RideEvent): ImageVector = when (event) {
         MarkerKind.GNSS_GAP, MarkerKind.GNSS_DISABLED -> Icons.Default.GpsOff
         MarkerKind.LOCATION_NEEDS_APP -> Icons.Default.LocationOff
         MarkerKind.LOW_BATTERY -> Icons.Default.BatteryAlert
+        MarkerKind.RIDER_BOOKMARK -> Icons.Default.Bookmark
+        MarkerKind.RIDER_PAUSED -> Icons.Default.Pause
+        MarkerKind.RIDER_RESUMED -> Icons.Default.PlayArrow
     }
     is RideEvent.Weather -> Icons.Default.Thermostat
     is RideEvent.SamplingChanged -> Icons.Default.Tune
@@ -1841,6 +1847,9 @@ private fun eventText(event: RideEvent): String = when (event) {
             MarkerKind.GNSS_DISABLED -> R.string.rides_marker_gnss_disabled
             MarkerKind.LOCATION_NEEDS_APP -> R.string.rides_marker_needs_app
             MarkerKind.LOW_BATTERY -> R.string.rides_marker_low_battery
+            MarkerKind.RIDER_BOOKMARK -> R.string.rides_marker_bookmark
+            MarkerKind.RIDER_PAUSED -> R.string.rides_marker_paused
+            MarkerKind.RIDER_RESUMED -> R.string.rides_marker_resumed
         }
     )
     is RideEvent.Weather -> stringResource(R.string.rides_event_weather, event.celsius.roundToInt(), event.place.orEmpty()).trimEnd(',', ' ')

@@ -934,6 +934,9 @@
     <string name="rides_marker_gnss_disabled">Localização desligada</string>
     <string name="rides_marker_needs_app">Sem gravação até a app ser aberta</string>
     <string name="rides_marker_low_battery">Bateria fraca</string>
+    <string name="rides_marker_bookmark">Ponto marcado</string>
+    <string name="rides_marker_paused">Viagem em pausa</string>
+    <string name="rides_marker_resumed">Viagem retomada</string>
     <string name="rides_event_weather">%1$d °C, %2$s</string>
     <string name="rides_event_sampling">Frequência do GPS alterada</string>
     <string name="rides_stats_title">Estatísticas</string>

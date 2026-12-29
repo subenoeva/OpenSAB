@@ -951,6 +951,9 @@
     <string name="rides_marker_gnss_disabled">Ubicación desactivada</string>
     <string name="rides_marker_needs_app">Sin grabar hasta abrir la app</string>
     <string name="rides_marker_low_battery">Batería baja</string>
+    <string name="rides_marker_bookmark">Punto marcado</string>
+    <string name="rides_marker_paused">Ruta en pausa</string>
+    <string name="rides_marker_resumed">Ruta reanudada</string>
     <string name="rides_event_weather">%1$d °C, %2$s</string>
     <string name="rides_event_sampling">Cambio de ritmo del GPS</string>
     <string name="rides_stats_title">Estadísticas</string>

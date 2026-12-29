@@ -25,6 +25,7 @@ import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.ride.store.StagedImport
+import com.opensab.domain.ride.store.TrackCodec
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.domain.settings.AppSettings
@@ -948,9 +949,70 @@ class LocalBackupTest {
         assertEquals(BackupProblem.DAMAGED, new.problem(with("settings.json" to "{".toByteArray())))
         assertEquals(BackupProblem.DAMAGED, new.problem(with(ride to "{\"id\":\"../x\"}".toByteArray())))
         assertEquals(BackupProblem.DAMAGED, new.problem(with(track to good.getValue(track).copyOf(100))))
-        assertEquals(BackupProblem.NEWER_VERSION, new.problem(with("manifest.json" to """{"format":"opensab-backup","version":2}""".toByteArray())))
+        assertEquals(BackupProblem.NEWER_VERSION, new.problem(with("manifest.json" to """{"format":"opensab-backup","version":3}""".toByteArray())))
         assertEquals(BackupProblem.NOT_A_BACKUP, new.problem(file("text").apply { writeText("hello") }))
         assertEquals(BackupProblem.NOT_A_BACKUP, new.problem(file("cut").apply { writeBytes(file().readBytes().copyOf(500)) }))
+    }
+
+    @Test
+    fun aBackupKeepsWhatTheRiderPausedMarkedAndEnded() = runTest {
+        val old = Phone(this, "old")
+        val fixes = (0 until 20).map { fixAt(it.toLong(), east(LatLon(42.5, -8.8), it * 10.0), speed = 10.0) }
+        val events = listOf(
+            RideEvent.Marker(fixes[4].timeMillis, 42.5, -8.8, MarkerKind.RIDER_BOOKMARK),
+            RideEvent.Marker(fixes[9].timeMillis, 42.5, -8.8, MarkerKind.RIDER_PAUSED, fixIndex = 10),
+            RideEvent.Marker(fixes[9].timeMillis + 500, 42.5, -8.8, MarkerKind.RIDER_RESUMED),
+        )
+        old.store.submit(RideCommand.Open("s1", 7, "F8:55", "CB650R", T0, mergeWindowMillis = 0))
+        old.store.submit(RideCommand.Append("s1", fixes, events))
+        old.store.submit(RideCommand.Close("s1", CloseKind.RIDER_ENDED, null, fixes.last().timeMillis))
+        old.backup.write(file(), includeSensitive = false)
+        assertTrue("\"version\":2" in entries(file()).getValue("manifest.json").decodeToString())
+
+        val new = Phone(this, "new")
+        new.backup.apply(new.backup.read(file()))
+
+        val segment = new.store.load(new.store.rides.value.single().id)!!.segments.single()
+        assertEquals(events, segment.events)
+        assertEquals(CloseKind.RIDER_ENDED, segment.document!!.closeKind)
+    }
+
+    /** Every text by hand, as the version before wrote it. */
+    private fun versionOneBackup(target: File) {
+        val fixes = listOf(0L, 5_000L).map { from -> (0 until 20).map { fixAt(from + it, east(LatLon(42.5, -8.8), it * 10.0), speed = 10.0) } }
+        val content = mutableMapOf(
+            "manifest.json" to """{"format":"opensab-backup","version":1,"createdMillis":$T0,"rides":2,"fixes":40,"events":2}""".toByteArray(),
+            "settings.json" to """{"themeMode":"DARK","rootMenuOrder":["MUSIC","CALL"],"rootMenuHidden":["VOLUME"]}""".toByteArray(),
+        )
+        fixes.forEachIndexed { i, track ->
+            val last = track.last()
+            content["rides/r$i/ride.json"] = """{"id":"r$i","title":"Costa $i","segmentIds":["s$i"]}""".toByteArray()
+            content["rides/r$i/s$i/segment.json"] =
+                """{"id":"s$i","startMillis":${track.first().timeMillis},"endMillis":${last.timeMillis},"closeKind":"SESSION_CLOSED","closeReason":"DISCONNECT","fixCount":20}""".toByteArray()
+            content["rides/r$i/s$i/track.bin"] = track.fold(TrackCodec.header(track.first().timeMillis)) { bytes, fix -> bytes + TrackCodec.encode(fix) }
+            content["rides/r$i/s$i/events.ndjson"] =
+                """{"type":"marker","timeMillis":${track[3].timeMillis},"latitude":42.5,"longitude":-8.8,"kind":"CALL_INCOMING"}""".plus("\n").toByteArray()
+        }
+        write(target, content)
+    }
+
+    @Test
+    fun aWholeVersionOneBackupRestoresOverAHiddenRide() = runTest {
+        versionOneBackup(file("v1.zip"))
+        val phone = Phone(this, "new", AppSettings(rootMenuOrder = listOf("RIDE", "MUSIC"), rootMenuHidden = setOf("RIDE")))
+
+        phone.backup.apply(phone.backup.read(file("v1.zip")))
+
+        val settings = phone.settings.getSettings()
+        assertEquals(listOf("MUSIC", "CALL"), settings.rootMenuOrder)
+        assertEquals(setOf("VOLUME"), settings.rootMenuHidden)
+        assertEquals(setOf("Costa 0", "Costa 1"), phone.store.rides.value.map { it.title }.toSet())
+        for (ride in phone.store.rides.value) {
+            assertEquals(190.0, ride.summary!!.distanceMeters, 0.5)
+            val segment = phone.store.load(ride.id)!!.segments.single()
+            assertEquals(20, segment.fixes.size)
+            assertEquals(MarkerKind.CALL_INCOMING, (segment.events.single() as RideEvent.Marker).kind)
+        }
     }
 
     /** The content still parses: only the checksum tells that it is not what was written. */

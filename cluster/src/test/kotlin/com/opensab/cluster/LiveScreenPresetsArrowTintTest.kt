@@ -38,7 +38,8 @@ class LiveScreenPresetsArrowTintTest {
             1, "Messages", "Listening", IconId.IC_NONE,
             leftActionIcon = IconId.LIVE_CANCEL_TWO_BUTTONS,
             rightActionIcon = IconId.LIVE_SEND
-        )
+        ),
+        "ride" to LiveScreenPresets.ride(1, "Ride", "12.3 km · 0:42", "Recording", IconId.LIVE_PAUSE, canOpenActions = true)
     )
 
     @Test

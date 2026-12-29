@@ -28,8 +28,11 @@ import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.nav.NavigationStop
+import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRideFigures
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -55,6 +58,11 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
+import com.opensab.domain.ride.RideHalt
+import com.opensab.domain.ride.RideHaltCause
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.domain.weather.WeatherConditionType
@@ -491,6 +499,22 @@ class PageProviderMirrorContractTest {
             )
         },
 
+        MirrorScenario("RidePageProvider / recording") {
+            rideProbe(RecordingRideController(live = ride))
+        },
+
+        MirrorScenario("RidePageProvider / paused") {
+            rideProbe(RecordingRideController(live = ride.copy(status = LiveRideStatus.PAUSED, pausedSinceMillis = 0L)))
+        },
+
+        MirrorScenario("RidePageProvider / starting") {
+            rideProbe(RecordingRideController())
+        },
+
+        MirrorScenario("RidePageProvider / stopped") {
+            rideProbe(RecordingRideController(halted = RideHalt(RideHaltCause.RIDER, ride)))
+        },
+
         MirrorScenario("MusicLoadingPageProvider") {
             val music = RecordingMusicManager()
             MirrorProbe(
@@ -845,6 +869,19 @@ class PageProviderMirrorContractTest {
         if (failures.isEmpty()) return
         fail(
             "${failures.size} $what:\n" + failures.joinToString("\n") { "  - $it" }
+        )
+    }
+
+    private val ride = LiveRide("seg", startMillis = 0L, distanceMeters = 12_300.0, status = LiveRideStatus.RECORDING)
+
+    private fun rideProbe(controller: RecordingRideController): MirrorProbe {
+        val volume = RecordingVolumeSource()
+        return MirrorProbe(
+            provider = RidePageProvider(
+                controller, MutableStateFlow(RideSettings()), englishClusterText, englishRideFigures, volume,
+                actionsPageFactory = { _, _ -> stubPage() }, nowMillis = { 0L }
+            ),
+            doubles = RecordingDoubles(volume = volume, ride = controller)
         )
     }
 

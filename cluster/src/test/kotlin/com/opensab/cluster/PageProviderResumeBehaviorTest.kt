@@ -13,8 +13,11 @@ import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRideFigures
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -30,6 +33,7 @@ import com.opensab.domain.music.VolumeLevel
 import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.sab.protocol.projection.ProjectionFrame
@@ -116,5 +120,11 @@ class PageProviderResumeBehaviorTest {
             volumeSource = null
         )
         assertEquals(ResumeBehavior.DISCARD, navVoice.onResumeBehavior)
+
+        val ride = RidePageProvider(
+            RecordingRideController(), MutableStateFlow(RideSettings()), englishClusterText, englishRideFigures, volumeSource = null,
+            actionsPageFactory = { _, _ -> StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) }
+        )
+        assertEquals(ResumeBehavior.RETAIN, ride.onResumeBehavior)
     }
 }

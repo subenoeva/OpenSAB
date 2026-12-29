@@ -148,6 +148,8 @@ class LiveScreenPresetsContentIconTest {
             1, "Nav", "Repsol", "Castellana", IconId.MIC, IconId.LIVE_RETRY, IconId.LIVE_ACCEPT
         ),
         "navVoice starting" to LiveScreenPresets.navVoice(1, "Nav", "Starting", "", IconId.LOADING),
+        "ride" to LiveScreenPresets.ride(1, "Ride", "12.3 km · 0:42", "Recording", IconId.LIVE_PAUSE, canOpenActions = true),
+        "ride without figures" to LiveScreenPresets.ride(1, "Ride", "Stopped", "", IconId.LIVE_PLAY, canOpenActions = false),
         "idle" to LiveScreenPresets.idle(1)
     )
 
@@ -179,7 +181,8 @@ class LiveScreenPresetsContentIconTest {
         "callDial placing",
         "callDial not placed",
         "navVoice listening",
-        "navVoice starting"
+        "navVoice starting",
+        "ride without figures"
     )
 
     @Test

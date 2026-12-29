@@ -168,6 +168,49 @@ object LiveScreenPresets {
     }
 
     /**
+     * The ride being recorded, or the one that has just stopped. The content icon is only for a ride
+     * with no figures to show: it and [line2] are exclusive.
+     *
+     * @param leftIcon what `BACK` does, or null when it does nothing.
+     * @param canOpenActions whether there is a ride for `SELECT` to act on.
+     */
+    fun ride(
+        requestId: Int,
+        header: String,
+        line1: String,
+        line2: String,
+        leftIcon: IconId?,
+        canOpenActions: Boolean
+    ): ProjectionFrame.LiveScreen {
+        val contentIcon = if (line2.isNotEmpty()) IconId.IC_NONE else IconId.DA_TURN_MYLOCATION
+        val hasLeft = leftIcon != null
+        return ProjectionFrame.LiveScreen(
+            requestId = requestId,
+            headerBgColorId = ColorId.GREEN,
+            headerText = header,
+            headerTextColorId = ColorId.PURE_WHITE,
+            bodyBgColorId = ColorId.GREEN,
+            leftActionIconId = if (hasLeft) IconId.LIVE_ARROW_LEFT else IconId.IC_NONE,
+            leftActionIconTintColorId = ColorId.PURE_BLACK.takeIf { hasLeft },
+            leftActionContentIconId = leftIcon,
+            leftActionContentIconTintColorId = ColorId.PURE_WHITE.takeIf { hasLeft },
+            leftActionBgColorId = ColorId.GREEN_LIGHT.takeIf { hasLeft },
+            rightActionIconId = if (canOpenActions) IconId.LIVE_ARROW_RIGHT else IconId.IC_NONE,
+            rightActionIconTintColorId = ColorId.PURE_BLACK.takeIf { canOpenActions },
+            rightActionContentIconId = IconId.LIVE_NEXT.takeIf { canOpenActions },
+            rightActionContentIconTintColorId = ColorId.PURE_WHITE.takeIf { canOpenActions },
+            rightActionBgColorId = ColorId.GREEN_LIGHT.takeIf { canOpenActions },
+            contentBgColorId = ColorId.GREEN_DARK,
+            contentIconId = contentIcon,
+            contentIconTintColorId = contentIconTintFor(contentIcon),
+            contentTextLine1 = line1,
+            contentTextColorIdLine1 = if (line1.isNotEmpty()) ColorId.PURE_WHITE else null,
+            contentTextLine2 = line2,
+            contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.PURE_WHITE else null
+        )
+    }
+
+    /**
      * The next turn in the band under another page. It has no buttons, because it takes no presses.
      * The band only paints icons 18 to 85, and every maneuver is in there.
      */

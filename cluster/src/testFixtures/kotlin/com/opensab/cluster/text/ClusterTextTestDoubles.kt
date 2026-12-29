@@ -1,8 +1,10 @@
 package com.opensab.cluster.text
 
+import com.opensab.domain.settings.RideDistanceUnit
 import com.opensab.domain.weather.WmoCaption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import java.util.Locale
 
 /**
  * Stable English stand-ins for tests that assert on real words — one of them as **bytes**, because
@@ -22,6 +24,17 @@ val englishReadyText = ReadyClusterText(englishClusterText, CoroutineScope(Job()
 
 /** The caption half of the same stand-in, for the one page that paints a forecast. */
 val englishWeatherCaptions = WeatherCaptionResolver { it.inEnglish() }
+
+/** The figures of a ride as an English phone writes them. */
+val englishRideFigures = object : RideFigures {
+    override fun distance(meters: Double, unit: RideDistanceUnit): String {
+        val miles = unit == RideDistanceUnit.MILES
+        val value = meters / if (miles) 1_609.344 else 1_000.0
+        return "%.${if (value >= 100) 0 else 1}f %s".format(Locale.ROOT, value, if (miles) "mi" else "km")
+    }
+
+    override fun clock(millis: Long): String = "%d:%02d".format(Locale.ROOT, millis / 3_600_000, millis / 60_000 % 60)
+}
 
 /** Bundles the two stand-ins into a single presentation double for JVM tests. */
 val englishPresentation = ClusterPresentation(englishClusterText, englishWeatherCaptions)

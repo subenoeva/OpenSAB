@@ -12,8 +12,11 @@ import com.opensab.cluster.music.musicAutoReturnOff
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRideFigures
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -34,6 +37,9 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -72,6 +78,8 @@ class PageProviderInvalidationContractTest {
         val callState = MutableStateFlow<CallInfo?>(null)
         val weatherState = MutableStateFlow<WeatherInfo?>(null)
         val messageState = MutableStateFlow<MessageInfo?>(null)
+
+        val rideController = RecordingRideController()
 
         return listOf(
             Scenario(
@@ -121,7 +129,11 @@ class PageProviderInvalidationContractTest {
             Scenario(
                 "Message",
                 MessagePageProvider(messageState, englishClusterText, messageSource = null, canReply = MutableStateFlow(false), volumeSource = null)
-            ) { messageState.value = MessageInfo("John", "Hello") }
+            ) { messageState.value = MessageInfo("John", "Hello") },
+            Scenario(
+                "Ride",
+                RidePageProvider(rideController, MutableStateFlow(RideSettings()), englishClusterText, englishRideFigures, volumeSource = null, actionsPageFactory = { _, _ -> StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) }, nowMillis = { 0L })
+            ) { rideController.live.value = LiveRide("seg", 0L, 0.0, LiveRideStatus.RECORDING) }
         )
     }
 

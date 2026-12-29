@@ -34,7 +34,8 @@ class LiveScreenPresetsBackgroundTest {
         "weather" to LiveScreenPresets.weather(1, "Weather", "18C Cloudy", "Vigo"),
         "weatherStandby" to LiveScreenPresets.weatherStandby(1, "Weather", "No Data"),
         "message" to LiveScreenPresets.message(1, "Messages", "Alice", "On my way"),
-        "messageStandby" to LiveScreenPresets.messageStandby(1, "Messages", "No Messages")
+        "messageStandby" to LiveScreenPresets.messageStandby(1, "Messages", "No Messages"),
+        "ride" to LiveScreenPresets.ride(1, "Ride", "12.3 km · 0:42", "Recording", IconId.LIVE_PAUSE, canOpenActions = true)
     )
 
     @Test

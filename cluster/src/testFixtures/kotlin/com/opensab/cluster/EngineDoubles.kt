@@ -3,6 +3,7 @@ package com.opensab.cluster
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.mirrorPageOf
+import com.opensab.cluster.ride.RecordingRideController
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.RecordingTelecomAdapter
 import com.opensab.domain.contacts.MockCallMenuAccess
@@ -70,7 +71,8 @@ class RecordingDoubles(
     val access: MockCallMenuAccess? = null,
     val messageAccess: MockMessageMenuAccess? = null,
     val launcher: MockNavigationLauncher? = null,
-    val smsSender: MockSmsSender? = null
+    val smsSender: MockSmsSender? = null,
+    val ride: RecordingRideController? = null
 ) {
 
     val totalCalls: Int
@@ -85,7 +87,8 @@ class RecordingDoubles(
             (access?.gatesCalls ?: 0) +
             (messageAccess?.gatesCalls ?: 0) +
             (launcher?.totalCalls ?: 0) +
-            (smsSender?.sendCount ?: 0)
+            (smsSender?.sendCount ?: 0) +
+            (ride?.calls?.size ?: 0)
 }
 
 /** The factory layout, every entry visible: what the carousel shows before the rider touches it. */

@@ -116,6 +116,19 @@ enum class ClusterToken(val budget: TextBudget) {
     CRASH_UNCONFIRMED(TextBudget.LINE),
     CRASH_TEST(TextBudget.LINE),
 
+    // ── Ride ────────────────────────────────────────────────────────────────
+    HEADER_RIDE(TextBudget.LINE),
+    RIDE_RECORDING(TextBudget.LINE),
+    RIDE_PAUSED(TextBudget.LINE),
+    RIDE_WAITING_GPS(TextBudget.LINE),
+    RIDE_GPS_OFF(TextBudget.LINE),
+
+    /** Location only comes back with the app in the foreground: opening it once is the whole fix. */
+    RIDE_NEEDS_APP(TextBudget.LINE),
+    RIDE_STOPPED(TextBudget.LINE),
+    RIDE_MARK_SPOT(TextBudget.LINE),
+    RIDE_END_SAVE(TextBudget.LINE),
+
     // ── Navigation ──────────────────────────────────────────────────────────
     NAV_STOP(TextBudget.LINE),
 

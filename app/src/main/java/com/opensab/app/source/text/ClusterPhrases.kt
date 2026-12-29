@@ -67,6 +67,15 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.CRASH_RETRYING -> R.string.cluster_crash_retrying
     ClusterToken.CRASH_UNCONFIRMED -> R.string.cluster_crash_unconfirmed
     ClusterToken.CRASH_TEST -> R.string.cluster_crash_test
+    ClusterToken.HEADER_RIDE -> R.string.cluster_header_ride
+    ClusterToken.RIDE_RECORDING -> R.string.cluster_ride_recording
+    ClusterToken.RIDE_PAUSED -> R.string.cluster_ride_paused
+    ClusterToken.RIDE_WAITING_GPS -> R.string.cluster_ride_waiting_gps
+    ClusterToken.RIDE_GPS_OFF -> R.string.cluster_ride_gps_off
+    ClusterToken.RIDE_NEEDS_APP -> R.string.cluster_ride_needs_app
+    ClusterToken.RIDE_STOPPED -> R.string.cluster_ride_stopped
+    ClusterToken.RIDE_MARK_SPOT -> R.string.cluster_ride_mark_spot
+    ClusterToken.RIDE_END_SAVE -> R.string.cluster_ride_end_save
     ClusterToken.NAV_STOP -> R.string.cluster_nav_stop
     ClusterToken.NAV_MENU_VOICE_SEARCH -> R.string.cluster_nav_menu_voice_search
     ClusterToken.NAV_VOICE_LISTENING -> R.string.cluster_nav_voice_listening

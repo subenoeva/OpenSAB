@@ -738,6 +738,13 @@
     <string name="speech_word_menu_phone">Teléfono</string>
     <string name="speech_word_menu_messages">Mensajes</string>
     <string name="speech_word_menu_navigation">Navegación</string>
+    <string name="speech_word_menu_ride">Ruta</string>
+    <string name="speech_word_ride_recording">Grabando</string>
+    <string name="speech_word_ride_paused">En pausa</string>
+    <string name="speech_word_ride_waiting_gps">Esperando GPS</string>
+    <string name="speech_word_ride_gps_off">GPS apagado</string>
+    <string name="speech_word_ride_needs_app">Abre la app</string>
+    <string name="speech_word_ride_stopped">Parada</string>
 
     <!-- Voz: un plural por SpeechQuantity. La unidad no se dice: el piloto eligió la escala y la acaba de leer -->
     <plurals name="speech_quantity_hours">
@@ -751,6 +758,18 @@
     <plurals name="speech_quantity_percent">
         <item quantity="one">%d por ciento</item>
         <item quantity="other">%d por ciento</item>
+    </plurals>
+    <plurals name="speech_quantity_kilometers">
+        <item quantity="one">%d kilómetro</item>
+        <item quantity="other">%d kilómetros</item>
+    </plurals>
+    <plurals name="speech_quantity_miles">
+        <item quantity="one">%d milla</item>
+        <item quantity="other">%d millas</item>
+    </plurals>
+    <plurals name="speech_quantity_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minutos</item>
     </plurals>
 
     <!-- The four the app ships when the rider has not written his own. Translated,
@@ -834,6 +853,15 @@
     <string name="cluster_listen_open_app">Abre OpenSAB (micro)</string>
     <string name="cluster_loading">Cargando</string>
     <string name="cluster_music_error">Error de app</string>
+    <string name="cluster_header_ride">Ruta</string>
+    <string name="cluster_ride_recording">Grabando</string>
+    <string name="cluster_ride_paused">En pausa</string>
+    <string name="cluster_ride_waiting_gps">Esperando GPS</string>
+    <string name="cluster_ride_gps_off">GPS apagado</string>
+    <string name="cluster_ride_needs_app">Abre la app</string>
+    <string name="cluster_ride_stopped">Parada</string>
+    <string name="cluster_ride_mark_spot">Marcar punto</string>
+    <string name="cluster_ride_end_save">Finalizar y guardar</string>
 
     <!--
       The seventeen things the forecast can be called. They are
@@ -1362,6 +1390,22 @@
     <string name="speech_root_garage_help">Pulsa %1$s para elegir una acción.</string>
     <string name="speech_garage_action">%1$s</string>
     <string name="speech_garage_action_help">Pulsa %1$s para lanzarla.</string>
+    <string name="speech_root_ride">Ruta</string>
+    <string name="speech_root_ride_help">Pulsa %1$s para abrir la ruta.</string>
+    <string name="speech_ride_menu_mark">Marcar punto</string>
+    <string name="speech_ride_menu_end">Finalizar y guardar la ruta</string>
+    <string name="speech_ride_menu_help">Pulsa %1$s para confirmar.</string>
+    <string name="speech_ride_summary">%1$s, %2$s, %3$s</string>
+    <string name="speech_ride_summary_hours">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="speech_ride_stopped">Ruta parada</string>
+    <string name="speech_ride_started">Ruta nueva iniciada</string>
+    <string name="speech_ride_spot_marked">Punto marcado</string>
+    <string name="speech_ride_spot_no_gps">Aún sin GPS, punto no marcado</string>
+    <string name="speech_ride_ended">Ruta finalizada</string>
+    <string name="speech_ride_nothing_to_save">Ruta finalizada sin GPS, nada que guardar</string>
+    <string name="speech_help_ride_recording">%2$s, pausa. %1$s, opciones. %5$s, resumen. Para el menú, %3$s.</string>
+    <string name="speech_help_ride_paused">%2$s, reanudar. %1$s, opciones. %5$s, resumen. Para el menú, %3$s.</string>
+    <string name="speech_help_ride_stopped">%2$s, ruta nueva. Para el menú, %3$s.</string>
     <string name="mirror_action_open_garage">Garaje</string>
     <string name="mirror_action_switch_music_navigation">Música / Nav</string>
     <string name="mirror_action_ride_summary">Resumen</string>

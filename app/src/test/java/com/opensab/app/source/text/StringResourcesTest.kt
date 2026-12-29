@@ -155,7 +155,7 @@ class StringResourcesTest {
         )
         val entries = listOf(
             SpeechToken.ROOT_WEATHER_EMPTY, SpeechToken.ROOT_NAVIGATION, SpeechToken.ROOT_NAVIGATION_GUIDING,
-            SpeechToken.ROOT_CALL, SpeechToken.ROOT_MESSAGE, SpeechToken.ROOT_MESSAGE_UNREAD, SpeechToken.ROOT_VOLUME
+            SpeechToken.ROOT_CALL, SpeechToken.ROOT_MESSAGE, SpeechToken.ROOT_MESSAGE_UNREAD, SpeechToken.ROOT_VOLUME, SpeechToken.ROOT_RIDE
         )
         val offenders = everyLanguage().flatMap { (dir, strings) ->
             entries.map { strings.getValue(resourceNames().getValue(it.phrases().help!!)) }
@@ -189,9 +189,9 @@ class StringResourcesTest {
     fun everyClusterStringFitsItsSlot() {
         val values = valuesByDir()
 
-        // An XML entity would be measured as its escape, not as the character that reaches the cluster.
+        // Any entity but the one stringsOf knows would be measured as its escape, not as what reaches the cluster.
         val escaped = values.flatMap { (dir, byName) ->
-            byName.filter { (name, text) -> name.startsWith("cluster_") && "&" in text }.keys.map { "$dir/$it" }
+            byName.filter { (name, text) -> name.startsWith("cluster_") && Regex("&#?\\w+;") in text }.keys.map { "$dir/$it" }
         }
         assertEquals(emptyList<String>(), escaped)
 
@@ -262,7 +262,7 @@ class StringResourcesTest {
         files.mapValues { (_, file) ->
             Regex("""<string name="([^"]+)">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
                 .findAll(file.readText())
-                .associate { it.groupValues[1] to it.groupValues[2].replace("\\'", "'") }
+                .associate { it.groupValues[1] to it.groupValues[2].replace("\\'", "'").replace("&amp;", "&") }
         }
 
     private fun resourceNames(): Map<Int, String> =

@@ -130,6 +130,10 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_root_garage,
         help = R.string.speech_root_garage_help
     )
+    SpeechToken.ROOT_RIDE -> SpeechPhrases(
+        both = R.string.speech_root_ride,
+        help = R.string.speech_root_ride_help
+    )
     SpeechToken.GARAGE_ACTION -> SpeechPhrases(
         both = R.string.speech_garage_action,
         help = R.string.speech_garage_action_help
@@ -165,6 +169,24 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         both = R.string.speech_nav_menu_voice,
         help = R.string.speech_nav_menu_voice_help
     )
+
+    // The ride being recorded
+    SpeechToken.RIDE_MENU_MARK -> SpeechPhrases(
+        both = R.string.speech_ride_menu_mark,
+        help = R.string.speech_ride_menu_help
+    )
+    SpeechToken.RIDE_MENU_END -> SpeechPhrases(
+        both = R.string.speech_ride_menu_end,
+        help = R.string.speech_ride_menu_help
+    )
+    SpeechToken.RIDE_SUMMARY -> SpeechPhrases(R.string.speech_ride_summary)
+    SpeechToken.RIDE_SUMMARY_HOURS -> SpeechPhrases(R.string.speech_ride_summary_hours)
+    SpeechToken.RIDE_STOPPED -> SpeechPhrases(R.string.speech_ride_stopped)
+    SpeechToken.RIDE_STARTED -> SpeechPhrases(R.string.speech_ride_started)
+    SpeechToken.RIDE_SPOT_MARKED -> SpeechPhrases(R.string.speech_ride_spot_marked)
+    SpeechToken.RIDE_SPOT_NO_GPS -> SpeechPhrases(R.string.speech_ride_spot_no_gps)
+    SpeechToken.RIDE_ENDED -> SpeechPhrases(R.string.speech_ride_ended)
+    SpeechToken.RIDE_NOTHING_TO_SAVE -> SpeechPhrases(R.string.speech_ride_nothing_to_save)
 
     // Music & volume
     SpeechToken.MUSIC_LIVE -> SpeechPhrases(
@@ -287,6 +309,9 @@ fun SpeechHelp.string(): Int = when (this) {
     SpeechHelp.VOICE_RESULTS -> R.string.speech_help_voice_results
     SpeechHelp.VOICE_RESULT -> R.string.speech_help_voice_result
     SpeechHelp.MESSAGE_RECIPIENT -> R.string.speech_help_message_recipient
+    SpeechHelp.RIDE_RECORDING -> R.string.speech_help_ride_recording
+    SpeechHelp.RIDE_PAUSED -> R.string.speech_help_ride_paused
+    SpeechHelp.RIDE_STOPPED -> R.string.speech_help_ride_stopped
     SpeechHelp.CLUSTER_KEEPS_SCREEN -> R.string.speech_help_cluster_keeps_screen
 }
 
@@ -343,6 +368,9 @@ fun SpeechQuantity.plural(): Int = when (this) {
     SpeechQuantity.HOURS -> R.plurals.speech_quantity_hours
     SpeechQuantity.DEGREES -> R.plurals.speech_quantity_degrees
     SpeechQuantity.PERCENT -> R.plurals.speech_quantity_percent
+    SpeechQuantity.KILOMETERS -> R.plurals.speech_quantity_kilometers
+    SpeechQuantity.MILES -> R.plurals.speech_quantity_miles
+    SpeechQuantity.MINUTES -> R.plurals.speech_quantity_minutes
 }
 
 /** Exhaustive over [SpeechWord] and deliberately without an `else` branch. */
@@ -370,4 +398,11 @@ fun SpeechWord.string(): Int = when (this) {
     SpeechWord.MENU_PHONE -> R.string.speech_word_menu_phone
     SpeechWord.MENU_MESSAGES -> R.string.speech_word_menu_messages
     SpeechWord.MENU_NAVIGATION -> R.string.speech_word_menu_navigation
+    SpeechWord.MENU_RIDE -> R.string.speech_word_menu_ride
+    SpeechWord.RIDE_RECORDING -> R.string.speech_word_ride_recording
+    SpeechWord.RIDE_PAUSED -> R.string.speech_word_ride_paused
+    SpeechWord.RIDE_WAITING_GPS -> R.string.speech_word_ride_waiting_gps
+    SpeechWord.RIDE_GPS_OFF -> R.string.speech_word_ride_gps_off
+    SpeechWord.RIDE_NEEDS_APP -> R.string.speech_word_ride_needs_app
+    SpeechWord.RIDE_STOPPED -> R.string.speech_word_ride_stopped
 }

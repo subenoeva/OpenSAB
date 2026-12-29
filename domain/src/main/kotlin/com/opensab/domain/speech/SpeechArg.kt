@@ -36,7 +36,7 @@ sealed interface SpeechArg {
  * "21 degrees Celsius", because the rider chose the scale in Settings and has just read it on the
  * carousel entry he came from. Repeating it every three seconds under a helmet is noise.
  */
-enum class SpeechQuantity { HOURS, DEGREES, PERCENT }
+enum class SpeechQuantity { HOURS, DEGREES, PERCENT, KILOMETERS, MILES, MINUTES }
 
 /**
  * A word the app translates itself, as opposed to one it merely repeats.
@@ -68,5 +68,12 @@ enum class SpeechWord {
     NAV_DESTINATION,
     MENU_PHONE,
     MENU_MESSAGES,
-    MENU_NAVIGATION
+    MENU_NAVIGATION,
+    MENU_RIDE,
+    RIDE_RECORDING,
+    RIDE_PAUSED,
+    RIDE_WAITING_GPS,
+    RIDE_GPS_OFF,
+    RIDE_NEEDS_APP,
+    RIDE_STOPPED
 }

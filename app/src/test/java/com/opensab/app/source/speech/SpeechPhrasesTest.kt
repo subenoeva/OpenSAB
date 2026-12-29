@@ -159,4 +159,15 @@ class SpeechPhrasesTest {
         assertNotEquals(SpeechToken.VOICE_FAILED.phrases().help, SpeechToken.NAV_FAILED.phrases().help)
         assertNotEquals(SpeechToken.MESSAGE_NOT_SENT.phrases().help, SpeechToken.REPLY_NOT_SENT.phrases().help)
     }
+
+    @Test
+    fun theRideTakesItsHelpFromThePageAndItsMenuFromTheToken() {
+        for (token in listOf(SpeechToken.RIDE_SUMMARY, SpeechToken.RIDE_SUMMARY_HOURS, SpeechToken.RIDE_STOPPED)) {
+            assertNull("$token", token.phrases().help)
+        }
+        assertEquals(R.string.speech_ride_menu_help, SpeechToken.RIDE_MENU_MARK.phrases().help)
+        assertEquals(R.string.speech_ride_menu_help, SpeechToken.RIDE_MENU_END.phrases().help)
+        assertEquals(R.string.speech_word_menu_ride, SpeechWord.MENU_RIDE.string())
+        assertEquals(R.plurals.speech_quantity_kilometers, SpeechQuantity.KILOMETERS.plural())
+    }
 }

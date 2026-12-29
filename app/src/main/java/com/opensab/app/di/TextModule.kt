@@ -3,9 +3,11 @@ package com.opensab.app.di
 import android.content.Context
 import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.source.text.ResourceClusterTextResolver
+import com.opensab.app.source.text.ResourceRideFigures
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ReadyClusterText
+import com.opensab.cluster.text.RideFigures
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.domain.settings.SettingsRepository
 import dagger.Module
@@ -80,6 +82,11 @@ object TextModule {
     fun provideWeatherCaptionResolver(
         resolver: ResourceClusterTextResolver
     ): WeatherCaptionResolver = resolver
+
+    @Provides
+    @Singleton
+    fun provideRideFigures(context: ClusterContext): RideFigures =
+        ResourceRideFigures { context.current().resources.configuration.locales[0] }
 
     @Provides
     @Singleton

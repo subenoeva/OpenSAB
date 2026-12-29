@@ -737,6 +737,13 @@
     <string name="speech_word_menu_phone">Phone</string>
     <string name="speech_word_menu_messages">Messages</string>
     <string name="speech_word_menu_navigation">Navigation</string>
+    <string name="speech_word_menu_ride">Ride</string>
+    <string name="speech_word_ride_recording">Recording</string>
+    <string name="speech_word_ride_paused">Paused</string>
+    <string name="speech_word_ride_waiting_gps">Waiting GPS</string>
+    <string name="speech_word_ride_gps_off">GPS off</string>
+    <string name="speech_word_ride_needs_app">Open the app</string>
+    <string name="speech_word_ride_stopped">Stopped</string>
 
     <!-- Speech: one plural per SpeechQuantity. The unit is not spoken: the rider chose the scale and just read it -->
     <plurals name="speech_quantity_hours">
@@ -750,6 +757,18 @@
     <plurals name="speech_quantity_percent">
         <item quantity="one">%d percent</item>
         <item quantity="other">%d percent</item>
+    </plurals>
+    <plurals name="speech_quantity_kilometers">
+        <item quantity="one">%d kilometer</item>
+        <item quantity="other">%d kilometers</item>
+    </plurals>
+    <plurals name="speech_quantity_miles">
+        <item quantity="one">%d mile</item>
+        <item quantity="other">%d miles</item>
+    </plurals>
+    <plurals name="speech_quantity_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
     </plurals>
 
     <!-- The four the app ships when the rider has not written his own. Translated,
@@ -833,6 +852,15 @@
     <string name="cluster_listen_open_app">Open OpenSAB for mic</string>
     <string name="cluster_loading">Loading</string>
     <string name="cluster_music_error">App Error</string>
+    <string name="cluster_header_ride">Ride</string>
+    <string name="cluster_ride_recording">Recording</string>
+    <string name="cluster_ride_paused">Paused</string>
+    <string name="cluster_ride_waiting_gps">Waiting GPS</string>
+    <string name="cluster_ride_gps_off">GPS off</string>
+    <string name="cluster_ride_needs_app">Open the app</string>
+    <string name="cluster_ride_stopped">Stopped</string>
+    <string name="cluster_ride_mark_spot">Mark spot</string>
+    <string name="cluster_ride_end_save">End &amp; save ride</string>
 
     <!--
       The seventeen things the forecast can be called. They are
@@ -1353,6 +1381,22 @@
     <string name="speech_root_garage_help">Press %1$s to choose an action.</string>
     <string name="speech_garage_action">%1$s</string>
     <string name="speech_garage_action_help">Press %1$s to trigger it.</string>
+    <string name="speech_root_ride">Ride</string>
+    <string name="speech_root_ride_help">Press %1$s to open the ride.</string>
+    <string name="speech_ride_menu_mark">Mark spot</string>
+    <string name="speech_ride_menu_end">End and save ride</string>
+    <string name="speech_ride_menu_help">Press %1$s to confirm.</string>
+    <string name="speech_ride_summary">%1$s, %2$s, %3$s</string>
+    <string name="speech_ride_summary_hours">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="speech_ride_stopped">Ride stopped</string>
+    <string name="speech_ride_started">New ride started</string>
+    <string name="speech_ride_spot_marked">Spot marked</string>
+    <string name="speech_ride_spot_no_gps">No GPS yet, spot not marked</string>
+    <string name="speech_ride_ended">Ride ended</string>
+    <string name="speech_ride_nothing_to_save">Ride ended with no GPS, nothing to save</string>
+    <string name="speech_help_ride_recording">%2$s, pause. %1$s, options. %5$s, summary. For the menu, %3$s.</string>
+    <string name="speech_help_ride_paused">%2$s, resume. %1$s, options. %5$s, summary. For the menu, %3$s.</string>
+    <string name="speech_help_ride_stopped">%2$s, new ride. For the menu, %3$s.</string>
     <string name="mirror_action_open_garage">Garage</string>
     <string name="mirror_action_switch_music_navigation">Music / Nav</string>
     <string name="mirror_action_ride_summary">Summary</string>

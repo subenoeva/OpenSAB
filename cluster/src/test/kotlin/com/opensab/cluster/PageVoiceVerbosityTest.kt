@@ -209,6 +209,8 @@ class PageVoiceVerbosityTest {
             SpeechToken.MESSAGE_CONFIRM, SpeechToken.QUICK_MESSAGE_CONFIRM, SpeechToken.MESSAGE_SENT, SpeechToken.MESSAGE_NOT_SENT,
             SpeechToken.NAV_MANEUVER, SpeechToken.NAV_CONFIRM, SpeechToken.NAV_FAILED,
             SpeechToken.WEATHER_FORECAST_MESSAGE, SpeechToken.WEATHER_CURRENT_LINE, SpeechToken.WEATHER_FORECAST_LINE,
+            SpeechToken.RIDE_SUMMARY, SpeechToken.RIDE_SUMMARY_HOURS, SpeechToken.RIDE_STOPPED, SpeechToken.RIDE_STARTED,
+            SpeechToken.RIDE_SPOT_MARKED, SpeechToken.RIDE_SPOT_NO_GPS, SpeechToken.RIDE_ENDED, SpeechToken.RIDE_NOTHING_TO_SAVE,
         )
         assertEquals(emptyList<SpeechToken>(), heard.filter { it.isMenuEntry })
         val menus = SpeechToken.entries.filter { it.name.startsWith("ROOT_") || "MENU" in it.name }

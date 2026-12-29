@@ -736,6 +736,13 @@
     <string name="speech_word_menu_phone">Telefono</string>
     <string name="speech_word_menu_messages">Messaggi</string>
     <string name="speech_word_menu_navigation">Navigazione</string>
+    <string name="speech_word_menu_ride">Giro</string>
+    <string name="speech_word_ride_recording">Registrazione</string>
+    <string name="speech_word_ride_paused">In pausa</string>
+    <string name="speech_word_ride_waiting_gps">Attesa GPS</string>
+    <string name="speech_word_ride_gps_off">GPS spento</string>
+    <string name="speech_word_ride_needs_app">Apri l\'app</string>
+    <string name="speech_word_ride_stopped">Fermato</string>
 
     <!-- Speech: one plural per SpeechQuantity. The unit is not spoken: the rider chose the scale and just read it -->
     <plurals name="speech_quantity_hours">
@@ -749,6 +756,18 @@
     <plurals name="speech_quantity_percent">
         <item quantity="one">%d per cento</item>
         <item quantity="other">%d per cento</item>
+    </plurals>
+    <plurals name="speech_quantity_kilometers">
+        <item quantity="one">%d chilometro</item>
+        <item quantity="other">%d chilometri</item>
+    </plurals>
+    <plurals name="speech_quantity_miles">
+        <item quantity="one">%d miglio</item>
+        <item quantity="other">%d miglia</item>
+    </plurals>
+    <plurals name="speech_quantity_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minuti</item>
     </plurals>
 
     <string-array name="default_quick_replies">
@@ -824,6 +843,15 @@
     <string name="cluster_listen_open_app">Apri OpenSAB (microfono)</string>
     <string name="cluster_loading">Caricamento</string>
     <string name="cluster_music_error">Errore dell\'app</string>
+    <string name="cluster_header_ride">Giro</string>
+    <string name="cluster_ride_recording">Registrazione</string>
+    <string name="cluster_ride_paused">In pausa</string>
+    <string name="cluster_ride_waiting_gps">Attesa GPS</string>
+    <string name="cluster_ride_gps_off">GPS spento</string>
+    <string name="cluster_ride_needs_app">Apri l\'app</string>
+    <string name="cluster_ride_stopped">Fermato</string>
+    <string name="cluster_ride_mark_spot">Segna punto</string>
+    <string name="cluster_ride_end_save">Termina e salva</string>
 
     <string name="cluster_weather_clear">Sereno</string>
     <string name="cluster_weather_mainly_clear">Quasi sereno</string>
@@ -1374,6 +1402,22 @@
     <string name="speech_root_garage_help">Premi %1$s per scegliere un\'azione.</string>
     <string name="speech_garage_action">%1$s</string>
     <string name="speech_garage_action_help">Premi %1$s per attivarla.</string>
+    <string name="speech_root_ride">Giro</string>
+    <string name="speech_root_ride_help">Premi %1$s per aprire il giro.</string>
+    <string name="speech_ride_menu_mark">Segna punto</string>
+    <string name="speech_ride_menu_end">Termina e salva il giro</string>
+    <string name="speech_ride_menu_help">Premi %1$s per confermare.</string>
+    <string name="speech_ride_summary">%1$s, %2$s, %3$s</string>
+    <string name="speech_ride_summary_hours">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="speech_ride_stopped">Giro fermato</string>
+    <string name="speech_ride_started">Nuovo giro iniziato</string>
+    <string name="speech_ride_spot_marked">Punto segnato</string>
+    <string name="speech_ride_spot_no_gps">GPS non ancora disponibile, punto non segnato</string>
+    <string name="speech_ride_ended">Giro terminato</string>
+    <string name="speech_ride_nothing_to_save">Giro terminato senza GPS, niente da salvare</string>
+    <string name="speech_help_ride_recording">%2$s, pausa. %1$s, opzioni. %5$s, riepilogo. Per il menu, %3$s.</string>
+    <string name="speech_help_ride_paused">%2$s, riprendi. %1$s, opzioni. %5$s, riepilogo. Per il menu, %3$s.</string>
+    <string name="speech_help_ride_stopped">%2$s, nuovo giro. Per il menu, %3$s.</string>
     <string name="mirror_action_open_garage">Garage</string>
     <string name="mirror_action_switch_music_navigation">Musica / Nav</string>
     <string name="mirror_action_ride_summary">Riepilogo</string>

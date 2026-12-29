@@ -97,6 +97,7 @@ enum class SpeechToken(val arity: Int, val isMenuEntry: Boolean = false) {
     ROOT_MUSIC(0, isMenuEntry = true),
     ROOT_VOLUME(0, isMenuEntry = true),
     ROOT_GARAGE(0, isMenuEntry = true),
+    ROOT_RIDE(0, isMenuEntry = true),
 
     // Submenu narration
     MENU_TITLE(1, isMenuEntry = true),
@@ -113,6 +114,26 @@ enum class SpeechToken(val arity: Int, val isMenuEntry: Boolean = false) {
 
     /** {action} — the name the rider gave it, on the garage page. */
     GARAGE_ACTION(1, isMenuEntry = true),
+
+    // The ride being recorded
+    RIDE_MENU_MARK(0, isMenuEntry = true),
+    RIDE_MENU_END(0, isMenuEntry = true),
+
+    /** {state, distance, minutes} — "Recording, 12 kilometers, 42 minutes" */
+    RIDE_SUMMARY(3),
+
+    /** {state, distance, hours, minutes} — the same from the first hour on. */
+    RIDE_SUMMARY_HOURS(4),
+
+    /** With no figures to say: nothing has been recorded yet in this session. */
+    RIDE_STOPPED(0),
+    RIDE_STARTED(0),
+    RIDE_SPOT_MARKED(0),
+    RIDE_SPOT_NO_GPS(0),
+
+    /** Ended, not saved: nothing has been written yet when it is said. */
+    RIDE_ENDED(0),
+    RIDE_NOTHING_TO_SAVE(0),
 
     // Music & volume
     MUSIC_LIVE(0),
@@ -190,6 +211,11 @@ enum class SpeechHelp {
     VOICE_RESULT,
     /** The contact under the cursor gets a message, not a call. */
     MESSAGE_RECIPIENT,
+
+    /** The ride page: BACK pauses, resumes or starts another, as the ride is. */
+    RIDE_RECORDING,
+    RIDE_PAUSED,
+    RIDE_STOPPED,
 
     /** The cluster did not hand the screen over after connecting. */
     CLUSTER_KEEPS_SCREEN

@@ -5,7 +5,6 @@ import com.opensab.app.ui.rides.map.SceneMarker
 import com.opensab.app.ui.rides.map.SceneMarkerKind
 import com.opensab.app.ui.rides.map.SceneSegment
 import com.opensab.domain.geo.LatLon
-import com.opensab.domain.ride.RoutePreview
 import com.opensab.domain.ride.store.RideDocument
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -15,11 +14,10 @@ import kotlin.math.hypot
  */
 object AllRidesMapPicker {
 
-    data class Entry(val ride: RideDocument, val points: List<LatLon>)
+    data class Entry(val ride: RideDocument, val lines: List<List<LatLon>>)
 
     fun decode(rides: List<RideDocument>): List<Entry> = rides.mapNotNull { ride ->
-        val pts = ride.summary?.preview?.takeIf(String::isNotEmpty)?.let(RoutePreview::decode)?.takeIf { it.size >= 2 }
-        pts?.let { Entry(ride, it) }
+        ride.summary?.previewLines()?.takeIf { it.isNotEmpty() }?.let { Entry(ride, it) }
     }
 
     /** Returns the ride whose preview line passes closest to [tap] within [maxMeters], or null. */
@@ -27,7 +25,7 @@ object AllRidesMapPicker {
         var best: RideDocument? = null
         var bestMeters = maxMeters
         for (entry in entries) {
-            for ((a, b) in entry.points.zipWithNext()) {
+            for ((a, b) in entry.lines.flatMap { it.zipWithNext() }) {
                 val d = metersToSegment(tap, a, b)
                 if (d < bestMeters) {
                     bestMeters = d
@@ -53,15 +51,15 @@ object AllRidesMapPicker {
         return hypot(ax + t * dx, ay + t * dy)
     }
 
-    /** Builds a scene where [selectedId] (if any) is promoted to a bright highlighted route segment. */
+    /** Builds a scene where [selectedId] (if any) is promoted to a bright highlighted route. */
     fun sceneWithSelection(base: RideMapScene, entries: List<Entry>, selectedId: String?): RideMapScene {
         val chosen = selectedId?.let { id -> entries.firstOrNull { it.ride.id == id } } ?: return base
-        val highlighted = SceneSegment(chosen.points, List(chosen.points.size) { HIGHLIGHT_RAMP })
+        val highlighted = chosen.lines.map { line -> SceneSegment(line, List(line.size) { HIGHLIGHT_RAMP }) }
         val markers = listOf(
-            SceneMarker(SceneMarkerKind.START, chosen.points.first()),
-            SceneMarker(SceneMarkerKind.END, chosen.points.last()),
+            SceneMarker(SceneMarkerKind.START, chosen.lines.first().first()),
+            SceneMarker(SceneMarkerKind.END, chosen.lines.last().last()),
         )
-        return base.copy(segments = listOf(highlighted), markers = markers)
+        return base.copy(segments = highlighted, markers = markers)
     }
 
     private const val HIGHLIGHT_RAMP = 0.72f

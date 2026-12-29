@@ -490,7 +490,7 @@ private fun MapLibreRideMap(
         val style = map?.loadedStyle() ?: return@LaunchedEffect
         val previewsJson = withContext(Dispatchers.Default) { MapStyleFactory.previewsGeoJson(scene.previews) }
         val segmentsData = withContext(Dispatchers.Default) {
-            scene.segments.map { seg ->
+            scene.lines.map { seg ->
                 MapStyleFactory.segmentGeoJson(seg.points) to MapStyleFactory.segmentGradientJson(seg.points, seg.ramp)
             }
         }

@@ -62,6 +62,16 @@ class MapStyleFactoryTest {
         assertFalse(style(json).containsKey("sprite"))
     }
 
+    /** Numbered after leaving the single fixes out, so the live map finds no layer without a route. */
+    @Test
+    fun onlyPiecesWithALineGetALayer() {
+        fun segment(points: Int) = SceneSegment(g1.take(points).map { it.position }, List(points) { 0.5f })
+        val json = MapStyleFactory.build(RideMapScene(segments = listOf(segment(1), segment(2), segment(1), segment(3))), dark = false)
+
+        assertEquals(setOf("route-0", "route-1"), style(json)["sources"]!!.jsonObject.keys.filter { it.startsWith("route-") }.toSet())
+        assertEquals(listOf("route-0-casing", "route-0", "route-1-casing", "route-1"), layerIds(json).filter { it.startsWith("route-") })
+    }
+
     @Test
     fun theRouteIsAGeoJsonSourceWithLineMetricsAndAGradientBetweenTheRampEnds() {
         val json = MapStyleFactory.build(scene, dark = false)
@@ -115,7 +125,7 @@ class MapStyleFactoryTest {
     fun eachMarkerKindButTheCursorHasAnImageOfItsOwn() {
         val ids = SceneMarkerKind.entries.mapNotNull(MapStyleFactory::markerImageId)
 
-        assertEquals(listOf("marker-START", "marker-END", "marker-STOP"), ids)
+        assertEquals(listOf("marker-START", "marker-END", "marker-STOP", "marker-BOOKMARK"), ids)
     }
 
     @Test
@@ -164,8 +174,7 @@ class MapStyleFactoryTest {
 
     @Test
     fun aSegmentOfOnePointStillHasAValidGradient() {
-        val single = RideMapScene(segments = listOf(SceneSegment(listOf(LatLon(42.5, -8.8)), listOf(0f))))
-        val gradient = layers(MapStyleFactory.build(single, dark = false)).single { it["id"]!!.jsonPrimitive.content == "route-0" }["paint"]!!.jsonObject["line-gradient"]!!.jsonArray
+        val gradient = Json.parseToJsonElement(MapStyleFactory.segmentGradientJson(listOf(LatLon(42.5, -8.8)), listOf(0f))).jsonArray
 
         assertTrue(gradient.size >= 5)
     }

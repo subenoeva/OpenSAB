@@ -2,8 +2,9 @@ package com.opensab.app.ui.rides.map
 
 import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.MarkerKind
 import com.opensab.domain.ride.MotionDetector
-import com.opensab.domain.ride.RoutePreview
+import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.metrics.Lean
 import com.opensab.domain.ride.metrics.Stop
 import com.opensab.domain.ride.store.LoadedRide
@@ -13,14 +14,14 @@ import kotlin.math.abs
 /** Which map draws the scene: the own trace, an imported offline map, or the rider's online tiles. */
 enum class RideColoring { SPEED, ALTITUDE, LEAN }
 
-/** One segment of the route, its colour ramp per point (0 to 1), and optional timestamps for real-time replay. */
+/** One piece of the route, recorded without interruption: its points, its colour ramp per point (0 to 1), and optional timestamps for real-time replay. */
 data class SceneSegment(
     val points: List<LatLon>,
     val ramp: List<Float>,
     val timesMillis: List<Long> = emptyList(),
 )
 
-enum class SceneMarkerKind { START, END, STOP, CURSOR }
+enum class SceneMarkerKind { START, END, STOP, BOOKMARK, CURSOR }
 
 data class SceneMarker(val kind: SceneMarkerKind, val position: LatLon)
 
@@ -44,11 +45,14 @@ data class RideMapScene(
     val segments: List<SceneSegment> = emptyList(),
     val markers: List<SceneMarker> = emptyList(),
     val bounds: SceneBounds? = null,
-    /** "All my rides": every ride's preview polyline, uncoloured. */
+    /** "All my rides": every line of every ride's preview, uncoloured. */
     val previews: List<List<LatLon>> = emptyList(),
     /** Point-anchored pill annotations rendered natively on the map. */
     val annotations: List<SceneAnnotation> = emptyList(),
 ) {
+    /** The segments with a line to draw, which number the map's route layers: a single fix has none. */
+    val lines: List<SceneSegment> get() = segments.filter { it.points.size >= 2 }
+
     /** A replay needs the fixes' own times: never over preview lines or an untimed highlight. */
     val replayable: Boolean get() = segments.any { it.points.size >= 2 && it.timesMillis.size == it.points.size }
 }
@@ -83,9 +87,11 @@ object RideRamp {
 
 object RideMapScenes {
 
-    /** The detail's map: readable segments coloured over the whole ride's range, start, end, stops and the chart cursor. */
+    /** The detail's map: recorded pieces coloured over the whole ride's range, start, end, stops, marked spots and the chart cursor. */
     fun detail(ride: LoadedRide, coloring: RideColoring, cursor: Int?, stops: List<Stop>): RideMapScene {
-        val segments = ride.segments.filter { it.readable && it.fixes.isNotEmpty() }.map { it.fixes }
+        val segments = ride.pieces.map { it.fixes }
+        val spots = ride.segments.filter { it.readable }.flatMap { it.events }
+            .filterIsInstance<RideEvent.Marker>().filter { it.kind == MarkerKind.RIDER_BOOKMARK }
         val values = segments.map { values(it, coloring) }
         val all = values.flatten()
         val min = all.minOrNull() ?: 0.0
@@ -98,11 +104,17 @@ object RideMapScenes {
             )
         }
         val flat = segments.flatten()
-        // Drawn in order: a stop where the ride starts or ends must not hide the start or the end.
+        // Drawn in order: a stop where the ride starts or ends must not hide the start or the end,
+        // and a spot marked there stays on top because the rider put it.
         val markers = buildList {
             stops.forEach { add(SceneMarker(SceneMarkerKind.STOP, LatLon(it.latitude, it.longitude))) }
             flat.firstOrNull()?.let { add(SceneMarker(SceneMarkerKind.START, it.position)) }
             flat.lastOrNull()?.let { add(SceneMarker(SceneMarkerKind.END, it.position)) }
+            spots.forEach { spot ->
+                val latitude = spot.latitude ?: return@forEach
+                val longitude = spot.longitude ?: return@forEach
+                add(SceneMarker(SceneMarkerKind.BOOKMARK, LatLon(latitude, longitude)))
+            }
             cursor?.let(flat::getOrNull)?.let { add(SceneMarker(SceneMarkerKind.CURSOR, it.position)) }
         }
         return RideMapScene(sceneSegments, markers, bounds(flat.map { it.position }))
@@ -113,9 +125,7 @@ object RideMapScenes {
         scene.copy(markers = scene.markers.filter { it.kind != SceneMarkerKind.CURSOR } + listOfNotNull(position?.let { SceneMarker(SceneMarkerKind.CURSOR, it) }))
 
     fun all(rides: List<RideDocument>): RideMapScene {
-        val previews = rides.mapNotNull { ride ->
-            ride.summary?.preview?.takeIf(String::isNotEmpty)?.let(RoutePreview::decode)?.takeIf { it.size >= 2 }
-        }
+        val previews = rides.flatMap { it.summary?.previewLines().orEmpty() }
         return RideMapScene(previews = previews, bounds = bounds(previews.flatten()))
     }
 

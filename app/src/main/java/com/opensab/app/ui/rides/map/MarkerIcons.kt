@@ -1,6 +1,7 @@
 package com.opensab.app.ui.rides.map
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsScore
@@ -28,6 +29,7 @@ val SceneMarkerKind.icon: ImageVector?
         SceneMarkerKind.START -> Icons.Rounded.PlayArrow
         SceneMarkerKind.END -> Icons.Rounded.SportsScore
         SceneMarkerKind.STOP -> Icons.Rounded.Pause
+        SceneMarkerKind.BOOKMARK -> Icons.Rounded.Bookmark
         SceneMarkerKind.CURSOR -> null
     }
 

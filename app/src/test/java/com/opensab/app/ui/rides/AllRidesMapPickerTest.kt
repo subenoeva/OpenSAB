@@ -2,6 +2,7 @@ package com.opensab.app.ui.rides
 
 import com.opensab.app.ui.rides.map.RideMapScenes
 import com.opensab.app.ui.rides.map.SceneMarkerKind
+import com.opensab.domain.geo.GeoMath
 import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.RoutePreview
 import com.opensab.domain.ride.store.RideDocument
@@ -21,7 +22,7 @@ class AllRidesMapPickerTest {
     fun tappingNearARideSelectsItAndFarTapsReturnNull() {
         val rideA = rideWithPreview("a")
         val entries = AllRidesMapPicker.decode(listOf(rideA))
-        val target = entries.single().points[1]
+        val target = entries.single().lines.single()[1]
 
         assertEquals("a", AllRidesMapPicker.pick(LatLon(target.latitude + 0.0002, target.longitude), entries, maxMeters = 500.0)?.id)
         assertNull(AllRidesMapPicker.pick(LatLon(target.latitude + 2.0, target.longitude), entries, maxMeters = 500.0))
@@ -39,7 +40,7 @@ class AllRidesMapPickerTest {
         assertEquals(listOf(SceneMarkerKind.START, SceneMarkerKind.END), highlighted.markers.map { it.kind })
     }
 
-    private fun entry(id: String, vararg points: LatLon) = AllRidesMapPicker.Entry(rideWithPreview(id).copy(id = id), points.toList())
+    private fun entry(id: String, vararg points: LatLon) = AllRidesMapPicker.Entry(rideWithPreview(id).copy(id = id), listOf(points.toList()))
 
     @Test
     fun aTapOnTheLineBetweenTwoFarApartPointsSelectsTheRide() {
@@ -56,6 +57,20 @@ class AllRidesMapPickerTest {
 
         assertNull(AllRidesMapPicker.pick(LatLon(42.01, -8.799), entries, maxMeters = 30.0))
         assertEquals("a", AllRidesMapPicker.pick(LatLon(42.01, -8.799), entries, maxMeters = 120.0)?.id)
+    }
+
+    @Test
+    fun aPausedPreviewIsPickedOnItsOwnLines() {
+        val ride = PausedRide.ride().document
+        val entries = AllRidesMapPicker.decode(listOf(ride))
+
+        assertNull("half way across the pause", AllRidesMapPicker.pick(PausedRide.east(3_500.0), entries, maxMeters = 100.0))
+        assertEquals("a", AllRidesMapPicker.pick(PausedRide.east(500.0), entries, maxMeters = 100.0)?.id)
+        assertEquals("a", AllRidesMapPicker.pick(PausedRide.east(6_500.0), entries, maxMeters = 100.0)?.id)
+
+        val chosen = AllRidesMapPicker.sceneWithSelection(RideMapScenes.all(listOf(ride)), entries, "a")
+        assertEquals(2, chosen.segments.size)
+        assertEquals(listOf(0.0, 7_000.0), chosen.markers.map { Math.round(GeoMath.haversineMeters(PausedRide.origin, it.position) / 10) * 10.0 })
     }
 
     @Test

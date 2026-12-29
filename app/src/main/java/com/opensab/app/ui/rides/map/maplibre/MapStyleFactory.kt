@@ -268,7 +268,7 @@ object MapStyleFactory {
             ))
         }
         val casingColor = routeCasingColor(dark, imagery != null)
-        scene.segments.forEachIndexed { i, segment ->
+        scene.lines.forEachIndexed { i, segment ->
             val id = "route-$i"
             sources[id] = geojson(lineFeature(segment.points), lineMetrics = true)
             layers += layer("$id-casing", "line", source = id, paint = obj(

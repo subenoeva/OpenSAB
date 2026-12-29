@@ -9,6 +9,7 @@ import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WmoCaption
 import com.opensab.logging.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -23,13 +24,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
  * **Owner of the recording in progress**: the receiver subscription, the filter, the motion state,
  * the batch not yet handed over and [live]. At most one recording at a time; it runs on the scope
- * [start] is given, the session's, and dies with it.
+ * [start] is given, the session's, and dies with it. The session outlives the ride: with the ride
+ * over ([halted]), [startNew] opens another without the motorcycle having gone.
  *
  * It never writes a file: batches go to [sink] every [BATCH_MILLIS] or [BATCH_FIXES] fixes, and
  * [stop] hands over what is pending and the close without suspending, because a session's closing
@@ -45,7 +48,7 @@ class RideRecorder(
     private val settings: Flow<RideSettings>,
     private val clock: () -> Long,
     private val newId: () -> String,
-) {
+) : RideController {
 
     private data class Motion(val state: MotionState, val longStop: Boolean)
 
@@ -60,34 +63,119 @@ class RideRecorder(
         var pressureHpa: Double? = null
     }
 
+    /** The settings are watched for as long as the session lasts, with a ride or without one. */
+    private class Session(val scope: CoroutineScope, val info: RideSessionInfo) {
+        var watcher: Job? = null
+
+        /** Null until the first reading. */
+        var logEnabled: Boolean? = null
+    }
+
+    private sealed interface Phase {
+        data object NoSession : Phase
+
+        /** Waiting for the settings. Nothing is open yet, so [job] has no other owner than this. */
+        class Starting(val segmentId: String, val job: Job, val last: LiveRide?, val startsNewRide: Boolean) : Phase
+
+        class Active(val segment: Segment, val job: Job) : Phase
+
+        class Halted(val halt: RideHalt) : Phase
+    }
+
     private val _live = MutableStateFlow<LiveRide?>(null)
 
     /** The ride being recorded, or null when nothing is. */
-    val live: StateFlow<LiveRide?> = _live.asStateFlow()
+    override val live: StateFlow<LiveRide?> = _live.asStateFlow()
 
-    private var job: Job? = null
-    private var segment: Segment? = null
+    private val _halted = MutableStateFlow<RideHalt?>(null)
+
+    override val halted: StateFlow<RideHalt?> = _halted.asStateFlow()
+
+    override fun pause(): Boolean = false
+
+    override fun resume(): Boolean = false
+
+    override fun markSpot(): Boolean = false
+
+    private var session: Session? = null
+    private var phase: Phase = Phase.NoSession
+    private val segment: Segment? get() = (phase as? Phase.Active)?.segment
 
     fun start(scope: CoroutineScope, session: RideSessionInfo) {
         stop(reason = "REPLACED")
-        job = scope.launch { record(session) }
+        val opened = Session(scope, session)
+        this.session = opened
+        begin(opened, last = null, startsNewRide = false)
+        opened.watcher = scope.launch { watchSettings(opened) }
     }
 
-    /** Hands over what is pending and the close. Never suspends. */
+    /** Hands over what is pending and the close, and forgets the session. Never suspends. */
     fun stop(reason: String?) {
-        close(CloseKind.SESSION_CLOSED, reason)
-        job?.cancel()
-        job = null
+        session?.watcher?.cancel()
+        session = null
+        cancelStarting(Phase.NoSession)
+        closeSegment(CloseKind.SESSION_CLOSED, reason, halt = null)
+        enter(Phase.NoSession)
     }
 
-    private suspend fun record(session: RideSessionInfo) = coroutineScope {
+    override fun endAndSave(): Boolean {
+        val hadFix = (segment ?: return false).lastFix != null
+        closeSegment(CloseKind.RIDER_ENDED, reason = null, halt = RideHaltCause.RIDER)
+        return hadFix
+    }
+
+    override fun startNew(): String? {
+        val session = session ?: return null
+        val halted = phase as? Phase.Halted ?: return null
+        if (!session.scope.isActive || session.logEnabled != true || batteryIsCritical()) return null
+        return begin(session, halted.halt.last, startsNewRide = true)
+    }
+
+    private fun batteryIsCritical(): Boolean =
+        conditions.battery.value.let { SamplingPolicy.isCritical(it.charging, it.percent) }
+
+    /** The only way to change [phase]: [halted] always goes with it. */
+    private fun enter(next: Phase) {
+        phase = next
+        _halted.value = (next as? Phase.Halted)?.halt
+    }
+
+    /** Takes the phase before its job runs: a job that starts always has an owner to cancel it. */
+    private fun begin(session: Session, last: LiveRide?, startsNewRide: Boolean): String {
+        lateinit var starting: Phase.Starting
+        val job = session.scope.launch(start = CoroutineStart.LAZY) { record(session.info, starting) }
+        starting = Phase.Starting(newId(), job, last, startsNewRide)
+        enter(starting)
+        job.start()
+        return starting.segmentId
+    }
+
+    private fun cancelStarting(next: Phase) {
+        val starting = phase as? Phase.Starting ?: return
+        enter(next)
+        starting.job.cancel()
+    }
+
+    private suspend fun watchSettings(session: Session) {
+        settings.map { it.enabled }.distinctUntilChanged().collect { enabled ->
+            session.logEnabled = enabled
+            if (enabled) return@collect
+            (phase as? Phase.Starting)?.let { cancelStarting(Phase.Halted(RideHalt(RideHaltCause.LOG_OFF, it.last))) }
+            closeSegment(CloseKind.SESSION_CLOSED, reason = "RIDE_LOG_OFF", halt = RideHaltCause.LOG_OFF)
+        }
+    }
+
+    private suspend fun record(session: RideSessionInfo, starting: Phase.Starting) = coroutineScope {
         val initial = settings.first()
+        // From here to the open nothing suspends: whoever moved the phase on meanwhile wins.
+        if (phase !== starting) return@coroutineScope
         if (!initial.enabled) {
             Log.i("Ride log is off, session #%d is not recorded", session.sessionId)
+            enter(Phase.Halted(RideHalt(RideHaltCause.LOG_OFF, starting.last)))
             return@coroutineScope
         }
-        val current = Segment(newId(), clock())
-        segment = current
+        val current = Segment(starting.segmentId, clock())
+        enter(Phase.Active(current, starting.job))
         sink.submit(
             RideCommand.Open(
                 current.id,
@@ -95,7 +183,8 @@ class RideRecorder(
                 session.vehicleAddress,
                 session.vehicleName,
                 current.startMillis,
-                initial.mergeWindowMillis,
+                if (starting.startsNewRide) 0L else initial.mergeWindowMillis,
+                startsNewRide = starting.startsNewRide,
             )
         )
         publish(current, LiveRideStatus.WAITING_FOR_FIX)
@@ -111,6 +200,7 @@ class RideRecorder(
         launch {
             // The place name flips between neighbouring towns on the same reading: only the weather counts.
             signals.weather.filterNotNull().map(::reading).distinctUntilChanged { a, b -> a.celsius == b.celsius && a.condition == b.condition }.collect { reading ->
+                if (segment !== current) return@collect
                 current.events += RideEvent.Weather(
                     clock(),
                     current.lastFix?.latitude,
@@ -121,11 +211,6 @@ class RideRecorder(
                     reading.place,
                 )
             }
-        }
-        launch {
-            settings.first { !it.enabled }
-            Log.i("Ride log turned off mid-ride")
-            stop(reason = "RIDE_LOG_OFF")
         }
 
         // Re-evaluated whenever the permission, the provider or the service type changes, so turning
@@ -146,7 +231,7 @@ class RideRecorder(
             publish(current, if (current.lastFix == null) LiveRideStatus.WAITING_FOR_FIX else LiveRideStatus.RECORDING)
             coroutineScope {
             // The barometer only runs while fixes can be asked for: a session that cannot record pays nothing.
-            launch { pressure.readings().collect { current.pressureHpa = it } }
+            launch { pressure.readings().collect { if (segment === current) current.pressureHpa = it } }
             combine(
                 settings.map { it.gnssMode }.distinctUntilChanged(),
                 conditions.battery,
@@ -164,12 +249,12 @@ class RideRecorder(
                     )
                 )
             }.distinctUntilChanged().collectLatest { decision ->
+                if (segment !== current) return@collectLatest
                 when (decision) {
                     SamplingDecision.CloseLowBattery -> {
                         mark(current, MarkerKind.LOW_BATTERY)
                         Log.w("Battery critical, closing ride segment %s", current.id)
-                        close(CloseKind.LOW_BATTERY, null)
-                        job?.cancel()
+                        closeSegment(CloseKind.LOW_BATTERY, reason = null, halt = RideHaltCause.LOW_BATTERY)
                     }
                     is SamplingDecision.Request -> {
                         current.events += RideEvent.SamplingChanged(
@@ -187,6 +272,7 @@ class RideRecorder(
     }
 
     private fun onFix(current: Segment, raw: Fix) {
+        if (segment !== current) return
         val fix = if (raw.pressureHpa == null && current.pressureHpa != null) raw.copy(pressureHpa = current.pressureHpa) else raw
         if (current.filter.accept(fix) != FixVerdict.ACCEPTED) return
         val state = current.detector.update(fix)
@@ -201,22 +287,33 @@ class RideRecorder(
     }
 
     private fun mark(current: Segment, kind: MarkerKind) {
+        if (segment !== current) return
         current.events += RideEvent.Marker(clock(), current.lastFix?.latitude, current.lastFix?.longitude, kind)
     }
 
     private fun flush(current: Segment) {
+        if (segment !== current) return
         if (current.fixes.isEmpty() && current.events.isEmpty()) return
         sink.submit(RideCommand.Append(current.id, current.fixes.toList(), current.events.toList()))
         current.fixes.clear()
         current.events.clear()
     }
 
-    private fun close(kind: CloseKind, reason: String?) {
-        val current = segment ?: return
-        segment = null
+    /**
+     * Hands over the ride in progress and cancels its job, and only that: the session goes on. [halt]
+     * is null when the session closes too. It is set before [live] is cleared, so nobody takes a ride
+     * that is closing for one about to start.
+     */
+    private fun closeSegment(kind: CloseKind, reason: String?, halt: RideHaltCause?) {
+        val active = phase as? Phase.Active ?: return
+        val current = active.segment
+        val end = clock()
         flush(current)
-        sink.submit(RideCommand.Close(current.id, kind, reason, clock()))
+        sink.submit(RideCommand.Close(current.id, kind, reason, end))
+        val last = _live.value?.let { it.copy(pausedSinceMillis = it.pausedSinceMillis ?: end) }
+        enter(if (halt == null) Phase.NoSession else Phase.Halted(RideHalt(halt, last)))
         _live.value = null
+        active.job.cancel()
         Log.i("Ride segment %s handed over for closing (%s), %.1f km", current.id, kind, current.distanceMeters / 1_000.0)
     }
 

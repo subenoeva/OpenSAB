@@ -42,10 +42,14 @@ object SamplingPolicy {
     const val LONG_STOP_MILLIS = 180_000L
     const val SCREEN_OFF_BATCH_MILLIS = 10_000L
 
+    /** Too low to keep the receiver on, or to turn it on again. */
+    fun isCritical(charging: Boolean, batteryPercent: Int): Boolean =
+        !charging && batteryPercent <= CRITICAL_BATTERY_PERCENT
+
     fun decide(input: SamplingInput): SamplingDecision {
         val batch = if (input.screenOn) 0L else SCREEN_OFF_BATCH_MILLIS
         if (input.charging) return request(1_000, 0.0, batch)
-        if (input.batteryPercent <= CRITICAL_BATTERY_PERCENT) return SamplingDecision.CloseLowBattery
+        if (isCritical(input.charging, input.batteryPercent)) return SamplingDecision.CloseLowBattery
         val mode = if (input.batteryPercent <= LOW_BATTERY_PERCENT) RideGnssMode.SAVER else input.mode
         val longStop = input.motion == MotionState.STOPPED && input.stoppedForMillis >= LONG_STOP_MILLIS
         return when (mode) {

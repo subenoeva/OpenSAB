@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -340,6 +341,7 @@ private val RootMenuEntry.icon: ImageVector
         RootMenuEntry.MESSAGE -> Icons.AutoMirrored.Filled.Message
         RootMenuEntry.MUSIC -> Icons.Default.MusicNote
         RootMenuEntry.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
+        RootMenuEntry.RIDE -> Icons.Default.Route
         RootMenuEntry.GARAGE -> Icons.Default.Garage
     }
 
@@ -352,6 +354,7 @@ private val RootMenuEntry.labelRes: Int
         RootMenuEntry.MESSAGE -> R.string.cluster_header_messages
         RootMenuEntry.MUSIC -> R.string.cluster_header_music
         RootMenuEntry.VOLUME -> R.string.cluster_header_volume
+        RootMenuEntry.RIDE -> R.string.cluster_header_ride
         RootMenuEntry.GARAGE -> R.string.cluster_header_garage
     }
 

@@ -4,7 +4,7 @@ package com.opensab.domain.settings
  * The entries of the cluster's root carousel, by name only: the engine's `RootMenuItem` carries
  * the icon and colours, so the domain can order and hide entries without knowing how they paint.
  */
-enum class RootMenuEntry { WEATHER, NAVIGATION, CALL, MESSAGE, MUSIC, VOLUME, GARAGE }
+enum class RootMenuEntry { WEATHER, NAVIGATION, CALL, MESSAGE, MUSIC, VOLUME, RIDE, GARAGE }
 
 /**
  * What the carousel offers before the rider touches anything. [RootMenuEntry.GARAGE] is left out: it
@@ -36,14 +36,21 @@ fun resolveRootMenu(
 }
 
 /**
- * The carousel these settings describe. The garage entry is opt-in, so its visibility is its own
- * switch and not the absence of a hidden name, which would show it to everyone after an update.
+ * The carousel these settings describe: the ride only while rides are logged, the garage only while
+ * there are actions. The garage entry is opt-in, so its visibility is its own switch and not the
+ * absence of a hidden name, which would show it to everyone after an update.
  */
 fun AppSettings.rootMenuRows(): List<RootMenuRow> {
-    if (garage.actions.isEmpty()) return resolveRootMenu(rootMenuOrder, rootMenuHidden)
+    val available = RootMenuEntry.entries.filter { entry ->
+        when (entry) {
+            RootMenuEntry.RIDE -> rides.enabled
+            RootMenuEntry.GARAGE -> garage.actions.isNotEmpty()
+            else -> true
+        }
+    }
     val garageName = RootMenuEntry.GARAGE.name
     val hidden = if (garage.inRootMenu) rootMenuHidden - garageName else rootMenuHidden + garageName
-    return resolveRootMenu(rootMenuOrder, hidden, RootMenuEntry.entries)
+    return resolveRootMenu(rootMenuOrder, hidden, available)
 }
 
 fun List<RootMenuRow>.visibleEntries(): List<RootMenuEntry> = filter { it.visible }.map { it.entry }
@@ -63,10 +70,15 @@ fun List<RootMenuRow>.toggled(entry: RootMenuEntry): List<RootMenuRow> {
     return map { if (it.entry == entry) it.copy(visible = !it.visible) else it }
 }
 
-fun AppSettings.withRootMenu(rows: List<RootMenuRow>): AppSettings = copy(
-    rootMenuOrder = rows.map { it.entry.name },
-    rootMenuHidden = rows.filterNot { it.visible || it.entry == RootMenuEntry.GARAGE }.map { it.entry.name }.toSet(),
-    // No row means no actions right now, not a rider who switched the entry off.
-    garage = rows.firstOrNull { it.entry == RootMenuEntry.GARAGE }
-        ?.let { garage.copy(inRootMenu = it.visible) } ?: garage
-)
+fun AppSettings.withRootMenu(rows: List<RootMenuRow>): AppSettings {
+    // No row means the log is off right now: what the rider had chosen for the entry stays as it was.
+    val kept = if (rows.none { it.entry == RootMenuEntry.RIDE }) setOf(RootMenuEntry.RIDE.name) else emptySet()
+    return copy(
+        rootMenuOrder = rows.map { it.entry.name } + rootMenuOrder.filter { it in kept }.distinct(),
+        rootMenuHidden = rows.filterNot { it.visible || it.entry == RootMenuEntry.GARAGE }.map { it.entry.name }.toSet() +
+            rootMenuHidden.filter { it in kept },
+        // No row means no actions right now, not a rider who switched the entry off.
+        garage = rows.firstOrNull { it.entry == RootMenuEntry.GARAGE }
+            ?.let { garage.copy(inRootMenu = it.visible) } ?: garage
+    )
+}

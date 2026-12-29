@@ -214,6 +214,15 @@ class GuidedVoiceTest {
     }
 
     @Test
+    fun `the ride entry says its name`() = testScope.runTest {
+        val rig = rig(entries = MutableStateFlow(listOf(RootMenuEntry.RIDE)))
+
+        rig.input.enterMode(DashboardMode.SAB_MODE)
+
+        assertEquals(listOf("ROOT_RIDE", "?ROOT_RIDE"), rig.voice.takeSaid())
+    }
+
+    @Test
     fun `music says what its keys do, and follows the volume setting`() = testScope.runTest {
         val withVolume = rig().apply { openMusic() }
         val without = rig(volumeControl = false).apply { openMusic() }

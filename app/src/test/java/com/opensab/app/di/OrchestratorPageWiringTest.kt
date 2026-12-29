@@ -22,8 +22,11 @@ import com.opensab.cluster.music.musicAutoReturnOff
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.text.englishPresentation
+import com.opensab.cluster.text.englishRideFigures
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallNotificationBus
@@ -70,6 +73,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -140,6 +144,9 @@ class OrchestratorPageWiringTest {
             garageActions = kotlinx.coroutines.flow.MutableStateFlow(emptyList()),
             garageGate = com.opensab.cluster.garage.garageGate(),
             holdDownAction = kotlinx.coroutines.flow.MutableStateFlow(com.opensab.domain.settings.HoldDownAction.MUTE),
+            rideController = RecordingRideController(),
+            rideSettings = RideModule.provideRideLog(settings, scope),
+            rideFigures = englishRideFigures,
             inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
             inboundMessageMode = settings.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
             presentation = englishPresentation,
@@ -229,6 +236,24 @@ class OrchestratorPageWiringTest {
     fun selectOpensTheVolumePage() = testScope.runTest {
         val page = Harness(backgroundScope).open(RootMenuItem.VOLUME)
         assertTrue("expected a VolumePageProvider, got $page", page is VolumePageProvider)
+    }
+
+    @Test
+    fun selectOpensTheRidePage() = testScope.runTest {
+        val page = Harness(backgroundScope).open(RootMenuItem.RIDE)
+        assertTrue("expected a RidePageProvider, got $page", page is RidePageProvider)
+    }
+
+    /** The entry leaves the carousel, and the page does not stay behind with nothing to show. */
+    @Test
+    fun turningTheRideLogOffLeavesTheRidePage() = testScope.runTest {
+        val harness = Harness(backgroundScope)
+        assertTrue(harness.open(RootMenuItem.RIDE) is RidePageProvider)
+
+        harness.settings.updateSettings { it.copy(rides = it.rides.copy(enabled = false)) }
+        runCurrent()
+
+        assertEquals(listOf("RootMenu"), harness.manager.stack.snapshot().map { it.name })
     }
 
     @Test

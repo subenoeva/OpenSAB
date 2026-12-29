@@ -1,6 +1,7 @@
 package com.opensab.cluster.rootmenu
 
 import app.cash.turbine.test
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.CuingPage
 import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.PageProvider
@@ -93,7 +94,7 @@ class RootMenuPageProviderTest {
                 RootMenuItem.CALL -> callPage
                 RootMenuItem.WEATHER -> weatherPage
                 RootMenuItem.MESSAGE -> messagePage
-                RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> null
+                RootMenuItem.RIDE, RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> null
             }
             // Every entry opens something; a test only names the page whose identity it asserts.
             wired ?: StubPageProvider(item.title.name, ProjectionFrame.RequestSabMode(1))
@@ -266,10 +267,24 @@ class RootMenuPageProviderTest {
                 RootMenuItem.MESSAGE,
                 RootMenuItem.MUSIC,
                 RootMenuItem.VOLUME,
+                RootMenuItem.RIDE,
                 RootMenuItem.GARAGE
             ),
             carousel
         )
+    }
+
+    /** No distance: a figure here would redraw the carousel with every stretch of road. */
+    @Test
+    fun theRideShowsItsIconAndNothingThatMoves() {
+        val page = provider(items = listOf(RootMenuItem.RIDE))
+
+        val frame = page.render(1) as ProjectionFrame.MenuScreen
+
+        assertEquals("Ride", frame.headerText)
+        assertEquals(IconId.DA_TURN_MYLOCATION, frame.contentIconId)
+        assertEquals("", frame.contentTextLine1.orEmpty() + frame.contentTextLine2.orEmpty())
+        assertEquals(RootMenuItem.RIDE, (page.mirror().content as MirrorContent.Items).entries.single().subject)
     }
 
     @Test
@@ -697,6 +712,7 @@ class RootMenuPageProviderTest {
             RootMenuItem.MESSAGE to (ColorId.BLUE to ColorId.BLUE_LIGHT),
             RootMenuItem.MUSIC to (ColorId.ORANGE to ColorId.ORANGE_LIGHT),
             RootMenuItem.VOLUME to (ColorId.GREY to ColorId.GREY_LIGHT),
+            RootMenuItem.RIDE to (ColorId.GREEN to ColorId.GREEN_LIGHT),
             RootMenuItem.GARAGE to (ColorId.BLUE to ColorId.BLUE_LIGHT)
         )
         val page = provider()
@@ -966,7 +982,10 @@ class RootMenuPageProviderTest {
         val heard = cuesOf(page)
 
         page.onInput(FunctionId.PREVIOUS) // already at the top
-        repeat(carousel.lastIndex) { page.onInput(FunctionId.NEXT) } // walk to the bottom
+        repeat(carousel.lastIndex) { // walk to the bottom, each press heard before the next one
+            runCurrent()
+            page.onInput(FunctionId.NEXT)
+        }
         page.onInput(FunctionId.NEXT) // already at the bottom
 
         runCurrent()
@@ -1022,7 +1041,7 @@ class RootMenuPageProviderTest {
         assertEquals(
             listOf(
                 "[HEADER_WEATHER]", "[HEADER_NAVIGATION]", "[HEADER_PHONE]",
-                "[HEADER_MESSAGES]", "[HEADER_MUSIC]", "[HEADER_VOLUME]", "[HEADER_GARAGE]"
+                "[HEADER_MESSAGES]", "[HEADER_MUSIC]", "[HEADER_VOLUME]", "[HEADER_RIDE]", "[HEADER_GARAGE]"
             ),
             headers
         )

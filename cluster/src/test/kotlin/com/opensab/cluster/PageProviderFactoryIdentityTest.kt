@@ -8,8 +8,12 @@ import com.opensab.cluster.music.musicAutoReturnOff
 import com.opensab.cluster.music.volumeControlOn
 import com.opensab.cluster.nav.NavMenuPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
+import com.opensab.cluster.ride.RecordingRideController
+import com.opensab.cluster.ride.RideActionsPageProvider
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.text.englishPresentation
+import com.opensab.cluster.text.englishRideFigures
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallNotificationDriver
@@ -30,9 +34,13 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.ride.LiveRide
+import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
+import com.opensab.domain.settings.RideSettings
+import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -83,6 +91,8 @@ class PageProviderFactoryIdentityTest {
     private val garageGate = garageGate()
     private val holdDownAction = MutableStateFlow(HoldDownAction.MUTE)
 
+    private val rides = RecordingRideController()
+
     private var timesInFront = 0
 
     private fun createFactory(
@@ -113,6 +123,9 @@ class PageProviderFactoryIdentityTest {
         garageActions = garageActions,
         garageGate = garageGate,
         holdDownAction = holdDownAction,
+        rideController = rides,
+        rideSettings = MutableStateFlow(RideSettings()),
+        rideFigures = englishRideFigures,
         inboundCallMode = callMode,
         inboundMessageMode = messageMode,
         presentation = presentation,
@@ -202,6 +215,29 @@ class PageProviderFactoryIdentityTest {
         repeat(3) { root.onInput(FunctionId.NEXT) }
         fun enter() = (root.onInput(FunctionId.SELECT) as NavigationAction.Next).page
         assertNotSame(enter(), enter())
+    }
+
+    /** Each entrance says the summary of the ride, and an instance says it once. */
+    @Test
+    fun ridePageIsFreshOnEveryEntrance() {
+        val root = createFactory().createRootMenuPage()
+        repeat(RootMenuEntry.RIDE.ordinal) { root.onInput(FunctionId.NEXT) }
+        fun enter() = (root.onInput(FunctionId.SELECT) as NavigationAction.Next).page
+
+        val first = enter()
+        assertTrue("expected a RidePageProvider, got $first", first is RidePageProvider)
+        assertNotSame(first, enter())
+    }
+
+    @Test
+    fun theRidePageOpensTheActionsOfTheRideItShows() {
+        rides.live.value = LiveRide("seg", 0L, 0.0, LiveRideStatus.RECORDING)
+        val page = createFactory().createRidePage()
+        page.render(1)
+
+        val opened = (page.onInput(FunctionId.SELECT) as NavigationAction.Next).page
+
+        assertTrue("expected a RideActionsPageProvider, got $opened", opened is RideActionsPageProvider)
     }
 
     @Test

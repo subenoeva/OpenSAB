@@ -31,6 +31,7 @@ import com.opensab.app.ui.rides.map.AndroidStreetMapSupport
 import com.opensab.app.ui.rides.map.StreetMapSupport
 import com.opensab.app.ui.rides.map.StyleFileCache
 import com.opensab.app.ui.rides.map.maplibre.MapLibreRideMapEngine
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.weather.WeatherSource
 import dagger.Module
@@ -42,11 +43,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** The ride log's settings, as the cluster page reads them. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class RideLog
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -166,6 +177,17 @@ object RideModule {
     @Provides
     @Singleton
     fun provideRideController(recorder: RideRecorder): RideController = recorder
+
+    @Provides
+    @Singleton
+    @RideLog
+    fun provideRideLog(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<RideSettings> = settingsRepository.settingsFlow
+        .map { it.rides }
+        .distinctUntilChanged()
+        .stateIn(applicationScope, SharingStarted.Eagerly, RideSettings())
 
     /**
      * Retention runs as each session starts: a ride never expires while it is being recorded. It

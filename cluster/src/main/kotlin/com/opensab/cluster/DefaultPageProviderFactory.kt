@@ -28,9 +28,12 @@ import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.nav.NavigationStop
 import com.opensab.cluster.nav.navEntryPage
+import com.opensab.cluster.ride.RideActionsPageProvider
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.ClusterPresentation
+import com.opensab.cluster.text.RideFigures
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
@@ -47,9 +50,11 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.nav.DeviceUnlockSource
 import com.opensab.domain.nav.NavigationLauncher
 import com.opensab.domain.nav.NavigationManager
+import com.opensab.domain.ride.RideController
 import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechRecognizer
 import com.opensab.domain.weather.WeatherSource
@@ -64,7 +69,7 @@ import kotlin.time.Duration
  *   `RINGING -> ACTIVE` hangs on reference equality; the same for [MessagePageProvider];
  * - fresh call and message menus to reload permissions and favorites;
  * - [WeatherPageProvider] fresh on every entrance, so the opening script is offered again and the
- *   cache is re-read;
+ *   cache is re-read; the same for [RidePageProvider], which says its summary once per instance;
  * - the reply page fresh on every dictation, so it always starts listening.
  */
 class DefaultPageProviderFactory(
@@ -98,6 +103,10 @@ class DefaultPageProviderFactory(
     private val garageGate: GarageExecutionGate,
     /** What holding ▼ does; the graph owns it. */
     private val holdDownAction: StateFlow<HoldDownAction>,
+    private val rideController: RideController,
+    /** "Record rides" and the unit of its figures; the graph owns it. */
+    private val rideSettings: StateFlow<RideSettings>,
+    private val rideFigures: RideFigures,
     private val inboundCallMode: Flow<InboundCallMode>,
     private val inboundMessageMode: Flow<InboundMessageMode>,
     override val presentation: ClusterPresentation,
@@ -216,6 +225,7 @@ class DefaultPageProviderFactory(
                         readPage = { messagePage() },
                         menuPage = { createMessageMenuPage() }
                     )
+                    RootMenuItem.RIDE -> createRidePage()
                     RootMenuItem.GARAGE -> garagePageInstance
                     RootMenuItem.STOP_NAVIGATION -> error("It stops the guidance and opens no page")
                 }
@@ -375,6 +385,18 @@ class DefaultPageProviderFactory(
             volumeControl = handlebarVolumeControl,
             volumeSource = volumeSource,
             musicManager = musicManager
+        )
+
+    internal fun createRidePage(): RidePageProvider =
+        RidePageProvider(
+            controller = rideController,
+            settings = rideSettings,
+            copy = presentation.text,
+            figures = rideFigures,
+            volumeSource = volumeSource,
+            actionsPageFactory = { segmentId, onDone ->
+                RideActionsPageProvider(segmentId, rideController, presentation.text, onDone)
+            }
         )
 
     internal fun createVolumePage(): VolumePageProvider =

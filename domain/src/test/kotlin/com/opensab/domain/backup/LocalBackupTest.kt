@@ -30,6 +30,9 @@ import com.opensab.domain.ride.store.TrackCodec
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.rootMenuRows
+import com.opensab.domain.settings.RootMenuRow
+import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RidingProfile
@@ -1033,6 +1036,17 @@ class LocalBackupTest {
             assertEquals(20, segment.fixes.size)
             assertEquals(MarkerKind.CALL_INCOMING, (segment.events.single() as RideEvent.Marker).kind)
         }
+    }
+
+    /** The older version had no ride entry to hide, so the menu it brings back shows it like a new one. */
+    @Test
+    fun aVersionOneBackupBringsTheHiddenRideBack() = runTest {
+        versionOneBackup(file("v1.zip"))
+        val phone = Phone(this, "new", AppSettings(rootMenuOrder = listOf("RIDE", "MUSIC"), rootMenuHidden = setOf("RIDE")))
+
+        phone.backup.apply(phone.backup.read(file("v1.zip")))
+
+        assertEquals(RootMenuRow(RootMenuEntry.RIDE, visible = true), phone.settings.getSettings().rootMenuRows().last())
     }
 
     /** The content still parses: only the checksum tells that it is not what was written. */

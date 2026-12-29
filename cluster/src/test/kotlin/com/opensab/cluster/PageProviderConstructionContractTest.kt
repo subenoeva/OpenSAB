@@ -22,8 +22,10 @@ import com.opensab.cluster.nav.NavVoiceSearchPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.ride.RecordingRideController
 import com.opensab.cluster.ride.RideActionsPageProvider
+import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRideFigures
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -46,6 +48,7 @@ import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.weather.MockWeatherSource
@@ -143,6 +146,9 @@ class PageProviderConstructionContractTest {
         val dialVolume = RecordingVolumeSource()
 
         val ride = RecordingRideController()
+        val rideSettings = MutableStateFlow(RideSettings())
+        val rideVolume = RecordingVolumeSource()
+        var rideClockReads = 0
 
         val menuAccess = MockCallMenuAccess()
         val messageMenuAccess = MockMessageMenuAccess()
@@ -369,6 +375,25 @@ class PageProviderConstructionContractTest {
                     sentLinger = composeLinger,
                     copy = englishClusterText,
                     volumeSource = composeVolume
+                )
+            },
+
+            ConstructionScenario("RidePageProvider",
+                sources = listOf(ride.live, ride.halted, rideSettings),
+                doubles = RecordingDoubles(volume = rideVolume, ride = ride),
+                clockReads = { rideClockReads }
+            ) {
+                RidePageProvider(
+                    controller = ride,
+                    settings = rideSettings,
+                    copy = englishClusterText,
+                    figures = englishRideFigures,
+                    volumeSource = rideVolume,
+                    actionsPageFactory = { _, _ -> stubPage() },
+                    nowMillis = {
+                        rideClockReads++
+                        0L
+                    }
                 )
             },
 

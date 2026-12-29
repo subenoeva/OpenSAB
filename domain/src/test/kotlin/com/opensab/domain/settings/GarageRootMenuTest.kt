@@ -40,6 +40,15 @@ class GarageRootMenuTest {
     }
 
     @Test
+    fun `the ride goes right before it and leaves with the log`() {
+        val settings = settings(inRootMenu = true, door)
+
+        assertEquals(listOf(RootMenuEntry.RIDE, RootMenuEntry.GARAGE), settings.visible().takeLast(2))
+        val off = settings.copy(rides = settings.rides.copy(enabled = false))
+        assertEquals(listOf(RootMenuEntry.VOLUME, RootMenuEntry.GARAGE), off.visible().takeLast(2))
+    }
+
+    @Test
     fun `it does not depend on the proximity prompts being on`() {
         val settings = settings(inRootMenu = true, door)
 

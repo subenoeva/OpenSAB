@@ -6,6 +6,7 @@ import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.garage.GarageTriggerResult
 import com.opensab.domain.settings.HoldDownAction
+import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.sab.protocol.assignment.FunctionId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,7 +60,7 @@ class GarageOnDemandE2eTest {
         val answer = CompletableDeferred<GarageTriggerResult>()
         harness.garageAnswer = { answer.await() }
 
-        press(harness, *Array(6) { FunctionId.NEXT })
+        press(harness, *Array(RootMenuEntry.GARAGE.ordinal) { FunctionId.NEXT })
         assertTrue(harness.shows("Garage"))
         press(harness, FunctionId.SELECT, FunctionId.NEXT)
         assertTrue(harness.shows("Street gate"))

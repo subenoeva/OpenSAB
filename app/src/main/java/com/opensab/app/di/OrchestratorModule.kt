@@ -5,6 +5,7 @@ import com.opensab.app.BuildConfig
 import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.cluster.RideParticipant
 import com.opensab.domain.ride.RideCommandSink
+import com.opensab.domain.ride.RideController
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.app.source.music.AppOpenerSeam
 import com.opensab.app.source.music.FavoriteMediaRepository
@@ -28,6 +29,7 @@ import com.opensab.cluster.indicators.MusicIndicators
 import com.opensab.cluster.indicators.NavigationIndicator
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.ClusterPresentation
+import com.opensab.cluster.text.RideFigures
 import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.backup.LocalBackup
@@ -59,6 +61,7 @@ import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.HoldDownAction
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.Tunable
@@ -244,6 +247,9 @@ object OrchestratorModule {
         @GarageActions garageActions: StateFlow<@JvmSuppressWildcards List<GarageAction>>,
         garageGate: GarageExecutionGate,
         @HoldDown holdDownAction: StateFlow<@JvmSuppressWildcards HoldDownAction>,
+        rideController: RideController,
+        @RideLog rideSettings: StateFlow<@JvmSuppressWildcards RideSettings>,
+        rideFigures: RideFigures,
         settingsRepository: SettingsRepository,
         messageAiCoordinator: MessageAiCoordinator,
         presentation: ClusterPresentation,
@@ -273,6 +279,9 @@ object OrchestratorModule {
         garageActions = garageActions,
         garageGate = garageGate,
         holdDownAction = holdDownAction,
+        rideController = rideController,
+        rideSettings = rideSettings,
+        rideFigures = rideFigures,
         inboundCallMode = settingsRepository.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settingsRepository.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
         presentation = presentation,

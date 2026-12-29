@@ -71,6 +71,7 @@ enum class RootMenuItem(
     MESSAGE(ClusterToken.HEADER_MESSAGES, IconId.MESSAGE, ColorId.BLUE, ColorId.BLUE_LIGHT),
     MUSIC(ClusterToken.HEADER_MUSIC, IconId.MUSIC, ColorId.ORANGE, ColorId.ORANGE_LIGHT),
     VOLUME(ClusterToken.HEADER_VOLUME, IconId.VOLUME, ColorId.GREY, ColorId.GREY_LIGHT),
+    RIDE(ClusterToken.HEADER_RIDE, IconId.DA_TURN_MYLOCATION, ColorId.GREEN, ColorId.GREEN_LIGHT),
     GARAGE(ClusterToken.HEADER_GARAGE, IconId.PARKING, ColorId.BLUE, ColorId.BLUE_LIGHT),
 
     /** Not one of the rider's entries: it comes and goes with the guidance. It opens no page. */
@@ -88,6 +89,7 @@ internal fun rootMenuItemOf(entry: RootMenuEntry): RootMenuItem = when (entry) {
     RootMenuEntry.MESSAGE -> RootMenuItem.MESSAGE
     RootMenuEntry.MUSIC -> RootMenuItem.MUSIC
     RootMenuEntry.VOLUME -> RootMenuItem.VOLUME
+    RootMenuEntry.RIDE -> RootMenuItem.RIDE
     RootMenuEntry.GARAGE -> RootMenuItem.GARAGE
 }
 
@@ -280,7 +282,7 @@ class RootMenuPageProvider(
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.sender ?: ""
             RootMenuItem.STOP_NAVIGATION -> copy.resolve(ClusterToken.NAV_STOP)
-            RootMenuItem.VOLUME, RootMenuItem.GARAGE -> ""
+            RootMenuItem.VOLUME, RootMenuItem.RIDE, RootMenuItem.GARAGE -> ""
         }
 
         val line2 = when (item) {
@@ -303,7 +305,7 @@ class RootMenuPageProvider(
                 }
             }
             RootMenuItem.MESSAGE -> currentMessage?.value?.body ?: ""
-            RootMenuItem.VOLUME, RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> ""
+            RootMenuItem.VOLUME, RootMenuItem.RIDE, RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> ""
         }
 
         // The MENU body follows the same rule as the live one: an entry sends **either** a content
@@ -403,7 +405,7 @@ class RootMenuPageProvider(
         RootMenuItem.CALL -> item to activeCall?.value?.identity
         RootMenuItem.NAVIGATION -> item to (navInstruction?.value != null)
         RootMenuItem.STOP_NAVIGATION -> item to navInstruction?.value?.sourcePackage
-        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.GARAGE -> item
+        RootMenuItem.WEATHER, RootMenuItem.MUSIC, RootMenuItem.VOLUME, RootMenuItem.RIDE, RootMenuItem.GARAGE -> item
     }
 
     override val invalidations: Flow<Unit> = redrawOn(
@@ -534,6 +536,8 @@ class RootMenuPageProvider(
         }
 
         RootMenuItem.VOLUME -> SpeechRequest(SpeechToken.ROOT_VOLUME)
+
+        RootMenuItem.RIDE -> SpeechRequest(SpeechToken.ROOT_RIDE)
 
         RootMenuItem.GARAGE -> SpeechRequest(SpeechToken.ROOT_GARAGE)
     }

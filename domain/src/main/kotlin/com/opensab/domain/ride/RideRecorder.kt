@@ -52,15 +52,35 @@ class RideRecorder(
 
     private data class Motion(val state: MotionState, val longStop: Boolean)
 
+    /**
+     * Whether fixes are being taken, and since which turn. [epoch] grows on every pause and resume:
+     * with the flag alone, pausing and resuming at once would leave it as it was, and the old
+     * subscription alive.
+     */
+    private data class Gate(val epoch: Int, val paused: Boolean)
+
     private class Segment(val id: String, val startMillis: Long) {
         val fixes = mutableListOf<Fix>()
         val events = mutableListOf<RideEvent>()
         val filter = FixFilter()
-        val detector = MotionDetector()
+        var detector = MotionDetector()
         val motion = MutableStateFlow(Motion(MotionState.STOPPED, longStop = false))
         var lastFix: Fix? = null
         var distanceMeters = 0.0
         var pressureHpa: Double? = null
+        val gate = MutableStateFlow(Gate(epoch = 0, paused = false))
+        var acceptedFixes = 0
+
+        /** [distanceMeters] plus what was ridden while paused, measured from fix to fix. */
+        var odometerMeters = 0.0
+        var pausedMillis = 0L
+        var pausedSinceMillis: Long? = null
+
+        /** The next leg is the one across the pause: not recorded, so not in [distanceMeters]. */
+        var skipNextLeg = false
+
+        /** What was missing when it was last looked at, so each loss is marked once. */
+        var missing: MarkerKind? = null
     }
 
     /** The settings are watched for as long as the session lasts, with a ride or without one. */
@@ -91,12 +111,6 @@ class RideRecorder(
 
     override val halted: StateFlow<RideHalt?> = _halted.asStateFlow()
 
-    override fun pause(): Boolean = false
-
-    override fun resume(): Boolean = false
-
-    override fun markSpot(): Boolean = false
-
     private var session: Session? = null
     private var phase: Phase = Phase.NoSession
     private val segment: Segment? get() = (phase as? Phase.Active)?.segment
@@ -116,6 +130,48 @@ class RideRecorder(
         cancelStarting(Phase.NoSession)
         closeSegment(CloseKind.SESSION_CLOSED, reason, halt = null)
         enter(Phase.NoSession)
+    }
+
+    override fun pause(): Boolean {
+        val current = segment ?: return false
+        if (current.gate.value.paused) return false
+        current.gate.value = Gate(current.gate.value.epoch + 1, paused = true)
+        current.pausedSinceMillis = clock()
+        mark(current, MarkerKind.RIDER_PAUSED, fixIndex = current.acceptedFixes)
+        // At once, so the boundary is in the store's queue before any later fix.
+        flush(current)
+        // Neither an old pressure nor the slow sampling of a long stop outlives the pause. The filter
+        // and the last fix stay: the track's time cannot go back.
+        current.pressureHpa = null
+        current.detector = MotionDetector()
+        current.motion.value = Motion(MotionState.STOPPED, longStop = false)
+        publish(current, LiveRideStatus.PAUSED)
+        return true
+    }
+
+    override fun resume(): Boolean {
+        val current = segment ?: return false
+        val since = current.pausedSinceMillis ?: return false
+        // Before anything else that may be missing, or the ride would stay open only to close as soon
+        // as the signal came back.
+        if (batteryIsCritical()) {
+            closeLowBattery(current)
+            return false
+        }
+        current.gate.value = Gate(current.gate.value.epoch + 1, paused = false)
+        current.pausedMillis += (clock() - since).coerceAtLeast(0L)
+        current.pausedSinceMillis = null
+        current.skipNextLeg = current.lastFix != null
+        mark(current, MarkerKind.RIDER_RESUMED)
+        publish(current, statusOf(current, missing(conditions.locationGranted.value, conditions.gnssAvailable.value)))
+        return true
+    }
+
+    override fun markSpot(): Boolean {
+        val current = segment ?: return false
+        if (current.lastFix == null) return false
+        mark(current, MarkerKind.RIDER_BOOKMARK)
+        return true
     }
 
     override fun endAndSave(): Boolean {
@@ -215,23 +271,22 @@ class RideRecorder(
 
         // Re-evaluated whenever the permission, the provider or the service type changes, so turning
         // the GPS on or granting precise location mid-ride starts the fixes without anything else moving.
-        combine(conditions.locationGranted, conditions.gnssAvailable) { granted, gnss -> granted to gnss }
+        combine(conditions.locationGranted, conditions.gnssAvailable, current.gate) { granted, gnss, gate -> missing(granted, gnss) to gate }
             .distinctUntilChanged()
-            .collectLatest { (granted, gnss) ->
-            if (!granted) {
-                mark(current, MarkerKind.LOCATION_NEEDS_APP)
-                publish(current, LiveRideStatus.LOCATION_NEEDS_APP)
+            .collectLatest { (missing, gate) ->
+            // One from before a pause or a resume can still arrive; the one with the gate of now comes behind.
+            if (segment !== current || gate != current.gate.value) return@collectLatest
+            if (gate.paused) {
+                publish(current, LiveRideStatus.PAUSED)
                 return@collectLatest
             }
-            if (!gnss) {
-                mark(current, MarkerKind.GNSS_DISABLED)
-                publish(current, LiveRideStatus.GNSS_OFF)
-                return@collectLatest
-            }
-            publish(current, if (current.lastFix == null) LiveRideStatus.WAITING_FOR_FIX else LiveRideStatus.RECORDING)
+            if (missing != null && missing != current.missing) mark(current, missing)
+            current.missing = missing
+            publish(current, statusOf(current, missing))
+            if (missing != null) return@collectLatest
             coroutineScope {
             // The barometer only runs while fixes can be asked for: a session that cannot record pays nothing.
-            launch { pressure.readings().collect { if (segment === current) current.pressureHpa = it } }
+            launch { pressure.readings().collect { if (isTaking(current, gate)) current.pressureHpa = it } }
             combine(
                 settings.map { it.gnssMode }.distinctUntilChanged(),
                 conditions.battery,
@@ -249,13 +304,9 @@ class RideRecorder(
                     )
                 )
             }.distinctUntilChanged().collectLatest { decision ->
-                if (segment !== current) return@collectLatest
+                if (!isTaking(current, gate)) return@collectLatest
                 when (decision) {
-                    SamplingDecision.CloseLowBattery -> {
-                        mark(current, MarkerKind.LOW_BATTERY)
-                        Log.w("Battery critical, closing ride segment %s", current.id)
-                        closeSegment(CloseKind.LOW_BATTERY, reason = null, halt = RideHaltCause.LOW_BATTERY)
-                    }
+                    SamplingDecision.CloseLowBattery -> closeLowBattery(current)
                     is SamplingDecision.Request -> {
                         current.events += RideEvent.SamplingChanged(
                             clock(),
@@ -263,7 +314,7 @@ class RideRecorder(
                             current.lastFix?.longitude,
                             decision.request,
                         )
-                        positions.fixes(decision.request).collect { onFix(current, it) }
+                        positions.fixes(decision.request).collect { onFix(current, gate, it) }
                     }
                 }
             }
@@ -271,24 +322,48 @@ class RideRecorder(
         }
     }
 
-    private fun onFix(current: Segment, raw: Fix) {
-        if (segment !== current) return
+    /** False for whatever was asked for before the last pause or resume, and while paused. */
+    private fun isTaking(current: Segment, gate: Gate): Boolean =
+        segment === current && !gate.paused && gate == current.gate.value
+
+    /** What keeps the receiver from being asked, the permission first. */
+    private fun missing(granted: Boolean, gnss: Boolean): MarkerKind? = when {
+        !granted -> MarkerKind.LOCATION_NEEDS_APP
+        !gnss -> MarkerKind.GNSS_DISABLED
+        else -> null
+    }
+
+    private fun statusOf(current: Segment, missing: MarkerKind?): LiveRideStatus = when {
+        missing == MarkerKind.LOCATION_NEEDS_APP -> LiveRideStatus.LOCATION_NEEDS_APP
+        missing != null -> LiveRideStatus.GNSS_OFF
+        current.lastFix == null -> LiveRideStatus.WAITING_FOR_FIX
+        else -> LiveRideStatus.RECORDING
+    }
+
+    private fun onFix(current: Segment, gate: Gate, raw: Fix) {
+        if (!isTaking(current, gate)) return
         val fix = if (raw.pressureHpa == null && current.pressureHpa != null) raw.copy(pressureHpa = current.pressureHpa) else raw
         if (current.filter.accept(fix) != FixVerdict.ACCEPTED) return
         val state = current.detector.update(fix)
         val longStop = state == MotionState.STOPPED &&
             current.detector.stoppedForMillis(fix.timeMillis) >= SamplingPolicy.LONG_STOP_MILLIS
         current.motion.value = Motion(state, longStop)
-        current.lastFix?.let { current.distanceMeters += Distance.legMeters(it, fix) }
+        current.lastFix?.let {
+            val leg = Distance.legMeters(it, fix)
+            current.odometerMeters += leg
+            if (!current.skipNextLeg) current.distanceMeters += leg
+        }
+        current.skipNextLeg = false
+        current.acceptedFixes++
         current.lastFix = fix
         current.fixes += fix
         publish(current, LiveRideStatus.RECORDING)
         if (current.fixes.size >= BATCH_FIXES) flush(current)
     }
 
-    private fun mark(current: Segment, kind: MarkerKind) {
+    private fun mark(current: Segment, kind: MarkerKind, fixIndex: Int? = null) {
         if (segment !== current) return
-        current.events += RideEvent.Marker(clock(), current.lastFix?.latitude, current.lastFix?.longitude, kind)
+        current.events += RideEvent.Marker(clock(), current.lastFix?.latitude, current.lastFix?.longitude, kind, fixIndex)
     }
 
     private fun flush(current: Segment) {
@@ -297,6 +372,12 @@ class RideRecorder(
         sink.submit(RideCommand.Append(current.id, current.fixes.toList(), current.events.toList()))
         current.fixes.clear()
         current.events.clear()
+    }
+
+    private fun closeLowBattery(current: Segment) {
+        mark(current, MarkerKind.LOW_BATTERY)
+        Log.w("Battery critical, closing ride segment %s", current.id)
+        closeSegment(CloseKind.LOW_BATTERY, reason = null, halt = RideHaltCause.LOW_BATTERY)
     }
 
     /**
@@ -319,7 +400,15 @@ class RideRecorder(
 
     private fun publish(current: Segment, status: LiveRideStatus) {
         if (segment !== current) return
-        _live.value = LiveRide(current.id, current.startMillis, current.distanceMeters, status)
+        _live.value = LiveRide(
+            segmentId = current.id,
+            startMillis = current.startMillis,
+            distanceMeters = current.distanceMeters,
+            status = status,
+            pausedMillis = current.pausedMillis,
+            pausedSinceMillis = current.pausedSinceMillis,
+            odometerMeters = current.odometerMeters,
+        )
     }
 
     private data class Reading(

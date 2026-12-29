@@ -11,12 +11,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -52,6 +56,7 @@ class RideRecorderTest {
     private val granted = MutableStateFlow(true)
     private val gnssOn = MutableStateFlow(true)
     private var pressureCollectors = 0
+    private val pressures = MutableSharedFlow<Double>(extraBufferCapacity = 16)
     private val weather = MutableStateFlow<WeatherInfo?>(null)
     private val markers = MutableSharedFlow<MarkerKind>(extraBufferCapacity = 16)
     private val settings = MutableStateFlow(RideSettings())
@@ -61,10 +66,13 @@ class RideRecorderTest {
     private var ids = 0
     private fun nextId() = (if (ids == 0) "seg" else "seg$ids").also { ids++ }
 
-    private fun TestScope.recorder(rideSettings: Flow<RideSettings> = settings) = RideRecorder(
+    private fun TestScope.recorder(
+        rideSettings: Flow<RideSettings> = settings,
+        fixSource: RidePositionSource = positions,
+    ) = RideRecorder(
         sink = { commands += it },
-        positions = positions,
-        pressure = { flow { pressureCollectors++; try { awaitCancellation() } finally { pressureCollectors-- } } },
+        positions = fixSource,
+        pressure = { flow { pressureCollectors++; try { pressures.collect { emit(it) } } finally { pressureCollectors-- } } },
         conditions = DeviceConditions(battery, screenOn, granted, gnssOn),
         signals = RideSignals(weather, markers),
         settings = rideSettings,
@@ -577,5 +585,318 @@ class RideRecorderTest {
         is RideCommand.Append -> segmentId
         is RideCommand.Close -> segmentId
         else -> null
+    }
+
+    private suspend fun TestScope.ridingFor(count: Int, recorder: RideRecorder = recorder()): RideRecorder {
+        recorder.start(backgroundScope, session)
+        runCurrent()
+        riding(count).forEach { positions.emitted.emit(it) }
+        runCurrent()
+        return recorder
+    }
+
+    private val marks get() = events.filterIsInstance<RideEvent.Marker>()
+
+    @Test
+    fun pausingAndResumingAtOnceRenewsTheSubscription() = runTest {
+        val recorder = ridingFor(5)
+        val before = positions.requests.size
+
+        assertTrue(recorder.pause())
+        assertTrue(recorder.resume())
+        runCurrent()
+
+        assertEquals(before + 1, positions.requests.size)
+        assertEquals(1, positions.active)
+    }
+
+    @Test
+    fun aSpotAfterAPauseIsMarkedWhereTheRideGoesOn() = runTest {
+        val recorder = ridingFor(5) // up to second 4, 40 m
+        val before = recorder.live.value!!
+        recorder.pause()
+        runCurrent()
+        recorder.resume()
+        runCurrent()
+
+        val after = fixAt(124, east(origin, 5_040.0), speed = 10.0)
+        positions.emitted.emit(after)
+        runCurrent()
+
+        val live = recorder.live.value!!
+        assertEquals("the fix was accepted", LiveRideStatus.RECORDING, live.status)
+        assertEquals(before.distanceMeters, live.distanceMeters, 0.5)
+        assertEquals(before.odometerMeters + 5_000.0, live.odometerMeters, 5.0)
+        assertTrue(recorder.markSpot())
+
+        positions.emitted.emit(fixAt(125, east(origin, 5_050.0), speed = 10.0))
+        advanceTimeBy(10_001)
+        val spot = marks.single { it.kind == MarkerKind.RIDER_BOOKMARK }
+        assertEquals(after.latitude, spot.latitude!!, 1e-9)
+        assertEquals(after.longitude, spot.longitude!!, 1e-9)
+        assertTrue(appends.flatMap { it.fixes }.any { it.timeMillis == after.timeMillis })
+        assertEquals("only the first leg is left out", before.distanceMeters + 10.0, recorder.live.value!!.distanceMeters, 0.5)
+    }
+
+    @Test
+    fun aPausedRideStaysOpenAndAsksForNothing() = runTest {
+        val recorder = ridingFor(5)
+        advanceTimeBy(60_000)
+
+        assertTrue(recorder.pause())
+        assertEquals(LiveRideStatus.PAUSED, recorder.live.value!!.status)
+        assertEquals(T0 + 60_000, recorder.live.value!!.pausedSinceMillis)
+        assertFalse("it is paused already", recorder.pause())
+        runCurrent()
+        assertEquals(0, positions.active)
+        assertEquals(0, pressureCollectors)
+
+        advanceTimeBy(90_000)
+        assertEquals(60_000L, recorder.live.value!!.elapsedActiveMillis(T0 + testScheduler.currentTime))
+        assertTrue(recorder.resume())
+        assertEquals(LiveRideStatus.RECORDING, recorder.live.value!!.status)
+        assertEquals(90_000L, recorder.live.value!!.pausedMillis)
+        assertNull(recorder.live.value!!.pausedSinceMillis)
+        assertFalse("it goes on already", recorder.resume())
+        assertTrue(commands.none { it is RideCommand.Close })
+
+        advanceTimeBy(10_001)
+        assertEquals(listOf(MarkerKind.RIDER_PAUSED, MarkerKind.RIDER_RESUMED), marks.map { it.kind })
+    }
+
+    @Test
+    fun thereIsNothingToPauseWithoutARide() = runTest {
+        val recorder = recorder()
+        assertFalse(recorder.pause())
+        recorder.start(backgroundScope, session)
+        assertFalse("it has not opened yet", recorder.pause())
+        assertFalse(recorder.resume())
+        runCurrent()
+        recorder.endAndSave()
+        assertFalse(recorder.pause())
+        assertFalse(recorder.resume())
+        assertFalse(recorder.markSpot())
+        assertEquals(1, opens.size)
+    }
+
+    @Test
+    fun thePauseIsHandedOverAtOnceWithEveryFixBeforeIt() = runTest {
+        val recorder = ridingFor(25)
+        assertEquals("a batch has left already", listOf(20), appends.map { it.fixes.size })
+
+        recorder.pause()
+        val pause = appends.last().events.filterIsInstance<RideEvent.Marker>().single()
+        assertEquals(MarkerKind.RIDER_PAUSED, pause.kind)
+        assertEquals(25, pause.fixIndex)
+        assertEquals(25, appends.sumOf { it.fixes.size })
+
+        runCurrent()
+        recorder.resume()
+        runCurrent()
+        riding(3, fromSecond = 30).forEach { positions.emitted.emit(it) }
+        advanceTimeBy(10_001)
+        recorder.pause()
+        assertEquals(listOf(25, 28), marks.filter { it.kind == MarkerKind.RIDER_PAUSED }.map { it.fixIndex })
+    }
+
+    @Test
+    fun aFixFromBeforeThePauseIsDropped() = runTest {
+        // A receiver that still delivers after being told to stop.
+        val receivers = mutableListOf<FlowCollector<Fix>>()
+        val late = RidePositionSource {
+            object : Flow<Fix> {
+                override suspend fun collect(collector: FlowCollector<Fix>) {
+                    receivers += collector
+                    awaitCancellation()
+                }
+            }
+        }
+        val recorder = recorder(fixSource = late)
+        recorder.start(backgroundScope, session)
+        runCurrent()
+        receivers.single().emit(fixAt(0, origin, speed = 10.0))
+
+        recorder.pause()
+        receivers.single().emit(fixAt(1, east(origin, 10.0), speed = 10.0))
+        assertEquals(LiveRideStatus.PAUSED, recorder.live.value!!.status)
+        recorder.resume()
+        receivers.single().emit(fixAt(2, east(origin, 20.0), speed = 10.0))
+        runCurrent()
+        receivers.last().emit(fixAt(3, east(origin, 30.0), speed = 10.0))
+        advanceTimeBy(10_001)
+
+        assertEquals(2, receivers.size)
+        assertEquals(listOf(0L, 3L), appends.flatMap { it.fixes }.map { (it.timeMillis - fixAt(0, origin).timeMillis) / 1_000 })
+    }
+
+    @Test
+    fun aChangeOnItsWayWhenPausingLeavesNoTrace() {
+        // The pause lands at every point of the way from the change to the ride.
+        for (lost in listOf(granted, gnssOn)) for (hops in 0..6) runTest {
+            commands.clear()
+            lost.value = true
+            val recorder = ridingFor(3)
+            val statuses = mutableListOf<LiveRideStatus?>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { recorder.live.collect { statuses += it?.status } }
+            val asked = positions.requests.size
+
+            lost.value = false
+            backgroundScope.launch {
+                repeat(hops) { yield() }
+                recorder.pause()
+            }
+            runCurrent()
+            advanceTimeBy(10_001)
+
+            assertEquals("after $hops", LiveRideStatus.PAUSED, statuses.last())
+            assertEquals("after $hops", 1, statuses.dropWhile { it != LiveRideStatus.PAUSED }.size)
+            assertEquals("after $hops", MarkerKind.RIDER_PAUSED, marks.last().kind)
+            assertEquals("after $hops", asked, positions.requests.size)
+            recorder.stop(null)
+            lost.value = true
+        }
+    }
+
+    @Test
+    fun aLowBatteryOnItsWayWhenPausingDoesNotCloseThePausedRide() {
+        var paused = 0
+        for (hops in 0..6) runTest {
+            commands.clear()
+            battery.value = BatteryState(percent = 40, charging = false)
+            val recorder = ridingFor(3)
+
+            battery.value = BatteryState(percent = 5, charging = false)
+            backgroundScope.launch {
+                repeat(hops) { yield() }
+                if (recorder.pause()) paused++ else assertEquals(RideHaltCause.LOW_BATTERY, recorder.halted.value?.cause)
+            }
+            runCurrent()
+            advanceTimeBy(10_001)
+
+            if (MarkerKind.RIDER_PAUSED in marks.map { it.kind }) {
+                assertEquals("after $hops", LiveRideStatus.PAUSED, recorder.live.value?.status)
+                assertTrue("after $hops", commands.none { it is RideCommand.Close })
+            }
+            recorder.stop(null)
+        }
+        assertTrue(paused > 0)
+    }
+
+    @Test
+    fun aPausedRideOutlastsTheBattery() = runTest {
+        val recorder = ridingFor(3)
+        recorder.pause()
+        runCurrent()
+
+        battery.value = BatteryState(percent = 5, charging = false)
+        runCurrent()
+        assertEquals(LiveRideStatus.PAUSED, recorder.live.value?.status)
+        assertTrue(commands.none { it is RideCommand.Close })
+    }
+
+    @Test
+    fun resumingWithoutBatteryClosesTheRideWhateverElseIsMissing() {
+        for ((location, gnss) in listOf(true to true, false to true, true to false)) runTest {
+            commands.clear()
+            granted.value = true
+            gnssOn.value = true
+            battery.value = BatteryState(percent = 40, charging = false)
+            val recorder = ridingFor(3)
+            recorder.pause()
+            granted.value = location
+            gnssOn.value = gnss
+            battery.value = BatteryState(percent = 5, charging = false)
+            runCurrent()
+
+            assertFalse(recorder.resume())
+            assertEquals(CloseKind.LOW_BATTERY, (commands.last() as RideCommand.Close).kind)
+            assertEquals(listOf(MarkerKind.RIDER_PAUSED, MarkerKind.LOW_BATTERY), marks.map { it.kind })
+            assertEquals(RideHaltCause.LOW_BATTERY, recorder.halted.value?.cause)
+            assertNull(recorder.live.value)
+            recorder.stop(null)
+        }
+    }
+
+    @Test
+    fun resumingSaysWhatIsMissing() = runTest {
+        val recorder = recorder()
+        recorder.start(backgroundScope, session)
+        runCurrent()
+        recorder.pause()
+        assertTrue(recorder.resume())
+        assertEquals(LiveRideStatus.WAITING_FOR_FIX, recorder.live.value!!.status)
+
+        recorder.pause()
+        gnssOn.value = false
+        assertTrue(recorder.resume())
+        assertEquals(LiveRideStatus.GNSS_OFF, recorder.live.value!!.status)
+
+        recorder.pause()
+        granted.value = false
+        assertTrue(recorder.resume())
+        assertEquals("the permission comes first", LiveRideStatus.LOCATION_NEEDS_APP, recorder.live.value!!.status)
+    }
+
+    @Test
+    fun resumingWithoutTheGrantDoesNotMarkItTwice() = runTest {
+        granted.value = false
+        val recorder = recorder()
+        recorder.start(backgroundScope, session)
+        runCurrent()
+        recorder.pause()
+        runCurrent()
+        recorder.resume()
+        runCurrent()
+        assertEquals(LiveRideStatus.LOCATION_NEEDS_APP, recorder.live.value!!.status)
+        advanceTimeBy(10_001)
+        assertEquals(1, marks.count { it.kind == MarkerKind.LOCATION_NEEDS_APP })
+
+        granted.value = true
+        runCurrent()
+        granted.value = false
+        runCurrent()
+        advanceTimeBy(10_001)
+        assertEquals("it was lost again", 2, marks.count { it.kind == MarkerKind.LOCATION_NEEDS_APP })
+    }
+
+    @Test
+    fun resumingStartsAfreshAfterALongStop() = runTest {
+        val recorder = recorder()
+        recorder.start(backgroundScope, session)
+        runCurrent()
+        pressures.emit(1_013.0)
+        runCurrent()
+        (0L..200L step 5).forEach { positions.emitted.emit(fixAt(it, origin, speed = 0.0)); runCurrent() }
+        assertEquals("a long stop", 10_000L, positions.requests.last().intervalMillis)
+
+        recorder.pause()
+        recorder.resume()
+        runCurrent()
+        assertEquals(1_000L, positions.requests.last().intervalMillis)
+        positions.emitted.emit(fixAt(210, origin, speed = 0.0))
+        advanceTimeBy(10_001)
+
+        val fixes = appends.flatMap { it.fixes }
+        assertEquals(1_013.0, fixes.first().pressureHpa!!, 0.0)
+        assertNull("the barometer was off meanwhile", fixes.last().pressureHpa)
+    }
+
+    @Test
+    fun aSpotIsMarkedAtTheLastFixAlsoWhilePaused() = runTest {
+        val recorder = recorder()
+        recorder.start(backgroundScope, session)
+        runCurrent()
+        assertFalse(recorder.markSpot())
+
+        positions.emitted.emit(fixAt(0, origin, speed = 10.0))
+        runCurrent()
+        assertTrue(recorder.markSpot())
+        recorder.pause()
+        assertTrue(recorder.markSpot())
+        advanceTimeBy(10_001)
+
+        val spots = marks.filter { it.kind == MarkerKind.RIDER_BOOKMARK }
+        assertEquals(listOf(42.5, 42.5), spots.map { it.latitude })
+        assertTrue(spots.all { it.fixIndex == null })
     }
 }

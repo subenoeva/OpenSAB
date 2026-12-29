@@ -1,11 +1,19 @@
 package com.opensab.app.e2e
 
 import com.opensab.app.ui.MainDispatcherRule
+import com.opensab.domain.garage.GarageAction
+import com.opensab.domain.garage.GarageSettings
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.LiveRideStatus
+import com.opensab.domain.ride.MarkerKind
+import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.RideDocument
+import com.opensab.domain.settings.HoldDownAction
 import com.opensab.domain.settings.RideSettings
+import com.opensab.domain.settings.RootMenuEntry
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -13,6 +21,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -110,5 +119,97 @@ class RideSessionE2eTest {
 
         assertEquals(1, harness.ridePositions.requests.size)
         assertTrue(harness.sessions.state.value is SabSessionState.Connected)
+    }
+
+    private suspend fun TestScope.press(harness: SessionHarness, vararg keys: FunctionId) = keys.forEach {
+        harness.btu.press(it)
+        runCurrent()
+    }
+
+    private fun SessionHarness.trail() = engine.stack.snapshot().map { it.name }
+
+    /** Connected and on the ride page, opened from the carousel. */
+    private suspend fun TestScope.onTheRidePage(harness: SessionHarness = SessionHarness(backgroundScope)): SessionHarness {
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        runCurrent()
+        press(harness, *Array(RootMenuEntry.RIDE.ordinal) { FunctionId.NEXT }, FunctionId.SELECT)
+        assertEquals(listOf("RootMenu", "RidePage"), harness.trail())
+        return harness
+    }
+
+    @Test
+    fun aRidePausedMarkedAndEndedFromTheHandlebarIsTwoRidesOnDisk() = runTest {
+        val harness = onTheRidePage()
+        ride(harness, fixes(0, 10))
+
+        press(harness, FunctionId.BACK)
+        assertEquals(LiveRideStatus.PAUSED, harness.rideRecorder.live.value?.status)
+        // Five kilometres on a trailer, in two minutes.
+        ride(harness, fixes(60, 5, fromMeters = 2_500.0))
+        press(harness, FunctionId.BACK)
+        ride(harness, fixes(129, 10, fromMeters = 5_090.0))
+
+        press(harness, FunctionId.SELECT, FunctionId.SELECT)
+        assertEquals("marking comes back to the ride", listOf("RootMenu", "RidePage"), harness.trail())
+        press(harness, FunctionId.SELECT, FunctionId.NEXT, FunctionId.SELECT)
+        assertNotNull("ended, with the session still open", harness.rideRecorder.halted.value)
+
+        press(harness, FunctionId.BACK)
+        ride(harness, fixes(200, 10, fromMeters = 5_300.0))
+        harness.disconnect()
+        runCurrent()
+
+        val loaded = harness.rideStore.settled().map { harness.rideStore.load(it.id)!! }
+            .sortedBy { it.segments.first().fixes.first().timeMillis }
+        assertEquals(2, loaded.size)
+        val (first, second) = loaded
+        assertEquals(CloseKind.RIDER_ENDED, first.segments.single().document!!.closeKind)
+        assertEquals("nothing of the trailer", listOf(10, 10), first.pieces.map { it.fixes.size })
+        assertEquals("nor its distance", 180.0, first.document.summary!!.distanceMeters, 5.0)
+        assertEquals(1, first.segments.single().events.count { it is RideEvent.Marker && it.kind == MarkerKind.RIDER_BOOKMARK })
+        assertEquals(CloseKind.SESSION_CLOSED, second.segments.single().document!!.closeKind)
+        assertEquals(10, second.segments.single().fixes.size)
+    }
+
+    /** Nothing but the end of the first ride says so: no other ride was opened before the link was lost. */
+    @Test
+    fun aReconnectionAfterEndingIsANewRide() = runTest {
+        val harness = onTheRidePage()
+        ride(harness, fixes(0, 10))
+        press(harness, FunctionId.SELECT, FunctionId.NEXT, FunctionId.SELECT)
+        assertNotNull(harness.rideRecorder.halted.value)
+        harness.disconnect()
+        runCurrent()
+        val ended = harness.rideStore.settled().single()
+
+        harness.connect()
+        runCurrent()
+        ride(harness, fixes(20, 10, fromMeters = 100.0))
+        harness.disconnect()
+        runCurrent()
+
+        val rides = harness.rideStore.settled()
+        assertEquals(2, rides.size)
+        assertEquals(ended, rides.single { it.id == ended.id })
+    }
+
+    /** The page keeps mute on the key for a touch of it; holding it is the rider's shortcut everywhere. */
+    @Test
+    fun holdingDownStillOpensTheGarage() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        val door = GarageAction(id = "door", name = "Front door", url = "https://ha.local/door")
+        harness.settings.updateSettings {
+            it.copy(garage = GarageSettings(actions = listOf(door)), holdDownAction = HoldDownAction.GARAGE)
+        }
+        onTheRidePage(harness)
+
+        press(harness, FunctionId.VOLUME_MUTE)
+        assertEquals(listOf("RootMenu", "GarageMenu"), harness.trail())
+
+        press(harness, FunctionId.BACK, FunctionId.SELECT)
+        assertEquals(listOf("RootMenu", "RidePage"), harness.trail())
+        press(harness, FunctionId.MENU)
+        assertEquals(listOf("RootMenu"), harness.trail())
     }
 }

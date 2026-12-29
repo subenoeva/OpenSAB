@@ -12,7 +12,7 @@ class RideHighlightsTest {
     @Test
     fun emptyRideHasNoHighlights() {
         assertEquals(emptyList<RideHighlight>(), RideHighlights.of(emptyList()))
-        assertEquals(emptyList<RideHighlight>(), RideHighlights.of(listOf(emptyList())))
+        assertEquals(emptyList<RideHighlight>(), RideHighlights.of(pieces(listOf(emptyList()))))
     }
 
     @Test
@@ -34,7 +34,7 @@ class RideHighlightsTest {
             )
         }
 
-        val highlights = RideHighlights.of(listOf(fixes))
+        val highlights = RideHighlights.of(pieces(listOf(fixes)))
         val speed = highlights.first { it.kind == HighlightKind.MAX_SPEED }
         val alt = highlights.first { it.kind == HighlightKind.MAX_ALTITUDE }
 
@@ -43,6 +43,19 @@ class RideHighlightsTest {
         assertEquals(200.0, speed.distanceMeters, 1.0)
         assertEquals(fixes[3].position, alt.position)
         assertEquals(150.0, alt.distanceMeters, 1.0)
+    }
+
+    /** Without Doppler the speed is the one between two fixes, and across the pause it would be over 100 m/s. */
+    @Test
+    fun noLeanAndNoTopSpeedComeFromAPause() {
+        val fixes = PausedRide.fixes.mapIndexed { i, fix ->
+            fix.copy(timeMillis = fix.timeMillis - if (i > 100) 560_000 else 0, speedMps = null, bearingDegrees = if (i <= 100) 0.0 else 60.0)
+        }
+
+        val highlights = RideHighlights.of(PausedRide.ride(fixes = fixes).pieces)
+
+        assertEquals(listOf(HighlightKind.MAX_SPEED), highlights.map { it.kind })
+        assertEquals(10.0, highlights.single().value, 0.1)
     }
 
     @Test
@@ -65,7 +78,7 @@ class RideHighlightsTest {
             )
         }
 
-        val highlights = RideHighlights.of(listOf(fixes))
+        val highlights = RideHighlights.of(pieces(listOf(fixes)))
         val right = highlights.firstOrNull { it.kind == HighlightKind.MAX_LEAN_RIGHT }
         val left = highlights.firstOrNull { it.kind == HighlightKind.MAX_LEAN_LEFT }
 

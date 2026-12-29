@@ -39,7 +39,7 @@ internal object RideDetailPreviewData {
             document = ride.document,
             zone = ZoneOffset.UTC,
             scene = RideMapScenes.detail(ride, RideColoring.SPEED, cursor = 250, stops = emptyList()),
-            charts = RideCharts.of(listOf(fixes)),
+            charts = RideCharts.of(ride.pieces),
             cursor = 250,
             reading = CursorReading(fixes[250].timeMillis, 4_200.0, 19.0, 61.0),
         )

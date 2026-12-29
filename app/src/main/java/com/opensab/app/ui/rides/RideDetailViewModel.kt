@@ -9,6 +9,7 @@ import com.opensab.app.ui.rides.map.RideMapScenes
 import com.opensab.domain.ride.export.RideExportFormat
 import com.opensab.domain.ride.export.RideExporter
 import com.opensab.domain.ride.metrics.Distance
+import com.opensab.domain.ride.metrics.TrackPieces
 import com.opensab.domain.ride.RideEvent
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.store.LoadedRide
@@ -89,8 +90,9 @@ class RideDetailViewModel @AssistedInject constructor(
 
     private fun trackOf(ride: LoadedRide): Pair<List<Fix>, List<Double>> {
         track?.takeIf { it.first === ride }?.let { return it.second }
-        val flat = ride.segments.filter { it.readable }.flatMap { it.fixes }
-        return (flat to RideMapScenes.values(flat, RideColoring.SPEED)).also { track = ride to it }
+        val flat = ride.pieces.flatMap { it.fixes }
+        // By piece: the first fix after a pause has no speed of its own to take from the jump.
+        return (flat to ride.pieces.flatMap { RideMapScenes.values(it.fixes, RideColoring.SPEED) }).also { track = ride to it }
     }
 
     init {
@@ -176,20 +178,21 @@ class RideDetailViewModel @AssistedInject constructor(
             return
         }
         val readable = ride.segments.filter { it.readable && it.fixes.isNotEmpty() }
-        val fixes = readable.map { it.fixes }
-        val charts = RideCharts.of(fixes)
-        val highlights = RideHighlights.of(fixes, maxSpeedMps = ride.document.summary?.maxSpeedMps)
+        val charts = RideCharts.of(ride.pieces)
+        val highlights = RideHighlights.of(ride.pieces, maxSpeedMps = ride.document.summary?.maxSpeedMps)
         // A segment that goes nowhere (a session that ended where it began) is no row of its own,
         // and a gap under a minute is not worth a line.
         var previousEnd: Long? = null
-        val rows = readable.filter { Distance.meters(it.fixes) >= MIN_SEGMENT_METERS }.map { segment ->
+        val rows = readable.mapNotNull { segment ->
+            val meters = Distance.rideMeters(TrackPieces.of(listOf(segment.track)).map { it.fixes })
+            if (meters < MIN_SEGMENT_METERS) return@mapNotNull null
             val start = segment.fixes.first().timeMillis
             val end = segment.fixes.last().timeMillis
             SegmentRow(
                 id = segment.document?.id.orEmpty(),
                 startMillis = start,
                 endMillis = end,
-                distanceMeters = Distance.meters(segment.fixes),
+                distanceMeters = meters,
                 gapBeforeMillis = previousEnd?.let { start - it }?.takeIf { it >= MIN_GAP_MILLIS },
             ).also { previousEnd = end }
         }

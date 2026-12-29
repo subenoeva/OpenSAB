@@ -7,6 +7,7 @@ import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.ride.metrics.Elevation
 import com.opensab.domain.ride.metrics.Lean
+import com.opensab.domain.ride.metrics.TrackPiece
 import kotlin.math.abs
 
 enum class HighlightKind {
@@ -32,8 +33,8 @@ object RideHighlights {
 
     private const val MIN_LEAN_DEGREES = 5.0
 
-    fun of(segments: List<List<Fix>>, maxSpeedMps: Double? = null): List<RideHighlight> {
-        val nonEmpty = segments.filter { it.isNotEmpty() }
+    fun of(pieces: List<TrackPiece>, maxSpeedMps: Double? = null): List<RideHighlight> {
+        val nonEmpty = pieces.filter { it.fixes.isNotEmpty() }
         if (nonEmpty.isEmpty()) return emptyList()
 
         val fixes = ArrayList<Fix>()
@@ -43,7 +44,7 @@ object RideHighlights {
         var total = 0.0
         val indexByTime = HashMap<Long, Int>()
 
-        for (segment in nonEmpty) {
+        for ((segment, _) in nonEmpty) {
             val segSpeeds = RideMapScenes.values(segment, RideColoring.SPEED)
             val segLeans = Lean.aligned(segment)
             segment.forEachIndexed { i, fix ->
@@ -74,7 +75,7 @@ object RideHighlights {
         }
 
         // 2. Highest altitude (from the same smoothed series the altitude chart draws)
-        val elevation = Elevation.series(fixes).second
+        val elevation = Elevation.series(nonEmpty).second
         if (elevation.size >= 2) {
             val peak = elevation.maxBy { it.second }
             val idx = indexByTime[peak.first]

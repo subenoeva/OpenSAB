@@ -36,7 +36,7 @@ object RidePostcardBuilder {
                 maxLongitude = allPoints.maxOf { it.longitude },
             )
         }
-        val rawElevation = Elevation.series(trimmed.fixes).second.map { it.second }
+        val rawElevation = Elevation.series(trimmed.pieces).second.map { it.second }
         val silhouette = normalizeSilhouette(rawElevation)
         return RidePostcardData(lines, bounds, silhouette)
     }

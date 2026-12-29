@@ -166,6 +166,44 @@ class RideDetailViewModelTest {
         assertTrue(viewModel.uiState.value.scene.markers.any { it.kind == com.opensab.app.ui.rides.map.SceneMarkerKind.CURSOR })
     }
 
+    private fun TestScope.detailOf(ride: com.opensab.domain.ride.store.LoadedRide): RideDetailViewModel {
+        val library = FakeRideLibrary(listOf(ride))
+        val viewModel = RideDetailViewModel("a", library, settings, exportFiles, clock, aiEngine, autoCoordinator(library))
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        return viewModel
+    }
+
+    @Test
+    fun theCursorStillPointsAtTheSameFix() = runTest {
+        // The first fix after the pause says no speed, and does not take the one of the jump.
+        val fixes = PausedRide.fixes.mapIndexed { i, fix -> if (i == 101) fix.copy(speedMps = null) else fix }
+        val viewModel = detailOf(PausedRide.ride(fixes = fixes))
+
+        viewModel.sendIntent(RideDetailUiIntent.TapMap(fixes[101].position))
+        runCurrent()
+
+        with(viewModel.uiState.value) {
+            assertEquals(101, cursor)
+            assertEquals(fixes[101].timeMillis, reading!!.timeMillis)
+            assertEquals(1_000.0, reading!!.distanceMeters, 5.0)
+            assertEquals(0.0, reading!!.speedMps!!, 0.0)
+        }
+    }
+
+    @Test
+    fun theRowOfASegmentLeavesItsPauseOut() = runTest {
+        assertEquals(2_000.0, detailOf(PausedRide.ride()).uiState.value.segments.single().distanceMeters, 5.0)
+    }
+
+    @Test
+    fun aSegmentThatOnlyMovedWhilePausedHasNoRow() = runTest {
+        val still = PausedRide.fixes.filterIndexed { i, _ -> i in 99..102 }
+        val pause = PausedRide.pause.copy(fixIndex = 2)
+
+        assertEquals(emptyList<SegmentRow>(), detailOf(PausedRide.ride(fixes = still, events = listOf(pause))).uiState.value.segments)
+    }
+
     /** Moving the finger only moves the cursor: the route is not rebuilt, so the map is not restyled. */
     @Test
     fun movingTheCursorKeepsTheSameRoute() = runTest {

@@ -1376,6 +1376,7 @@
     <string name="speech_garage_action_help">Drück %1$s zum Auslösen.</string>
     <string name="mirror_action_open_garage">Garage</string>
     <string name="mirror_action_switch_music_navigation">Musik / Navi</string>
+    <string name="mirror_action_ride_summary">Übersicht</string>
 
     <!-- Self-updater -->
     <string name="settings_hub_updates_title">App-Updates</string>

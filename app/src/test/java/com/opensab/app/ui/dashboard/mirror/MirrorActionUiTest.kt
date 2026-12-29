@@ -2,6 +2,7 @@ package com.opensab.app.ui.dashboard.mirror
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import com.opensab.app.R
@@ -39,5 +40,12 @@ class MirrorActionUiTest {
         val ui = MirrorActionToken.REFRESH_WEATHER.ui()
         assertEquals(R.string.mirror_action_refresh_weather, ui.labelRes)
         assertEquals(Icons.Filled.Refresh, ui.icon)
+    }
+
+    @Test
+    fun shouldMapRideSummaryToSummaryLabelAndIcon() {
+        val ui = MirrorActionToken.RIDE_SUMMARY.ui()
+        assertEquals(R.string.mirror_action_ride_summary, ui.labelRes)
+        assertEquals(Icons.Filled.RecordVoiceOver, ui.icon)
     }
 }

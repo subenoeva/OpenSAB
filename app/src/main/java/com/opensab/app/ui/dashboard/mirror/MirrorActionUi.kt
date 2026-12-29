@@ -129,6 +129,9 @@ fun MirrorActionToken.ui(): MirrorActionUi = when (this) {
     MirrorActionToken.SWITCH_MUSIC_NAVIGATION ->
         MirrorActionUi(R.string.mirror_action_switch_music_navigation, Icons.Filled.SwapHoriz)
 
+    MirrorActionToken.RIDE_SUMMARY ->
+        MirrorActionUi(R.string.mirror_action_ride_summary, Icons.Filled.RecordVoiceOver)
+
     MirrorActionToken.DISMISS ->
         MirrorActionUi(R.string.mirror_action_dismiss, Icons.Filled.Close)
 }

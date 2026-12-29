@@ -1355,6 +1355,7 @@
     <string name="speech_garage_action_help">Press %1$s to trigger it.</string>
     <string name="mirror_action_open_garage">Garage</string>
     <string name="mirror_action_switch_music_navigation">Music / Nav</string>
+    <string name="mirror_action_ride_summary">Summary</string>
 
     <!-- Maintenance reminders -->
     <string name="maintenance_title">Maintenance</string>

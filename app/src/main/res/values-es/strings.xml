@@ -1364,6 +1364,7 @@
     <string name="speech_garage_action_help">Pulsa %1$s para lanzarla.</string>
     <string name="mirror_action_open_garage">Garaje</string>
     <string name="mirror_action_switch_music_navigation">Música / Nav</string>
+    <string name="mirror_action_ride_summary">Resumen</string>
 
     <!-- Avisos de mantenimiento -->
     <string name="maintenance_title">Mantenimiento</string>

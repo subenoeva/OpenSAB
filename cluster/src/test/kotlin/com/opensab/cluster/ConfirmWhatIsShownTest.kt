@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.AnsweringCluster.Answer
 import com.opensab.cluster.call.CallDialPageProvider
 import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
@@ -60,11 +61,8 @@ import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
-import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.ProjectionTimeoutException
 import com.opensab.sab.session.projection.QueuedPopUp
-import com.opensab.sab.session.projection.RecordingScreenProjector
-import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -72,8 +70,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -91,59 +87,10 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConfirmWhatIsShownTest {
 
-    private enum class Answer { ACCEPT, REJECT, NONE_YET }
-
-    /** A cluster that accepts, rejects or keeps every base frame waiting until told otherwise. */
-    private class Cluster(
-        private val recording: RecordingScreenProjector = RecordingScreenProjector()
-    ) : ScreenProjector by recording {
-        var answer = Answer.ACCEPT
-        private var waiting = CompletableDeferred<Unit>()
-
-        /** One command at a time, as on the ControlPoint: a page written over a dismissal waits. */
-        private val wire = Mutex()
-
-        /** First content line of the last frame accepted: what the rider is reading. */
-        var reads: String? = null
-            private set
-
-        /** Base frames written, answered or not. */
-        var written = 0
-            private set
-
-        fun acceptWaiting() {
-            answer = Answer.ACCEPT
-            waiting.complete(Unit)
-            waiting = CompletableDeferred()
-        }
-
-        /** Set to keep the modal up: the dismissal is written and gets no answer until completed. */
-        var dismissal: CompletableDeferred<Result<Unit>>? = null
-        var dismissals = 0
-            private set
-
-        override suspend fun dismissActivePopUp(): Result<Unit> = wire.withLock {
-            dismissals++
-            dismissal?.await() ?: recording.dismissActivePopUp()
-        }
-
-        override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> = wire.withLock {
-            written++
-            if (answer == Answer.NONE_YET) waiting.await()
-            if (answer == Answer.REJECT) return@withLock Result.failure(ProjectionRejectedException(0x0C))
-            reads = when (frame) {
-                is ProjectionFrame.LiveScreen -> frame.contentTextLine1
-                is ProjectionFrame.MenuScreen -> frame.contentTextLine1
-                else -> null
-            }
-            recording.updateBaseScreen(frame)
-        }
-    }
-
     private class Rig(private val scope: TestScope, root: PageProvider) {
         val sms = MockSmsSender()
         val crash = scope.crashAlert(sms)
-        val cluster = Cluster()
+        val cluster = AnsweringCluster()
         val input = FakeInputDispatcher()
         val mirror = ProjectionMirror()
         val claims = MutableStateFlow<PageProvider?>(null)

@@ -34,6 +34,9 @@ enum class MirrorActionToken {
     // What holding ▼ does when it is not the mute
     OPEN_GARAGE, SWITCH_MUSIC_NAVIGATION,
 
+    // The ride being recorded
+    RIDE_SUMMARY,
+
     // Modal layer
     DISMISS
 }
@@ -43,8 +46,9 @@ enum class MirrorActionToken {
  * two actions sharing a slot have no place to be drawn.
  *
  * [HEADER] is reserved for the escape back to the root carousel, which every page maps to `MENU`.
+ * [EXTRA] is for a page with one action more than the card has places: it goes after the others.
  */
-enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, HEADER }
+enum class MirrorSlot { LEFT, RIGHT, PRIMARY, UP, DOWN, EXTRA, HEADER }
 
 /**
  * What an action is for, when a plain touch on the phone is not enough to do it.
@@ -110,6 +114,13 @@ sealed interface MirrorPurpose {
  * new instance without `equals` on every [PageProvider.mirror][com.opensab.cluster.PageProvider.mirror]
  * would drop every press. If the same object can be offered again as a new question, include which
  * time it is. On the handlebar it only counts on an action that [commits].
+ *
+ * [seenAs] is the lighter hold on a key whose meaning changes with the object the page is about, on a
+ * page whose frame changes by itself. A handlebar press then only counts if the cluster had accepted,
+ * before it was made, some frame of this page drawn with an equal value. Which one does not matter,
+ * nor what the page has drawn since, so changing figures drop no press; anything over the page starts
+ * it over, as with [commits]. It proves that the object was on the cluster, not that the rider looked.
+ * A touch does not need it: it goes by its [subject].
  */
 data class MirrorAction(
     val token: MirrorActionToken,
@@ -119,14 +130,15 @@ data class MirrorAction(
     val enabled: Boolean = true,
     val commitsHere: Boolean = false,
     val subject: Any? = null,
-    val purpose: MirrorPurpose = MirrorPurpose.Ordinary
+    val purpose: MirrorPurpose = MirrorPurpose.Ordinary,
+    val seenAs: Any? = null
 ) {
     val commits: Boolean get() = commitsHere || token in COMMITTING_TOKENS
 
     /** The [subject] can be a contact or a message. */
     override fun toString(): String =
         "MirrorAction(token=$token, functionId=$functionId, slot=$slot, enabled=$enabled, commits=$commits, " +
-            "purpose=$purpose, hasSubject=${subject != null})"
+            "purpose=$purpose, hasSubject=${subject != null}, hasSeenAs=${seenAs != null})"
 }
 
 /** `REPLY_MESSAGE` is here because the reply page does not show who it answers. */

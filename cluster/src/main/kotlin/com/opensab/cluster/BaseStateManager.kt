@@ -201,6 +201,7 @@ class BaseStateManager(
         val call: CallInfo?,
         val frame: ProjectionFrame,
         val subjects: Map<FunctionId, Any>,
+        val seenAs: Map<FunctionId, Any>,
         val token: Long,
         val hold: ScreenHold
     )
@@ -229,12 +230,22 @@ class BaseStateManager(
      */
     private var accepted: AcceptedFrame? = null
 
+    /** That the cluster took, in [hold], a frame drawn with [value], and the first moment it did. */
+    private class Seen(val value: Any, val hold: ScreenHold, val since: Long)
+
+    /**
+     * The last [MirrorAction.seenAs] of each key that the cluster took. Apart from [accepted], which
+     * every frame in flight clears: figures that change by themselves would then drop good presses.
+     */
+    private val seen = mutableMapOf<FunctionId, Seen>()
+
     /** Token of the last frame written, so an older one answered late cannot pass for it. */
     private var lastRender = 0L
 
     /** Something covered the page: neither what was accepted nor what is still in flight counts. */
     private fun forgetAccepted() {
         accepted = null
+        seen.clear()
         lastRender = 0L
     }
 
@@ -618,7 +629,7 @@ class BaseStateManager(
             openHoldDownShortcut(page)
             return
         }
-        if (page.commitsOn(functionId) && !wasReading(page, press)) {
+        if ((page.commitsOn(functionId) && !wasReading(page, press)) || !hasSeen(page, press)) {
             Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
             // A lost frame would leave the key dead until the page changed.
             if (!isWaitingForReceipt) projectActivePage()
@@ -695,6 +706,17 @@ class BaseStateManager(
             it.page === page && it.hold == currentHold?.value && press.pressedAt > it.since &&
                 page.render(MIRROR_REQUEST_ID) == it.content && mirrorOf(page).subjects() == it.subjects
         } ?: false
+
+    /**
+     * Whether the cluster had shown what the key of [press] is about before it was made; see
+     * [MirrorAction.seenAs]. A touch names the drawing it was made on, which says more.
+     */
+    private fun hasSeen(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean {
+        if (press.source == InputSource.MIRROR) return true
+        val wanted = mirrorOf(page).seenAs()[press.functionId] ?: return true
+        val shown = seen[press.functionId] ?: return false
+        return shown.value == wanted && shown.hold == currentHold?.value && press.pressedAt > shown.since
+    }
 
     private val isWaitingForReceipt: Boolean
         get() = (projectionMirror.state.value as? MirrorState.Projecting)?.delivery == MirrorDelivery.InFlight
@@ -835,7 +857,7 @@ class BaseStateManager(
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         val call = (page as? CallPageProvider)?.drawnCall
         callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
-        nextRender = Render(page, call, frame, twin.subjects(), token, hold)
+        nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                 while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -865,6 +887,10 @@ class BaseStateManager(
                 it.page === render.page && it.hold == render.hold && it.content == content &&
                     it.subjects == render.subjects
             } ?: AcceptedFrame(render.page, content, render.subjects, render.hold, since = System.nanoTime())
+            for ((key, value) in render.seenAs) {
+                val known = seen[key]?.takeIf { it.value == value && it.hold == render.hold }
+                seen[key] = known ?: Seen(value, render.hold, since = System.nanoTime())
+            }
         }
         val confirmed = render.hold.grant == ScreenGrant.CONFIRMED
         projectionMirror.publishDelivery(render.token, mirrorDeliveryOf(result, handoverConfirmed = confirmed))
@@ -876,6 +902,14 @@ private fun MirrorPage.subjects(): Map<FunctionId, Any> = buildMap {
     for (action in actions) {
         val subject = action.subject.takeIf { action.commits } ?: continue
         for (key in action.aliases + action.functionId) put(key, subject)
+    }
+}
+
+/** What each key of this page has to have been seen as, for those that say so. */
+private fun MirrorPage.seenAs(): Map<FunctionId, Any> = buildMap {
+    for (action in actions) {
+        val value = action.seenAs ?: continue
+        for (key in action.aliases + action.functionId) put(key, value)
     }
 }
 

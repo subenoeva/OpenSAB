@@ -6,6 +6,8 @@ import com.opensab.sab.protocol.assignment.AssignmentRecord
 import com.opensab.sab.protocol.assignment.AssignmentReport
 import com.opensab.sab.protocol.assignment.AssignmentResult
 import com.opensab.sab.protocol.assignment.AssignmentResultParser
+import com.opensab.sab.protocol.assignment.AssignmentStatus
+import com.opensab.sab.session.SessionLock
 import com.opensab.sab.session.ble.GattIds as SabGattUuids
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.coroutines.isCancellationOfTheCaller
@@ -13,9 +15,7 @@ import com.opensab.sab.session.coroutines.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,39 +31,155 @@ interface AssignmentManager {
     ): Result<AssignmentReport>
 }
 
+/** What a notification says to the record in flight. */
+private sealed interface Signal {
+    class Answer(val result: AssignmentResult) : Signal
+
+    /** It names the record, and nothing else in it can be read. */
+    data object Malformed : Signal
+}
+
+/** The one record waiting for its answer. Each signal is taken once, so none can answer two sends. */
+private class InFlight(val recordType: Int, val requestId: Int) {
+    val signals = Channel<Signal>(Channel.UNLIMITED)
+
+    /**
+     * Empties the channel, so that nothing left over passes for the answer to the next send. An answer
+     * that settles the record is still good whichever send it is for, because the bytes are the same.
+     */
+    fun takeLeftover(): AssignmentResult? = generateSequence { signals.tryReceive().getOrNull() }
+        .filterIsInstance<Signal.Answer>()
+        .map { it.result }
+        .toList()
+        .firstOrNull { it.isFinal }
+}
+
+/** One record of the batch and the last thing the BTU said about it. */
+private class Entry(record: AssignmentRecord) {
+    val payload: ByteArray = record.encode()
+    val recordType: Int = payload[0].toInt()
+    val requestId: Int = checkNotNull(record.requestId) { "Missing assignment request ID" }.toInt()
+    var sends = 0
+    var answer: AssignmentResult? = null
+
+    val isSettled: Boolean get() = answer?.isFinal == true
+    val isAccepted: Boolean get() = answer?.status?.isAccepted == true
+
+    fun isAnsweredBy(result: AssignmentResult) = result.recordType == recordType && result.requestId == requestId
+}
+
+private val AssignmentResult.isRefusal: Boolean
+    get() = status == AssignmentStatus.INVALID_ID || status == AssignmentStatus.INVALID_PARAMETERS
+
+private val AssignmentResult.isFinal: Boolean get() = status.isAccepted || isRefusal
+
+/** Shared by the coroutine that writes and the one that collects, hence the lock. */
+private class Batch(sequence: List<AssignmentRecord>) {
+    private val lock = SessionLock()
+    private val entries = sequence.map(::Entry)
+    private var inFlight: InFlight? = null
+    private var closed = false
+
+    /** Before the write, so an answer that lands during it is not missed. */
+    fun arm(entry: Entry): InFlight = lock.guarded {
+        InFlight(entry.recordType, entry.requestId).also { inFlight = it }
+    }
+
+    fun disarm() = lock.guarded { inFlight = null }
+
+    fun countSend(entry: Entry) = lock.guarded { entry.sends++ }
+
+    fun note(entry: Entry, answer: AssignmentResult) = lock.guarded { entry.answer = answer }
+
+    /** The session keeps the subscription, but nothing that arrives from now on is about the batch. */
+    fun close() = lock.guarded { closed = true }
+
+    fun <T> read(block: (List<Entry>) -> T): T = lock.guarded { block(entries) }
+
+    fun onNotification(raw: ByteArray) {
+        val result = runCatchingCancellable { AssignmentResultParser.parse(raw) }.getOrNull()
+        val current = lock.guarded { inFlight }
+        when {
+            // First, because the echo of a five-byte record reads as an answer.
+            read { all -> all.any { it.sends > 0 && it.payload.contentEquals(raw) } } ->
+                Log.d("Ignored the echo of an assignment record")
+
+            result != null ->
+                if (current != null && result.recordType == current.recordType && result.requestId == current.requestId) {
+                    val _ = current.signals.trySend(Signal.Answer(result))
+                } else if (!correctEarlier(result)) {
+                    Log.d("Ignored an assignment answer nobody waits for: requestId=%d", result.requestId)
+                }
+
+            current != null && raw.names(current) -> {
+                val _ = current.signals.trySend(Signal.Malformed)
+            }
+
+            // The BTU answers END_ASSIGNMENT (0x03) with an event, not an AssignmentResult, so
+            // one of these per batch is expected.
+            else -> Log.w(
+                "Unparseable AssignmentControl notification: %s",
+                raw.joinToString(" ") { it.toHexString().uppercase() }
+            )
+        }
+    }
+
+    /** An answer that comes too late for its own record still says how that record ended. */
+    private fun correctEarlier(result: AssignmentResult): Boolean = lock.guarded {
+        val entry = entries.firstOrNull { it.sends > 0 && !it.isSettled && it.isAnsweredBy(result) }
+        if (closed || entry == null) return false
+        entry.answer = result
+        true
+    }
+
+    private fun ByteArray.names(record: InFlight): Boolean = size >= 3 &&
+        this[0].toInt() == record.recordType &&
+        ((this[1].toInt() and 0xFF) shl 8 or (this[2].toInt() and 0xFF)) == record.requestId
+}
+
 /**
  * Default implementation: subscribes to AssignmentControl before writing anything, correlates each
- * record with the AssignmentResult carrying its requestId, and closes the batch with the
+ * record with the AssignmentResult carrying its type and requestId, and closes the batch with the
  * END_ASSIGNMENT sentinel as a write of its own.
+ *
+ * A record that gets no answer, one that cannot be read or a "not confirmed" is sent again, with the
+ * same bytes and up to [attempts] times. A refusal is not, and neither is a write that failed.
  *
  * Sole owner of the AssignmentControl write path for the duration of one [executeAssignment] call.
  * The subscription outlives the call: it is launched in the session scope and ends with it, because
  * ending it earlier writes the CCCD back to 00 00 right around the REQUEST_SAB_MODE that follows.
  * Only a batch that fails cancels it here.
  *
- * @param resultTimeout per-record wait for the AssignmentResult that carries its requestId.
- *   300 ms rather than seconds: a local BLE round-trip is tens of ms, so this keeps a fully silent
- *   BTU batch under ~8 s and the GATT keepalive comes up before the BTU's ~39 s link-supervision
- *   drop when the ignition is off. It is only the timeout constant, not a consecutive-timeout bail.
+ * @param resultTimeout wait for the AssignmentResult after each send.
  * @param subscriptionTimeout one-shot wait for the AssignmentControl CCCD to arm before the
  *   batch starts. The Android default tolerates a blind run. The pilot uses [strict].
  */
 class DefaultAssignmentManager private constructor(
     private val resultTimeout: Duration,
     private val subscriptionTimeout: Duration,
-    private val requireConfirmation: Boolean
+    private val requireConfirmation: Boolean,
+    private val attempts: Int
 ) : AssignmentManager {
     // Keep the original public JVM no-arg constructor for Java and reflective callers.
-    constructor() : this(300.milliseconds, 2.seconds, false)
+    constructor() : this(RESULT_TIMEOUT, SUBSCRIPTION_TIMEOUT)
 
     constructor(
-        resultTimeout: Duration = 300.milliseconds,
-        subscriptionTimeout: Duration = 2.seconds
-    ) : this(resultTimeout, subscriptionTimeout, false)
+        resultTimeout: Duration = RESULT_TIMEOUT,
+        subscriptionTimeout: Duration = SUBSCRIPTION_TIMEOUT
+    ) : this(resultTimeout, subscriptionTimeout, requireConfirmation = false, attempts = MAX_SENDS)
 
     companion object {
+        private val RESULT_TIMEOUT = 2.seconds
+        private val SUBSCRIPTION_TIMEOUT = 2.seconds
+        private const val MAX_SENDS = 3
+
         /** Opt in to confirmed assignment only. Never send END after an unconfirmed record. */
-        fun strict() = DefaultAssignmentManager(300.milliseconds, 2.seconds, true)
+        fun strict() = DefaultAssignmentManager(
+            resultTimeout = 300.milliseconds,
+            subscriptionTimeout = 2.seconds,
+            requireConfirmation = true,
+            attempts = 1
+        )
     }
 
     override suspend fun executeAssignment(
@@ -81,19 +197,10 @@ class DefaultAssignmentManager private constructor(
         }
         Log.i("Starting dynamic assignment sequence (${sequence.size} records)")
 
-        // A fresh flow per call: request ids restart at 1 on every session, so a result kept from
-        // the previous connection would satisfy the wrong record.
-        // replay must stay >= the batch size: an AssignmentResult that lands before the loop reaches
-        // its record has to survive in the cache until then, hence maxOf(64, sequence.size).
-        val results = MutableSharedFlow<AssignmentResult>(
-            replay = maxOf(64, sequence.size),
-            extraBufferCapacity = 64
-        )
-        // Android buffers even out-of-order results. Only the pilot limits the replay cache
-        // to IDs observed while their own write is in flight, including inline notifications.
-        val expected = if (requireConfirmation) MutableStateFlow<Int?>(null) else null
+        // A fresh one per call: request ids restart at 1 on every session.
+        val batch = Batch(sequence)
         val subscriptionJob = try {
-            subscribeToResults(transport, scope, results, expected)
+            subscribeToResults(transport, scope, batch)
         } catch (e: Throwable) {
             if (e.isCancellationOfTheCaller()) throw e
             if (requireConfirmation) throw IllegalStateException("Assignment notifications unavailable", e)
@@ -101,90 +208,99 @@ class DefaultAssignmentManager private constructor(
             null
         }
 
-        val rejected = mutableListOf<AssignmentResult>()
-        val timedOut = mutableListOf<Int>()
-        var accepted = 0
-        var written = 0
-
         try {
-            for ((index, record) in sequence.withIndex()) {
-                val payload = record.encode()
-                val requestId = record.requestId?.toInt()
-                Log.d("Writing assignment record #$index (${record::class.simpleName}) [${payload.size} bytes]")
-
+            batch.read { it }.forEachIndexed { index, entry ->
                 if (requireConfirmation) {
                     check(subscriptionJob?.isActive == true) { "Assignment notifications stopped" }
-                    check(requestId != null) { "Missing assignment request ID" }
-                    expected?.value = requestId
                 }
-                val _ = transport.writeCharacteristic(
-                    serviceUuid = SabGattUuids.SERVICE_ASSIGNMENT,
-                    characteristicUuid = SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
-                    payload = payload,
-                    withResponse = false
-                ).getOrThrow()
-                written++
-
-                if (requestId == null) continue
-
-                val result = if (subscriptionJob == null) {
-                    null
-                } else {
-                    withTimeoutOrNull(resultTimeout) {
-                        results.first {
-                            it.requestId == requestId && (!requireConfirmation || it.recordType == payload[0].toInt())
-                        }
-                    }
-                }
-
-                expected?.value = null
+                Log.d("Writing assignment record #%d (type %d) [%d bytes]", index, entry.recordType, entry.payload.size)
+                settle(transport, batch, entry, listening = subscriptionJob != null)
                 if (requireConfirmation) {
-                    check(result?.status?.isAccepted == true) { "Unconfirmed assignment record #$index" }
-                }
-                when {
-                    result == null -> {
-                        timedOut += requestId
-                        Log.w("BTU did not answer assignment record requestId=%d within %d ms", requestId, resultTimeout.inWholeMilliseconds)
-                    }
-
-                    result.status.isAccepted -> accepted++
-
-                    else -> {
-                        rejected += result
-                        Log.w(
-                            "BTU rejected assignment record: requestId=%d, status=%s (0x%02X), errorPosition=%s",
-                            result.requestId,
-                            result.status.name,
-                            result.status.code,
-                            result.errorPosition?.toString() ?: "none"
-                        )
-                    }
+                    check(batch.read { entry.isAccepted }) { "Unconfirmed assignment record #$index" }
                 }
             }
 
             if (requireConfirmation) {
-                check(subscriptionJob?.isActive == true && accepted == sequence.size) { "Incomplete assignment" }
+                check(subscriptionJob?.isActive == true && batch.read { all -> all.all { it.isAccepted } }) {
+                    "Incomplete assignment"
+                }
             }
             // END_ASSIGNMENT is a control write of its own, sent after the batch and never
             // correlated: the BTU answers it with an event, not with an AssignmentResult.
-            val _ = transport.writeCharacteristic(
-                serviceUuid = SabGattUuids.SERVICE_ASSIGNMENT,
-                characteristicUuid = SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
-                payload = AssignmentRecord.EndAssignment.encode(),
-                withResponse = false
-            ).getOrThrow()
+            write(transport, AssignmentRecord.EndAssignment.encode())
         } catch (e: Throwable) {
             subscriptionJob?.cancel()
             throw e
+        } finally {
+            batch.close()
         }
 
-        val report = AssignmentReport(
-            written = written,
-            accepted = accepted,
-            rejected = rejected.toList(),
-            timedOut = timedOut.toList()
-        )
+        batch.read(::reportOf).also(::log)
+    }
 
+    /** Sends one record until the BTU settles it or there is no point in sending it again. */
+    private suspend fun settle(transport: GattTransport, batch: Batch, entry: Entry, listening: Boolean) {
+        val current = batch.arm(entry)
+        try {
+            do {
+                // Before the write: its echo can come back while it is still going out.
+                batch.countSend(entry)
+                write(transport, entry.payload)
+                if (!listening) return
+                val lastSend = entry.sends >= attempts
+                val answer = current.awaitSignal(resultTimeout, skipMalformed = lastSend).let { signal ->
+                    val told = (signal as? Signal.Answer)?.result
+                    if (told?.isFinal == true) told else current.takeLeftover() ?: told
+                }
+                if (answer != null) batch.note(entry, answer)
+                // Asking again makes sense for silence and for "not confirmed", not for a status nobody knows.
+                val worthAsking = answer == null || answer.status == AssignmentStatus.NOT_CONFIRMED
+            } while (worthAsking && !lastSend)
+        } finally {
+            batch.disarm()
+        }
+        logUnaccepted(entry.requestId, batch.read { entry.answer })
+    }
+
+    /** Null is silence. With no send left, one that cannot be read does not end the wait. */
+    private suspend fun InFlight.awaitSignal(limit: Duration, skipMalformed: Boolean): Signal? =
+        withTimeoutOrNull(limit) {
+            var signal = signals.receive()
+            while (skipMalformed && signal is Signal.Malformed) signal = signals.receive()
+            signal
+        }
+
+    private suspend fun write(transport: GattTransport, payload: ByteArray) {
+        val _ = transport.writeCharacteristic(
+            serviceUuid = SabGattUuids.SERVICE_ASSIGNMENT,
+            characteristicUuid = SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
+            payload = payload,
+            withResponse = false
+        ).getOrThrow()
+    }
+
+    private fun reportOf(entries: List<Entry>) = AssignmentReport(
+        written = entries.size,
+        accepted = entries.count { it.isAccepted },
+        rejected = entries.mapNotNull { entry -> entry.answer?.takeIf { !it.status.isAccepted } },
+        timedOut = entries.filter { it.answer == null }.map { it.requestId },
+        resent = entries.sumOf { it.sends - 1 }
+    )
+
+    private fun logUnaccepted(requestId: Int, answer: AssignmentResult?) {
+        when {
+            answer == null -> Log.w("BTU did not answer assignment record requestId=%d", requestId)
+            !answer.status.isAccepted -> Log.w(
+                "BTU did not accept assignment record: requestId=%d, status=%s (0x%02X), errorPosition=%s",
+                requestId,
+                answer.status.name,
+                answer.rawStatus,
+                answer.errorPosition?.toString() ?: "none"
+            )
+        }
+    }
+
+    private fun log(report: AssignmentReport) {
         if (report.isClean) {
             Log.i("Dynamic assignment completed: %d/%d records accepted by the BTU", report.accepted, report.written)
         } else {
@@ -196,15 +312,9 @@ class DefaultAssignmentManager private constructor(
                 report.written
             )
         }
-        report
     }
 
-    private suspend fun subscribeToResults(
-        transport: GattTransport,
-        scope: CoroutineScope,
-        results: MutableSharedFlow<AssignmentResult>,
-        expected: MutableStateFlow<Int?>?
-    ): Job {
+    private suspend fun subscribeToResults(transport: GattTransport, scope: CoroutineScope, batch: Batch): Job {
         val armed = CompletableDeferred<Unit>()
         val job = scope.launch {
             try {
@@ -212,14 +322,7 @@ class DefaultAssignmentManager private constructor(
                     serviceUuid = SabGattUuids.SERVICE_ASSIGNMENT,
                     characteristicUuid = SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
                     onSubscriptionArmed = { armed.complete(Unit) }
-                ).collect { raw ->
-                    val parsed = runCatchingCancellable { AssignmentResultParser.parse(raw) }
-                    // The BTU answers END_ASSIGNMENT (0x03) with an event, not an AssignmentResult, so
-                    // one "Unparseable AssignmentControl notification" warning per batch is expected.
-                    parsed.getOrNull()?.let {
-                        if (expected == null || it.requestId == expected.value) results.emit(it)
-                    } ?: Log.w("Unparseable AssignmentControl notification: %s", raw.joinToString(" ") { it.toHexString().uppercase() })
-                }
+                ).collect(batch::onNotification)
             } catch (e: Throwable) {
                 if (e.isCancellationOfTheCaller()) {
                     Log.d("AssignmentControl notifications subscription cancelled")

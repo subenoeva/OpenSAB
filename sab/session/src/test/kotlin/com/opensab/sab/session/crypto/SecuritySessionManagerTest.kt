@@ -281,6 +281,9 @@ class SecuritySessionManagerTest {
         }
     }
 
+    private fun rejectionFor(key: ByteArray): ByteArray =
+        byteArrayOf(0x01, 0x00) + SabCrypto.aesEncryptPkcs7(key, byteArrayOf(0x02, 0x00, 0x00, 0x00, 0x00))
+
     private fun establishAgainst(transport: MockGattTransport): Throwable? = runBlocking {
         transport.connect()
         val mac = "11:22:33:44:55:66"
@@ -306,24 +309,79 @@ class SecuritySessionManagerTest {
         assertTrue("got $failure", failure.endedInAValidationFailure())
     }
 
-    /**
-     * A key the BTU rejects is forgotten and the cycle runs once more. A BTU still secured with
-     * nothing stored left to try asks for pairing again, with the rejection kept as the reason.
-     */
+    /** A rejection may be passing, so the cycle runs once more and the key outlives both. */
     @Test
-    fun aRejectedStoredKeyIsForgottenAndTheCycleRunsOnceMore() = runBlocking {
+    fun aRejectedStoredKeySurvivesAndTheCycleRunsOnceMore() = runBlocking {
         val mac = "11:22:33:44:55:66"
         val storedKey = ByteArray(16) { 0x77 }
-        val rejection = byteArrayOf(0x01, 0x00) +
-            SabCrypto.aesEncryptPkcs7(storedKey, byteArrayOf(0x02, 0x00, 0x00, 0x00, 0x00))
-        val transport = securedBtuAnswering(rejection).apply { connect() }
+        val transport = securedBtuAnswering(rejectionFor(storedKey)).apply { connect() }
+        var validations = 0
+        val btu = transport.onCharacteristicWrite
+        transport.onCharacteristicWrite = { uuid, payload ->
+            if (payload.size == 18) validations++
+            btu?.invoke(uuid, payload)
+        }
         val keyStore = InMemorySecureKeyStore().apply { saveSessionKey(mac, storedKey) }
 
         val failure = DefaultSecuritySessionManager(keyStore).establishSession(mac, transport).exceptionOrNull()
 
-        assertTrue("got $failure", failure is NoStoredKeyException)
-        assertTrue(failure.endedInAValidationFailure())
-        assertTrue("the rejected key must not survive", !keyStore.hasSessionKey(mac))
+        assertTrue("got $failure", failure is KeyValidationException)
+        assertTrue((failure as KeyValidationException).rejected)
+        assertEquals("one cycle and one more", 2, validations)
+        assertArrayEquals(storedKey, keyStore.getSessionKey(mac))
+    }
+
+    /** The second cycle reads the status again: a BTU that let go of its key gets a new exchange. */
+    @Test
+    fun aBtuReleasedBetweenCyclesExchangesOnceAndReplacesTheKey() = runBlocking {
+        val mac = "11:22:33:44:55:66"
+        val storedKey = ByteArray(16) { 0x77 }
+        val newKey = ByteArray(16) { (it + 1).toByte() }
+        val transport = handshakingBtu(newKey)
+        transport.setCharacteristicValue(SabGattUuids.CHAR_SECURITY_STATUS, byteArrayOf(0x01))
+        val btu = transport.onCharacteristicWrite
+        var exchanges = 0
+        var validations = 0
+        transport.onCharacteristicWrite = { uuid, payload ->
+            btu?.invoke(uuid, payload)
+            if (payload.size == 129) exchanges++
+            if (payload.size == 18 && ++validations == 1) {
+                transport.setCharacteristicValue(SabGattUuids.CHAR_SECURITY_DATA_SOURCE, rejectionFor(storedKey))
+            }
+        }
+        transport.onCharacteristicRead = { uuid ->
+            if (uuid == SabGattUuids.CHAR_SECURITY_STATUS && validations == 1) {
+                transport.setCharacteristicValue(SabGattUuids.CHAR_SECURITY_STATUS, byteArrayOf(0x00))
+            }
+        }
+        val keyStore = InMemorySecureKeyStore().apply { saveSessionKey(mac, storedKey) }
+
+        val session = DefaultSecuritySessionManager(keyStore).establishSession(mac, transport).getOrThrow()
+
+        assertArrayEquals(newKey, session.aesKey)
+        assertEquals(1, exchanges)
+        assertArrayEquals(newKey, keyStore.getSessionKey(mac))
+    }
+
+    @Test
+    fun aNewKeyThatIsNotValidatedLeavesTheOldOne() = runBlocking {
+        val mac = "11:22:33:44:55:66"
+        val oldKey = ByteArray(16) { 0x77 }
+        val newKey = ByteArray(16) { (it + 1).toByte() }
+        val transport = handshakingBtu(newKey)
+        val btu = transport.onCharacteristicWrite
+        transport.onCharacteristicWrite = { uuid, payload ->
+            btu?.invoke(uuid, payload)
+            if (payload.size == 18) {
+                transport.setCharacteristicValue(SabGattUuids.CHAR_SECURITY_DATA_SOURCE, rejectionFor(newKey))
+            }
+        }
+        val keyStore = InMemorySecureKeyStore().apply { saveSessionKey(mac, oldKey) }
+
+        val failure = DefaultSecuritySessionManager(keyStore).establishSession(mac, transport).exceptionOrNull()
+
+        assertTrue("got $failure", failure is KeyValidationException)
+        assertArrayEquals(oldKey, keyStore.getSessionKey(mac))
     }
 
     /** An answer that is not a validation at all is read once more before the key is doubted. */

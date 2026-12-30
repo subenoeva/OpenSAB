@@ -36,9 +36,12 @@ class DefaultSecuritySessionManager(
     }
 
     /**
-     * One cycle, from the status read to the validated key. A key the BTU will not validate is
-     * forgotten and the cycle runs again, once per connection and no more, so a BTU in a bad state
-     * cannot drive an exchange loop. What that second cycle throws carries the first failure.
+     * One cycle, from the status read to the validated key. When the BTU will not validate the key
+     * the cycle runs again, once per connection and no more, so a BTU in a bad state cannot drive an
+     * exchange loop. What that second cycle throws carries the first failure.
+     *
+     * The stored key is only ever replaced, and only by one the BTU validated: the BTU keeps its half,
+     * so losing ours over a passing rejection would force the rider to reset the cluster.
      */
     private suspend fun establish(
         macAddress: String,
@@ -69,8 +72,7 @@ class DefaultSecuritySessionManager(
             validateWithOneRetry(transport, aesKey)
         } catch (e: KeyValidationException) {
             if (!mayRecover) throw e
-            Log.w(e, "The BTU did not validate the key; forgetting it and running the cycle once more")
-            keyStore.removeSessionKey(macAddress)
+            Log.w(e, "The BTU did not validate the key; keeping it and running the cycle once more")
             try {
                 return establish(macAddress, transport, mayRecover = false)
             } catch (retry: Throwable) {

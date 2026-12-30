@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,8 +173,8 @@ class E2eSessionTest {
     }
 
     /**
-     * The BTU stays silent on a frame, the 2000 ms watchdog fires, and the ControlPoint has to come
-     * back.
+     * The BTU stays silent on a frame, its three 2000 ms watchdogs fire, and the ControlPoint has to
+     * come back.
      *
      * A wedged queue is the worst failure this layer has: one unanswered frame would take the rest
      * of the ride with it, and it would look like a cluster that simply stopped updating.
@@ -191,9 +192,14 @@ class E2eSessionTest {
                 QueuedPopUp(id = "unanswered", message = "no receipt for this one", icon = IconId.INCOMING_MESSAGE)
             )
         }
-        advanceTimeBy(2_001.milliseconds)
+        advanceTimeBy(5_999.milliseconds)
+        assertTrue("The third window is still open", silent.isActive)
+        advanceTimeBy(2.milliseconds)
         runCurrent()
-        silent.join()
+        assertFalse("Three windows of 2 s and not one more", silent.isActive)
+        val sent = harness.btu.frames.filter { it.commandId == 0x02 }.map { it.payload.toList() }
+        assertEquals(3, sent.size)
+        assertEquals("Every resend is the same frame", 1, sent.distinct().size)
 
         assertTrue("An unanswered frame has to surface as a failure, not as a success", outcome!!.isFailure)
 

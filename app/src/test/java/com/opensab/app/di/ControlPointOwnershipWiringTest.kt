@@ -3,12 +3,14 @@ package com.opensab.app.di
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
+import com.opensab.sab.protocol.projection.CommandId
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.MockGattTransport
 import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
+import com.opensab.sab.session.projection.ProjectionTimeoutException
 import com.opensab.sab.session.projection.VehicleFramePolicy
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -155,6 +157,29 @@ class ControlPointOwnershipWiringTest {
         )
 
         projector.stop()
+        gateway.stop()
+    }
+
+    /** The shared gateway resends a page whose Receipt is lost, and leaves the indicators to their refresh. */
+    @Test
+    fun theSharedGatewayResendsScreensOnly() = testScope.runTest {
+        val gateway = OrchestratorModule.provideControlPointGateway()
+        val transport = MockGattTransport()
+        transport.connect()
+        val written = mutableListOf<Int>()
+        transport.onCharacteristicWrite = { uuid, payload ->
+            if (uuid == SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT) written += payload[0].toInt()
+        }
+        gateway.start(transport, backgroundScope)
+
+        for (command in listOf(CommandId.MYSTERY_BOX, CommandId.ACTIVE_INDICATORS_CONTROL)) {
+            val sent = runCatching {
+                gateway.dispatch(transport, command, 7, byteArrayOf(command.value.toByte(), 7, 0, 1))
+            }
+            assertTrue("$command: $sent", sent.exceptionOrNull() is ProjectionTimeoutException)
+        }
+
+        assertEquals(listOf(1, 1, 1, 3), written)
         gateway.stop()
     }
 

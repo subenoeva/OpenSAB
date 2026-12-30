@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -60,7 +61,8 @@ data class RawControlPointResponse(
  *
  * One writer (FIFO queue + Mutex), because the BTU takes one command in flight at a time; one
  * subscription to ControlPoint notifications for the whole session; and each write waits for the
- * Receipt matching its commandId and requestId, with a 2000 ms watchdog.
+ * Receipt matching its commandId and requestId, with a 2000 ms watchdog. A [ReceiptRetryPolicy] says
+ * which commands are written again when it expires.
  */
 interface ControlPointGateway {
     suspend fun start(transport: GattTransport, scope: CoroutineScope)
@@ -86,17 +88,48 @@ interface ControlPointGateway {
     fun clear()
 }
 
-class DefaultControlPointGateway : ControlPointGateway {
+class DefaultControlPointGateway(
+    private val retries: ReceiptRetryPolicy = ReceiptRetryPolicy.NONE
+) : ControlPointGateway {
 
-    private class Pending(val commandId: CommandId, val requestId: Int)
+    /**
+     * One command, whatever the times it is written. What the BTU says of it is kept here and not in the
+     * wake-up, so an answer that arrives between two waits is still there when the next one looks.
+     */
+    private class Pending(val commandId: CommandId, val requestId: Int, val frame: ByteArray) {
+        @Volatile var receipt: Receipt? = null
+            private set
+
+        /** Something came that names this command, and nothing else in it can be read. */
+        @Volatile var isAnswerDamaged = false
+        val wakeUp = Channel<Unit>(Channel.CONFLATED)
+
+        fun accept(raw: ByteArray) {
+            val parsed = runCatchingCancellable { ReceiptParser.parse(raw) }.getOrNull()
+            when {
+                // First, because the echo of an indicators frame reads as an accepted Receipt. No command
+                // is three bytes long, and at that length an echo and a plain Receipt are the same.
+                raw.size != RECEIPT_SIZE && raw.contentEquals(frame) -> Log.d("Ignored the echo of commandId=0x%02X", commandId.value)
+
+                parsed != null && parsed.commandId == commandId && parsed.requestId == requestId -> {
+                    if (receipt == null) receipt = parsed
+                    val _ = wakeUp.trySend(Unit)
+                }
+
+                parsed == null && raw.size >= 2 &&
+                    raw[0] == commandId.value.toByte() && raw[1] == requestId.toByte() -> {
+                    isAnswerDamaged = true
+                    val _ = wakeUp.trySend(Unit)
+                }
+
+                else -> Log.d("Ignored a ControlPoint notification of another command")
+            }
+        }
+    }
 
     private val pendingLock = SessionLock()
     private val pendingCommands = ArrayDeque<Pending>()
     private val commandMutex = Mutex()
-    private class Waiter(val command: CommandId, val id: Int) {
-        val result = CompletableDeferred<Receipt>()
-    }
-
     private class RawWaiter(val command: Int, val id: Int) {
         val result = CompletableDeferred<ByteArray>()
         private val unexpected = mutableListOf<ByteArray>()
@@ -119,11 +152,11 @@ class DefaultControlPointGateway : ControlPointGateway {
 
     /** The gateway owns one subscription and its waiters. Old collectors cannot signal a new link. */
     private class Link(val transport: GattTransport) {
-        @Volatile var waiter: Waiter? = null
+        @Volatile var waiter: Pending? = null
         @Volatile var rawWaiter: RawWaiter? = null
 
         fun cancelWaiters() {
-            waiter?.result?.cancel()
+            waiter?.wakeUp?.cancel()
             rawWaiter?.result?.cancel()
         }
     }
@@ -238,13 +271,7 @@ class DefaultControlPointGateway : ControlPointGateway {
                         it.accept(raw)
                         return@collect
                     }
-                    val receipt = runCatchingCancellable { ReceiptParser.parse(raw) }.getOrNull()
-                    if (receipt != null) {
-                        val target = current.waiter
-                        if (target != null && target.command == receipt.commandId && target.id == receipt.requestId) {
-                            target.result.complete(receipt)
-                        }
-                    }
+                    current.waiter?.accept(raw)
                 }
             } catch (e: Throwable) {
                 if (e.isCancellationOfTheCaller()) {
@@ -299,7 +326,7 @@ class DefaultControlPointGateway : ControlPointGateway {
         requestId: Int,
         payload: ByteArray
     ): Receipt {
-        val pending = Pending(commandId, requestId)
+        val pending = Pending(commandId, requestId, payload.copyOf())
         val current = pendingLock.guarded {
             checkAdmission()
             val active = checkNotNull(link) { "ControlPointGateway must be started before dispatching frames" }
@@ -328,13 +355,7 @@ class DefaultControlPointGateway : ControlPointGateway {
             pendingLock.guarded { pendingCommands.remove(pending) }
         }
         return try {
-            sendFrameAndWaitForReceipt(
-                current = current,
-                transport = transport,
-                commandId = commandId,
-                requestId = requestId,
-                payload = payload
-            )
+            sendFrameAndWaitForReceipt(current, pending)
         } finally {
             commandMutex.unlock()
         }
@@ -344,30 +365,44 @@ class DefaultControlPointGateway : ControlPointGateway {
         pendingLock.guarded { pendingCommands.clear() }
     }
 
-    private suspend fun sendFrameAndWaitForReceipt(
-        current: Link,
-        transport: GattTransport,
-        commandId: CommandId,
-        requestId: Int,
-        payload: ByteArray
-    ): Receipt {
-        val target = Waiter(commandId, requestId)
+    /**
+     * Writes the frame up to as many times as [retries] allows, always with the same bytes: a Receipt
+     * does not say which send it answers, so a late one is as good. [pending] is armed for all of them,
+     * or what arrives during a second write would be lost.
+     */
+    private suspend fun awaitReceipt(current: Link, pending: Pending): Receipt {
         pendingLock.guarded {
             if (link !== current) throw CancellationException("ControlPoint stopped")
             checkAdmission()
-            current.waiter = target
+            current.waiter = pending
         }
-        val receipt = try {
-            Log.d("Writing to wire commandId=0x%02X requestId=%d bytes=%d", commandId.value, requestId, payload.size)
-            writeFrame(transport, payload)
-            withTimeoutOrNull(2.seconds) { target.result.await() } ?: throw ProjectionTimeoutException(
-                "Watchdog expired waiting for Receipt on command 0x${commandId.value.toString(16).uppercase().padStart(2, '0')} (requestId=$requestId)"
-            )
+        try {
+            val attempts = retries.attemptsFor(pending.commandId)
+            for (attempt in 1..attempts) {
+                pending.isAnswerDamaged = false
+                Log.d(
+                    "Writing to wire commandId=0x%02X requestId=%d bytes=%d attempt=%d of %d",
+                    pending.commandId.value, pending.requestId, pending.frame.size, attempt, attempts
+                )
+                writeFrame(current.transport, pending.frame)
+                val canResend = attempt < attempts
+                val _ = withTimeoutOrNull(RECEIPT_WINDOW) {
+                    while (pending.receipt == null && !(canResend && pending.isAnswerDamaged)) pending.wakeUp.receive()
+                }
+                pending.receipt?.let { return it }
+                pendingLock.guarded { if (link !== current) throw CancellationException("ControlPoint stopped") }
+            }
         } finally {
             current.waiter = null
         }
+        throw ProjectionTimeoutException(
+            "Watchdog expired waiting for Receipt on command 0x${pending.commandId.value.toString(16).uppercase().padStart(2, '0')} (requestId=${pending.requestId})"
+        )
+    }
 
-        if (commandId == CommandId.REQUEST_SAB_MODE) {
+    private suspend fun sendFrameAndWaitForReceipt(current: Link, pending: Pending): Receipt {
+        val receipt = awaitReceipt(current, pending)
+        if (pending.commandId == CommandId.REQUEST_SAB_MODE) {
             Log.i(
                 "BTU answered SAB_MODE request: requestId=%d, status=0x%02X",
                 receipt.requestId,
@@ -395,5 +430,10 @@ class DefaultControlPointGateway : ControlPointGateway {
             receipt.requestId
         )
         return receipt
+    }
+
+    private companion object {
+        val RECEIPT_WINDOW = 2.seconds
+        const val RECEIPT_SIZE = 3
     }
 }

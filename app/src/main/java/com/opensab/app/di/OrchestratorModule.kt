@@ -85,6 +85,7 @@ import com.opensab.sab.session.projection.ControlPointGateway
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
 import com.opensab.sab.session.projection.PolicyScreenProjector
+import com.opensab.sab.session.projection.ReceiptRetryPolicy
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.projection.TextSanitizer
 import com.opensab.sab.session.projection.VehicleFramePolicy
@@ -166,7 +167,8 @@ object OrchestratorModule {
     /** Single owner of the ControlPoint write path: one command in flight, mutex + FIFO queue. */
     @Provides
     @Singleton
-    fun provideControlPointGateway(): ControlPointGateway = DefaultControlPointGateway()
+    fun provideControlPointGateway(): ControlPointGateway =
+        DefaultControlPointGateway(ReceiptRetryPolicy.RESEND_SCREENS)
 
     @Provides
     @Singleton

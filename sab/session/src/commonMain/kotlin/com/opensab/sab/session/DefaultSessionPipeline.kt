@@ -53,7 +53,9 @@ class DefaultSessionPipeline(
     private val clockSyncEnabled: suspend () -> Boolean,
     private val liveLinkHolder: LiveSessionLinkHolder,
     private val announcer: SessionAnnouncer?,
-    private val storedProfileResolver: StoredVehicleProfileResolver?
+    private val storedProfileResolver: StoredVehicleProfileResolver?,
+    /** Null closes the session without writing anything to the cluster. */
+    private val farewell: SessionFarewell? = null
 ) : SessionPipeline {
 
     override fun announceOpened(session: SabSession) {
@@ -125,6 +127,8 @@ class DefaultSessionPipeline(
         report(ConnectionStep.STARTING_ADAPTERS)
         screenProjector.start(transport, inputDispatcher.currentMode, scope)
         session.onClose("projector") { screenProjector.stop() }
+        // What is registered from here on is undone before the farewell, and what came before, after it.
+        farewell?.let { session.onCloseWithReason("farewell") { reason -> it.say(session, transport, reason) } }
 
         val link = LiveSessionLink(session = session, transport = transport)
         liveLinkHolder.set(link)
@@ -140,7 +144,7 @@ class DefaultSessionPipeline(
         if (fallbacks != SabModeFallbacks()) {
             Log.w("SAB_MODE fallbacks enabled for this session: %s", fallbacks)
         }
-        sabModeRetry.requestUntilGranted(
+        val retryJob = sabModeRetry.requestUntilGranted(
             mode = inputDispatcher.currentMode,
             modeNotifications = inputDispatcher.events
                 .filterIsInstance<HandlebarEvent.ModeChanged>()
@@ -151,6 +155,8 @@ class DefaultSessionPipeline(
             hasGranted = inputDispatcher::hasGrantedThisSession,
             assumeGranted = { inputDispatcher.assumeSabMode() }
         )
+        // The scope outlives the close actions, and this would ask for the screen in the middle of them.
+        session.onClose("sab-mode-retry") { retryJob.cancel() }
         val watchdogJob = sabModeWatchdog.start(inputDispatcher.currentMode, scope, inputDispatcher::hasGrantedThisSession) {
             Log.w("SAB_MODE handover timed out, blind projection active")
             onSabModeNotGranted()
@@ -159,7 +165,7 @@ class DefaultSessionPipeline(
         session.onClose("watchdog") { link.watchdogJob.getAndSet(null)?.cancel() }
 
         // Periodic BLE keepalive
-        scope.launch {
+        val keepaliveJob = scope.launch {
             while (isActive) {
                 delay(5.seconds)
                 if (transport.connectionState.value is BleConnectionState.Connected) {
@@ -167,6 +173,7 @@ class DefaultSessionPipeline(
                 }
             }
         }
+        session.onClose("keepalive") { keepaliveJob.cancel() }
 
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             transport.connectionState.collect { state ->

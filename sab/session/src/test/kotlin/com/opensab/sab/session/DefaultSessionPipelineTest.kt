@@ -20,8 +20,10 @@ import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.ScreenGrant
 import com.opensab.sab.session.input.SabModeWatchdog
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
+import com.opensab.sab.session.projection.VehicleFramePolicy
 import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.DefaultVehicleInfoReader
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -161,7 +163,8 @@ class DefaultSessionPipelineTest {
         liveLinkHolder: LiveSessionLinkHolder = LiveSessionLinkHolder(),
         vehicleReader: VehicleInfoReader = DefaultVehicleInfoReader(),
         clockSyncEnabled: suspend () -> Boolean = { true },
-        onSabModeNotGranted: () -> Unit = {}
+        onSabModeNotGranted: () -> Unit = {},
+        withFarewell: Boolean = false
     ): Pair<DefaultSessionPipeline, LiveSessionLinkHolder> {
         val keyStore = InMemorySecureKeyStore()
         val sessionManager = DefaultSecuritySessionManager(keyStore)
@@ -170,6 +173,7 @@ class DefaultSessionPipelineTest {
         builtDispatcher = inputDispatcher
         val requestIdGenerator = RequestIdGenerator()
         val projector = DefaultScreenProjector(requestIdGenerator, controlPointGateway)
+        val indicators = activeIndicatorsPublisher ?: ActiveIndicatorsPublisher(projector).takeIf { withFarewell }
 
         val pip = DefaultSessionPipeline(
             sessionManager = sessionManager,
@@ -184,12 +188,24 @@ class DefaultSessionPipelineTest {
             sabModeRetry = sabModeRetry,
             onSabModeNotGranted = onSabModeNotGranted,
             sabModeFallbacks = { sabModeFallbacks },
-            activeIndicatorsPublisher = activeIndicatorsPublisher,
+            activeIndicatorsPublisher = indicators,
             ctsServer = fakeCts,
             clockSyncEnabled = clockSyncEnabled,
             liveLinkHolder = liveLinkHolder,
             announcer = announcer,
-            storedProfileResolver = storedProfileResolver
+            storedProfileResolver = storedProfileResolver,
+            farewell = indicators?.takeIf { withFarewell }?.let {
+                SessionFarewell(
+                    gateway = controlPointGateway,
+                    indicators = it,
+                    policy = VehicleFramePolicy(AsciiFoldingTextSanitizer()),
+                    capabilities = capabilitiesHolder,
+                    requestIds = requestIdGenerator,
+                    screenHold = inputDispatcher.screenHold,
+                    bandMayBeUp = { false },
+                    onBandCleared = {}
+                )
+            }
         )
         return pip to liveLinkHolder
     }
@@ -791,6 +807,99 @@ class DefaultSessionPipelineTest {
         val connected = pipeline.open(session, transport) { }
 
         assertEquals(connected, session.connected)
+    }
+
+    // --- Closing -------------------------------------------------------------------------------
+
+    /** A cluster that takes every kind of frame, and that can go [mute]. */
+    private inner class ClosingCluster {
+        val frames = mutableListOf<ByteArray>()
+        val linkWasUp = mutableListOf<Boolean>()
+        var mute = false
+        val transport = createPrimedTransport().also { transport ->
+            transport.setCharacteristicValue(SabGattUuids.CHAR_DISPLAY_CAPABILITY, byteArrayOf(0x07))
+            val answering = transport.onCharacteristicWrite
+            transport.onCharacteristicWrite = { uuid, payload ->
+                if (uuid == SabGattUuids.CHAR_DATA_COMM_COMMAND) {
+                    frames += payload.clone()
+                    linkWasUp += transport.connectionState.value is BleConnectionState.Connected
+                }
+                if (!mute) answering?.invoke(uuid, payload)
+            }
+        }
+
+        fun commandsFrom(index: Int) = frames.drop(index).map { it[0].toInt() }
+    }
+
+    @Test
+    fun `the farewell goes out before the transport closes`() = runTest {
+        val (pipeline, _) = pipeline(withFarewell = true)
+        val cluster = ClosingCluster()
+        val session = session()
+        pipeline.open(session, cluster.transport) { }
+        cluster.transport.notifyMode(0x09)
+        runCurrent()
+        val before = cluster.frames.size
+
+        session.close(CloseReason.DISCONNECT)
+
+        assertEquals(listOf(3, 2, 1), cluster.commandsFrom(before))
+        assertTrue(cluster.linkWasUp.all { it })
+        assertTrue(cluster.transport.connectionState.value is BleConnectionState.Disconnected)
+    }
+
+    @Test
+    fun `the five second refresh does not write during it`() = runTest {
+        val (pipeline, _) = pipeline(withFarewell = true)
+        val cluster = ClosingCluster()
+        val session = session()
+        pipeline.open(session, cluster.transport) { }
+        cluster.transport.notifyMode(0x09)
+        advanceTimeBy(4_900.milliseconds)
+        val before = cluster.frames.size
+        cluster.mute = true
+
+        session.close(CloseReason.DISCONNECT)
+
+        assertEquals(listOf(3, 2, 1), cluster.commandsFrom(before))
+    }
+
+    @Test
+    fun `no SAB_MODE request goes out during the farewell`() = runTest {
+        for (fallbacks in listOf(SabModeFallbacks(), SabModeFallbacks(rerequestOnHuMode = true))) {
+            val retry = SabModeRetry(timeout = 5.seconds)
+            val (pipeline, _) = pipeline(sabModeRetry = retry, sabModeFallbacks = fallbacks, withFarewell = true)
+            val cluster = ClosingCluster()
+            val session = session()
+            pipeline.open(session, cluster.transport) { }
+            advanceTimeBy(if (fallbacks.rerequestOnHuMode) 1_000.milliseconds else 4_900.milliseconds)
+            val before = cluster.frames.size
+            cluster.mute = true
+            if (fallbacks.rerequestOnHuMode) backgroundScope.launch {
+                kotlinx.coroutines.delay(500)
+                cluster.transport.notifyMode(0x0A)
+            }
+
+            session.close(CloseReason.DISCONNECT)
+
+            assertEquals("$fallbacks", listOf(3, 2), cluster.commandsFrom(before))
+            assertFalse(retry.isWindowOpen)
+        }
+    }
+
+    @Test
+    fun `without a farewell nothing is written on closing`() = runTest {
+        val (pipeline, _) = pipeline()
+        val cluster = ClosingCluster()
+        val session = session()
+        pipeline.open(session, cluster.transport) { }
+        cluster.transport.notifyMode(0x09)
+        runCurrent()
+        val before = cluster.frames.size
+
+        session.close(CloseReason.DISCONNECT)
+
+        assertEquals(before, cluster.frames.size)
     }
 
     private companion object {

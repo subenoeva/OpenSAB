@@ -8,16 +8,21 @@ import com.opensab.sab.session.ble.BondFailedException
 import com.opensab.sab.session.ble.DeviceBonder
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.MockGattTransport
+import com.opensab.sab.session.crypto.KeyValidationException
+import com.opensab.sab.session.crypto.NoStoredKeyException
 import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.vehicle.KnownVehicle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -302,11 +307,203 @@ class SabSessionControllerReconnectTest {
         assertEquals(listOf(3), idles)
     }
 
+    /** A key this phone does not have will not be there in two seconds either. */
+    @Test
+    fun `a final failure is not retried`() = runTest {
+        pipeline.failures += NoStoredKeyException()
+        val controller = controller()
+
+        controller.start()
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        assertEquals(1, links.calls)
+        assertTrue(controller.state.value is SabSessionState.Error)
+    }
+
+    @Test
+    fun `a rejected key is still retried`() = runTest {
+        pipeline.failures += KeyValidationException(rejected = true)
+        val controller = controller()
+
+        controller.start()
+        runCurrent()
+
+        assertEquals(ConnectionStep.WAITING_TO_RETRY, (controller.state.value as SabSessionState.Connecting).step)
+        assertNull("not final yet", controller.failure.value)
+    }
+
+    @Test
+    fun `the final failure says whose it was, before the state does`() = runTest {
+        val cause = NoStoredKeyException()
+        pipeline.failures += cause
+        val controller = controller()
+        val seen = mutableListOf<Any>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.failure.collect { if (it != null) seen += it }
+        }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.state.collect { if (it is SabSessionState.Error) seen += it }
+        }
+
+        controller.start()
+        runCurrent()
+
+        assertEquals(2, seen.size)
+        val failure = seen[0] as SessionFailure
+        val state = seen[1] as SabSessionState.Error
+        assertEquals(MAC, failure.macAddress)
+        assertEquals(SessionOrigin.RECEIVER, failure.origin)
+        assertSame(cause, failure.cause)
+        assertEquals(state.attempt, failure.attempt)
+    }
+
+    @Test
+    fun `the vehicle leaving during the wait publishes the failure too`() = runTest {
+        links.failures += UNREACHABLE
+        val controller = controller()
+        controller.start()
+        runCurrent()
+
+        linked.value = false
+        runCurrent()
+
+        val failure = controller.failure.value!!
+        assertEquals(MAC, failure.macAddress)
+        assertSame(UNREACHABLE, failure.cause.cause)
+        assertEquals(controller.state.value.attempt, failure.attempt)
+    }
+
+    @Test
+    fun `a new start, a connection and a dismissal each clear it`() = runTest {
+        pipeline.failures += listOf(NoStoredKeyException(), NoStoredKeyException())
+        val controller = controller()
+        val seen = mutableListOf<Pair<Boolean, String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.state.collect { seen += (controller.failure.value != null) to it::class.java.simpleName }
+        }
+        controller.start()
+        runCurrent()
+        assertTrue(controller.failure.value != null)
+
+        controller.dismissFailure(controller.failure.value!!.attempt)
+        assertNull("dismissed", controller.failure.value)
+
+        controller.start(startId = 2)
+        runCurrent()
+        assertTrue("the second one failed as well", controller.failure.value != null)
+        seen.clear()
+
+        controller.start(startId = 3)
+        runCurrent()
+
+        assertEquals(listOf(false to "Connecting", false to "Connected"), seen)
+        assertNull(controller.failure.value)
+    }
+
+    @Test
+    fun `dismissing another attempt leaves it`() = runTest {
+        pipeline.failures += NoStoredKeyException()
+        val controller = controller()
+        controller.start()
+        runCurrent()
+        val shown = controller.failure.value!!
+
+        controller.dismissFailure(SessionAttemptId("another"))
+
+        assertSame(shown, controller.failure.value)
+    }
+
+    @Test
+    fun `a late dismissal does not take the next failure with it`() = runTest {
+        pipeline.failures += listOf(NoStoredKeyException(), NoStoredKeyException())
+        val controller = controller()
+        controller.start(startId = 1)
+        runCurrent()
+        val first = controller.failure.value!!
+        controller.start(startId = 2)
+        runCurrent()
+        val second = controller.failure.value!!
+        assertTrue(first.attempt != second.attempt)
+
+        controller.dismissFailure(first.attempt)
+
+        assertSame(second, controller.failure.value)
+    }
+
+    @Test
+    fun `a scan that joins the attempt owns its failure`() = runTest {
+        pipeline.failures += NoStoredKeyException()
+        val controller = controller()
+        joinWhileBonding(controller, SessionAttemptId("scan"))
+
+        val failure = controller.failure.value!!
+        assertEquals(SessionOrigin.SCANNER, failure.origin)
+        assertEquals(SessionAttemptId("scan"), failure.attempt)
+    }
+
+    @Test
+    fun `a scan that joined still owns the failure after a retry`() = runTest {
+        links.failures += UNREACHABLE
+        pipeline.failures += NoStoredKeyException()
+        val controller = controller()
+        joinWhileBonding(controller, SessionAttemptId("scan"))
+        assertNull(controller.failure.value)
+
+        advanceTimeBy(2_001)
+        runCurrent()
+
+        val failure = controller.failure.value!!
+        assertEquals(SessionOrigin.SCANNER, failure.origin)
+        assertEquals(SessionAttemptId("scan"), failure.attempt)
+        assertEquals("the session itself was opened by the receiver", SessionOrigin.RECEIVER, pipeline.lastSession!!.origin)
+    }
+
+    @Test
+    fun `a start with no attempt of its own does not take the failure over`() = runTest {
+        pipeline.failures += NoStoredKeyException()
+        val controller = controller()
+        joinWhileBonding(controller, attempt = null)
+
+        val failure = controller.failure.value!!
+        assertEquals(SessionOrigin.RECEIVER, failure.origin)
+        assertEquals(SessionAttemptId("receiver"), failure.attempt)
+    }
+
+    /** RECEIVER starts, SCANNER asks for the same motorcycle while it bonds, and the bond goes through. */
+    private fun TestScope.joinWhileBonding(controller: SabSessionController, attempt: SessionAttemptId?) {
+        val gate = CompletableDeferred<Unit>()
+        bonder.gate = gate
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.RECEIVER, 1, SessionAttemptId("receiver")))
+        runCurrent()
+        controller.submit(SessionCommand.Start(MAC, SessionOrigin.SCANNER, 2, attempt))
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+    }
+
+    @Test
+    fun `a disconnect publishes no failure`() = runTest {
+        links.failures += UNREACHABLE
+        val controller = controller()
+        controller.start(startId = 1)
+        runCurrent()
+
+        controller.submit(SessionCommand.Disconnect(SessionOrigin.DASHBOARD, startId = 2))
+        runCurrent()
+
+        assertEquals(SabSessionState.Disconnected, controller.state.value)
+        assertNull(controller.failure.value)
+    }
+
     private class ScriptedBonder : DeviceBonder {
         var failure: Throwable? = null
         var calls = 0
+        var gate: CompletableDeferred<Unit>? = null
         override suspend fun ensureBonded(macAddress: String): Result<Unit> {
             calls++
+            gate?.await()
             return failure?.let { Result.failure(it) } ?: Result.success(Unit)
         }
     }

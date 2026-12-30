@@ -1,5 +1,6 @@
 package com.opensab.sab.session
 
+import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
 import com.opensab.logging.LogSink
 import com.opensab.sab.protocol.ble.SabGattUuids
@@ -117,6 +118,17 @@ class SessionLogPrivacyTest {
         SessionCommand.Start(MAC, SessionOrigin.RECEIVER, startId = 1).toString(),
         SecuritySession(MAC, ByteArray(16)).toString()
     )
+
+    @Test
+    fun `a failure says which motorcycle by its alias alone`() {
+        val text = SessionFailure(
+            MAC, SessionOrigin.RECEIVER, IllegalStateException("$NAME at $MAC"), SessionAttemptId("attempt")
+        ).toString()
+
+        assertTrue("got $text", text.contains(DeviceAlias.of(MAC)))
+        assertTrue("got $text", text.contains("IllegalStateException"))
+        assertPrivate(text)
+    }
 
     private class SilentBondController(private val state: BondState) : BondController {
         override val bondEvents = MutableSharedFlow<BondEvent>()

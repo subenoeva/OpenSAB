@@ -66,7 +66,11 @@ class SabSession(
 
     /** Written by the controller alone, which hands it over to a START that joins this session. */
     @Volatile
-    internal var attempt: SessionAttemptId? = null
+    internal var attempt: SessionAttemptId = SessionAttemptId.next()
+
+    /** Who asked for [attempt]. Unlike [origin], it changes hands together with it. */
+    @Volatile
+    internal var attemptOrigin: SessionOrigin = origin
 
     @Volatile
     var isClosed: Boolean = false

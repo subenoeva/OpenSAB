@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
@@ -42,7 +43,8 @@ import kotlin.time.Duration
  * **Owner of the retry after a failed connection**: this class, and the same loop. An attempt that
  * fails once the motorcycle is bonded (the link would not open, or the pipeline broke) is tried again
  * as [reconnect] allows, but only while [presence] says the motorcycle is still linked: a timeout
- * alone does not say it is there. The wait is one [PendingRetry] with one timer on [scope]; a
+ * alone does not say it is there. A [FinalSessionFailure] is never tried again. The wait is one
+ * [PendingRetry] with one timer on [scope]; a
  * [SessionCommand.Disconnect], a new [SessionCommand.Start] or the motorcycle leaving ends it, and the
  * retry opens its session from the loop like any START, so there are never two. A link lost after
  * connecting is not retried here.
@@ -76,6 +78,13 @@ class SabSessionController(
     private val _abandoned = MutableSharedFlow<SessionAttemptId>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val abandoned: SharedFlow<SessionAttemptId> = _abandoned.asSharedFlow()
 
+    private val _failure = MutableStateFlow<SessionFailure?>(null)
+    override val failure: StateFlow<SessionFailure?> = _failure.asStateFlow()
+
+    /** Compared and cleared in one step: it comes from the UI, and the next failure may be arriving. */
+    override fun dismissFailure(attempt: SessionAttemptId) =
+        _failure.update { shown -> shown?.takeIf { it.attempt != attempt } }
+
     private val _idle = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
     /** The `startId` of the last command, whenever nothing is live or pending. */
@@ -102,7 +111,8 @@ class SabSessionController(
     private class PendingRetry(
         val macAddress: String,
         val origin: SessionOrigin,
-        val attempt: SessionAttemptId?,
+        val attempt: SessionAttemptId,
+        val attemptOrigin: SessionOrigin,
         val number: Int,
         val cause: Throwable
     ) {
@@ -200,7 +210,7 @@ class SabSessionController(
                     "START",
                     "already live or connecting for ${DeviceAlias.of(command.macAddress)}"
                 )
-                join(current, command.attempt)
+                join(current, command.attempt, command.origin)
                 return
             }
             liveSession = null
@@ -210,22 +220,35 @@ class SabSessionController(
             Log.i("Pending retry dropped: a START for %s arrived first", DeviceAlias.of(command.macAddress))
         }
         retriesUsed = 0
-        openSession(command.macAddress, command.origin, command.attempt ?: SessionAttemptId.next())
+        _failure.value = null
+        openSession(command.macAddress, command.origin, command.attempt ?: SessionAttemptId.next(), command.origin)
     }
 
     /** Only until it is connected: from then on its name is what a disconnect is confirmed for. */
-    private fun join(session: SabSession, attempt: SessionAttemptId?): Unit = stampLock.guarded {
+    private fun join(session: SabSession, attempt: SessionAttemptId?, origin: SessionOrigin): Unit = stampLock.guarded {
         val shown = _state.value
         if (attempt == null || shown is SabSessionState.Connected) return
         session.attempt = attempt
+        session.attemptOrigin = origin
         if (shown is SabSessionState.Connecting) _state.value = shown.copy(attempt = attempt)
     }
 
-    private fun publish(session: SabSession, state: (SessionAttemptId?) -> SabSessionState) = stampLock.guarded {
+    private fun publish(session: SabSession, state: (SessionAttemptId) -> SabSessionState) = stampLock.guarded {
         _state.value = state(session.attempt)
     }
 
-    private fun openSession(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
+    /** The failure first, so whoever reacts to the state already finds whose it was. */
+    private fun publishFailure(macAddress: String, origin: SessionOrigin, cause: Throwable, attempt: SessionAttemptId) {
+        _failure.value = SessionFailure(macAddress, origin, cause, attempt)
+        _state.value = SabSessionState.Error(cause, attempt)
+    }
+
+    private fun openSession(
+        macAddress: String,
+        origin: SessionOrigin,
+        attempt: SessionAttemptId,
+        attemptOrigin: SessionOrigin
+    ) {
         val session = SabSession(
             id = nextSessionId++,
             macAddress = macAddress,
@@ -235,6 +258,7 @@ class SabSessionController(
             onCloseRequested = { requested, reason -> requestSessionClose(requested, reason) }
         )
         session.attempt = attempt
+        session.attemptOrigin = attemptOrigin
         liveSession = session
         attemptJob = scope.launch { runAttempt(session) }
     }
@@ -283,7 +307,7 @@ class SabSessionController(
         } else {
             session.close(close.reason)
             if (!close.retriable || !scheduleRetry(session, failure)) {
-                _state.value = SabSessionState.Error(failure, session.attempt)
+                publishFailure(session.macAddress, session.attemptOrigin, failure, session.attempt)
             }
         }
     }
@@ -303,7 +327,7 @@ class SabSessionController(
             return false
         }
         retriesUsed = number
-        val retry = PendingRetry(failed.macAddress, failed.origin, failed.attempt, number, failure)
+        val retry = PendingRetry(failed.macAddress, failed.origin, failed.attempt, failed.attemptOrigin, number, failure)
         pendingRetry = retry
         _state.value = SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY, failed.attempt)
         Log.i(
@@ -328,7 +352,7 @@ class SabSessionController(
             return
         }
         Log.i("Retry %d of %d for %s starting", retry.number, reconnect.maxRetries, DeviceAlias.of(retry.macAddress))
-        openSession(retry.macAddress, retry.origin, retry.attempt)
+        openSession(retry.macAddress, retry.origin, retry.attempt, retry.attemptOrigin)
     }
 
     private fun handleVehicleLeft(retry: PendingRetry) {
@@ -339,7 +363,7 @@ class SabSessionController(
 
     private fun abandon(retry: PendingRetry) {
         Log.i("Retry %d for %s abandoned: the motorcycle is no longer linked", retry.number, DeviceAlias.of(retry.macAddress))
-        _state.value = SabSessionState.Error(retry.cause, retry.attempt)
+        publishFailure(retry.macAddress, retry.attemptOrigin, retry.cause, retry.attempt)
     }
 
     /** True if there was one. Its timer may already have queued its work, which the identity check drops. */
@@ -347,7 +371,7 @@ class SabSessionController(
         val retry = pendingRetry ?: return false
         pendingRetry = null
         retry.timer?.cancel()
-        retry.attempt?.let(_abandoned::tryEmit)
+        _abandoned.tryEmit(retry.attempt)
         return true
     }
 
@@ -383,12 +407,14 @@ class SabSessionController(
                 participants.size,
                 participants.joinToString(", ") { it.name }
             )
+            _failure.value = null
             publish(session) { connected.copy(attempt = it) }
             pipeline.announceOpened(session)
         } catch (error: Throwable) {
             if (error.isCancellationOfTheCaller()) throw error
             Log.e(error, "Connection pipeline failed, tearing down partial session")
-            commands.trySend(Work.Close(session, CloseReason.PIPELINE_FAILED, failure = error, retriable = prepared))
+            val retriable = prepared && error !is FinalSessionFailure
+            commands.trySend(Work.Close(session, CloseReason.PIPELINE_FAILED, failure = error, retriable = retriable))
         }
     }
 
@@ -401,7 +427,7 @@ class SabSessionController(
         }
         session.close(reason)
         _state.value = SabSessionState.Disconnected
-        session.attempt?.let(_abandoned::tryEmit)
+        _abandoned.tryEmit(session.attempt)
     }
 
     private fun checkIdle() {

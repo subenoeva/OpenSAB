@@ -19,6 +19,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -229,6 +231,22 @@ class UiScenarioSessionTest {
         runCurrent()
 
         assertTrue(session.state.value is SabSessionState.Error)
+    }
+
+    @Test
+    fun `the failure of a scenario is the one of its controller`() = runTest {
+        val session = session()
+        val cause = IOException("scripted")
+        start(session)
+        session.fail(cause)
+        runCurrent()
+
+        val failure = checkNotNull(session.failure.value)
+        assertEquals(SessionOrigin.SCANNER, failure.origin)
+        assertSame(cause, failure.cause)
+
+        session.dismissFailure(failure.attempt)
+        assertNull(session.failure.value)
     }
 
     @Test

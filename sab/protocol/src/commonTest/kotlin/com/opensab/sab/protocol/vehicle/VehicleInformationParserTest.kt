@@ -43,8 +43,24 @@ class VehicleInformationParserTest {
     fun parseSeriesCode_invalidLengthsAndNull_returnsEmptyString() {
         assertEquals("", VehicleInfoParsers.parseSeriesCode(null))
         assertEquals("", VehicleInfoParsers.parseSeriesCode(byteArrayOf()))
-        assertEquals("", VehicleInfoParsers.parseSeriesCode(byteArrayOf(0x36)))
         assertEquals("", VehicleInfoParsers.parseSeriesCode(byteArrayOf(0x36, 0x05, 0x01)))
+        assertEquals("", VehicleInfoParsers.parseSeriesCode(byteArrayOf(0x36, 0x05, 0x01, 0x00, 0x00)))
+    }
+
+    @Test
+    fun parseSeriesCode_acceptsOneTwoAndFourBytes() {
+        assertEquals("36", VehicleInfoParsers.parseSeriesCode(byteArrayOf(0x36)))
+        assertEquals("0536", VehicleInfoParsers.parseSeriesCode(byteArrayOf(0x36, 0x05)))
+        assertEquals("00010536", VehicleInfoParsers.parseSeriesCode(byteArrayOf(0x36, 0x05, 0x01, 0x00)))
+        assertEquals("FFFFFFFF", VehicleInfoParsers.parseSeriesCode(ByteArray(4) { -1 }))
+    }
+
+    @Test
+    fun parseSingleByteOrNull_tellsAbsentFromZero() {
+        assertEquals(null, VehicleInfoParsers.parseSingleByteOrNull(byteArrayOf()))
+        assertEquals(null, VehicleInfoParsers.parseSingleByteOrNull(null))
+        assertEquals(0, VehicleInfoParsers.parseSingleByteOrNull(byteArrayOf(0)))
+        assertEquals(255, VehicleInfoParsers.parseSingleByteOrNull(byteArrayOf(-1)))
     }
 
     @Test

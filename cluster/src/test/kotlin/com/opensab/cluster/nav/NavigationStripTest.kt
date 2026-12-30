@@ -23,6 +23,8 @@ import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.ProjectionSupersededException
 import com.opensab.sab.session.projection.ProjectionTimeoutException
 import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RecordingScreenProjector
@@ -62,6 +64,9 @@ class NavigationStripTest {
     /** Set to hold the base frames, as a cluster slow to answer does. */
     private var baseGate: CompletableDeferred<Unit>? = null
 
+    /** Set to hold the strips once written. It ends each one with the cause it is given, or accepts it. */
+    private var stripGate: CompletableDeferred<Throwable?>? = null
+
     /** What reached the cluster, in the order each write was let through. */
     private val order = mutableListOf<String>()
 
@@ -74,7 +79,8 @@ class NavigationStripTest {
 
         override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> {
             order += "strip"
-            return recorder.showBottomStrip(frame)
+            val accepted = recorder.showBottomStrip(frame)
+            return stripGate?.await()?.let { Result.failure(it) } ?: accepted
         }
 
         override suspend fun clearBottomStrip(): Result<Receipt> {
@@ -399,7 +405,7 @@ class NavigationStripTest {
     }
 
     @Test
-    fun `a clearing the cluster did not answer is tried again`() = runTest {
+    fun `a clearing the cluster did not answer is tried again on the next change`() = runTest {
         ride()
         guide(turn())
         recorder.failStripWith = ProjectionTimeoutException("no Receipt")
@@ -407,19 +413,125 @@ class NavigationStripTest {
         recorder.failStripWith = null
         advanceTimeBy(5_000)
         runCurrent()
+        assertEquals("whoever writes it has asked already", listOf("200 m - Calle Mayor", null), texts)
 
+        press(FunctionId.NEXT)
+        press(FunctionId.BACK)
         assertEquals(listOf("200 m - Calle Mayor", null, null), texts)
     }
 
     @Test
-    fun `a turn the cluster refuses is not tried for ever`() = runTest {
+    fun `a turn the cluster refuses is not tried for ever`() {
+        for (cause in listOf(ProjectionTimeoutException("no Receipt"), ProjectionRejectedException(0x0C))) runTest {
+            ride()
+            recorder.strips.clear()
+            recorder.failStripWith = cause
+            guide(turn())
+            advanceTimeBy(600_000)
+            runCurrent()
+
+            assertEquals("$cause", 1, recorder.strips.size)
+            recorder.failStripWith = null
+            engine.stop()
+            instruction.value = null
+        }
+    }
+
+    /** The link is at fault there, and not the strip. */
+    @Test
+    fun `a write that failed is tried three times, one second apart`() = runTest {
         ride()
-        recorder.failStripWith = ProjectionTimeoutException("no Receipt")
+        recorder.failStripWith = IllegalStateException("GATT refused the write")
         guide(turn())
+        assertEquals(1, recorder.strips.size)
+        advanceTimeBy(1_001)
+        assertEquals(2, recorder.strips.size)
+        advanceTimeBy(1_000)
+        assertEquals(3, recorder.strips.size)
         advanceTimeBy(600_000)
         runCurrent()
 
         assertEquals(3, recorder.strips.size)
+    }
+
+    @Test
+    fun `a new turn supersedes the one being written`() = runTest {
+        ride()
+        stripGate = CompletableDeferred()
+        guide(turn("200 m"))
+        guide(turn("100 m"))
+
+        assertEquals(1, recorder.supersededPopUps)
+    }
+
+    @Test
+    fun `with nothing being written it supersedes nothing`() = runTest {
+        instruction.value = turn("300 m")
+        ride()
+        guide(turn("200 m"))
+        guide(turn("100 m"))
+
+        assertEquals(3, recorder.strips.size)
+        assertEquals(0, recorder.supersededPopUps)
+    }
+
+    /** The strip was still waiting for the page when the turn changed, so what goes out is the new one. */
+    @Test
+    fun `the turn that is already the new one is not superseded`() = runTest {
+        ride()
+        val page = CompletableDeferred<Unit>().also { baseGate = it }
+        engine.invalidate()
+        guide(turn("200 m"))
+        stripGate = CompletableDeferred()
+        instruction.value = turn("100 m")
+        page.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("100 m - Calle Mayor"), texts)
+        assertEquals(0, recorder.supersededPopUps)
+    }
+
+    @Test
+    fun `the same text again supersedes nothing`() = runTest {
+        ride()
+        stripGate = CompletableDeferred()
+        guide(turn(timestamp = 1L))
+        guide(turn(timestamp = 2L))
+
+        assertEquals(0, recorder.supersededPopUps)
+    }
+
+    @Test
+    fun `turns that change during a resend leave only the last one`() = runTest {
+        ride()
+        val first = CompletableDeferred<Throwable?>().also { stripGate = it }
+        guide(turn("300 m"))
+        guide(turn("200 m"))
+        guide(turn("100 m"))
+        stripGate = null
+        first.complete(ProjectionSupersededException("out of date"))
+        runCurrent()
+        assertEquals(listOf("300 m - Calle Mayor", "100 m - Calle Mayor"), texts)
+
+        guide(turn("100 m", timestamp = 2L))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(2, recorder.strips.size)
+    }
+
+    /** The strip and the popup are the same command, so superseding one would take the other along. */
+    @Test
+    fun `a popup waiting behind the strip is still written`() = runTest {
+        ride()
+        val strip = CompletableDeferred<Throwable?>().also { stripGate = it }
+        guide(turn("200 m"))
+        engine.popupManager.post(QueuedPopUp(id = "p", message = "Hi", icon = IconId.DA_TURN_LEFT))
+        guide(turn("100 m"))
+        strip.complete(null)
+        runCurrent()
+
+        assertEquals(0, recorder.supersededPopUps)
+        assertEquals(listOf("Hi"), recorder.popUps.map { it.message })
     }
 
     /** The write goes out before its Receipt, so the cluster may be showing the turn it never confirmed. */
@@ -433,8 +545,7 @@ class NavigationStripTest {
         recorder.failStripWith = null
         guide(turn("200 m"))
 
-        val unconfirmed = List(3) { "100 m - Calle Mayor" }
-        assertEquals(listOf("200 m - Calle Mayor") + unconfirmed + "200 m - Calle Mayor", texts)
+        assertEquals(listOf("200 m - Calle Mayor", "100 m - Calle Mayor", "200 m - Calle Mayor"), texts)
     }
 
     /** Both use the one slot the cluster has. */

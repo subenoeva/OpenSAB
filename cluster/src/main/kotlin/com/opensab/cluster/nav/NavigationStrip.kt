@@ -5,7 +5,11 @@ import com.opensab.cluster.icons.toProjectionIconId
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
+import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.ProjectionSupersededException
+import com.opensab.sab.session.projection.ProjectionTimeoutException
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +53,11 @@ class NavigationStrip(
     private val writing = Mutex()
     private var job: Job? = null
 
+    /** What is being written, without its requestId. A clearing is one with no [strip]. */
+    private class InFlight(val strip: ProjectionFrame.PopUp?)
+
+    private var inFlight: InFlight? = null
+
     /** What the cluster accepted last, or null if that is nothing or not known. */
     private var shown: ProjectionFrame.PopUp? = null
 
@@ -62,6 +71,8 @@ class NavigationStrip(
     fun start(scope: CoroutineScope) {
         stop()
         job = scope.launch {
+            // Apart from the writer, which hears of a new turn only once it is done with the old one.
+            launch { instruction.collect { supersedeOldTurn() } }
             combine(instruction, capabilities.state, stage) { _, _, _ -> }.conflate().collect { settle() }
         }
     }
@@ -89,7 +100,20 @@ class NavigationStrip(
         setVisible(false)
     }
 
-    /** Brings the cluster to what it should show. On return it has, or has failed [ATTEMPTS] times. */
+    /**
+     * By content and not by the mere change, because the writer may have picked the new turn already. A
+     * strip that has to go says nothing: what hides it may be a popup, which is the same command and is
+     * waiting right behind.
+     */
+    private fun supersedeOldTurn() {
+        val current = inFlight ?: return
+        if (stage.value.visible && wanted() != current.strip) screenProjector.supersedePopUp()
+    }
+
+    /**
+     * Brings the cluster to what it should show. On return it has, or it did not take it, or the write has
+     * failed [ATTEMPTS] times.
+     */
     suspend fun settle() = writing.withLock {
         repeat(ATTEMPTS) { attempt ->
             if (attempt > 0) delay(RETRY_AFTER)
@@ -98,25 +122,41 @@ class NavigationStrip(
         }
     }
 
+    /** Returns whether there is no point in trying again until something changes. */
     private suspend fun write(next: ProjectionFrame.PopUp?): Boolean {
         val vehicle = capabilities.vehicleAddress
         if (next == null) {
             if (vehicle !in mayBeUpOn.value || !capabilities.state.value.supportsModals) return true
             shown = null
-            return screenProjector.clearBottomStrip()
+            return inFlight(next) { screenProjector.clearBottomStrip() }
                 .onSuccess { mayBeUpOn.update { it - vehicle } }
                 .onFailure { Log.w(it, "Could not clear the navigation strip") }
-                .isSuccess
+                .isSettled()
         }
         if (next == shown) return true
         val epoch = stage.value.epoch
         mayBeUpOn.update { it + vehicle }
         // Sent before it is confirmed: if the Receipt never comes, either of the two may be up.
         shown = null
-        return screenProjector.showBottomStrip(next.copy(requestId = requestIdGenerator.nextId()))
+        return inFlight(next) { screenProjector.showBottomStrip(next.copy(requestId = requestIdGenerator.nextId())) }
             .onSuccess { if (epoch == stage.value.epoch) shown = next }
             .onFailure { Log.w(it, "Could not project the navigation strip") }
-            .isSuccess
+            .isSettled()
+    }
+
+    private suspend fun inFlight(strip: ProjectionFrame.PopUp?, write: suspend () -> Result<Receipt>): Result<Receipt> {
+        inFlight = InFlight(strip)
+        return try {
+            write()
+        } finally {
+            inFlight = null
+        }
+    }
+
+    /** The gateway has asked again for what the cluster did not answer, and a refusal would be repeated. */
+    private fun Result<Receipt>.isSettled(): Boolean = when (exceptionOrNull()) {
+        null, is ProjectionRejectedException, is ProjectionTimeoutException, is ProjectionSupersededException -> true
+        else -> false
     }
 
     private fun wanted(): ProjectionFrame.PopUp? {

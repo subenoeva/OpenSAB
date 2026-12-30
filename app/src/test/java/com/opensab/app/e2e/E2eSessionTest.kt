@@ -1,5 +1,7 @@
 package com.opensab.app.e2e
 
+import com.opensab.domain.nav.ManeuverType
+import com.opensab.domain.nav.NavInstruction
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.BodyType
 import com.opensab.sab.protocol.projection.IconId
@@ -212,6 +214,30 @@ class E2eSessionTest {
             "And the next frame still has to get through: the queue releases the command it lost",
             harness.btu.baseFrames().size > paintedBefore
         )
+    }
+
+    /** With the real gateway: the old turn gives way as soon as the new one is known. */
+    @Test
+    fun `a turn that changes during a resend goes out at once`() = testScope.runTest {
+        fun turn(distance: String) = NavInstruction("Turn right", "Gran Via", distance, ManeuverType.TURN_RIGHT)
+        val harness = SessionHarness(backgroundScope)
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        harness.btu.silentCommands = setOf(0x02)
+        harness.navigationBus.post(turn("200 m"))
+        advanceTimeBy(2_500.milliseconds)
+        fun strips() = harness.btu.frames.filter { it.commandId == 0x02 }.map { it.payload }
+        assertEquals("written at 0 and at 2 s", 2, strips().count { it.containsAscii("200 m") })
+
+        harness.btu.silentCommands = emptySet()
+        harness.navigationBus.post(turn("100 m"))
+        runCurrent()
+        assertEquals(3, strips().size)
+        assertTrue(strips().last().containsAscii("100 m"))
+
+        advanceTimeBy(10_000.milliseconds)
+        runCurrent()
+        assertEquals(3, strips().size)
     }
 
 }

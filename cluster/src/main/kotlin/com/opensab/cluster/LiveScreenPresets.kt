@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.nav.navigationText
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionBuffer
@@ -27,8 +28,9 @@ import com.opensab.sab.protocol.projection.withoutBidiControls
  * A live screen shows **either** a content icon **or** a second line of content text, never both:
  * the BTU rejects the pair with `status=0x0C` pointing at the `contentIconId` byte. Presets whose
  * second line is a parameter therefore drop the icon exactly when that line is filled, which is why
- * the icon survives on every standby screen. `LiveScreenPresetsContentIconTest` pins the rule over
- * the whole catalogue.
+ * the icon survives on every standby screen. [navigation] is the exception: its arrow matters more
+ * than a line of its own for the street, so there the text gives way.
+ * `LiveScreenPresetsContentIconTest` pins the rule over the whole catalogue.
  */
 object LiveScreenPresets {
 
@@ -133,7 +135,10 @@ object LiveScreenPresets {
         contentTextColorIdLine2 = null
     )
 
-
+    /**
+     * The next turn. With a [maneuverIcon] the street shares the first line with [instruction], which is
+     * the distance or, failing that, the title; without one it gets the second line to itself.
+     */
     fun navigation(
         requestId: Int,
         header: String,
@@ -141,7 +146,10 @@ object LiveScreenPresets {
         street: String,
         maneuverIcon: IconId?
     ): ProjectionFrame.LiveScreen {
-        val contentIcon = if (street.isNotEmpty()) IconId.IC_NONE else maneuverIcon ?: IconId.IC_NONE
+        val contentIcon = maneuverIcon ?: IconId.IC_NONE
+        val hasArrow = contentIcon != IconId.IC_NONE
+        val line1 = if (hasArrow) navigationText(instruction, street) else instruction
+        val line2 = if (hasArrow) "" else street
         return ProjectionFrame.LiveScreen(
             requestId = requestId,
             headerBgColorId = ColorId.GREEN,
@@ -161,10 +169,10 @@ object LiveScreenPresets {
             contentBgColorId = ColorId.GREEN_DARK,
             contentIconId = contentIcon,
             contentIconTintColorId = contentIconTintFor(contentIcon),
-            contentTextLine1 = instruction,
-            contentTextColorIdLine1 = if (instruction.isNotEmpty()) ColorId.PURE_WHITE else null,
-            contentTextLine2 = street,
-            contentTextColorIdLine2 = if (street.isNotEmpty()) ColorId.PURE_WHITE else null
+            contentTextLine1 = line1,
+            contentTextColorIdLine1 = if (line1.isNotEmpty()) ColorId.PURE_WHITE else null,
+            contentTextLine2 = line2,
+            contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.PURE_WHITE else null
         )
     }
 

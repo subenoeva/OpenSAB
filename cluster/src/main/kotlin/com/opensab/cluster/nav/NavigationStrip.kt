@@ -169,9 +169,7 @@ class NavigationStrip(
         if (!stage.value.visible || !capabilities.state.value.supportsModals) return null
         val turn = instruction.value ?: return null
         // The distance first: the band cuts the text off at some 28 characters.
-        val text = listOf(turn.distanceFormatted.ifBlank { turn.title }, turn.streetName)
-            .filter { it.isNotBlank() }
-            .joinToString(" - ")
+        val text = navigationText(turn.distanceFormatted.ifBlank { turn.title }, turn.streetName)
         // The cluster accepts an arrow with no text and draws nothing.
         if (text.isEmpty()) return null
         return LiveScreenPresets.navigationStrip(UNNUMBERED, text, turn.maneuver.toProjectionIconId())

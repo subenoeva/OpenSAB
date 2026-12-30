@@ -3,9 +3,11 @@ package com.opensab.cluster
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.IconId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 
 class LiveScreenPresetsTest {
 
@@ -69,6 +71,63 @@ class LiveScreenPresetsTest {
     fun `splitDestinationText finds nothing in a query made only of direction marks`() {
         assertEquals(Pair("", ""), LiveScreenPresets.splitDestinationText("\u2068\u2069"))
     }
+
+    @Test
+    fun `navigation shows the maneuver or the second line and never both`() {
+        data class Case(
+            val instruction: String,
+            val street: String,
+            val maneuver: IconId?,
+            val icon: IconId,
+            val line1: String,
+            val line2: String
+        )
+
+        val turn = IconId.DA_TURN_RIGHT
+        val none = IconId.IC_NONE
+        val cases = listOf(
+            Case("300 m", "Main Street", turn, turn, "300 m - Main Street", ""),
+            Case("300 m", "", turn, turn, "300 m", ""),
+            Case("", "Main Street", turn, turn, "Main Street", ""),
+            Case("300 m", "Main Street", null, none, "300 m", "Main Street"),
+            Case("300 m", "Main Street", none, none, "300 m", "Main Street"),
+            Case("300 m", "", null, none, "300 m", "")
+        )
+
+        for (case in cases) {
+            val frame = LiveScreenPresets.navigation(1, "Nav", case.instruction, case.street, case.maneuver)
+
+            assertEquals("$case", case.icon, frame.contentIconId)
+            assertEquals("$case", ColorId.PURE_WHITE.takeIf { case.icon != none }, frame.contentIconTintColorId)
+            assertEquals("$case", case.line1, frame.contentTextLine1)
+            assertEquals("$case", ColorId.PURE_WHITE.takeIf { case.line1.isNotEmpty() }, frame.contentTextColorIdLine1)
+            assertEquals("$case", case.line2, frame.contentTextLine2)
+            assertEquals("$case", ColorId.PURE_WHITE.takeIf { case.line2.isNotEmpty() }, frame.contentTextColorIdLine2)
+        }
+    }
+
+    @Test
+    fun `a long street is cut and the distance is not`() {
+        val encoded = LiveScreenPresets.navigation(
+            requestId = 1,
+            header = "Nav",
+            instruction = "300 m",
+            street = "Calle de la Constitución Española",
+            maneuverIcon = IconId.DA_TURN_RIGHT
+        ).encode()
+
+        val start = encoded.indices.first { encoded.startsWithAt(it, "300 m".toByteArray()) }
+        val length = encoded[start - 1].toInt()
+        // Strict on purpose: half a letter throws instead of turning into a replacement character.
+        val line1 = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(encoded, start, length)).toString()
+
+        assertTrue("$length bytes", length <= 30)
+        assertTrue(line1, line1.startsWith("300 m - Calle de la "))
+        assertFalse(line1, line1.contains('\uFFFD'))
+    }
+
+    private fun ByteArray.startsWithAt(index: Int, prefix: ByteArray): Boolean =
+        index + prefix.size <= size && prefix.indices.all { this[index + it] == prefix[it] }
 
     @Test
     fun `navVoice should configure green theme and suppress content icon when line2 is present`() {

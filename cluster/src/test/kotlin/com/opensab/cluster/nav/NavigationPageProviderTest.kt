@@ -86,10 +86,10 @@ class NavigationPageProviderTest {
         assertEquals(ColorId.GREEN, frame.headerBgColorId)
         assertEquals(ColorId.GREEN, frame.bodyBgColorId)
         assertEquals(ColorId.GREEN_DARK, frame.contentBgColorId)
-        assertEquals("300 m", frame.contentTextLine1)
-        assertEquals("Main Street", frame.contentTextLine2)
-        // The street line takes the place of the icon: a live screen carries one or the other.
-        assertEquals(IconId.IC_NONE, frame.contentIconId)
+        assertEquals("300 m - Main Street", frame.contentTextLine1)
+        // The arrow leaves no room for a second line: a live screen carries one or the other.
+        assertEquals("", frame.contentTextLine2)
+        assertEquals(IconId.DA_TURN_RIGHT, frame.contentIconId)
         assertEquals(IconId.LIVE_CANCEL_ONE_BUTTON, frame.leftActionContentIconId)
         assertEquals(IconId.LIVE_RETRY, frame.rightActionContentIconId)
     }
@@ -243,7 +243,7 @@ class NavigationPageProviderTest {
         val frame = provider.render(requestId = 1) as ProjectionFrame.LiveScreen
 
         assertEquals("[HEADER_NAV_SHORT]", frame.headerText)
-        assertEquals("300 m", frame.contentTextLine1)
+        assertEquals("300 m - Main Street", frame.contentTextLine1)
     }
 
     @Test

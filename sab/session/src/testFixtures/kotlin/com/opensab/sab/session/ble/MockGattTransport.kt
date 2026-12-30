@@ -24,6 +24,13 @@ class MockGattTransport(
     var inventorySnapshot: GattInventorySnapshot? = null
     override fun gattInventorySnapshot(): GattInventorySnapshot? = inventorySnapshot
 
+    /** Services this peripheral does not have: whatever is asked of one of them fails. */
+    val absentServices: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
+    private fun requireService(serviceUuid: UUID) {
+        if (serviceUuid in absentServices) throw GattServiceNotFoundException(serviceUuid)
+    }
+
     private var _negotiatedMtu: Int = 23
     override val negotiatedMtu: Int get() = _negotiatedMtu
 
@@ -54,6 +61,7 @@ class MockGattTransport(
         if (_connectionState.value !is BleConnectionState.Connected) {
             throw BleDisconnectedException("Cannot write: transport is not connected")
         }
+        requireService(serviceUuid)
         operationQueue.execute("Write to $characteristicUuid") {
             characteristicStore[characteristicUuid] = payload.clone()
             onCharacteristicWrite?.invoke(characteristicUuid, payload)
@@ -68,6 +76,7 @@ class MockGattTransport(
         if (_connectionState.value !is BleConnectionState.Connected) {
             throw BleDisconnectedException("Cannot read: transport is not connected")
         }
+        requireService(serviceUuid)
         onCharacteristicRead?.invoke(characteristicUuid)
         characteristicStore[characteristicUuid]?.clone()
             ?: throw GattCharacteristicNotFoundException(characteristicUuid)
@@ -82,6 +91,7 @@ class MockGattTransport(
             MutableSharedFlow(replay = 1, extraBufferCapacity = 64)
         }
         return flow.asSharedFlow().onStart {
+            requireService(serviceUuid)
             onSubscriptionArmed?.invoke()
         }
     }

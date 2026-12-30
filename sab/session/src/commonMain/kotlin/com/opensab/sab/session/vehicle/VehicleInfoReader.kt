@@ -9,6 +9,11 @@ import com.opensab.sab.protocol.vehicle.FirmwareVersionParser
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInfoParsers
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.protocol.vehicle.VehicleType
+import com.opensab.sab.session.ble.GattCharacteristicNotFoundException
+import com.opensab.sab.session.ble.GattId
+import com.opensab.sab.session.ble.GattOperationFailedException
+import com.opensab.sab.session.ble.GattServiceNotFoundException
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.coroutines.runCatchingCancellable
 
@@ -25,6 +30,36 @@ interface VehicleInfoReader {
 fun defaultVehicleName(seriesCode: String): String =
     seriesCode.trim().takeIf { it.isNotEmpty() }?.let { "Honda $it" } ?: "Honda Motorcycle"
 
+/**
+ * Reads the VehicleInformation characteristics one by one. When [tolerant], one the BTU does not have
+ * or will not give reads as null, which is a value nobody knows. Trouble with the link, or a peripheral
+ * without the service, is always a failure.
+ */
+private class IdentityFields(private val transport: GattTransport, private val tolerant: Boolean) {
+    private var reads = 0
+    private var absent = 0
+
+    suspend fun readOrNull(characteristic: GattId): ByteArray? {
+        reads++
+        return transport.readCharacteristic(SabGattUuids.SERVICE_VEHICLE_INFO, characteristic).getOrElse { cause ->
+            if (!tolerant) throw cause
+            when (cause) {
+                is GattCharacteristicNotFoundException -> absent++
+                is GattOperationFailedException -> Unit
+                else -> throw cause
+            }
+            Log.w(cause, "Vehicle information %s reads as unknown", characteristic)
+            null
+        }
+    }
+
+    /** A BTU has at least one. With none, the transport may not be able to tell that the service is missing. */
+    fun requireAny() {
+        if (absent == reads) throw GattServiceNotFoundException(SabGattUuids.SERVICE_VEHICLE_INFO)
+    }
+}
+
+/** An identity field the BTU leaves out is unknown, and the session goes on without it. */
 class DefaultVehicleInfoReader private constructor(private val requirePilot: Boolean) : VehicleInfoReader {
     constructor() : this(false)
 
@@ -40,43 +75,17 @@ class DefaultVehicleInfoReader private constructor(private val requirePilot: Boo
     ): Result<KnownVehicle> = runCatchingCancellable {
         Log.d("Reading vehicle information from GATT for ${DeviceAlias.of(macAddress)}")
 
-        val typeBytes = transport.readCharacteristic(
-            SabGattUuids.SERVICE_VEHICLE_INFO,
-            SabGattUuids.CHAR_VEHICLE_TYPE
-        ).getOrThrow()
-        val vehicleType = VehicleInfoParsers.parseSingleByte(typeBytes)
-
-        val displayCapBytes = transport.readCharacteristic(
-            SabGattUuids.SERVICE_VEHICLE_INFO,
-            SabGattUuids.CHAR_DISPLAY_CAPABILITY
-        ).getOrThrow()
-
-        val switchTypeBytes = transport.readCharacteristic(
-            SabGattUuids.SERVICE_VEHICLE_INFO,
-            SabGattUuids.CHAR_SWITCH_TYPE
-        ).getOrThrow()
-        val switchType = SwitchType.fromCode(VehicleInfoParsers.parseSingleByte(switchTypeBytes))
-
-        val categoryIdBytes = transport.readCharacteristic(
-            SabGattUuids.SERVICE_VEHICLE_INFO,
-            SabGattUuids.CHAR_CATEGORY_ID
-        ).getOrThrow()
-        val categoryId = VehicleInfoParsers.parseSingleByte(categoryIdBytes)
-
-        val seriesCodeBytes = transport.readCharacteristic(
-            SabGattUuids.SERVICE_VEHICLE_INFO,
-            SabGattUuids.CHAR_SERIES_CODE
-        ).getOrThrow()
-        val seriesCode = VehicleInfoParsers.parseSeriesCode(seriesCodeBytes)
-
-        val destIdBytes = transport.readCharacteristic(
-            SabGattUuids.SERVICE_VEHICLE_INFO,
-            SabGattUuids.CHAR_DESTINATION_ID
-        ).getOrThrow()
-        val destinationId = DestinationId.fromCode(VehicleInfoParsers.parseSingleByte(destIdBytes))
+        val fields = IdentityFields(transport, tolerant = !requirePilot)
+        val typeBytes = fields.readOrNull(SabGattUuids.CHAR_VEHICLE_TYPE)
+        val displayCapBytes = fields.readOrNull(SabGattUuids.CHAR_DISPLAY_CAPABILITY)
+        val switchTypeBytes = fields.readOrNull(SabGattUuids.CHAR_SWITCH_TYPE)
+        val categoryIdBytes = fields.readOrNull(SabGattUuids.CHAR_CATEGORY_ID)
+        val seriesCode = VehicleInfoParsers.parseSeriesCode(fields.readOrNull(SabGattUuids.CHAR_SERIES_CODE))
+        val destIdBytes = fields.readOrNull(SabGattUuids.CHAR_DESTINATION_ID)
+        fields.requireAny()
 
         if (requirePilot) {
-            require(typeBytes.size == 1 && categoryIdBytes.size == 1 && destIdBytes.size == 1) {
+            require(typeBytes?.size == 1 && categoryIdBytes?.size == 1 && destIdBytes?.size == 1) {
                 "Malformed vehicle identity"
             }
             require(switchTypeBytes.contentEquals(byteArrayOf(0)) && displayCapBytes.contentEquals(byteArrayOf(7))) {
@@ -85,12 +94,15 @@ class DefaultVehicleInfoReader private constructor(private val requirePilot: Boo
         }
 
         val vehicleInfo = VehicleInformation(
-            vehicleType = vehicleType,
-            displayCapability = displayCapBytes,
-            switchType = switchType,
-            categoryId = categoryId,
+            vehicleType = VehicleInfoParsers.parseSingleByteOrNull(typeBytes) ?: VehicleType.UNKNOWN,
+            displayCapability = displayCapBytes ?: ByteArray(0),
+            // Not RESERVED, which is a pad with four ways.
+            switchType = VehicleInfoParsers.parseSingleByteOrNull(switchTypeBytes)?.let(SwitchType::fromCode)
+                ?: SwitchType.UNKNOWN,
+            categoryId = VehicleInfoParsers.parseSingleByte(categoryIdBytes),
             seriesCode = seriesCode,
-            destinationId = destinationId
+            destinationId = VehicleInfoParsers.parseSingleByteOrNull(destIdBytes)?.let(DestinationId::fromCode)
+                ?: DestinationId.UNKNOWN
         )
 
         // Firmware is optional for Android. The pilot requires the measured version.

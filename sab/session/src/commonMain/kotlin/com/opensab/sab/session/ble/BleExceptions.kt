@@ -42,6 +42,14 @@ class GattCharacteristicNotFoundException(
 ) : BleTransportException(message)
 
 /**
+ * The peripheral does not expose the service at all. It is not a [GattCharacteristicNotFoundException]
+ * on purpose: whoever tolerates a missing characteristic must not take any peripheral for a motorcycle.
+ */
+class GattServiceNotFoundException(
+    val serviceUuid: GattId
+) : BleTransportException("GATT service not found: $serviceUuid")
+
+/**
  * A GATT operation completed with a non-success status.
  *
  * [operation] names what failed (a read, a write, the MTU request…) and [status] keeps the raw

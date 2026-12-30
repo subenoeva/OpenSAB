@@ -24,6 +24,7 @@ import com.opensab.sab.session.ble.GattStatus
 import com.opensab.sab.session.ble.GattCharacteristicInfo
 import com.opensab.sab.session.ble.GattInventorySnapshot
 import com.opensab.sab.session.ble.GattServiceInfo
+import com.opensab.sab.session.ble.GattServiceNotFoundException
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.LinkEvent
 import com.opensab.sab.session.ble.NotificationRouter
@@ -421,10 +422,7 @@ class AndroidGattTransport(
         characteristicUuid: UUID
     ): BluetoothGattCharacteristic {
         val service = requireGatt().getService(serviceUuid)
-            ?: throw GattCharacteristicNotFoundException(
-                serviceUuid,
-                "GATT service not found: $serviceUuid"
-            )
+            ?: throw GattServiceNotFoundException(serviceUuid)
         return service.getCharacteristic(characteristicUuid)
             ?: throw GattCharacteristicNotFoundException(characteristicUuid)
     }

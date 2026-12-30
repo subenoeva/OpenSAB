@@ -51,6 +51,26 @@ class LiveScreenPresetsTest {
     }
 
     @Test
+    fun `splitDestinationText spends no bytes on direction marks`() {
+        val query = "Avenida Reina Sofía, 12 Madrid"
+
+        assertEquals(
+            LiveScreenPresets.splitDestinationText(query),
+            LiveScreenPresets.splitDestinationText("\u2068$query\u2069")
+        )
+    }
+
+    @Test
+    fun `splitDestinationText trims the spaces the direction marks were hiding`() {
+        assertEquals(Pair("Madrid", ""), LiveScreenPresets.splitDestinationText("\u2068 Madrid \u2069"))
+    }
+
+    @Test
+    fun `splitDestinationText finds nothing in a query made only of direction marks`() {
+        assertEquals(Pair("", ""), LiveScreenPresets.splitDestinationText("\u2068\u2069"))
+    }
+
+    @Test
     fun `navVoice should configure green theme and suppress content icon when line2 is present`() {
         val frame = LiveScreenPresets.navVoice(
             requestId = 1,

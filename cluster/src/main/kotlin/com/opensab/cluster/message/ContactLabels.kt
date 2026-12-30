@@ -3,6 +3,7 @@ package com.opensab.cluster.message
 import com.opensab.cluster.text.TextBudget
 import com.opensab.domain.contacts.CallTarget
 import com.opensab.sab.protocol.projection.ProjectionBuffer
+import com.opensab.sab.protocol.projection.withoutBidiControls
 import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
 import com.opensab.sab.session.projection.MeasuredGlyphs
 
@@ -32,9 +33,9 @@ internal fun contactLabels(contacts: List<CallTarget>): List<String> {
     }
 }
 
-/** What one cluster line holds of [text]. */
+/** What one cluster line holds of [text], once the marks that draw nothing are out of it. */
 internal fun fitLine(text: String): String =
-    ProjectionBuffer.truncateUtf8(text, TextBudget.LINE.maxBytes).toString(Charsets.UTF_8)
+    ProjectionBuffer.truncateUtf8(text.withoutBidiControls(), TextBudget.LINE.maxBytes).toString(Charsets.UTF_8)
 
 /** The rewritings a text can go through on its way to a cluster; see `VehicleFramePolicy`. */
 private val REWRITINGS: List<(String) -> String> = listOf(

@@ -136,6 +136,18 @@ class MessageComposePageProviderTest {
     }
 
     @Test
+    fun `a dictated reply is measured without direction marks`() = testScope.runTest {
+        val letters = "abcdefghijklmnopqrstuvwxyzABCD"
+        val h = Harness()
+        h.recognizer.willHear("\u2068$letters\u2069")
+
+        h.mount(backgroundScope)
+        runCurrent()
+
+        assertEquals(letters, h.line)
+    }
+
+    @Test
     fun `shows the microphone while listening`() {
         val h = Harness()
 

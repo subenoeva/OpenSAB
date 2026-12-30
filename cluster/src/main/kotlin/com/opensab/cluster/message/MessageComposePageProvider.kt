@@ -38,6 +38,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.withoutBidiControls
 import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
@@ -268,8 +269,9 @@ internal class MessageComposePageProvider(
 
     private fun truncateToLineBudget(text: String): String {
         val maxBytes = TextBudget.LINE.maxBytes
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        if (bytes.size <= maxBytes) return text
+        val visible = text.withoutBidiControls()
+        val bytes = visible.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return visible
 
         var length = maxBytes
         while (length > 0 && (bytes[length].toInt() and 0xC0) == 0x80) {

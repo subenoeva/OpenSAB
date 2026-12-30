@@ -4,6 +4,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionBuffer
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.withoutBidiControls
 
 /**
  * Factory presets for constructing standardized [ProjectionFrame.LiveScreen] instances.
@@ -262,7 +263,7 @@ object LiveScreenPresets {
      * bytes each, respecting word boundaries whenever possible.
      */
     fun splitDestinationText(query: String): Pair<String, String> {
-        val trimmed = query.trim()
+        val trimmed = query.withoutBidiControls().trim()
         if (trimmed.isEmpty()) return Pair("", "")
         if (trimmed.toByteArray(Charsets.UTF_8).size <= ProjectionBuffer.MAX_TEXT_BYTES) {
             return Pair(trimmed, "")

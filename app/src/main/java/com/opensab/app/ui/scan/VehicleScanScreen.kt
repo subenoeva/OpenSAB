@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,6 +52,7 @@ import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.icon
+import com.opensab.app.ui.common.openBluetoothSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,10 +108,16 @@ fun VehicleScanScreen(
 
             val error = state.error
             if (error != null) {
+                val context = LocalContext.current
                 Spacer(modifier = Modifier.height(8.dp))
                 ErrorBanner(
                     message = error.resolved(),
-                    onDismiss = { onIntent(VehicleScanUiIntent.DismissError) }
+                    onDismiss = { onIntent(VehicleScanUiIntent.DismissError) },
+                    onOpenBluetoothSettings = if (error == ScanError.ClusterResetRequired) {
+                        { context.openBluetoothSettings() }
+                    } else {
+                        null
+                    }
                 )
             }
 

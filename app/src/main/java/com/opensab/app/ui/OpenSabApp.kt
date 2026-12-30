@@ -38,7 +38,10 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.opensab.app.R
+import com.opensab.app.ui.common.ConnectionProblemEvent
+import com.opensab.app.ui.common.ConnectionProblemViewModel
 import com.opensab.app.ui.common.ObserveAsEvents
+import com.opensab.app.ui.common.openBluetoothSettings
 import com.opensab.app.ui.dashboard.DashboardLiveScreen
 import com.opensab.app.ui.dashboard.DashboardUiEvent
 import com.opensab.app.ui.dashboard.DashboardViewModel
@@ -76,6 +79,7 @@ import com.opensab.app.ui.rides.RidesUiEvent
 import com.opensab.app.ui.rides.RidesViewModel
 import com.opensab.app.ui.rides.ShareRide
 import com.opensab.app.ui.riding.RidingMenuViewModel
+import com.opensab.app.ui.scan.ScanBanners
 import com.opensab.app.ui.scan.VehicleScanScreen
 import com.opensab.app.ui.scan.VehicleScanUiEvent
 import com.opensab.app.ui.scan.VehicleScanViewModel
@@ -238,7 +242,14 @@ private fun OpenSabNavigation(
         entry<AppRoute.Scan> {
             val viewModel: VehicleScanViewModel = hiltViewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val problemViewModel: ConnectionProblemViewModel = hiltViewModel()
+            val problem by problemViewModel.uiState.collectAsStateWithLifecycle()
 
+            ObserveAsEvents(problemViewModel.uiEvents) { event ->
+                when (event) {
+                    ConnectionProblemEvent.OpenBluetoothSettings -> context.openBluetoothSettings()
+                }
+            }
             ObserveAsEvents(viewModel.uiEvents) { event ->
                 when (event) {
                     is VehicleScanUiEvent.NavigateToPermissions ->
@@ -254,21 +265,29 @@ private fun OpenSabNavigation(
                 onIntent = viewModel::sendIntent,
                 modifier = Modifier.fillMaxSize(),
                 updateBanner = {
-                    if (setup.isDue) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SetupCard(setup.isHalfway, onOpen = navigator::openSetup)
-                    }
-                    if (updateState.shouldShowBanner()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        AppUpdateBanner(
-                            state = updateState.updateState,
-                            onOpenSheet = updateViewModel::openSheet,
-                            onStartDownload = updateViewModel::downloadUpdate,
-                            onCancelDownload = updateViewModel::cancelDownload,
-                            onInstall = updateViewModel::installReadyApk,
-                            onDismiss = updateViewModel::dismissBanner,
-                        )
-                    }
+                    ScanBanners(
+                        problem = problem,
+                        onProblemIntent = problemViewModel::sendIntent,
+                        setup = {
+                            if (setup.isDue) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SetupCard(setup.isHalfway, onOpen = navigator::openSetup)
+                            }
+                        },
+                        update = {
+                            if (updateState.shouldShowBanner()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AppUpdateBanner(
+                                    state = updateState.updateState,
+                                    onOpenSheet = updateViewModel::openSheet,
+                                    onStartDownload = updateViewModel::downloadUpdate,
+                                    onCancelDownload = updateViewModel::cancelDownload,
+                                    onInstall = updateViewModel::installReadyApk,
+                                    onDismiss = updateViewModel::dismissBanner,
+                                )
+                            }
+                        },
+                    )
                 },
                 lastRide = lastRideCard,
             )

@@ -98,6 +98,9 @@
     <string name="scan_error_security_key_rejected">La moto non ha accettato la chiave salvata. Spegni e riaccendi il quadro e riprova. Se succede ancora, elimina il telefono nel menu Bluetooth del cruscotto e rifai l\'associazione.</string>
     <string name="scan_error_pipeline_failed">Connessione non riuscita. Riprova.</string>
     <string name="scan_error_pipeline_failed_detail">Connessione non riuscita: %1$s</string>
+    <string name="connection_problem_title">Connessione con %1$s non riuscita</string>
+    <string name="connection_problem_open_bluetooth">Apri impostazioni Bluetooth</string>
+    <string name="connection_problem_retry">Riprova</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Disconnetti dalla moto</string>

@@ -1,6 +1,7 @@
 package com.opensab.app.ui.scan
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -53,5 +54,27 @@ class VehicleScanScreenTest {
             .performClick()
 
         assertEquals(VehicleScanUiIntent.OpenPermissions, intents.last())
+    }
+
+    @Test
+    fun aClusterToResetOffersTheBluetoothSettings() {
+        composeTestRule.setContent {
+            VehicleScanScreen(state = VehicleScanUiState(error = ScanError.ClusterResetRequired), onIntent = {})
+        }
+
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.connection_problem_open_bluetooth))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun anyOtherErrorDoesNotOfferThem() {
+        composeTestRule.setContent {
+            VehicleScanScreen(state = VehicleScanUiState(error = ScanError.TransportUnreachable), onIntent = {})
+        }
+
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.connection_problem_open_bluetooth))
+            .assertDoesNotExist()
     }
 }

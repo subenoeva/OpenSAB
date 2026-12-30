@@ -99,6 +99,9 @@
     <string name="scan_error_security_key_rejected">La moto no ha aceptado la clave guardada. Apaga y enciende el contacto y vuelve a intentarlo. Si se repite, borra el teléfono en el menú Bluetooth del cuadro y vuelve a emparejar.</string>
     <string name="scan_error_pipeline_failed">La conexión ha fallado. Inténtalo de nuevo.</string>
     <string name="scan_error_pipeline_failed_detail">La conexión ha fallado: %1$s</string>
+    <string name="connection_problem_title">No se ha podido conectar con %1$s</string>
+    <string name="connection_problem_open_bluetooth">Abrir ajustes de Bluetooth</string>
+    <string name="connection_problem_retry">Reintentar</string>
 
     <!-- Pantalla del Panel de Control (Dashboard) -->
     <string name="dashboard_disconnect_button">Desconectar de la motocicleta</string>

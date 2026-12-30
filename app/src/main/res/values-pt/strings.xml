@@ -98,6 +98,9 @@
     <string name="scan_error_security_key_rejected">A mota não aceitou a chave guardada. Desliga e liga a ignição e tenta de novo. Se voltar a acontecer, apaga o telemóvel no menu Bluetooth do painel e emparelha de novo.</string>
     <string name="scan_error_pipeline_failed">A ligação falhou. Tenta de novo.</string>
     <string name="scan_error_pipeline_failed_detail">A ligação falhou: %1$s</string>
+    <string name="connection_problem_title">Não foi possível ligar a %1$s</string>
+    <string name="connection_problem_open_bluetooth">Abrir definições de Bluetooth</string>
+    <string name="connection_problem_retry">Tentar de novo</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Desligar da mota</string>

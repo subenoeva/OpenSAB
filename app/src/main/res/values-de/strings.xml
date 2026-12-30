@@ -98,6 +98,9 @@
     <string name="scan_error_security_key_rejected">Das Motorrad hat den gespeicherten Schlüssel nicht akzeptiert. Schalte die Zündung aus und wieder ein und versuch es noch mal. Passiert es wieder, lösche das Handy im Bluetooth-Menü des Cockpits und kopple neu.</string>
     <string name="scan_error_pipeline_failed">Verbindung fehlgeschlagen. Versuch es noch mal.</string>
     <string name="scan_error_pipeline_failed_detail">Verbindung fehlgeschlagen: %1$s</string>
+    <string name="connection_problem_title">Keine Verbindung mit %1$s</string>
+    <string name="connection_problem_open_bluetooth">Bluetooth-Einstellungen öffnen</string>
+    <string name="connection_problem_retry">Erneut versuchen</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Vom Motorrad trennen</string>

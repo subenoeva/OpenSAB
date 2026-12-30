@@ -98,6 +98,9 @@
     <string name="scan_error_security_key_rejected">La moto n\'a pas accepté la clé enregistrée. Coupe et remets le contact, puis réessaie. Si cela se reproduit, supprime le téléphone dans le menu Bluetooth du tableau de bord et refais l\'association.</string>
     <string name="scan_error_pipeline_failed">Échec de la connexion. Réessaie.</string>
     <string name="scan_error_pipeline_failed_detail">Échec de la connexion : %1$s</string>
+    <string name="connection_problem_title">Connexion impossible avec %1$s</string>
+    <string name="connection_problem_open_bluetooth">Ouvrir les paramètres Bluetooth</string>
+    <string name="connection_problem_retry">Réessayer</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Se déconnecter de la moto</string>

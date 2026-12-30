@@ -2,6 +2,7 @@ package com.opensab.sab.session
 
 import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.assignment.ColorRegistrationPolicy
 import com.opensab.sab.session.ble.GattIds as SabGattUuids
 import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.RequestIdGenerator
@@ -108,7 +109,8 @@ class DefaultSessionPipeline(
         session.onClose("input") { inputDispatcher.stopListening() }
 
         report(ConnectionStep.RUNNING_ASSIGNMENT)
-        val _ = assignmentManager.executeAssignment(transport, scope).getOrThrow()
+        val colorsNeeded = ColorRegistrationPolicy.isNeeded(vehicle.vehicleInfo)
+        val _ = assignmentManager.executeAssignment(transport, scope, colorsNeeded).getOrThrow()
 
         report(ConnectionStep.STARTING_ADAPTERS)
         screenProjector.start(transport, inputDispatcher.currentMode, scope)

@@ -251,6 +251,26 @@ class DefaultSessionPipelineTest {
         assertEquals(MAC, connected.session.macAddress)
     }
 
+    private suspend fun TestScope.assignmentWritesFor(seriesCode: String): Int {
+        val transport = createPrimedTransport(seriesCode = seriesCode)
+        val btu = transport.onCharacteristicWrite
+        var writes = 0
+        transport.onCharacteristicWrite = { uuid, payload ->
+            if (uuid == SabGattUuids.CHAR_ASSIGNMENT_CONTROL) writes++
+            btu?.invoke(uuid, payload)
+        }
+        val (pipeline, _) = pipeline()
+        val _ = pipeline.open(session(), transport) { }
+        return writes
+    }
+
+    /** The records and the END that closes them. */
+    @Test
+    fun `a series without a palette registers ten records`() = runTest {
+        assertEquals(11, assignmentWritesFor("03F5"))
+        assertEquals(28, assignmentWritesFor("0536"))
+    }
+
     @Test
     fun `pipeline reports steps in the correct order`() = runTest {
         val steps = mutableListOf<ConnectionStep>()

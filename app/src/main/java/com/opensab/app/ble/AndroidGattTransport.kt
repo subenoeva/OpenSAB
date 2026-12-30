@@ -14,7 +14,9 @@ import com.opensab.sab.session.ble.BleConnectionState
 import com.opensab.sab.session.ble.BleDisconnectedException
 import com.opensab.sab.session.ble.CCCD_UUID
 import com.opensab.sab.session.ble.GattCharacteristicNotFoundException
+import com.opensab.sab.session.ble.GattBringUp
 import com.opensab.sab.session.ble.GattLink
+import com.opensab.sab.session.ble.GattLinkSteps
 import com.opensab.sab.session.ble.GattOperationFailedException
 import com.opensab.sab.session.ble.GattOp
 import com.opensab.sab.session.ble.GattOutcomes
@@ -36,11 +38,8 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.util.UUID
 import kotlin.coroutines.resumeWithException
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Production [GattTransport] backed by the Android [BluetoothGatt] stack: a thin layer over the pure
@@ -69,11 +68,6 @@ class AndroidGattTransport(
     private val pending: PendingGattOperations,
     private val notifications: NotificationRouter
 ) : GattTransport {
-
-    private companion object {
-        val CONNECT_TIMEOUT: Duration = 15.seconds
-        val DISCOVERY_TIMEOUT: Duration = 10.seconds
-    }
 
     override val connectionState: StateFlow<BleConnectionState> = link.state
     override val negotiatedMtu: Int get() = link.negotiatedMtu
@@ -116,45 +110,35 @@ class AndroidGattTransport(
             return Result.failure(IllegalStateException("GATT is already connecting or connected"))
         }
         pending.reopen()
-        return bringUp()
-    }
-
-    private suspend fun bringUp(): Result<Unit> = runCatchingCancellable {
         Log.i("Connecting GATT to ${DeviceAlias.of(device.address)}")
-
-        withTimeout(CONNECT_TIMEOUT) {
-            suspendCancellableCoroutine { continuation ->
-                pending.arm(GattOp.Connect, continuation)
-                @Suppress("DEPRECATION")
-                gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-                continuation.invokeOnCancellation { closeGatt() }
-            }
-        }
-
-        link.requestingMtu()
-        val _ = requestMtu().getOrElse {
-            // A short MTU is survivable; a dead link is not, and there is nothing left to continue on.
-            if (it is BleDisconnectedException) throw it
-            Log.w(it, "MTU negotiation failed; continuing with ${link.negotiatedMtu}")
-        }
-
-        link.discoveringServices()
-        discoverServices()
-
-        link.ready()
-        Log.i("GATT ready on ${DeviceAlias.of(device.address)} with MTU ${link.negotiatedMtu}")
-    }.onFailure { cause ->
-        Log.e(cause, "GATT connection to ${DeviceAlias.of(device.address)} failed")
-        closeGatt()
-        link.lost()
+        return GattBringUp(link, operationQueue, linkSteps).run()
+            .onSuccess { Log.i("GATT ready on ${DeviceAlias.of(device.address)} with MTU ${link.negotiatedMtu}") }
+            .onFailure { Log.e(it, "GATT connection to ${DeviceAlias.of(device.address)} failed") }
     }
 
-    private suspend fun discoverServices() = operationQueue.execute("Service discovery") {
-        withTimeout(DISCOVERY_TIMEOUT) {
-            await(GattOp.Discovery, "Service discovery") {
-                GattOutcomes.legacySubmitCode(requireGatt().discoverServices())
-            }
+    /** The order and the time limits are [GattBringUp]'s; here is only how the stack is asked. */
+    private val linkSteps = object : GattLinkSteps {
+        override suspend fun connect() = openGatt()
+        override suspend fun requestMtu() = negotiateMtu()
+        override suspend fun discoverServices() = awaitDiscovery()
+        override fun inventory() = gattInventorySnapshot()
+        override fun close() = closeGatt()
+    }
+
+    private suspend fun openGatt(): Unit = suspendCancellableCoroutine { continuation ->
+        pending.arm(GattOp.Connect, continuation)
+        @Suppress("DEPRECATION")
+        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        continuation.invokeOnCancellation {
+            pending.disarm(GattOp.Connect, continuation)
+            closeGatt()
         }
+    }
+
+    private suspend fun negotiateMtu(): Result<Int> = requestMtu()
+
+    private suspend fun awaitDiscovery() = await(GattOp.Discovery, "Service discovery") {
+        GattOutcomes.legacySubmitCode(requireGatt().discoverServices())
     }
 
     override suspend fun disconnect() {

@@ -7,6 +7,7 @@ import com.opensab.sab.protocol.assignment.AssignmentReport
 import com.opensab.sab.protocol.assignment.AssignmentResult
 import com.opensab.sab.protocol.assignment.AssignmentResultParser
 import com.opensab.sab.protocol.assignment.AssignmentStatus
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SessionLock
 import com.opensab.sab.session.ble.GattIds as SabGattUuids
 import com.opensab.sab.session.ble.GattTransport
@@ -58,6 +59,9 @@ private class InFlight(val recordType: Int, val requestId: Int) {
 /** One record of the batch and the last thing the BTU said about it. */
 private class Entry(record: AssignmentRecord) {
     val payload: ByteArray = record.encode()
+
+    /** Set only on the records that give the session its handlebar and its mode changes. */
+    val essential: FunctionId? = (record as? AssignmentRecord.Function)?.functionId?.takeIf { it in ESSENTIALS }
     val recordType: Int = payload[0].toInt()
     val requestId: Int = checkNotNull(record.requestId) { "Missing assignment request ID" }.toInt()
     var sends = 0
@@ -66,7 +70,22 @@ private class Entry(record: AssignmentRecord) {
     val isSettled: Boolean get() = answer?.isFinal == true
     val isAccepted: Boolean get() = answer?.status?.isAccepted == true
 
+    /** For silence and for "not confirmed", but not for a status nobody knows. */
+    val isWorthAskingAgain: Boolean get() = answer == null || answer?.status == AssignmentStatus.NOT_CONFIRMED
+
     fun isAnsweredBy(result: AssignmentResult) = result.recordType == recordType && result.requestId == requestId
+
+    private companion object {
+        val ESSENTIALS = setOf(
+            FunctionId.MODE_SAB,
+            FunctionId.MODE_HU,
+            FunctionId.PREVIOUS,
+            FunctionId.NEXT,
+            FunctionId.BACK,
+            FunctionId.SELECT,
+            FunctionId.MENU
+        )
+    }
 }
 
 private val AssignmentResult.isRefusal: Boolean
@@ -111,6 +130,18 @@ private class Batch(
             isDegraded -> Wait(minOf(DEGRADED_TIMEOUT, resultTimeout), degraded = true)
             else -> Wait(minOf(resultTimeout, budget), degraded = false)
         }
+    }
+
+    /** A full wait whatever the silence, because the budget pays for it. */
+    fun lastWait(): Wait = lock.guarded { Wait(minOf(resultTimeout, budget), degraded = false) }
+
+    /**
+     * An essential the degraded mode gave up on early gets one more send, unless there is no budget for
+     * it or nothing else was answered: a mute BTU will not answer this one either.
+     */
+    fun deservesLastSend(entry: Entry, attempts: Int): Boolean = lock.guarded {
+        entry.essential != null && entry.isWorthAskingAgain && entry.sends < attempts &&
+            budget > Duration.ZERO && entries.any { it !== entry && it.answer != null }
     }
 
     /** Only full waits are charged to the budget, and only for what they lasted. */
@@ -191,7 +222,9 @@ private class Batch(
  * END_ASSIGNMENT sentinel as a write of its own.
  *
  * A record that gets no answer, one that cannot be read or a "not confirmed" is sent again, with the
- * same bytes and up to [attempts] times, while the [Batch] has patience for it. A refusal is not, and neither is a write that failed.
+ * same bytes and up to [attempts] times, while the [Batch] has patience for it. A refusal is not, and
+ * neither is a write that failed. A batch whose essential records were refused never sends the sentinel:
+ * it fails with [AssignmentRejectedException].
  *
  * Sole owner of the AssignmentControl write path for the duration of one [executeAssignment] call.
  * The subscription outlives the call: it is launched in the session scope and ends with it, because
@@ -278,6 +311,15 @@ class DefaultAssignmentManager private constructor(
                 check(subscriptionJob?.isActive == true && batch.read { all -> all.all { it.isAccepted } }) {
                     "Incomplete assignment"
                 }
+            } else {
+                // Here and not per record, because a refusal can arrive after its own record.
+                failIfEssentialRefused(batch)
+                for (entry in batch.read { it }) {
+                    if (batch.deservesLastSend(entry, attempts)) {
+                        settle(transport, batch, entry, listening = subscriptionJob != null, isLastSend = true)
+                    }
+                }
+                failIfEssentialRefused(batch)
             }
             // END_ASSIGNMENT is a control write of its own, sent after the batch and never
             // correlated: the BTU answers it with an event, not with an AssignmentResult.
@@ -292,8 +334,21 @@ class DefaultAssignmentManager private constructor(
         batch.read(::reportOf).copy(degraded = batch.everDegraded).also(::log)
     }
 
+    private fun failIfEssentialRefused(batch: Batch) {
+        val refused = batch.read { all ->
+            all.filter { it.essential != null }.mapNotNull { it.answer }.filter { it.isRefusal }
+        }
+        if (refused.isNotEmpty()) throw AssignmentRejectedException(refused)
+    }
+
     /** Sends one record until the BTU settles it or there is no point in sending it again. */
-    private suspend fun settle(transport: GattTransport, batch: Batch, entry: Entry, listening: Boolean) {
+    private suspend fun settle(
+        transport: GattTransport,
+        batch: Batch,
+        entry: Entry,
+        listening: Boolean,
+        isLastSend: Boolean = false
+    ) {
         val current = batch.arm(entry)
         try {
             do {
@@ -301,18 +356,16 @@ class DefaultAssignmentManager private constructor(
                 batch.countSend(entry)
                 write(transport, entry.payload)
                 if (!listening) return
-                val wait = batch.nextWait()
+                val wait = if (isLastSend) batch.lastWait() else batch.nextWait()
                 val started = timeSource.markNow()
-                val outOfSends = entry.sends >= attempts
+                val outOfSends = isLastSend || entry.sends >= attempts
                 val signal = current.awaitSignal(wait.limit, skipMalformed = outOfSends || wait.degraded)
                 val told = (signal as? Signal.Answer)?.result
                 val answer = if (told?.isFinal == true) told else current.takeLeftover() ?: told
                 if (answer != null) batch.note(entry, answer)
                 batch.waited(wait, started.elapsedNow(), silent = signal == null && answer == null)
                 val lastSend = outOfSends || (wait.degraded && batch.isDegraded)
-                // Asking again makes sense for silence and for "not confirmed", not for a status nobody knows.
-                val worthAsking = answer == null || answer.status == AssignmentStatus.NOT_CONFIRMED
-            } while (worthAsking && !lastSend)
+            } while (batch.read { entry.isWorthAskingAgain } && !lastSend)
         } finally {
             batch.disarm()
         }
@@ -341,6 +394,7 @@ class DefaultAssignmentManager private constructor(
         accepted = entries.count { it.isAccepted },
         rejected = entries.mapNotNull { entry -> entry.answer?.takeIf { !it.status.isAccepted } },
         timedOut = entries.filter { it.answer == null }.map { it.requestId },
+        unconfirmedEssentials = entries.filterNot { it.isSettled }.mapNotNull { it.essential },
         resent = entries.sumOf { it.sends - 1 }
     )
 

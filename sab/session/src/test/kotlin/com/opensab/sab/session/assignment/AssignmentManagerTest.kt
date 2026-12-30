@@ -1,6 +1,8 @@
 package com.opensab.sab.session.assignment
 
+import com.opensab.sab.protocol.assignment.AssignmentRecord
 import com.opensab.sab.protocol.assignment.AssignmentStatus
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.MockGattTransport
@@ -31,13 +33,15 @@ class AssignmentManagerTest {
     private val testScope = TestScope(UnconfinedTestDispatcher())
 
     /** Answers every written record with the status the caller picks. */
-    private fun MockGattTransport.answerWith(status: Byte) {
+    private fun MockGattTransport.answerWith(status: Byte) = answerWith { status }
+
+    private fun MockGattTransport.answerWith(statusOf: (record: ByteArray) -> Byte) {
         onCharacteristicWrite = { uuid, payload ->
             if (uuid == SabGattUuids.CHAR_ASSIGNMENT_CONTROL && payload.size >= 3 && payload[0] != 0x03.toByte()) {
                 emitNotification(
                     SabGattUuids.SERVICE_ASSIGNMENT,
                     SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
-                    byteArrayOf(payload[0], payload[1], payload[2], status)
+                    byteArrayOf(payload[0], payload[1], payload[2], statusOf(payload))
                 )
             }
         }
@@ -62,20 +66,34 @@ class AssignmentManagerTest {
     }
 
     @Test
-    fun shouldCollectRejectionsWithoutFailingTheSequence() = testScope.runTest {
+    fun shouldCollectRejectionsOfNonEssentialRecords() = testScope.runTest {
         val transport = MockGattTransport()
         transport.connect()
-        transport.answerWith(0x0B)
+        val volume = setOf(FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN, FunctionId.VOLUME_MUTE).map { it.value.toByte() }
+        transport.answerWith { record ->
+            if (record[0] == AssignmentRecord.RECORD_COLOR || record[3] in volume) 0x0B else 0x01
+        }
 
         val manager: AssignmentManager = DefaultAssignmentManager()
         val result = manager.executeAssignment(transport, backgroundScope)
 
         assertTrue("Observability block must not abort the pipeline", result.isSuccess)
         val report = result.getOrThrow()
-        assertEquals(0, report.accepted)
-        assertEquals(27, report.rejected.size)
+        assertEquals(7, report.accepted)
+        assertEquals(20, report.rejected.size)
         assertTrue(report.rejected.all { it.status == AssignmentStatus.INVALID_ID })
         assertTrue(report.isClean.not())
+    }
+
+    @Test
+    fun shouldFailWhenAnEssentialRecordIsRejected() = testScope.runTest {
+        val transport = MockGattTransport()
+        transport.connect()
+        transport.answerWith(0x0B)
+
+        val failure = DefaultAssignmentManager().executeAssignment(transport, backgroundScope).exceptionOrNull()
+
+        assertEquals(listOf(3, 4, 5, 6, 8, 9, 10), (failure as? AssignmentRejectedException)?.rejected?.map { it.requestId })
     }
 
     @Test

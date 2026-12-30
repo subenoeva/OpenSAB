@@ -19,6 +19,8 @@ fun ScanError.resolve(context: Context): String = when (this) {
 
     ScanError.SecurityKeyRejected -> context.getString(R.string.scan_error_security_key_rejected)
 
+    ScanError.HandlebarRejected -> context.getString(R.string.scan_error_handlebar_rejected)
+
     ScanError.PermissionsMissing -> context.getString(R.string.scan_error_permissions_missing)
 
     is ScanError.PipelineFailed -> detail

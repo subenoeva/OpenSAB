@@ -2,6 +2,7 @@ package com.opensab.app.ui.common
 
 import com.opensab.app.ui.scan.ScanError
 import com.opensab.sab.session.TransportUnreachableException
+import com.opensab.sab.session.assignment.AssignmentRejectedException
 import com.opensab.sab.session.ble.BondFailedException
 import com.opensab.sab.session.ble.BondTimedOutException
 import com.opensab.sab.session.crypto.KeyValidationException
@@ -14,5 +15,6 @@ fun connectionErrorOf(cause: Throwable): ScanError = when (cause) {
     is TransportUnreachableException -> ScanError.TransportUnreachable
     is NoStoredKeyException -> ScanError.ClusterResetRequired
     is KeyValidationException -> ScanError.SecurityKeyRejected
+    is AssignmentRejectedException -> ScanError.HandlebarRejected
     else -> ScanError.PipelineFailed(detail = cause.message)
 }

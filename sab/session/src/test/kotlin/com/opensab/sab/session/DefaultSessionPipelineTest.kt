@@ -67,6 +67,7 @@ class DefaultSessionPipelineTest {
     private fun createPrimedTransport(
         seriesCode: String = "0583",
         aesKey: ByteArray = ByteArray(16) { 0x42.toByte() },
+        assignmentStatusOf: (record: ByteArray) -> Byte = { 0x01 },
         onDataCommWritten: (suspend (ByteArray) -> Unit)? = null
     ): MockGattTransport {
         val transport = MockGattTransport()
@@ -113,7 +114,7 @@ class DefaultSessionPipelineTest {
                 transport.emitNotification(
                     SabGattUuids.SERVICE_ASSIGNMENT,
                     SabGattUuids.CHAR_ASSIGNMENT_CONTROL,
-                    byteArrayOf(payload[0], payload[1], payload[2], 0x01)
+                    byteArrayOf(payload[0], payload[1], payload[2], assignmentStatusOf(payload))
                 )
             }
         }
@@ -728,6 +729,21 @@ class DefaultSessionPipelineTest {
             BleConnectionState.Disconnected,
             transport.connectionState.value
         )
+    }
+
+    @Test
+    fun `the assignment report is logged in one line`() = runTest {
+        recordLog().use { recorded ->
+            val (pipeline, _) = pipeline()
+            val transport = createPrimedTransport(assignmentStatusOf = { if (it[2] == 8.toByte()) 0x00 else 0x01 })
+
+            pipeline.open(session(), transport) { }
+
+            assertTrue(
+                "expected the assignment summary, got: ${recorded.lines}",
+                "Assignment: 26 of 27 accepted, 2 resent, degraded=false, unconfirmed essentials=[MENU]" in recorded.lines
+            )
+        }
     }
 
     @Test

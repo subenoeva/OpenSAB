@@ -2,6 +2,7 @@ package com.opensab.sab.session
 
 import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
+import com.opensab.sab.protocol.assignment.AssignmentReport
 import com.opensab.sab.protocol.assignment.ColorRegistrationPolicy
 import com.opensab.sab.session.ble.GattIds as SabGattUuids
 import com.opensab.sab.protocol.input.HandlebarEvent
@@ -59,6 +60,14 @@ class DefaultSessionPipeline(
         announcer?.announceOpened(session)
     }
 
+    private fun logAssignment(report: AssignmentReport) {
+        val summary = "Assignment: %d of %d accepted, %d resent, degraded=%s, unconfirmed essentials=%s"
+        val args = arrayOf<Any?>(
+            report.accepted, report.written, report.resent, report.degraded, report.unconfirmedEssentials
+        )
+        if (report.isClean) Log.i(summary, *args) else Log.w(summary, *args)
+    }
+
     override fun announceClosing(session: SabSession) {
         announcer?.announceClosing(session)
         Log.i("Disconnecting OpenSAB session and stopping all adapters")
@@ -110,7 +119,8 @@ class DefaultSessionPipeline(
 
         report(ConnectionStep.RUNNING_ASSIGNMENT)
         val colorsNeeded = ColorRegistrationPolicy.isNeeded(vehicle.vehicleInfo)
-        val _ = assignmentManager.executeAssignment(transport, scope, colorsNeeded).getOrThrow()
+        val assignment = assignmentManager.executeAssignment(transport, scope, colorsNeeded).getOrThrow()
+        logAssignment(assignment)
 
         report(ConnectionStep.STARTING_ADAPTERS)
         screenProjector.start(transport, inputDispatcher.currentMode, scope)

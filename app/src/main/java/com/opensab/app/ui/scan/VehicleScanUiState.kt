@@ -29,6 +29,9 @@ sealed interface ScanError {
     /** The cluster turned down the stored key. It can be passing, so the key is still kept. */
     data object SecurityKeyRejected : ScanError
 
+    /** The cluster refused the handlebar or mode records, and without them there is no session. */
+    data object HandlebarRejected : ScanError
+
     /** The handshake pipeline failed with the link already open. */
     data class PipelineFailed(val detail: String?) : ScanError
 

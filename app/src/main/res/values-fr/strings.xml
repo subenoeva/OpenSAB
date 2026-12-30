@@ -96,6 +96,7 @@
     <string name="scan_error_transport_unreachable">Moto injoignable. Vérifie que le contact est mis et qu\'elle est à portée.</string>
     <string name="scan_error_cluster_reset_required">La moto est liée à une autre installation. Supprime le téléphone dans le menu Bluetooth du tableau de bord, retire la moto des paramètres Bluetooth d\'Android et refais l\'association.</string>
     <string name="scan_error_security_key_rejected">La moto n\'a pas accepté la clé enregistrée. Coupe et remets le contact, puis réessaie. Si cela se reproduit, supprime le téléphone dans le menu Bluetooth du tableau de bord et refais l\'association.</string>
+    <string name="scan_error_handlebar_rejected">La moto n\'a pas accepté les commandes du guidon. Coupe et remets le contact, puis réessaie.</string>
     <string name="scan_error_pipeline_failed">Échec de la connexion. Réessaie.</string>
     <string name="scan_error_pipeline_failed_detail">Échec de la connexion : %1$s</string>
     <string name="connection_problem_title">Connexion impossible avec %1$s</string>

@@ -2,6 +2,7 @@ package com.opensab.app.ui.common
 
 import com.opensab.app.ui.scan.ScanError
 import com.opensab.sab.session.TransportUnreachableException
+import com.opensab.sab.session.assignment.AssignmentRejectedException
 import com.opensab.sab.session.ble.BondFailedException
 import com.opensab.sab.session.ble.BondTimedOutException
 import com.opensab.sab.session.crypto.KeyValidationException
@@ -21,6 +22,7 @@ class ConnectionErrorTextTest {
         assertEquals(ScanError.TransportUnreachable, connectionErrorOf(TransportUnreachableException(MAC, null)))
         assertEquals(ScanError.ClusterResetRequired, connectionErrorOf(NoStoredKeyException()))
         assertEquals(ScanError.SecurityKeyRejected, connectionErrorOf(KeyValidationException(rejected = true)))
+        assertEquals(ScanError.HandlebarRejected, connectionErrorOf(AssignmentRejectedException(emptyList())))
         assertEquals(ScanError.PipelineFailed("x"), connectionErrorOf(IllegalStateException("x")))
     }
 

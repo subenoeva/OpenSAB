@@ -97,6 +97,7 @@
     <string name="scan_error_transport_unreachable">No se ha podido establecer conexión con la motocicleta. Comprueba que está encendida y dentro del alcance.</string>
     <string name="scan_error_cluster_reset_required">La moto está vinculada a otra instalación. Borra el teléfono en el menú Bluetooth del cuadro, elimina la moto en los ajustes de Bluetooth de Android y vuelve a emparejar.</string>
     <string name="scan_error_security_key_rejected">La moto no ha aceptado la clave guardada. Apaga y enciende el contacto y vuelve a intentarlo. Si se repite, borra el teléfono en el menú Bluetooth del cuadro y vuelve a emparejar.</string>
+    <string name="scan_error_handlebar_rejected">La moto no ha aceptado los mandos. Apaga y enciende el contacto y vuelve a intentarlo.</string>
     <string name="scan_error_pipeline_failed">La conexión ha fallado. Inténtalo de nuevo.</string>
     <string name="scan_error_pipeline_failed_detail">La conexión ha fallado: %1$s</string>
     <string name="connection_problem_title">No se ha podido conectar con %1$s</string>

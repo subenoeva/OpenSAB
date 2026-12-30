@@ -1,6 +1,7 @@
 package com.opensab.sab.session.assignment
 
 import com.opensab.sab.protocol.assignment.AssignmentBuilder
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.ble.BleConnectionState
 import com.opensab.sab.session.ble.GattId
 import com.opensab.sab.session.ble.GattTransport
@@ -18,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -323,6 +325,100 @@ class AssignmentRetryTest {
         assign(cluster, timed()).getOrThrow()
 
         assertTrue(cluster.end.at in 12_000..22_100, "END at ${cluster.end.at}")
+    }
+
+    /** Without END the BTU does not take the batch, so a session with no handlebar never opens. */
+    @Test
+    fun aRejectedEssentialEndsTheBatchWithoutEnd() = runTest {
+        for (status in listOf(0x0B, 0x0C)) {
+            val cluster = Cluster(this) { record, _ -> if (record == 6) listOf(answer(6, status)) else null }
+
+            val failure = assertIs<AssignmentRejectedException>(assign(cluster).exceptionOrNull())
+
+            assertEquals(status, failure.rejected.single().rawStatus)
+            assertEquals(6, failure.rejected.single().requestId)
+            assertEquals((1..27).toList(), cluster.writes.map { it.record })
+        }
+    }
+
+    @Test
+    fun aLateRejectionOfAnEssentialCountsToo() = runTest {
+        val cluster = Cluster(this) { record, _ ->
+            when (record) {
+                5 -> SILENCE
+                7 -> listOf(answer(5, 0x0C), answer(7, 0x01, 100.milliseconds))
+                else -> null
+            }
+        }
+
+        val failure = assertIs<AssignmentRejectedException>(assign(cluster, timed()).exceptionOrNull())
+
+        assertEquals(5, failure.rejected.single().requestId)
+        assertTrue(cluster.of(0).isEmpty())
+    }
+
+    @Test
+    fun aRejectedColourDoesNotStopTheSession() = runTest {
+        val cluster = Cluster(this) { record, _ -> if (record == 11) listOf(answer(11, 0x0C)) else null }
+
+        val report = assign(cluster).getOrThrow()
+
+        assertEquals(1, cluster.of(0).size)
+        assertEquals(11, report.rejected.single().requestId)
+        assertTrue(report.unconfirmedEssentials.isEmpty())
+    }
+
+    @Test
+    fun anUnconfirmedMenuIsSentThreeTimesAndReported() = runTest {
+        val cluster = Cluster(this) { record, _ -> if (record == 8) listOf(answer(8, 0x00)) else null }
+
+        val report = assign(cluster).getOrThrow()
+
+        assertEquals(3, cluster.of(8).size)
+        assertEquals(1, cluster.of(0).size)
+        assertEquals(listOf(FunctionId.MENU), report.unconfirmedEssentials)
+    }
+
+    @Test
+    fun anUnknownStatusOnAnEssentialIsReported() = runTest {
+        val cluster = Cluster(this) { record, _ -> if (record == 6) listOf(answer(6, 0x42)) else null }
+
+        val report = assign(cluster).getOrThrow()
+
+        assertEquals(1, cluster.of(6).size)
+        assertEquals(1, cluster.of(0).size)
+        assertEquals(listOf(FunctionId.SELECT), report.unconfirmedEssentials)
+    }
+
+    @Test
+    fun anEssentialDroppedByTheDegradedModeGetsOneLastSend() = runTest {
+        val cluster = Cluster(this) { record, attempt ->
+            if (record == 1 || record == 2 || (record == 3 && attempt == 1)) SILENCE else null
+        }
+
+        val report = assign(cluster, timed()).getOrThrow()
+
+        assertEquals(listOf(27, 3, 0), cluster.writes.takeLast(3).map { it.record })
+        assertEquals(2, cluster.of(3).size)
+        assertEquals(1, cluster.of(2).size)
+        assertTrue(report.unconfirmedEssentials.isEmpty())
+    }
+
+    /** Record 3 spends 6 s and record 9 another 2, which leaves two last sends and none for record 6. */
+    @Test
+    fun theLastSendsComeOutOfTheBudgetToo() = runTest {
+        val cluster = Cluster(this) { record, attempt ->
+            if (record in 3..6 || (record == 9 && attempt == 1)) SILENCE else null
+        }
+
+        val report = assign(cluster, timed()).getOrThrow()
+
+        assertEquals(listOf(3, 2, 2, 1), (3..6).map { cluster.of(it).size })
+        assertEquals(12_900, cluster.end.at)
+        assertEquals(
+            listOf(FunctionId.PREVIOUS, FunctionId.NEXT, FunctionId.BACK, FunctionId.SELECT),
+            report.unconfirmedEssentials
+        )
     }
 
     private companion object {

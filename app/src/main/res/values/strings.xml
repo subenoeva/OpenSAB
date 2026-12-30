@@ -96,6 +96,7 @@
     <string name="scan_error_transport_unreachable">Could not reach the motorcycle. Check that it is on and within range.</string>
     <string name="scan_error_cluster_reset_required">The motorcycle is linked to another installation. Delete the phone in the cluster\'s Bluetooth menu, remove the motorcycle in Android\'s Bluetooth settings and pair again.</string>
     <string name="scan_error_security_key_rejected">The motorcycle did not accept the saved key. Turn the ignition off and on and try again. If it happens again, delete the phone in the cluster\'s Bluetooth menu and pair again.</string>
+    <string name="scan_error_handlebar_rejected">The motorcycle did not accept the handlebar controls. Turn the ignition off and on and try again.</string>
     <string name="scan_error_pipeline_failed">Connection failed. Try again.</string>
     <string name="scan_error_pipeline_failed_detail">Connection failed: %1$s</string>
     <string name="connection_problem_title">Could not connect to %1$s</string>

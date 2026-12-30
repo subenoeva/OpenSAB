@@ -203,7 +203,7 @@
     <string name="settings_sab_mode_wait_title">Espera pelo ecrã do painel</string>
     <string name="settings_sab_mode_wait_desc">Quanto tempo a app espera que o painel ceda o ecrã antes de avisar que não o fez</string>
     <string name="settings_reset_keys_title">Repor chaves de sessão</string>
-    <string name="settings_reset_keys_desc">Elimina as chaves de sessão guardadas. A mota pode recusar a ligação até o emparelhamento dela também ser reposto</string>
+    <string name="settings_reset_keys_desc">Elimina as chaves de sessão guardadas. A mota pode recusar a ligação até o emparelhamento dela também ser reposto. Inclui as chaves das motas esquecidas</string>
 
     <string name="settings_category_paired_vehicles">Motas emparelhadas (%1$d)</string>
     <string name="settings_no_paired_vehicles">Ainda não há motas guardadas. Liga-te a uma mota para guardar o perfil dela.</string>
@@ -412,10 +412,12 @@
 
     <!-- Dialogs & Actions -->
     <string name="dialog_forget_vehicle_title">Esquecer a mota?</string>
-    <string name="dialog_forget_vehicle_desc">Queres mesmo eliminar o perfil de %1$s (%2$s)? Terás de emparelhar de novo.</string>
+    <string name="dialog_forget_vehicle_desc">Eliminar o perfil de %1$s (%2$s)? A chave de segurança é guardada, para poderes voltar a adicioná-la sem repor o painel.</string>
+    <string name="dialog_forget_vehicle_erase_key">Apagar também a chave de segurança</string>
+    <string name="dialog_forget_vehicle_erase_key_warning">Terás de repor a ligação no painel</string>
     <string name="dialog_action_forget">Esquecer</string>
     <string name="dialog_reset_keys_title">Repor as chaves de sessão?</string>
-    <string name="dialog_reset_keys_desc">Isto elimina as chaves de sessão guardadas de todas as motas. Só há uma nova troca de chaves se a mota a pedir: se ainda guardar a sua parte da chave, pode recusar a ligação até o emparelhamento dela ser reposto.</string>
+    <string name="dialog_reset_keys_desc">Isto elimina as chaves de sessão guardadas de todas as motas. Só há uma nova troca de chaves se a mota a pedir: se ainda guardar a sua parte da chave, pode recusar a ligação até o emparelhamento dela ser reposto. Inclui as chaves das motas esquecidas.</string>
     <string name="dialog_action_reset_keys">Repor chaves</string>
     <string name="dialog_reset_defaults_title">Repor os valores predefinidos?</string>
     <string name="dialog_reset_defaults_desc">Todas as preferências da app voltam aos valores de origem.</string>

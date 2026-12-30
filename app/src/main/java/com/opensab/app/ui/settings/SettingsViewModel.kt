@@ -188,7 +188,7 @@ class SettingsViewModel @Inject constructor(
                 setFavoriteMediaPackage(intent.packageName)
             }
             is SettingsUiIntent.ForgetVehicle -> {
-                forgetVehicle(intent.macAddress)
+                forgetVehicle(intent.macAddress, intent.eraseKey)
             }
             is SettingsUiIntent.SaveVehicleProfile -> {
                 saveVehicleProfile(intent.macAddress, intent.draft)
@@ -534,13 +534,14 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * Forgetting a motorcycle also drops its AES session key: leaving the key behind would let a
-     * later pairing reuse credentials the rider believed were gone.
+     * The cluster keeps its half of the AES key whatever happens here, and will not hand out another
+     * one until the rider resets it. So ours stays unless [eraseKey] says otherwise, and a forgotten
+     * motorcycle can be added again.
      */
-    private suspend fun forgetVehicle(macAddress: String) {
+    private suspend fun forgetVehicle(macAddress: String, eraseKey: Boolean) {
         Timber.i("Removing vehicle profile for ${DeviceAlias.of(macAddress)}")
         vehicleRepository.removeVehicle(macAddress)
-        keyStore.removeSessionKey(macAddress)
+        if (eraseKey) keyStore.removeSessionKey(macAddress)
         sendEvent(SettingsUiEvent.ShowToast(R.string.settings_toast_vehicle_forgotten))
     }
 

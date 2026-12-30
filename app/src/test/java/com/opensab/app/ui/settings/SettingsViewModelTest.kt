@@ -159,7 +159,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun forgetVehicleRemovesTheProfileItsSessionKeyAndTellsTheRider() = runTest {
+    fun forgettingAVehicleKeepsItsSessionKey() = runTest {
         val vehicleRepo = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle()) }
         val keyStore = InMemorySecureKeyStore().apply { saveSessionKey(mac, ByteArray(16)) }
         val viewModel = createViewModel(vehicleRepository = vehicleRepo, keyStore = keyStore)
@@ -175,11 +175,20 @@ class SettingsViewModelTest {
         }
 
         assertTrue(vehicleRepo.getAllVehicles().isEmpty())
-        assertFalse(
-            "A forgotten motorcycle must not keep a usable AES session key behind",
-            keyStore.hasSessionKey(mac)
-        )
+        assertTrue("The cluster keeps its half, so ours is still needed", keyStore.hasSessionKey(mac))
         assertTrue(viewModel.uiState.value.knownVehicles.isEmpty())
+    }
+
+    @Test
+    fun forgettingAVehicleErasesItsKeyOnlyWhenAsked() = runTest {
+        val vehicleRepo = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle()) }
+        val keyStore = InMemorySecureKeyStore().apply { saveSessionKey(mac, ByteArray(16)) }
+        val viewModel = createViewModel(vehicleRepository = vehicleRepo, keyStore = keyStore)
+
+        viewModel.sendIntent(SettingsUiIntent.ForgetVehicle(mac, eraseKey = true))
+
+        assertTrue(vehicleRepo.getAllVehicles().isEmpty())
+        assertFalse(keyStore.hasSessionKey(mac))
     }
 
     @Test

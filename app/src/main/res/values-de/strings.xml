@@ -203,7 +203,7 @@
     <string name="settings_sab_mode_wait_title">Auf das Cockpit-Display warten</string>
     <string name="settings_sab_mode_wait_desc">Wie lange die App wartet, bis das Cockpit sein Display übergibt, bevor sie meldet, dass es das nicht getan hat</string>
     <string name="settings_reset_keys_title">Sitzungsschlüssel zurücksetzen</string>
-    <string name="settings_reset_keys_desc">Löscht die gespeicherten Sitzungsschlüssel. Das Motorrad verweigert die Verbindung womöglich, bis auch seine eigene Kopplung zurückgesetzt ist</string>
+    <string name="settings_reset_keys_desc">Löscht die gespeicherten Sitzungsschlüssel. Das Motorrad verweigert die Verbindung womöglich, bis auch seine eigene Kopplung zurückgesetzt ist. Das gilt auch für die Schlüssel entfernter Motorräder</string>
 
     <string name="settings_category_paired_vehicles">Gekoppelte Motorräder (%1$d)</string>
     <string name="settings_no_paired_vehicles">Noch keine Motorräder gespeichert. Verbinde dich mit einem Motorrad, um sein Profil zu speichern.</string>
@@ -412,10 +412,12 @@
 
     <!-- Dialogs & Actions -->
     <string name="dialog_forget_vehicle_title">Motorrad entfernen?</string>
-    <string name="dialog_forget_vehicle_desc">Möchtest du das Profil von %1$s (%2$s) wirklich löschen? Du musst es danach neu koppeln.</string>
+    <string name="dialog_forget_vehicle_desc">Profil von %1$s (%2$s) löschen? Der Sicherheitsschlüssel bleibt erhalten, damit du es ohne Zurücksetzen des Cockpits wieder hinzufügen kannst.</string>
+    <string name="dialog_forget_vehicle_erase_key">Auch den Sicherheitsschlüssel löschen</string>
+    <string name="dialog_forget_vehicle_erase_key_warning">Du musst dann die Verbindung am Cockpit zurücksetzen</string>
     <string name="dialog_action_forget">Entfernen</string>
     <string name="dialog_reset_keys_title">Sitzungsschlüssel zurücksetzen?</string>
-    <string name="dialog_reset_keys_desc">Damit werden die Sitzungsschlüssel aller Motorräder gelöscht. Ein neuer Schlüsselaustausch findet nur statt, wenn das Motorrad ihn anfordert: Hat es seinen Teil des Schlüssels noch, verweigert es die Verbindung womöglich, bis seine eigene Kopplung zurückgesetzt ist.</string>
+    <string name="dialog_reset_keys_desc">Damit werden die Sitzungsschlüssel aller Motorräder gelöscht. Ein neuer Schlüsselaustausch findet nur statt, wenn das Motorrad ihn anfordert: Hat es seinen Teil des Schlüssels noch, verweigert es die Verbindung womöglich, bis seine eigene Kopplung zurückgesetzt ist. Das gilt auch für die Schlüssel entfernter Motorräder.</string>
     <string name="dialog_action_reset_keys">Schlüssel zurücksetzen</string>
     <string name="dialog_reset_defaults_title">Auf Standard zurücksetzen?</string>
     <string name="dialog_reset_defaults_desc">Alle Einstellungen der App werden auf die ursprünglichen Werte zurückgesetzt.</string>

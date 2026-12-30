@@ -203,7 +203,7 @@
     <string name="settings_sab_mode_wait_title">Attente de l\'écran de la moto</string>
     <string name="settings_sab_mode_wait_desc">Temps d\'attente avant que l\'appli signale que le tableau de bord n\'a pas cédé son écran</string>
     <string name="settings_reset_keys_title">Réinitialiser les clés de session</string>
-    <string name="settings_reset_keys_desc">Supprime les clés de session enregistrées. La moto peut refuser la connexion tant que son propre appairage n\'est pas réinitialisé</string>
+    <string name="settings_reset_keys_desc">Supprime les clés de session enregistrées. La moto peut refuser la connexion tant que son propre appairage n\'est pas réinitialisé. Cela inclut les clés des motos oubliées</string>
 
     <string name="settings_category_paired_vehicles">Motos associées (%1$d)</string>
     <string name="settings_no_paired_vehicles">Aucune moto enregistrée pour l\'instant. Connecte-toi à une moto pour enregistrer son profil.</string>
@@ -412,10 +412,12 @@
 
     <!-- Dialogs & Actions -->
     <string name="dialog_forget_vehicle_title">Oublier la moto ?</string>
-    <string name="dialog_forget_vehicle_desc">Veux-tu vraiment supprimer le profil de %1$s (%2$s) ? Il faudra refaire l\'association.</string>
+    <string name="dialog_forget_vehicle_desc">Supprimer le profil de %1$s (%2$s) ? Sa clé de sécurité est conservée, pour que tu puisses la rajouter sans réinitialiser le tableau de bord.</string>
+    <string name="dialog_forget_vehicle_erase_key">Supprimer aussi la clé de sécurité</string>
+    <string name="dialog_forget_vehicle_erase_key_warning">Il faudra réinitialiser la connexion sur le tableau de bord</string>
     <string name="dialog_action_forget">Oublier</string>
     <string name="dialog_reset_keys_title">Réinitialiser les clés de session ?</string>
-    <string name="dialog_reset_keys_desc">Cela supprime les clés de session enregistrées pour toutes les motos. Un nouvel échange de clés n\'a lieu que si la moto le demande : si elle garde encore sa part de la clé, elle peut refuser la connexion tant que son propre appairage n\'est pas réinitialisé.</string>
+    <string name="dialog_reset_keys_desc">Cela supprime les clés de session enregistrées pour toutes les motos. Un nouvel échange de clés n\'a lieu que si la moto le demande : si elle garde encore sa part de la clé, elle peut refuser la connexion tant que son propre appairage n\'est pas réinitialisé. Cela inclut les clés des motos oubliées.</string>
     <string name="dialog_action_reset_keys">Réinitialiser les clés</string>
     <string name="dialog_reset_defaults_title">Rétablir les réglages par défaut ?</string>
     <string name="dialog_reset_defaults_desc">Toutes les préférences de l\'appli reviendront à leurs valeurs d\'origine.</string>

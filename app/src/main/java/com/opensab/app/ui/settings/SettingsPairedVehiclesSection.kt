@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,23 +101,27 @@ internal fun ForgetVehicleDialog(
     onIntent: (SettingsUiIntent) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var eraseKey by rememberSaveable(vehicle.macAddress) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { onDismiss() },
         destructive = true,
         title = { Text(stringResource(R.string.dialog_forget_vehicle_title)) },
         text = {
-            Text(
-                stringResource(
-                    R.string.dialog_forget_vehicle_desc,
-                    vehicle.displayName,
-                    vehicle.macAddress
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(
+                        R.string.dialog_forget_vehicle_desc,
+                        vehicle.displayName,
+                        vehicle.macAddress
+                    )
                 )
-            )
+                EraseKeyRow(checked = eraseKey, onCheckedChange = { eraseKey = it })
+            }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onIntent(SettingsUiIntent.ForgetVehicle(vehicle.macAddress))
+                    onIntent(SettingsUiIntent.ForgetVehicle(vehicle.macAddress, eraseKey))
                     onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(
@@ -132,6 +138,29 @@ internal fun ForgetVehicleDialog(
             }) { Text(stringResource(R.string.dialog_action_cancel)) }
         }
     )
+}
+
+/** The cost goes next to the box, because only the rider can undo it and at the cluster. */
+@Composable
+private fun EraseKeyRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(modifier = Modifier.padding(start = 12.dp)) {
+            Text(stringResource(R.string.dialog_forget_vehicle_erase_key))
+            Text(
+                text = stringResource(R.string.dialog_forget_vehicle_erase_key_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable

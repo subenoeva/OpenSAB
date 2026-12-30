@@ -108,7 +108,8 @@ sealed interface SettingsUiIntent {
     /** [shown] is the settings whose changes were on screen as the rider accepted. */
     data class ApplyRidingProfile(val profile: RidingProfile?, val shown: AppSettings) : SettingsUiIntent
     data class SetFavoriteMediaPackage(val packageName: String?) : SettingsUiIntent
-    data class ForgetVehicle(val macAddress: String) : SettingsUiIntent
+    /** [eraseKey] also drops our half of the key, and then the rider has to reset the cluster. */
+    data class ForgetVehicle(val macAddress: String, val eraseKey: Boolean = false) : SettingsUiIntent
     data class SaveVehicleProfile(val macAddress: String, val draft: VehicleProfileDraft) : SettingsUiIntent
     data object ResetSessionKeys : SettingsUiIntent
     data object ResetSettingsToDefaults : SettingsUiIntent

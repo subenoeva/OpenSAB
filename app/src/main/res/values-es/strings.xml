@@ -204,7 +204,7 @@
     <string name="settings_sab_mode_wait_title">Espera a la pantalla del cuadro</string>
     <string name="settings_sab_mode_wait_desc">Cuánto espera la app a que el cuadro ceda su pantalla antes de avisar de que no lo ha hecho</string>
     <string name="settings_reset_keys_title">Restablecer claves de sesión</string>
-    <string name="settings_reset_keys_desc">Borra las claves de sesión guardadas. La moto puede rechazar la conexión hasta que se resetee su emparejamiento</string>
+    <string name="settings_reset_keys_desc">Borra las claves de sesión guardadas. La moto puede rechazar la conexión hasta que se resetee su emparejamiento. Incluye las claves de las motos olvidadas</string>
 
     <string name="settings_category_paired_vehicles">Motos emparejadas (%1$d)</string>
     <string name="settings_no_paired_vehicles">No hay motos guardadas aún. Conéctate a una moto para guardar su perfil.</string>
@@ -414,10 +414,12 @@
 
     <!-- Diálogos y Acciones -->
     <string name="dialog_forget_vehicle_title">¿Olvidar Motocicleta?</string>
-    <string name="dialog_forget_vehicle_desc">¿Estás seguro de que deseas eliminar el perfil de %1$s (%2$s)? Tendrás que volver a emparejar.</string>
+    <string name="dialog_forget_vehicle_desc">¿Eliminar el perfil de %1$s (%2$s)? Se conserva su clave de seguridad para que puedas volver a añadirla sin resetear el cuadro.</string>
+    <string name="dialog_forget_vehicle_erase_key">Borrar también la clave de seguridad</string>
+    <string name="dialog_forget_vehicle_erase_key_warning">Tendrás que resetear la conexión en el cuadro</string>
     <string name="dialog_action_forget">Olvidar</string>
     <string name="dialog_reset_keys_title">¿Restablecer Claves de Sesión?</string>
-    <string name="dialog_reset_keys_desc">Se borrarán las claves de sesión guardadas de todas las motos. Solo habrá un intercambio nuevo si la moto lo pide: si conserva su parte de la clave, puede rechazar la conexión hasta que se resetee su emparejamiento.</string>
+    <string name="dialog_reset_keys_desc">Se borrarán las claves de sesión guardadas de todas las motos. Solo habrá un intercambio nuevo si la moto lo pide: si conserva su parte de la clave, puede rechazar la conexión hasta que se resetee su emparejamiento. Incluye las claves de las motos olvidadas.</string>
     <string name="dialog_action_reset_keys">Restablecer</string>
     <string name="dialog_reset_defaults_title">¿Restablecer Ajustes de Fábrica?</string>
     <string name="dialog_reset_defaults_desc">Esto restablecerá todas las preferencias de la aplicación a sus valores por defecto.</string>

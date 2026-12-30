@@ -203,7 +203,7 @@
     <string name="settings_sab_mode_wait_title">Attesa dello schermo del cruscotto</string>
     <string name="settings_sab_mode_wait_desc">Quanto aspetta l\'app che il cruscotto ceda lo schermo prima di segnalare che non l\'ha fatto</string>
     <string name="settings_reset_keys_title">Reimposta le chiavi di sessione</string>
-    <string name="settings_reset_keys_desc">Elimina le chiavi di sessione salvate. La moto potrebbe rifiutare la connessione finché non reimposti anche la sua associazione</string>
+    <string name="settings_reset_keys_desc">Elimina le chiavi di sessione salvate. La moto potrebbe rifiutare la connessione finché non reimposti anche la sua associazione. Sono incluse le chiavi delle moto dimenticate</string>
 
     <string name="settings_category_paired_vehicles">Moto associate (%1$d)</string>
     <string name="settings_no_paired_vehicles">Ancora nessuna moto salvata. Connettiti a una moto per salvarne il profilo.</string>
@@ -412,10 +412,12 @@
 
     <!-- Dialogs & Actions -->
     <string name="dialog_forget_vehicle_title">Eliminare la moto?</string>
-    <string name="dialog_forget_vehicle_desc">Vuoi davvero eliminare il profilo di %1$s (%2$s)? Dovrai rifare l\'associazione.</string>
+    <string name="dialog_forget_vehicle_desc">Eliminare il profilo di %1$s (%2$s)? La chiave di sicurezza viene conservata, così puoi aggiungerla di nuovo senza reimpostare il cruscotto.</string>
+    <string name="dialog_forget_vehicle_erase_key">Elimina anche la chiave di sicurezza</string>
+    <string name="dialog_forget_vehicle_erase_key_warning">Dovrai reimpostare la connessione sul cruscotto</string>
     <string name="dialog_action_forget">Elimina</string>
     <string name="dialog_reset_keys_title">Reimpostare le chiavi di sessione?</string>
-    <string name="dialog_reset_keys_desc">Elimina le chiavi di sessione salvate per tutte le moto. Un nuovo scambio di chiavi avviene solo se è la moto a chiederlo: se conserva ancora la sua parte della chiave, potrebbe rifiutare la connessione finché non reimposti la sua associazione.</string>
+    <string name="dialog_reset_keys_desc">Elimina le chiavi di sessione salvate per tutte le moto. Un nuovo scambio di chiavi avviene solo se è la moto a chiederlo: se conserva ancora la sua parte della chiave, potrebbe rifiutare la connessione finché non reimposti la sua associazione. Sono incluse le chiavi delle moto dimenticate.</string>
     <string name="dialog_action_reset_keys">Reimposta chiavi</string>
     <string name="dialog_reset_defaults_title">Ripristinare i valori predefiniti?</string>
     <string name="dialog_reset_defaults_desc">Tutte le preferenze dell\'app torneranno ai valori di fabbrica.</string>

@@ -216,11 +216,12 @@ class AndroidGattTransport(
 
     /**
      * Arms [op], submits it and suspends until the callback bridge completes it. A refused submit
-     * disarms the slot and fails at once, since no callback will come.
+     * disarms the slot and fails at once, since no callback will come. A cancelled wait frees its own.
      */
     private suspend fun <T> await(op: GattOp<T>, what: String, target: UUID? = null, submit: () -> Int): T =
         suspendCancellableCoroutine { continuation ->
             pending.arm(op, continuation, target)
+            continuation.invokeOnCancellation { pending.disarm(op, continuation) }
             val code = try {
                 submit()
             } catch (e: Exception) {

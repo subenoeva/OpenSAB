@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -38,5 +39,27 @@ class SharedQueueTest {
         }
         assertEquals("read", timeout.operation)
         assertEquals(7, queue.execute { 7 })
+    }
+
+    @Test
+    fun anOperationCanOutliveTheQueueTimeout() = runTest {
+        val queue = SerializedGattQueue(1.seconds)
+
+        assertEquals(7, queue.execute("slow", timeout = 20.seconds) { delay(12.seconds); 7 })
+
+        val next = assertFailsWith<BleTimeoutException> { queue.execute("next") { delay(12.seconds) } }
+        assertEquals(1.seconds, next.timeout)
+    }
+
+    @Test
+    fun theTimeoutReportedIsTheOneOfTheOperation() = runTest {
+        val queue = SerializedGattQueue(1.seconds)
+
+        val failure = assertFailsWith<BleTimeoutException> {
+            queue.execute<Unit>("slow", timeout = 20.seconds) { awaitCancellation() }
+        }
+
+        assertEquals(20.seconds, failure.timeout)
+        assertEquals(20_000, testScheduler.currentTime)
     }
 }

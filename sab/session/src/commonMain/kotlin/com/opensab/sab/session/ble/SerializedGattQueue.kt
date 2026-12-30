@@ -27,9 +27,12 @@ class SerializedGattQueue(
      * [operation] is what a [BleTimeoutException] will name if the watchdog fires. Callers should
      * pass something that identifies the operation and its target, e.g. `"read of <uuid>"`;
      * the default exists only for call sites that have nothing better to say.
+     *
+     * [timeout] is for the operation that is known to need another limit than the queue's.
      */
     suspend fun <T> execute(
         operation: String = "GATT operation",
+        timeout: Duration = this.timeout,
         block: suspend () -> T
     ): T {
         return mutex.withLock {

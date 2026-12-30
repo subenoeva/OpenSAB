@@ -53,6 +53,13 @@ class PendingGattOperations {
         synchronized(lock) { slots.remove(op) }
     }
 
+    /** [continuation] was cancelled. The slot is left alone when another operation has it by now. */
+    fun <T> disarm(op: GattOp<T>, continuation: CancellableContinuation<T>) {
+        synchronized(lock) {
+            if (slots[op]?.continuation === continuation) slots.remove(op)
+        }
+    }
+
     /**
      * False when nobody is waiting any more, typically a callback arriving after the watchdog. A
      * callback about another characteristic than the armed one is the late answer of an operation

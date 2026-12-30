@@ -53,6 +53,31 @@ class PendingGattOperationsTest {
         assertArrayEquals(byteArrayOf(0x02), fresh.await())
     }
 
+    /** A cancellation can be told late, when the slot already belongs to the operation that followed. */
+    @Test
+    fun disarmingWithAnOldContinuationLeavesTheNextOneArmed() = runTest(UnconfinedTestDispatcher()) {
+        lateinit var old: CancellableContinuation<ByteArray>
+        val stale = async { suspendCancellableCoroutine { old = it; pending.arm(GattOp.Read, it) } }
+        stale.cancel()
+        val fresh = async { suspendCancellableCoroutine { pending.arm(GattOp.Read, it) } }
+
+        pending.disarm(GattOp.Read, old)
+
+        assertTrue(pending.complete(GattOp.Read, Result.success(byteArrayOf(0x02))))
+        assertArrayEquals(byteArrayOf(0x02), fresh.await())
+    }
+
+    @Test
+    fun disarmingWithItsOwnContinuationFreesTheSlot() = runTest(UnconfinedTestDispatcher()) {
+        lateinit var own: CancellableContinuation<ByteArray>
+        val read = backgroundScope.async { suspendCancellableCoroutine { own = it; pending.arm(GattOp.Read, it) } }
+
+        pending.disarm(GattOp.Read, own)
+
+        assertFalse(pending.complete(GattOp.Read, Result.success(byteArrayOf(0x01))))
+        assertTrue(read.isActive)
+    }
+
     /**
      * The watchdog gave up on a read of A and a read of B took the slot. A's answer arriving now
      * belongs to nobody: handed to B it would be the wrong characteristic's bytes.

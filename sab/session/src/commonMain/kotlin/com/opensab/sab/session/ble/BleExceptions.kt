@@ -13,7 +13,7 @@ sealed class BleTransportException(message: String, cause: Throwable? = null) : 
  * retries a read that came back INSUFFICIENT_AUTHENTICATION with a higher `authReq` and never
  * reports the first failure — so a timeout is not proof that the peer stayed quiet.
  */
-internal class BleTimeoutException(
+class BleTimeoutException(
     val operation: String = "GATT operation",
     val timeout: Duration = SabGattUuids.OPERATION_TIMEOUT
 ) : BleTransportException("$operation timed out after ${timeout.inWholeMilliseconds}ms")

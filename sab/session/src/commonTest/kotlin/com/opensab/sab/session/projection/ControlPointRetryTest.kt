@@ -5,6 +5,7 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.session.ble.BleConnectionState
 import com.opensab.sab.session.ble.GattId
 import com.opensab.sab.session.ble.GattTransport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -27,6 +28,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** What the gateway does when the Receipt of a frame does not come, or comes damaged. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -395,6 +397,112 @@ class ControlPointRetryTest {
 
         assertIs<ProjectionTimeoutException>(page.await().result.exceptionOrNull())
         assertEquals(2_000, page.await().at)
+    }
+
+    private fun TestScope.sendOnceAt(
+        at: Duration, gateway: ControlPointGateway, cluster: GattTransport, frame: ByteArray, preempt: Boolean = true
+    ) = async {
+        delay(at)
+        val result = runCatching {
+            gateway.dispatchOnce(
+                cluster, checkNotNull(CommandId.fromValue(frame[0].toInt())), frame[1].toInt(), frame, 1.seconds, preempt
+            )
+        }
+        Outcome(result, currentTime)
+    }
+
+    @Test
+    fun dispatchOnceWritesOnceWithItsOwnLimit() = runTest {
+        val cluster = Cluster(this) { _, _ -> SILENCE }
+
+        val sent = sendOnceAt(Duration.ZERO, gateway(cluster), cluster, page(7), preempt = false).await()
+
+        assertIs<ProjectionTimeoutException>(sent.result.exceptionOrNull())
+        assertEquals(1_000, sent.at)
+        assertEquals(1, cluster.writes.size)
+    }
+
+    @Test
+    fun preemptingEndsWhateverIsInFlightOrQueued() = runTest {
+        for (policy in listOf(ReceiptRetryPolicy.NONE, ReceiptRetryPolicy.RESEND_SCREENS)) {
+            val cluster = Cluster(this) { write, _ -> if (write.id == 9) null else SILENCE }
+            val gateway = gateway(cluster, policy)
+            val started = currentTime
+            val inFlight = sendAt(Duration.ZERO, gateway, cluster, indicators(7))
+            val queued = sendAt(50.milliseconds, gateway, cluster, page(8))
+
+            val sent = sendOnceAt(100.milliseconds, gateway, cluster, indicators(9)).await()
+
+            assertTrue(sent.result.isSuccess)
+            for (ended in listOf(inFlight.await(), queued.await(), sent)) assertEquals(100, ended.at - started)
+            assertIs<ProjectionSupersededException>(inFlight.await().result.exceptionOrNull())
+            assertIs<ProjectionSupersededException>(queued.await().result.exceptionOrNull())
+            assertEquals(listOf(7, 9), cluster.writes.map { it.id })
+        }
+    }
+
+    /** Two GATT writes at once is what the stack refuses, so that one is always let through. */
+    @Test
+    fun preemptingWaitsForTheGattWriteItself() = runTest {
+        val cluster = Cluster(this, writeTakes = { 700.milliseconds }) { write, _ -> if (write.id == 9) null else SILENCE }
+        val gateway = gateway(cluster)
+        val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+
+        val sent = sendOnceAt(100.milliseconds, gateway, cluster, indicators(9)).await()
+
+        assertTrue(sent.result.isSuccess)
+        assertIs<ProjectionSupersededException>(page.await().result.exceptionOrNull())
+        assertEquals(listOf(7 to 0L, 9 to 700L), cluster.writes.map { it.id to it.at })
+    }
+
+    @Test
+    fun withoutPreemptingItWaitsItsTurn() = runTest {
+        val cluster = Cluster(this) { write, _ ->
+            if (write.id == 7) listOf(receipt(write, after = 900.milliseconds)) else null
+        }
+        val gateway = gateway(cluster)
+        val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+
+        val sent = sendOnceAt(100.milliseconds, gateway, cluster, indicators(9), preempt = false).await()
+
+        assertTrue(page.await().result.isSuccess)
+        assertTrue(sent.result.isSuccess)
+        assertEquals(900, sent.at)
+    }
+
+    @Test
+    fun aRefusedFrameDoesNotPreemptAnything() = runTest {
+        val cluster = Cluster(this) { _, _ -> SILENCE }
+        val gateway = gateway(cluster)
+        val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+
+        val refused = sendOnceAt(2_500.milliseconds, gateway, Cluster(this), indicators(9)).await()
+
+        assertIs<CancellationException>(refused.result.exceptionOrNull())
+        assertIs<ProjectionTimeoutException>(page.await().result.exceptionOrNull())
+        assertEquals(3, cluster.writes.size)
+    }
+
+    @Test
+    fun theLabRefusesAPreemptingFrameWithoutCuttingTheWindow() = runTest {
+        val cluster = Cluster(this) { write, _ ->
+            if (write.id == 20) listOf(receipt(write, after = 500.milliseconds)) else SILENCE
+        }
+        val gateway = gateway(cluster)
+        val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+        val lease = async {
+            delay(100.milliseconds)
+            gateway.acquireExclusive("lab")
+        }
+
+        val early = sendOnceAt(200.milliseconds, gateway, cluster, indicators(9)).await()
+        assertIs<ControlPointExclusiveHoldException>(early.result.exceptionOrNull())
+        assertEquals(2_000, page.await().at)
+
+        val probe = async { gateway.dispatchRaw(lease.await(), 3, 20, indicators(20)) }
+        val late = sendOnceAt(100.milliseconds, gateway, cluster, indicators(9)).await()
+        assertIs<ControlPointExclusiveHoldException>(late.result.exceptionOrNull())
+        assertTrue(probe.await().matched)
     }
 
     private companion object {

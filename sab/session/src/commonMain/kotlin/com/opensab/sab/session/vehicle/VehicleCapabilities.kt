@@ -37,6 +37,10 @@ data class VehicleCapabilities(
     val supportsModals: Boolean
         get() = supportsColor && declaredCapabilities.contains(CAP_POP_UP_DISPLAY)
 
+    /** A cluster that declares nothing is written pages too, because nobody has said it cannot. */
+    val supportsPages: Boolean
+        get() = declaredCapabilities.isEmpty() || CAP_MYSTERY_BOX in declaredCapabilities
+
     companion object {
         const val CAP_INDICATOR = 0x01       // Bit 0
         const val CAP_POP_UP_DISPLAY = 0x02  // Bit 1

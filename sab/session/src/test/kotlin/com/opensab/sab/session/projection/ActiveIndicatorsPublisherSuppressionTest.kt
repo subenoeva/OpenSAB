@@ -43,6 +43,37 @@ class ActiveIndicatorsPublisherSuppressionTest {
         assertEquals(3, projector.attempts)
     }
 
+    /** What closes a session cannot wait for a write that may never be answered. */
+    @Test
+    fun suppressNowDoesNotWaitForAWrite() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val recorder = RecordingScreenProjector()
+        val projector = object : ScreenProjector by recorder {
+            override suspend fun updateActiveIndicators(mask: Int): Result<Receipt> {
+                entered.complete(Unit)
+                resume.await()
+                return recorder.updateActiveIndicators(mask)
+            }
+        }
+        val publisher = ActiveIndicatorsPublisher(projector)
+        val writing = async { publisher.set(ActiveIndicator.PHONE, true) }
+        entered.await()
+
+        publisher.suppressNow()
+        assertEquals(false, writing.isCompleted)
+        resume.complete(Unit)
+        writing.await()
+        val written = recorder.indicatorMasks.toList()
+        publisher.set(ActiveIndicator.MESSAGE, true)
+        publisher.refresh()
+        assertEquals(written, recorder.indicatorMasks)
+
+        publisher.clear()
+        publisher.set(ActiveIndicator.MESSAGE, true)
+        assertEquals(written.size + 1, recorder.indicatorMasks.size)
+    }
+
     @Test
     fun restoresTheLatestMaskExactlyOnceAndAllowsOrdinaryUpdates() = runTest {
         val projector = RecordingScreenProjector()

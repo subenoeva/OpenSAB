@@ -99,6 +99,11 @@ class ActiveIndicatorsPublisher(
         }
     }
 
+    /** For a session that is ending: from here on nothing is written, and it waits for nobody. */
+    fun suppressNow() {
+        suppressed = true
+    }
+
     private suspend fun project(mask: Int) {
         projected = screenProjector.updateActiveIndicators(mask)
             .onFailure { Log.w(it, "Could not project active indicators 0x%02X", mask) }

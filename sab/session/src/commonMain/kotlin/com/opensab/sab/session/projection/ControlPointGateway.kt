@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -76,6 +77,22 @@ interface ControlPointGateway {
     ): Receipt
 
     /**
+     * Writes the frame once, whatever the policy says of its command, and waits [timeout] for its Receipt.
+     *
+     * With [preempt] it does not wait for its turn either: all that was handed over before ends with
+     * [ProjectionSupersededException], even in the window of its first write. Only for a session that is
+     * ending. A frame that is not admitted ends nothing.
+     */
+    suspend fun dispatchOnce(
+        transport: GattTransport,
+        commandId: CommandId,
+        requestId: Int,
+        payload: ByteArray,
+        timeout: Duration,
+        preempt: Boolean = false
+    ): Receipt = dispatch(transport, commandId, requestId, payload)
+
+    /**
      * Says that every [commandId] frame already handed over is out of date. One in flight keeps the window
      * of its first write and is not written again; one still queued is never written. Those that had more
      * than one write end with [ProjectionSupersededException]. Frames handed over later are not affected.
@@ -103,7 +120,13 @@ class DefaultControlPointGateway(
      * One command, whatever the times it is written. What the BTU says of it is kept here and not in the
      * wake-up, so an answer that arrives between two waits is still there when the next one looks.
      */
-    private class Pending(val commandId: CommandId, val requestId: Int, val frame: ByteArray) {
+    private class Pending(
+        val commandId: CommandId,
+        val requestId: Int,
+        val frame: ByteArray,
+        val attempts: Int,
+        val window: Duration
+    ) {
         @Volatile var receipt: Receipt? = null
             private set
 
@@ -112,6 +135,9 @@ class DefaultControlPointGateway(
 
         /** Told from outside that it is out of date. Set and read under [pendingLock]. */
         var isMarked = false
+
+        /** Something that cannot wait has taken over: it ends even in the window of its first write. */
+        @Volatile var isPreempted = false
         val wakeUp = Channel<Unit>(Channel.CONFLATED)
 
         fun accept(raw: ByteArray) {
@@ -358,18 +384,39 @@ class DefaultControlPointGateway(
         commandId: CommandId,
         requestId: Int,
         payload: ByteArray
-    ): Receipt {
-        val pending = Pending(commandId, requestId, payload.copyOf())
+    ): Receipt = submit(
+        transport,
+        Pending(commandId, requestId, payload.copyOf(), retries.attemptsFor(commandId), RECEIPT_WINDOW)
+    )
+
+    override suspend fun dispatchOnce(
+        transport: GattTransport,
+        commandId: CommandId,
+        requestId: Int,
+        payload: ByteArray,
+        timeout: Duration,
+        preempt: Boolean
+    ): Receipt = submit(transport, Pending(commandId, requestId, payload.copyOf(), attempts = 1, timeout), preempt)
+
+    private suspend fun submit(transport: GattTransport, pending: Pending, preempt: Boolean = false): Receipt {
         val current = pendingLock.guarded {
             checkAdmission()
             val active = checkNotNull(link) { "ControlPointGateway must be started before dispatching frames" }
             if (active.transport !== transport) throw CancellationException("ControlPoint link changed")
             // A resend of the same command gives way to this one.
-            pendingCommands.filter { it.commandId == commandId }.forEach { val _ = it.wakeUp.trySend(Unit) }
+            pendingCommands.filter { it.commandId == pending.commandId }.forEach { val _ = it.wakeUp.trySend(Unit) }
+            // Once it is known to be admitted, and before it is one of them itself.
+            if (preempt) {
+                pendingCommands.forEach { it.isPreempted = true }
+                mark { true }
+            }
             pendingCommands.addLast(pending)
             active
         }
-        Log.d("Enqueued commandId=0x%02X requestId=%d bytes=%d", commandId.value, requestId, payload.size)
+        Log.d(
+            "Enqueued commandId=0x%02X requestId=%d bytes=%d",
+            pending.commandId.value, pending.requestId, pending.frame.size
+        )
         return try {
             awaitTurn(pending)
             try {
@@ -406,12 +453,13 @@ class DefaultControlPointGateway(
     }
 
     /**
-     * Writes the frame up to as many times as [retries] allows, always with the same bytes: a Receipt
+     * Writes the frame up to as many times as it has attempts, always with the same bytes: a Receipt
      * does not say which send it answers, so a late one is as good. [pending] is armed for all of them,
      * or what arrives during a second write would be lost.
      *
      * The first write always keeps its whole window, because nothing else may go out until the BTU has
-     * answered or had its time. From the second on, a frame that is out of date ends at once.
+     * answered or had its time, unless it is preempted. From the second on, a frame that is out of date ends
+     * at once.
      */
     private suspend fun awaitReceipt(current: Link, pending: Pending): Receipt {
         pendingLock.guarded {
@@ -422,7 +470,7 @@ class DefaultControlPointGateway(
             current.waiter = pending
         }
         try {
-            val attempts = retries.attemptsFor(pending.commandId)
+            val attempts = pending.attempts
             for (attempt in 1..attempts) {
                 pending.isAnswerDamaged = false
                 Log.d(
@@ -431,17 +479,18 @@ class DefaultControlPointGateway(
                 )
                 writeFrame(current.transport, pending.frame)
                 val canResend = attempt < attempts
-                val _ = withTimeoutOrNull(RECEIPT_WINDOW) {
+                val _ = withTimeoutOrNull(pending.window) {
                     while (
                         pending.receipt == null &&
                         !(canResend && pending.isAnswerDamaged) &&
-                        !(attempt > 1 && isSuperseded(pending))
+                        !(attempt > 1 && isSuperseded(pending)) &&
+                        !pending.isPreempted
                     ) {
                         pending.wakeUp.receive()
                     }
                 }
                 pending.receipt?.let { return it }
-                if (attempts > 1 && isSuperseded(pending)) throw supersededException(pending)
+                if (pending.isPreempted || (attempts > 1 && isSuperseded(pending))) throw supersededException(pending)
                 pendingLock.guarded { if (link !== current) throw CancellationException("ControlPoint stopped") }
             }
         } finally {

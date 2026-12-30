@@ -345,7 +345,7 @@ class RootMenuPageProvider(
             contentTextLine1 = line1,
             contentTextColorIdLine1 = if (line1.isNotEmpty()) ColorId.PURE_WHITE else null,
             contentTextLine2 = line2,
-            contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.GREY_LIGHT else null
+            contentTextColorIdLine2 = if (line2.isNotEmpty()) ColorId.PURE_WHITE else null
         )
     }
 

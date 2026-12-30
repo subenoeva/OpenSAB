@@ -312,17 +312,16 @@ class LiveScreenPresetsTest {
      * moves with up and down: the rider reported the raise block wearing a left arrow and the lower
      * block a right one, on a bike whose cross has no left/right volume at all.
      *
-     * The blocks keep the sides and the content icons they already had — those are the bytes the
-     * BTU 0536 accepted — and only the arrows turn.
+     * The content icon of each block says the same as its arrow: `PREVIOUS` raises, `NEXT` lowers.
      */
     @Test
     fun `should point the volume arrows the way the rider's thumb moves`() {
         val frame = LiveScreenPresets.volume(1, "Volume", "Mute", percent = 42, isMuted = false)
 
         assertEquals(IconId.LIVE_ARROW_UP, frame.leftActionIconId)
-        assertEquals(IconId.LIVE_VOLUME_DOWN, frame.leftActionContentIconId)
+        assertEquals(IconId.LIVE_VOLUME_UP, frame.leftActionContentIconId)
         assertEquals(IconId.LIVE_ARROW_DOWN, frame.rightActionIconId)
-        assertEquals(IconId.LIVE_VOLUME_UP, frame.rightActionContentIconId)
+        assertEquals(IconId.LIVE_VOLUME_DOWN, frame.rightActionContentIconId)
     }
 
     /**

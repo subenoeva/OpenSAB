@@ -389,16 +389,16 @@ object LiveScreenPresets {
             bodyBgColorId = ColorId.GREY,
             // The level moves with up and down on this handlebar — the cross sends `PREVIOUS` and
             // `NEXT` from its vertical axis and has no volume on the horizontal one, as measured in
-            // the field — so the two blocks promise up and down, not left and right. The sides and
-            // the content icons stay as they are: those are the bytes the BTU 0536 already accepts.
+            // the field — so the two blocks promise up and down, not left and right. The content
+            // icon of each block says the same as its arrow: the left one raises, the right one lowers.
             leftActionIconId = IconId.LIVE_ARROW_UP,
             leftActionIconTintColorId = ColorId.PURE_BLACK,
-            leftActionContentIconId = IconId.LIVE_VOLUME_DOWN,
+            leftActionContentIconId = IconId.LIVE_VOLUME_UP,
             leftActionContentIconTintColorId = ColorId.PURE_WHITE,
             leftActionBgColorId = ColorId.GREY_LIGHT,
             rightActionIconId = IconId.LIVE_ARROW_DOWN,
             rightActionIconTintColorId = ColorId.PURE_BLACK,
-            rightActionContentIconId = IconId.LIVE_VOLUME_UP,
+            rightActionContentIconId = IconId.LIVE_VOLUME_DOWN,
             rightActionContentIconTintColorId = ColorId.PURE_WHITE,
             rightActionBgColorId = ColorId.GREY_LIGHT,
             contentBgColorId = ColorId.GREY_DARK,

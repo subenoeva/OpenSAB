@@ -3,6 +3,7 @@ package com.opensab.sab.session.projection
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.withoutBidiControls
 import com.opensab.sab.session.vehicle.VehicleCapabilities
 import kotlin.jvm.JvmName
 
@@ -96,9 +97,11 @@ class VehicleFramePolicy(
     }
 
     /** Also called for the plain message of a queued popup, which never reaches [adapt] as a frame. */
-    fun sanitizeMessage(message: String, caps: VehicleCapabilities): String =
-        if (caps.measured != null) MeasuredGlyphs.adapt(message)
-        else sanitizer.sanitize(message, caps.segmentDisplay)
+    fun sanitizeMessage(message: String, caps: VehicleCapabilities): String {
+        val visible = message.withoutBidiControls()
+        return if (caps.measured != null) MeasuredGlyphs.adapt(visible)
+        else sanitizer.sanitize(visible, caps.segmentDisplay)
+    }
 
     /** Whether the popup slot draws [icon]. A cluster nobody has measured gets the benefit of the doubt. */
     fun paintsPopUpIcon(icon: IconId, caps: VehicleCapabilities): Boolean =

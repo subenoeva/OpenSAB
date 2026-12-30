@@ -335,4 +335,46 @@ class VehicleFramePolicyTest {
         assertEquals(popUp(IconId.DA_FLAG_B), drawn)
         assertEquals(popUp(IconId.INCOMING_CALL), policy.adapt(popUp(IconId.INCOMING_CALL), colour))
     }
+
+    @Test
+    fun `no direction mark reaches any cluster`() {
+        val live = TestFrames.music(1, "\u200EMusic", "\u2068Title\u2069", "\u202AArtist\u202C", playing = true)
+        val popUp = ProjectionFrame.PopUp(
+            requestId = 4,
+            bgColorId = ColorId.PURE_BLACK,
+            iconId = IconId.DA_TURN_LEFT,
+            iconTintColorId = ColorId.PURE_WHITE,
+            text = "\u2067Text\u2069",
+            textColorId = ColorId.PURE_WHITE
+        )
+
+        for (caps in listOf(measured, colour, segments)) {
+            val adapted = policy.adapt(live, caps) as ProjectionFrame.LiveScreen
+
+            assertEquals("Music", adapted.headerText)
+            assertEquals("Title", adapted.contentTextLine1)
+            assertEquals("Artist", adapted.contentTextLine2)
+            assertEquals("Text", (policy.adapt(popUp, caps) as ProjectionFrame.PopUp).text)
+        }
+    }
+
+    @Test
+    fun `direction marks take none of the thirty bytes`() {
+        val letters = "abcdefghijklmnopqrstuvwxyzABCD"
+        val frame = TestFrames.idle(1).withLines(line1 = "\u2068$letters\u2069", line2 = null)
+
+        val encoded = String(policy.adapt(frame, colour).encode(), Charsets.UTF_8)
+
+        assertEquals(letters, encoded.filter { it in letters })
+    }
+
+    @Test
+    fun `a line made only of direction marks counts as empty`() {
+        val frame = TestFrames.idle(1).withLines(line1 = "\u2068\u2069", line2 = "Artist")
+
+        val adapted = policy.adapt(frame, colour) as ProjectionFrame.LiveScreen
+
+        assertEquals("Artist", adapted.contentTextLine1)
+        assertNull(adapted.contentTextLine2)
+    }
 }

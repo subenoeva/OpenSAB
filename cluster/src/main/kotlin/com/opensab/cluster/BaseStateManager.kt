@@ -256,6 +256,12 @@ class BaseStateManager(
         navigationStrip.giveWay()
     }
 
+    /** For whoever closes a session: whether the band under the page may still be up on that motorcycle. */
+    fun bottomBandMayBeUpOn(address: String): Boolean = navigationStrip.mayBeUpOn(address)
+
+    /** The cluster of that motorcycle has confirmed that the band is gone. */
+    fun onBottomBandCleared(address: String) = navigationStrip.onCleared(address)
+
     /** The calls drawn on the phone and handed to [writerJob], and the ones the cluster took. */
     private val callsDrawn = CallsShown()
     private val callsOnCluster = CallsShown()

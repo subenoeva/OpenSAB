@@ -93,6 +93,12 @@ class NavigationStrip(
         stage.update { it.copy(epoch = it.epoch + 1) }
     }
 
+    /** Whether the cluster of the motorcycle at [address] may still have a strip up. */
+    fun mayBeUpOn(address: String): Boolean = address in mayBeUpOn.value
+
+    /** Someone else took the strip down on that motorcycle, so its next session has nothing to clear. */
+    fun onCleared(address: String) = mayBeUpOn.update { it - address }
+
     /** A popup is taking the band, and clearing the strip now would take the popup down. */
     fun giveWay() {
         mayBeUpOn.update { it - capabilities.vehicleAddress }

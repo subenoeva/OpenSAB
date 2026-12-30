@@ -442,7 +442,16 @@ class SessionHarness(
         clockSyncEnabled = { true },
         liveLinkHolder = liveSessionLinkHolder,
         announcer = CueSessionAnnouncer(wrappedCuePlayer, headset, settle = linkSettle),
-        storedProfileResolver = vehicles.storedProfileResolver()
+        storedProfileResolver = vehicles.storedProfileResolver(),
+        farewell = SessionModule.provideSessionFarewell(
+            controlPointGateway = controlPointGateway,
+            activeIndicators = indicators,
+            policy = VehicleFramePolicy(OrchestratorModule.provideTextSanitizer()),
+            capabilitiesHolder = capabilities,
+            requestIdGenerator = requestIdGenerator,
+            inputDispatcher = inputDispatcher,
+            baseStateManager = engine
+        )
     )
     val handoverCoordinator: ClusterHandoverCoordinator = DefaultClusterHandoverCoordinator(
         liveLinkHolder = liveSessionLinkHolder,

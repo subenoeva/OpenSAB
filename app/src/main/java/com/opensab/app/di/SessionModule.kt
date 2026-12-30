@@ -17,6 +17,7 @@ import com.opensab.app.service.SessionBootstrapActivity
 import com.opensab.app.service.SessionBootstrapper
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.service.wantedForegroundServiceType
+import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.CueSessionAnnouncer
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.CuePlayer
@@ -31,6 +32,7 @@ import com.opensab.sab.session.ReconnectPolicy
 import com.opensab.sab.session.SabSessionController
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionAnnouncer
+import com.opensab.sab.session.SessionFarewell
 import com.opensab.sab.session.SessionParticipant
 import com.opensab.sab.session.SessionPipeline
 import com.opensab.sab.session.VehiclePresence
@@ -136,6 +138,28 @@ object SessionModule {
         )
     }
 
+    /** The engine stays out of the session layer: it only lends the two functions that know of its band. */
+    @Provides
+    @Singleton
+    fun provideSessionFarewell(
+        controlPointGateway: ControlPointGateway,
+        activeIndicators: ActiveIndicatorsPublisher,
+        policy: VehicleFramePolicy,
+        capabilitiesHolder: VehicleCapabilitiesHolder,
+        requestIdGenerator: RequestIdGenerator,
+        inputDispatcher: InputDispatcher,
+        baseStateManager: BaseStateManager
+    ): SessionFarewell = SessionFarewell(
+        gateway = controlPointGateway,
+        indicators = activeIndicators,
+        policy = policy,
+        capabilities = capabilitiesHolder,
+        requestIds = requestIdGenerator,
+        screenHold = inputDispatcher.screenHold,
+        bandMayBeUp = baseStateManager::bottomBandMayBeUpOn,
+        onBandCleared = baseStateManager::onBottomBandCleared
+    )
+
     @Provides
     @Singleton
     fun provideSessionPipeline(
@@ -153,7 +177,8 @@ object SessionModule {
         announcer: SessionAnnouncer,
         storedProfileResolver: StoredVehicleProfileResolver,
         settingsRepository: SettingsRepository,
-        projectionMirror: ProjectionMirror
+        projectionMirror: ProjectionMirror,
+        farewell: SessionFarewell
     ): SessionPipeline = DefaultSessionPipeline(
         sessionManager = sessionManager,
         vehicleReader = DefaultVehicleInfoReader(),
@@ -172,7 +197,8 @@ object SessionModule {
         clockSyncEnabled = { settingsRepository.getSettings().ctsClockSync },
         liveLinkHolder = liveLinkHolder,
         announcer = announcer,
-        storedProfileResolver = storedProfileResolver
+        storedProfileResolver = storedProfileResolver,
+        farewell = farewell
     )
 
     @Provides

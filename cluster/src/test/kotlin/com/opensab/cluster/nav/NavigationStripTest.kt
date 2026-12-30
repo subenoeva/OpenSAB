@@ -45,6 +45,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -386,6 +387,22 @@ class NavigationStripTest {
         holder.adopt(first)
         ride()
         assertEquals(listOf("200 m - Calle Mayor", null), texts)
+    }
+
+    @Test
+    fun `a strip the farewell cleared is no longer pending on that motorcycle`() = runTest {
+        val vehicle = vehicle(ClusterDisplay.COLOR, capability = 0x07)
+        rideAndDrop(vehicle)
+        guide(null)
+        assertTrue(engine.bottomBandMayBeUpOn(MAC))
+        assertFalse(engine.bottomBandMayBeUpOn(OTHER_MAC))
+
+        engine.onBottomBandCleared(MAC)
+        assertFalse(engine.bottomBandMayBeUpOn(MAC))
+        holder.adopt(vehicle)
+        ride()
+
+        assertEquals(listOf("200 m - Calle Mayor"), texts)
     }
 
     private suspend fun TestScope.rideAndDrop(vehicle: KnownVehicle) {

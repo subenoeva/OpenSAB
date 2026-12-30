@@ -86,7 +86,7 @@ class IndicatorSequenceE2eTest {
     }
 
     @Test
-    fun `closing a session writes the indicator frames it writes today`() = runTest {
+    fun `closing a session turns the indicators off once`() = runTest {
         val harness = SessionHarness(backgroundScope)
         harness.connect().getOrThrow()
         harness.handOverScreen()
@@ -106,8 +106,8 @@ class IndicatorSequenceE2eTest {
         runCurrent()
 
         assertEquals(
-            "no more mask writes reach the cluster once the session is closing",
-            emptyList<Int>(),
+            "only the farewell writes, and not each indicator as its source stops",
+            listOf(0x00),
             harness.btu.indicatorMasks.drop(masksWhileAlive)
         )
     }

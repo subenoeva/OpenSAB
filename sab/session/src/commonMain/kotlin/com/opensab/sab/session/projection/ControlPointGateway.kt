@@ -75,6 +75,13 @@ interface ControlPointGateway {
         payload: ByteArray
     ): Receipt
 
+    /**
+     * Says that every [commandId] frame already handed over is out of date. One in flight keeps the window
+     * of its first write and is not written again; one still queued is never written. Those that had more
+     * than one write end with [ProjectionSupersededException]. Frames handed over later are not affected.
+     */
+    fun supersede(commandId: CommandId) = Unit
+
     suspend fun acquireExclusive(ownerId: String): ControlPointLease
     fun releaseExclusive(lease: ControlPointLease): Boolean
     suspend fun dispatchRaw(
@@ -102,6 +109,9 @@ class DefaultControlPointGateway(
 
         /** Something came that names this command, and nothing else in it can be read. */
         @Volatile var isAnswerDamaged = false
+
+        /** Told from outside that it is out of date. Set and read under [pendingLock]. */
+        var isMarked = false
         val wakeUp = Channel<Unit>(Channel.CONFLATED)
 
         fun accept(raw: ByteArray) {
@@ -128,6 +138,8 @@ class DefaultControlPointGateway(
     }
 
     private val pendingLock = SessionLock()
+
+    /** In order of arrival, each one until it ends and not only while it waits for its turn. */
     private val pendingCommands = ArrayDeque<Pending>()
     private val commandMutex = Mutex()
     private class RawWaiter(val command: Int, val id: Int) {
@@ -171,11 +183,32 @@ class DefaultControlPointGateway(
         (exclusiveLease ?: acquiring)?.let { throw ControlPointExclusiveHoldException(it.ownerId) }
     }
 
+    override fun supersede(commandId: CommandId) = pendingLock.guarded { mark { it.commandId == commandId } }
+
+    /** Only what is already here, so it cannot reach a later command. Call it under [pendingLock]. */
+    private fun mark(which: (Pending) -> Boolean) = pendingCommands.filter(which).forEach {
+        it.isMarked = true
+        val _ = it.wakeUp.trySend(Unit)
+    }
+
+    private fun newerThan(pending: Pending): Pending? =
+        pendingCommands.asSequence().dropWhile { it !== pending }.drop(1).firstOrNull { it.commandId == pending.commandId }
+
+    private fun isSuperseded(pending: Pending): Boolean =
+        pendingLock.guarded { pending.isMarked || newerThan(pending) != null }
+
+    private fun supersededException(pending: Pending) = ProjectionSupersededException(
+        "Command 0x${pending.commandId.value.toString(16).padStart(2, '0')} (requestId=${pending.requestId}) is out of date"
+    )
+
     override suspend fun acquireExclusive(ownerId: String): ControlPointLease {
         val lease = pendingLock.guarded {
             checkAdmission()
             check(link != null) { "ControlPoint subscription is inactive" }
-            ControlPointLease(++nextToken, ownerId).also { acquiring = it }
+            ControlPointLease(++nextToken, ownerId).also {
+                acquiring = it
+                mark { true }
+            }
         }
         try {
             return commandMutex.withLock {
@@ -331,17 +364,31 @@ class DefaultControlPointGateway(
             checkAdmission()
             val active = checkNotNull(link) { "ControlPointGateway must be started before dispatching frames" }
             if (active.transport !== transport) throw CancellationException("ControlPoint link changed")
+            // A resend of the same command gives way to this one.
+            pendingCommands.filter { it.commandId == commandId }.forEach { val _ = it.wakeUp.trySend(Unit) }
             pendingCommands.addLast(pending)
             active
         }
         Log.d("Enqueued commandId=0x%02X requestId=%d bytes=%d", commandId.value, requestId, payload.size)
+        return try {
+            awaitTurn(pending)
+            try {
+                sendFrameAndWaitForReceipt(current, pending)
+            } finally {
+                commandMutex.unlock()
+            }
+        } finally {
+            pendingLock.guarded { pendingCommands.remove(pending) }
+        }
+    }
+
+    private suspend fun awaitTurn(pending: Pending) {
         try {
             commandMutex.lock()
         } catch (cancelled: CancellationException) {
-            val replacement = pendingLock.guarded {
-                pendingCommands.asSequence().dropWhile { it !== pending }.drop(1)
-                    .firstOrNull { it.commandId == commandId }
-            }
+            val commandId = pending.commandId
+            val requestId = pending.requestId
+            val replacement = pendingLock.guarded { newerThan(pending) }
             if (replacement != null) {
                 Log.d(
                     "Superseded in queue commandId=0x%02X requestId=%d cancelled with newer requestId=%d waiting",
@@ -351,13 +398,6 @@ class DefaultControlPointGateway(
                 Log.d("Cancelled in queue commandId=0x%02X requestId=%d", commandId.value, requestId)
             }
             throw cancelled
-        } finally {
-            pendingLock.guarded { pendingCommands.remove(pending) }
-        }
-        return try {
-            sendFrameAndWaitForReceipt(current, pending)
-        } finally {
-            commandMutex.unlock()
         }
     }
 
@@ -369,11 +409,16 @@ class DefaultControlPointGateway(
      * Writes the frame up to as many times as [retries] allows, always with the same bytes: a Receipt
      * does not say which send it answers, so a late one is as good. [pending] is armed for all of them,
      * or what arrives during a second write would be lost.
+     *
+     * The first write always keeps its whole window, because nothing else may go out until the BTU has
+     * answered or had its time. From the second on, a frame that is out of date ends at once.
      */
     private suspend fun awaitReceipt(current: Link, pending: Pending): Receipt {
         pendingLock.guarded {
             if (link !== current) throw CancellationException("ControlPoint stopped")
+            // Before the mark, so that what the lab finds queued is told about the lab.
             checkAdmission()
+            if (pending.isMarked) throw supersededException(pending)
             current.waiter = pending
         }
         try {
@@ -387,9 +432,16 @@ class DefaultControlPointGateway(
                 writeFrame(current.transport, pending.frame)
                 val canResend = attempt < attempts
                 val _ = withTimeoutOrNull(RECEIPT_WINDOW) {
-                    while (pending.receipt == null && !(canResend && pending.isAnswerDamaged)) pending.wakeUp.receive()
+                    while (
+                        pending.receipt == null &&
+                        !(canResend && pending.isAnswerDamaged) &&
+                        !(attempt > 1 && isSuperseded(pending))
+                    ) {
+                        pending.wakeUp.receive()
+                    }
                 }
                 pending.receipt?.let { return it }
+                if (attempts > 1 && isSuperseded(pending)) throw supersededException(pending)
                 pendingLock.guarded { if (link !== current) throw CancellationException("ControlPoint stopped") }
             }
         } finally {

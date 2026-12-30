@@ -2,8 +2,10 @@ package com.opensab.sab.session.projection
 
 
 import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.protocol.projection.CommandId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.protocol.vehicle.SwitchType
@@ -67,6 +69,32 @@ class PolicyScreenProjectorTest {
         projector.updateBaseScreen(frame)
 
         assertEquals(frame, delegate.frames.single())
+    }
+
+    @Test
+    fun `it passes both supersede calls on`() {
+        projector.supersedeBaseScreen()
+        projector.supersedePopUp()
+
+        assertEquals(1, delegate.supersededBaseScreens)
+        assertEquals(1, delegate.supersededPopUps)
+    }
+
+    /** From the projector down to the wire: each call reaches its own command and no other. */
+    @Test
+    fun `the real projector supersedes the page and the popup separately`() {
+        val gateway = object : ControlPointGateway by DefaultControlPointGateway() {
+            val superseded = mutableListOf<CommandId>()
+            override fun supersede(commandId: CommandId) {
+                superseded += commandId
+            }
+        }
+        val real = DefaultScreenProjector(RequestIdGenerator(), gateway)
+
+        real.supersedeBaseScreen()
+        real.supersedePopUp()
+
+        assertEquals(listOf(CommandId.MYSTERY_BOX, CommandId.POP_UP), gateway.superseded)
     }
 
     @Test

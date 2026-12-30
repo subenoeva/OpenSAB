@@ -3,6 +3,7 @@ package com.opensab.sab.session.projection
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.input.DashboardMode
+import com.opensab.sab.protocol.projection.CommandId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.Receipt
@@ -30,6 +31,12 @@ interface ScreenProjector {
      * equals the last one. For the caller that learns the earlier frames may not have been painted.
      */
     fun invalidateShownBase()
+
+    /** The page being written is out of date, so it is not worth asking for its Receipt again. */
+    fun supersedeBaseScreen() = Unit
+
+    /** The same for the popup or the strip being written. */
+    fun supersedePopUp() = Unit
 
     suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt>
     suspend fun dismissActivePopUp(): Result<Unit>
@@ -111,6 +118,10 @@ class DefaultScreenProjector(
     }
 
     override fun invalidateShownBase() = forgetShownBase()
+
+    override fun supersedeBaseScreen() = controlPointGateway.supersede(CommandId.MYSTERY_BOX)
+
+    override fun supersedePopUp() = controlPointGateway.supersede(CommandId.POP_UP)
 
     override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> = runCatchingCancellable {
         val currentTransport =

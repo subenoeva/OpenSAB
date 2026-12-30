@@ -18,6 +18,19 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class RecordingScreenProjector : ScreenProjector {
 
+    var supersededBaseScreens = 0
+        private set
+    var supersededPopUps = 0
+        private set
+
+    override fun supersedeBaseScreen() {
+        supersededBaseScreens++
+    }
+
+    override fun supersedePopUp() {
+        supersededPopUps++
+    }
+
     val frames = mutableListOf<ProjectionFrame>()
     val popUps = mutableListOf<QueuedPopUp>()
     var dismissCount = 0

@@ -1,6 +1,7 @@
 package com.opensab.sab.session.projection
 
 import com.opensab.sab.protocol.projection.CommandId
+import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.session.ble.BleConnectionState
 import com.opensab.sab.session.ble.GattId
 import com.opensab.sab.session.ble.GattTransport
@@ -21,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -259,6 +261,140 @@ class ControlPointRetryTest {
 
         assertTrue(sent.isCancelled)
         assertEquals(2, cluster.writes.size)
+    }
+
+    private class Outcome(val result: Result<Receipt>, val at: Long)
+
+    /** Sends [frame] after [at] and keeps how and when it ended, without failing the test. */
+    private fun TestScope.sendAt(at: Duration, gateway: ControlPointGateway, cluster: Cluster, frame: ByteArray) = async {
+        delay(at)
+        val result = runCatching { gateway.send(cluster, frame) }
+        Outcome(result, currentTime)
+    }
+
+    @Test
+    fun aNewerPageWaitsForTheFirstWindow() = runTest {
+        val cluster = Cluster(this) { write, _ -> if (write.id == 7) SILENCE else null }
+        val gateway = gateway(cluster)
+        val old = sendAt(Duration.ZERO, gateway, cluster, page(7))
+        val new = sendAt(500.milliseconds, gateway, cluster, page(8))
+
+        assertIs<ProjectionSupersededException>(old.await().result.exceptionOrNull())
+        assertTrue(new.await().result.isSuccess)
+        assertEquals(2_000, old.await().at)
+        assertEquals(listOf(7 to 0L, 8 to 2_000L), cluster.writes.map { it.id to it.at })
+    }
+
+    @Test
+    fun aNewerPageCutsARetryAtOnce() = runTest {
+        val cluster = Cluster(this) { write, _ -> if (write.id == 7) SILENCE else null }
+        val gateway = gateway(cluster)
+        val old = sendAt(Duration.ZERO, gateway, cluster, page(7))
+        val new = sendAt(2_500.milliseconds, gateway, cluster, page(8))
+
+        assertIs<ProjectionSupersededException>(old.await().result.exceptionOrNull())
+        assertEquals(2_500, old.await().at)
+        assertTrue(new.await().result.isSuccess)
+        assertEquals(listOf(7 to 0L, 7 to 2_000L, 8 to 2_500L), cluster.writes.map { it.id to it.at })
+    }
+
+    @Test
+    fun supersedingFromOutsideWorksTheSame() = runTest {
+        for ((markedAt, endsAt) in listOf(500 to 2_000L, 2_500 to 2_500L)) {
+            val cluster = Cluster(this) { _, _ -> SILENCE }
+            val gateway = gateway(cluster)
+            val started = currentTime
+            val old = sendAt(Duration.ZERO, gateway, cluster, page(7))
+            delay(markedAt.milliseconds)
+            gateway.supersede(CommandId.MYSTERY_BOX)
+
+            assertIs<ProjectionSupersededException>(old.await().result.exceptionOrNull())
+            assertEquals(endsAt, old.await().at - started)
+        }
+    }
+
+    @Test
+    fun aQueuedAndSupersededPageIsNeverWritten() = runTest {
+        val cluster = Cluster(this) { write, _ -> if (write.command == 3) SILENCE else null }
+        val gateway = gateway(cluster)
+        val indicator = sendAt(Duration.ZERO, gateway, cluster, indicators(6))
+        val page = sendAt(100.milliseconds, gateway, cluster, page(7))
+        delay(200.milliseconds)
+        gateway.supersede(CommandId.MYSTERY_BOX)
+
+        assertIs<ProjectionTimeoutException>(indicator.await().result.exceptionOrNull())
+        assertIs<ProjectionSupersededException>(page.await().result.exceptionOrNull())
+        assertTrue(cluster.of(CommandId.MYSTERY_BOX).isEmpty())
+    }
+
+    @Test
+    fun supersedingDoesNotReachALaterCommand() = runTest {
+        val cluster = Cluster(this) { write, _ -> if (write.command == 3) SILENCE else null }
+        val gateway = gateway(cluster)
+        val _ = sendAt(Duration.ZERO, gateway, cluster, indicators(6))
+        val _ = sendAt(100.milliseconds, gateway, cluster, page(7))
+        delay(200.milliseconds)
+        gateway.supersede(CommandId.MYSTERY_BOX)
+        val later = sendAt(Duration.ZERO, gateway, cluster, page(8))
+
+        assertTrue(later.await().result.isSuccess)
+        assertEquals(listOf(8), cluster.of(CommandId.MYSTERY_BOX).map { it.id })
+    }
+
+    /** Pages handed over at once are still written in order: only a resend gives way to the queue. */
+    @Test
+    fun aQueuedPageIsNotDiscardedByTheOneBehindIt() = runTest {
+        val cluster = Cluster(this) { write, _ -> listOf(receipt(write, after = 100.milliseconds)) }
+        val gateway = gateway(cluster)
+
+        val pages = (7..9).map { sendAt(Duration.ZERO, gateway, cluster, page(it)) }
+
+        assertTrue(pages.all { it.await().result.isSuccess })
+        assertEquals(listOf(7, 8, 9), cluster.writes.map { it.id })
+    }
+
+    @Test
+    fun anotherCommandDoesNotCancelAPage() = runTest {
+        val cluster = Cluster(this) { write, _ -> if (write.command == 1) SILENCE else null }
+        val gateway = gateway(cluster)
+        val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+        val indicator = sendAt(2_500.milliseconds, gateway, cluster, indicators(8))
+
+        assertIs<ProjectionTimeoutException>(page.await().result.exceptionOrNull())
+        assertTrue(indicator.await().result.isSuccess)
+        assertEquals(3, cluster.of(CommandId.MYSTERY_BOX).size)
+    }
+
+    @Test
+    fun theLabGetsTheChannelWithinTheFirstWindow() = runTest {
+        for ((asksAt, getsAt) in listOf(500 to 2_000L, 2_500 to 2_500L)) {
+            val cluster = Cluster(this) { _, _ -> SILENCE }
+            val gateway = gateway(cluster)
+            val started = currentTime
+            val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+            val queued = sendAt(100.milliseconds, gateway, cluster, page(8).also { it[0] = 2 })
+            delay(asksAt.milliseconds)
+
+            val lease = gateway.acquireExclusive("lab")
+
+            assertEquals(getsAt, currentTime - started)
+            assertIs<ProjectionSupersededException>(page.await().result.exceptionOrNull())
+            assertIs<ControlPointExclusiveHoldException>(queued.await().result.exceptionOrNull())
+            assertTrue(gateway.releaseExclusive(lease))
+        }
+    }
+
+    /** The default policy promises nothing new, neither how it ends nor when. */
+    @Test
+    fun withASingleAttemptItIsStillATimeout() = runTest {
+        val cluster = Cluster(this) { _, _ -> SILENCE }
+        val gateway = gateway(cluster, ReceiptRetryPolicy.NONE)
+        val page = sendAt(Duration.ZERO, gateway, cluster, page(7))
+        delay(500.milliseconds)
+        gateway.supersede(CommandId.MYSTERY_BOX)
+
+        assertIs<ProjectionTimeoutException>(page.await().result.exceptionOrNull())
+        assertEquals(2_000, page.await().at)
     }
 
     private companion object {

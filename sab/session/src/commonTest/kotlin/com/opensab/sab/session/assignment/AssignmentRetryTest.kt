@@ -17,10 +17,12 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the tolerant batch does with each answer, or without one. Records by number: 1 VOLUME_UP,
@@ -228,6 +230,99 @@ class AssignmentRetryTest {
 
         assertSame(cause, assign(cluster).exceptionOrNull())
         assertEquals(4, cluster.writes.size)
+    }
+
+    private fun TestScope.timed(resultTimeout: Duration = 2.seconds) =
+        DefaultAssignmentManager(resultTimeout, 2.seconds, testScheduler.timeSource)
+
+    @Test
+    fun aMuteClusterIsLeftBehindInUnderFourteenSeconds() = runTest {
+        val cluster = Cluster(this) { _, _ -> SILENCE }
+
+        val report = assign(cluster, timed()).getOrThrow()
+
+        assertEquals(13_800, cluster.end.at, "three sends of 2 s and 26 records of 300 ms")
+        assertEquals(30, cluster.writes.size)
+        assertTrue(report.degraded)
+    }
+
+    /** A stack that hands back what was written is as mute as one that says nothing. */
+    @Test
+    fun anEchoIsStillSilence() = runTest {
+        val cluster = Cluster(this) { record, _ -> listOf(Reply(Duration.ZERO, RECORDS[record - 1])) }
+
+        assign(cluster, timed()).getOrThrow()
+
+        assertEquals(13_800, cluster.end.at)
+    }
+
+    @Test
+    fun anAnswerOfAnyKindResetsTheSilence() = runTest {
+        val cluster = Cluster(this) { record, attempt ->
+            when {
+                record == 1 -> if (attempt == 3) listOf(answer(1, 0x00)) else SILENCE
+                record == 2 && attempt == 1 -> SILENCE
+                else -> null
+            }
+        }
+
+        val report = assign(cluster, timed()).getOrThrow()
+
+        val (first, second) = cluster.of(2).also { assertEquals(2, it.size) }
+        assertEquals(2_000, second.at - first.at)
+        assertFalse(report.degraded)
+    }
+
+    @Test
+    fun threeSilencesInARowDegrade() = runTest {
+        val cluster = Cluster(this) { record, attempt ->
+            when {
+                record == 1 || record == 2 -> SILENCE
+                record == 4 && attempt == 1 -> SILENCE
+                else -> null
+            }
+        }
+
+        val report = assign(cluster, timed()).getOrThrow()
+
+        assertEquals(300, cluster.of(3).first().at - cluster.of(2).first().at)
+        val (first, second) = cluster.of(4).also { assertEquals(2, it.size) }
+        assertEquals(2_000, second.at - first.at, "the answer to record 3 brings the full wait back")
+        assertTrue(report.degraded)
+    }
+
+    /** Six answers of 1.9 s and 0.6 s of the seventh are the 12 s; what comes late still counts. */
+    @Test
+    fun aSlowClusterSpendsExactlyTheBudget() = runTest {
+        val cluster = Cluster(this) { record, _ -> listOf(answer(record, 0x01, 1_900.milliseconds)) }
+
+        val report = assign(cluster, timed()).getOrThrow()
+
+        assertEquals(18_300, cluster.end.at)
+        assertEquals(21, report.accepted)
+        assertEquals((22..27).toList(), report.timedOut)
+        assertTrue(report.degraded)
+    }
+
+    @Test
+    fun aShorterResultTimeoutAlsoBoundsTheDegradedWait() = runTest {
+        val cluster = Cluster(this) { _, _ -> SILENCE }
+
+        assign(cluster, timed(resultTimeout = 100.milliseconds)).getOrThrow()
+
+        assertEquals(2_900, cluster.end.at)
+    }
+
+    /** The BTU drops a link that does nothing useful for about 39 s. */
+    @Test
+    fun theWorstCaseStaysUnderTheLinkLimit() = runTest {
+        val cluster = Cluster(this, armsAfter = 1_999.milliseconds) { record, _ ->
+            if (record <= 6) listOf(answer(record, 0x01, 1_900.milliseconds)) else SILENCE
+        }
+
+        assign(cluster, timed()).getOrThrow()
+
+        assertTrue(cluster.end.at in 12_000..22_100, "END at ${cluster.end.at}")
     }
 
     private companion object {

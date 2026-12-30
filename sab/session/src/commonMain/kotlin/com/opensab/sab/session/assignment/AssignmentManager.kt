@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 interface AssignmentManager {
     suspend fun executeAssignment(
@@ -73,12 +74,51 @@ private val AssignmentResult.isRefusal: Boolean
 
 private val AssignmentResult.isFinal: Boolean get() = status.isAccepted || isRefusal
 
-/** Shared by the coroutine that writes and the one that collects, hence the lock. */
-private class Batch(sequence: List<AssignmentRecord>) {
+/** One wait for an answer. A [degraded] one is short, and is for a record that is sent only once. */
+private class Wait(val limit: Duration, val degraded: Boolean)
+
+/**
+ * The records and how patient to be with them. Shared by the coroutine that writes and the one that
+ * collects, hence the lock.
+ *
+ * The BTU drops a link that does nothing useful for about 39 s, so when [bounded] neither a mute one nor
+ * a slow one may hold the batch for that long. After three unanswered sends in a row, or once the budget
+ * is spent, each record is sent once and waited for briefly. Any answer brings the full wait back while
+ * there is budget left.
+ */
+private class Batch(
+    sequence: List<AssignmentRecord>,
+    private val resultTimeout: Duration,
+    private val bounded: Boolean
+) {
     private val lock = SessionLock()
     private val entries = sequence.map(::Entry)
     private var inFlight: InFlight? = null
     private var closed = false
+    private var budget = CONFIRMED_WAIT_BUDGET
+    private var silences = 0
+    private var hasDegraded = false
+
+    val isDegraded: Boolean
+        get() = lock.guarded { bounded && (budget <= Duration.ZERO || silences >= SILENT_ATTEMPTS) }
+
+    /** Whether it ever was, for the report. */
+    val everDegraded: Boolean get() = lock.guarded { hasDegraded }
+
+    fun nextWait(): Wait = lock.guarded {
+        when {
+            !bounded -> Wait(resultTimeout, degraded = false)
+            isDegraded -> Wait(minOf(DEGRADED_TIMEOUT, resultTimeout), degraded = true)
+            else -> Wait(minOf(resultTimeout, budget), degraded = false)
+        }
+    }
+
+    /** Only full waits are charged to the budget, and only for what they lasted. */
+    fun waited(wait: Wait, elapsed: Duration, silent: Boolean) = lock.guarded {
+        if (!wait.degraded) budget -= elapsed
+        if (silent) silences++
+        if (isDegraded) hasDegraded = true
+    }
 
     /** Before the write, so an answer that lands during it is not missed. */
     fun arm(entry: Entry): InFlight = lock.guarded {
@@ -104,12 +144,14 @@ private class Batch(sequence: List<AssignmentRecord>) {
             read { all -> all.any { it.sends > 0 && it.payload.contentEquals(raw) } } ->
                 Log.d("Ignored the echo of an assignment record")
 
-            result != null ->
+            result != null -> {
+                lock.guarded { silences = 0 }
                 if (current != null && result.recordType == current.recordType && result.requestId == current.requestId) {
                     val _ = current.signals.trySend(Signal.Answer(result))
                 } else if (!correctEarlier(result)) {
                     Log.d("Ignored an assignment answer nobody waits for: requestId=%d", result.requestId)
                 }
+            }
 
             current != null && raw.names(current) -> {
                 val _ = current.signals.trySend(Signal.Malformed)
@@ -135,6 +177,12 @@ private class Batch(sequence: List<AssignmentRecord>) {
     private fun ByteArray.names(record: InFlight): Boolean = size >= 3 &&
         this[0].toInt() == record.recordType &&
         ((this[1].toInt() and 0xFF) shl 8 or (this[2].toInt() and 0xFF)) == record.requestId
+
+    private companion object {
+        val CONFIRMED_WAIT_BUDGET = 12.seconds
+        val DEGRADED_TIMEOUT = 300.milliseconds
+        const val SILENT_ATTEMPTS = 3
+    }
 }
 
 /**
@@ -143,7 +191,7 @@ private class Batch(sequence: List<AssignmentRecord>) {
  * END_ASSIGNMENT sentinel as a write of its own.
  *
  * A record that gets no answer, one that cannot be read or a "not confirmed" is sent again, with the
- * same bytes and up to [attempts] times. A refusal is not, and neither is a write that failed.
+ * same bytes and up to [attempts] times, while the [Batch] has patience for it. A refusal is not, and neither is a write that failed.
  *
  * Sole owner of the AssignmentControl write path for the duration of one [executeAssignment] call.
  * The subscription outlives the call: it is launched in the session scope and ends with it, because
@@ -158,7 +206,8 @@ class DefaultAssignmentManager private constructor(
     private val resultTimeout: Duration,
     private val subscriptionTimeout: Duration,
     private val requireConfirmation: Boolean,
-    private val attempts: Int
+    private val attempts: Int,
+    private val timeSource: TimeSource
 ) : AssignmentManager {
     // Keep the original public JVM no-arg constructor for Java and reflective callers.
     constructor() : this(RESULT_TIMEOUT, SUBSCRIPTION_TIMEOUT)
@@ -166,7 +215,11 @@ class DefaultAssignmentManager private constructor(
     constructor(
         resultTimeout: Duration = RESULT_TIMEOUT,
         subscriptionTimeout: Duration = SUBSCRIPTION_TIMEOUT
-    ) : this(resultTimeout, subscriptionTimeout, requireConfirmation = false, attempts = MAX_SENDS)
+    ) : this(resultTimeout, subscriptionTimeout, TimeSource.Monotonic)
+
+    /** For the tests, whose time is virtual. */
+    internal constructor(resultTimeout: Duration, subscriptionTimeout: Duration, timeSource: TimeSource) :
+        this(resultTimeout, subscriptionTimeout, requireConfirmation = false, attempts = MAX_SENDS, timeSource)
 
     companion object {
         private val RESULT_TIMEOUT = 2.seconds
@@ -178,7 +231,8 @@ class DefaultAssignmentManager private constructor(
             resultTimeout = 300.milliseconds,
             subscriptionTimeout = 2.seconds,
             requireConfirmation = true,
-            attempts = 1
+            attempts = 1,
+            timeSource = TimeSource.Monotonic
         )
     }
 
@@ -198,7 +252,7 @@ class DefaultAssignmentManager private constructor(
         Log.i("Starting dynamic assignment sequence (${sequence.size} records)")
 
         // A fresh one per call: request ids restart at 1 on every session.
-        val batch = Batch(sequence)
+        val batch = Batch(sequence, resultTimeout, bounded = !requireConfirmation)
         val subscriptionJob = try {
             subscribeToResults(transport, scope, batch)
         } catch (e: Throwable) {
@@ -235,7 +289,7 @@ class DefaultAssignmentManager private constructor(
             batch.close()
         }
 
-        batch.read(::reportOf).also(::log)
+        batch.read(::reportOf).copy(degraded = batch.everDegraded).also(::log)
     }
 
     /** Sends one record until the BTU settles it or there is no point in sending it again. */
@@ -247,12 +301,15 @@ class DefaultAssignmentManager private constructor(
                 batch.countSend(entry)
                 write(transport, entry.payload)
                 if (!listening) return
-                val lastSend = entry.sends >= attempts
-                val answer = current.awaitSignal(resultTimeout, skipMalformed = lastSend).let { signal ->
-                    val told = (signal as? Signal.Answer)?.result
-                    if (told?.isFinal == true) told else current.takeLeftover() ?: told
-                }
+                val wait = batch.nextWait()
+                val started = timeSource.markNow()
+                val outOfSends = entry.sends >= attempts
+                val signal = current.awaitSignal(wait.limit, skipMalformed = outOfSends || wait.degraded)
+                val told = (signal as? Signal.Answer)?.result
+                val answer = if (told?.isFinal == true) told else current.takeLeftover() ?: told
                 if (answer != null) batch.note(entry, answer)
+                batch.waited(wait, started.elapsedNow(), silent = signal == null && answer == null)
+                val lastSend = outOfSends || (wait.degraded && batch.isDegraded)
                 // Asking again makes sense for silence and for "not confirmed", not for a status nobody knows.
                 val worthAsking = answer == null || answer.status == AssignmentStatus.NOT_CONFIRMED
             } while (worthAsking && !lastSend)

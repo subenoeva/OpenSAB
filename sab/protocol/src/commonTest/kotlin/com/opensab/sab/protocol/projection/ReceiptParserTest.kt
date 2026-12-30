@@ -58,6 +58,15 @@ class ReceiptParserTest {
     }
 
     @Test
+    fun aStatusNobodyKnowsKeepsItsByte() {
+        val receipt = ReceiptParser.parse(byteArrayOf(0x01, 0x01, 0x42))
+
+        assertEquals(ReceiptStatus.UNKNOWN, receipt.status)
+        assertFalse(receipt.isSuccess)
+        assertEquals(0x42, receipt.rawStatus)
+    }
+
+    @Test
     fun parseTooSmallPayloadThrowsIllegalArgumentException() {
         val exception = assertFailsWith<IllegalArgumentException> {
             ReceiptParser.parse(byteArrayOf(0x01, 0x01))

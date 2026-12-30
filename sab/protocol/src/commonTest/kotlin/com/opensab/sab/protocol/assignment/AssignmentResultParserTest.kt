@@ -57,6 +57,25 @@ class AssignmentResultParserTest {
 
         assertEquals(AssignmentStatus.UNKNOWN, result.status)
         assertFalse(result.status.isAccepted)
+        assertEquals(0x7F, result.rawStatus)
+    }
+
+    @Test
+    fun shouldTellNotConfirmedFromUnknown() {
+        val result = AssignmentResultParser.parse(byteArrayOf(0x01, 0x00, 0x08, 0x00))
+
+        assertEquals(AssignmentStatus.NOT_CONFIRMED, result.status)
+        assertFalse(result.status.isAccepted)
+        assertEquals(0, result.rawStatus)
+    }
+
+    @Test
+    fun aReportSaysNothingNewUnlessTold() {
+        val report = AssignmentReport(written = 1, accepted = 1, rejected = emptyList(), timedOut = emptyList())
+
+        assertEquals(emptyList(), report.unconfirmedEssentials)
+        assertEquals(0, report.resent)
+        assertFalse(report.degraded)
     }
 
     @Test

@@ -371,7 +371,7 @@ class DefaultControlPointGateway : ControlPointGateway {
             Log.i(
                 "BTU answered SAB_MODE request: requestId=%d, status=0x%02X",
                 receipt.requestId,
-                receipt.status.code
+                receipt.rawStatus
             )
         }
 
@@ -380,11 +380,11 @@ class DefaultControlPointGateway : ControlPointGateway {
                 "BTU rejected projection frame: commandId=0x%02X, requestId=%d, status=0x%02X, errorPosition=%s",
                 receipt.commandId.value,
                 receipt.requestId,
-                receipt.status.code,
+                receipt.rawStatus,
                 receipt.errorPosition?.toString() ?: "none"
             )
             throw ProjectionRejectedException(
-                status = receipt.status.code,
+                status = receipt.rawStatus,
                 errorPosition = receipt.errorPosition
             )
         }

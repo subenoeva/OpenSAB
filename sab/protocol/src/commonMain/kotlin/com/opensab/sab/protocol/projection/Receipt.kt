@@ -38,7 +38,9 @@ data class Receipt(
     val commandId: CommandId,
     val requestId: Int,
     val status: ReceiptStatus,
-    val errorPosition: Int? = null
+    val errorPosition: Int? = null,
+    /** The byte on the wire, which [ReceiptStatus.UNKNOWN] does not keep. */
+    val rawStatus: Int = status.code
 ) {
     val isSuccess: Boolean get() = status == ReceiptStatus.SUCCESS || status == ReceiptStatus.SUCCESS_ALT
 
@@ -77,7 +79,8 @@ object ReceiptParser {
             commandId = cmdId,
             requestId = reqId,
             status = status,
-            errorPosition = errorPosition
+            errorPosition = errorPosition,
+            rawStatus = statusCode
         )
     }
 }

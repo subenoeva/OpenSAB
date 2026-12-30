@@ -31,6 +31,8 @@ import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.ScreenGrant
 import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.ControlPointExclusiveHoldException
+import com.opensab.sab.session.projection.ProjectionSupersededException
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CoroutineScope
@@ -857,6 +859,8 @@ class BaseStateManager(
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         val call = (page as? CallPageProvider)?.drawnCall
         callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
+        // The page being written, if any, is not worth asking for its Receipt again.
+        if (writerJob?.isActive == true) screenProjector.supersedeBaseScreen()
         nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, hold)
         if (writerJob?.isActive != true) {
             writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -876,7 +880,14 @@ class BaseStateManager(
         lastRender = render.token
         val underPopUp = popupManager.activePopUp != null
         val result = screenProjector.updateBaseScreen(render.frame)
-            .onFailure { Log.w(it, "Could not project page %s", render.page.name) }
+        val failure = result.exceptionOrNull()
+        if (failure is ProjectionSupersededException || failure is ControlPointExclusiveHoldException) {
+            // Not a verdict of the cluster, so the mirror is told nothing: the page that took its place, or
+            // this one once the lab lets go, publishes its own.
+            Log.d(failure, "Page %s gave way before the cluster answered", render.page.name)
+            return
+        }
+        if (failure != null) Log.w(failure, "Could not project page %s", render.page.name)
         if (result.isSuccess && render.hold == currentHold?.value) {
             callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token)
         }

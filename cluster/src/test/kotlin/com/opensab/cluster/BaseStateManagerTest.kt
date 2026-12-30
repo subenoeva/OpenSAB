@@ -2,8 +2,11 @@ package com.opensab.cluster
 
 import com.opensab.cluster.NoInterruptions
 import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
@@ -25,11 +28,14 @@ import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.InputSource
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.ProjectionSupersededException
 import com.opensab.sab.session.projection.RecordingScreenProjector
+import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -40,6 +46,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -64,7 +71,7 @@ class BaseStateManagerTest {
     private val testScope = TestScope(UnconfinedTestDispatcher())
 
     private fun manager(
-        projector: RecordingScreenProjector,
+        projector: ScreenProjector,
         musicPage: PageProvider? = null,
         projectionMirror: ProjectionMirror = ProjectionMirror(),
         activeIndicators: ActiveIndicatorsPublisher = ActiveIndicatorsPublisher(projector),
@@ -1645,6 +1652,116 @@ class BaseStateManagerTest {
         assertEquals(MirrorDelivery.InFlight, (mirror.state.value as MirrorState.Projecting).delivery)
     }
 
+
+    // -------------------------------------------------------------------------------------------
+    // A frame that is out of date before the cluster answers it
+    // -------------------------------------------------------------------------------------------
+
+    /** Records each page and leaves it unanswered until [answers] says how it ended; null is accepted. */
+    private class SlowProjector(val recorder: RecordingScreenProjector = RecordingScreenProjector()) :
+        ScreenProjector by recorder {
+
+        val answers = Channel<Throwable?>(Channel.UNLIMITED)
+
+        override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> {
+            val accepted = recorder.updateBaseScreen(frame)
+            return answers.receive()?.let { Result.failure(it) } ?: accepted
+        }
+    }
+
+    private fun TestScope.deliveriesOf(mirror: ProjectionMirror): List<MirrorDelivery> {
+        val seen = mutableListOf<MirrorDelivery>()
+        backgroundScope.launch {
+            mirror.state.collect { state -> (state as? MirrorState.Projecting)?.let { seen += it.delivery } }
+        }
+        return seen
+    }
+
+    @Test
+    fun `a newer page tells the projector to stop resending the old one`() = testScope.runTest {
+        val projector = SlowProjector()
+        val input = FakeInputDispatcher()
+        val engine = manager(projector)
+        engine.start(input, backgroundScope)
+        input.enterMode(DashboardMode.SAB_MODE)
+        assertEquals("nothing was being written", 0, projector.recorder.supersededBaseScreens)
+
+        engine.invalidate()
+        assertEquals(1, projector.recorder.supersededBaseScreens)
+
+        projector.answers.send(ProjectionSupersededException("out of date"))
+        projector.answers.send(null)
+        engine.invalidate()
+        assertEquals("the writer had stopped", 1, projector.recorder.supersededBaseScreens)
+        engine.stop()
+    }
+
+    /** The cluster is not late: nobody waits for that page any more. */
+    @Test
+    fun `a superseded page is never shown as timed out`() = testScope.runTest {
+        val projector = SlowProjector()
+        val input = FakeInputDispatcher()
+        val mirror = ProjectionMirror()
+        val deliveries = deliveriesOf(mirror)
+        val engine = manager(projector, projectionMirror = mirror)
+        engine.start(input, backgroundScope)
+        input.enterMode(DashboardMode.SAB_MODE)
+
+        projector.answers.send(ProjectionSupersededException("out of date"))
+        engine.invalidate()
+        projector.answers.send(null)
+
+        assertFalse("$deliveries", MirrorDelivery.TimedOut in deliveries)
+        assertEquals(MirrorDelivery.Confirmed, deliveries.last())
+        engine.stop()
+    }
+
+    @Test
+    fun `a page with a newer one behind it is not projected`() = testScope.runTest {
+        val projector = SlowProjector()
+        val input = FakeInputDispatcher()
+        val interrupts = TestInterruptSource()
+        val sent = mutableListOf<String>()
+        val engine = manager(projector, interruptSource = interrupts)
+        engine.start(input, backgroundScope)
+        input.enterMode(DashboardMode.SAB_MODE)
+        interrupts.claim(sendingPage("old", sent))
+        interrupts.claim(sendingPage("new", sent))
+
+        projector.answers.send(ProjectionSupersededException("out of date"))
+        assertEquals("the root and the last page", 2, projector.recorder.frames.size)
+        assertEquals("new", (projector.recorder.frames.last() as ProjectionFrame.LiveScreen).contentTextLine1)
+        input.press(FunctionId.SELECT)
+        assertEquals("the cluster has not taken it yet", emptyList<String>(), sent)
+
+        // That press painted the page once more, so there are two frames to answer.
+        repeat(2) { projector.answers.send(null) }
+        input.press(FunctionId.SELECT)
+        assertEquals(listOf("new"), sent)
+        engine.stop()
+    }
+
+    /** SELECT sends its name, which only counts once the cluster has taken the page. */
+    private fun sendingPage(name: String, sent: MutableList<String>): PageProvider {
+        val frame = LiveScreenPresets.music(1, "Send", name, "Artist", playing = true)
+        val stub = StubPageProvider(name, frame, inputResult = {
+            sent += name
+            NavigationAction.None
+        })
+        return object : PageProvider by stub {
+            override fun render(requestId: Int): ProjectionFrame = frame.copy(requestId = requestId)
+
+            override fun mirror(): MirrorPage = mirrorPageOf(
+                name,
+                frame,
+                listOf(
+                    MirrorAction(
+                        MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, commitsHere = true, subject = name
+                    )
+                )
+            )
+        }
+    }
 
     @Test
     fun mirrorPressTargetingPreviousRenderOfTheSamePageCounts() = testScope.runTest {

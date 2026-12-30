@@ -412,7 +412,7 @@
 
     <!-- Dialogs & Actions -->
     <string name="dialog_forget_vehicle_title">Oublier la moto ?</string>
-    <string name="dialog_forget_vehicle_desc">Supprimer le profil de %1$s (%2$s) ? Sa clé de sécurité est conservée, pour que tu puisses la rajouter sans réinitialiser le tableau de bord.</string>
+    <string name="dialog_forget_vehicle_desc">Supprimer le profil de %1$s (%2$s) ? Sa clé de sécurité est conservée, pour que tu puisses la rajouter sans réinitialiser le tableau de bord.</string>
     <string name="dialog_forget_vehicle_erase_key">Supprimer aussi la clé de sécurité</string>
     <string name="dialog_forget_vehicle_erase_key_warning">Il faudra réinitialiser la connexion sur le tableau de bord</string>
     <string name="dialog_action_forget">Oublier</string>

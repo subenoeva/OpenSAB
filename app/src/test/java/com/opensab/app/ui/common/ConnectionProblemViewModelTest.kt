@@ -198,14 +198,25 @@ class ConnectionProblemViewModelTest {
         assertEquals(shown, viewModel.problem)
     }
 
+    /** Pairing and opening the link publish no stage, and between them they can take well over 10 s. */
     @Test
-    fun `a retry nobody picks up leaves nothing when its failure is gone`() = runTest {
-        val viewModel = retrying()
+    fun `a retry picked up without a stage stays until it ends`() = runTest {
+        val endings = listOf<(SessionAttemptId) -> Unit>(
+            { sessions.state.value = connected(it) },
+            { sessions.state.value = SabSessionState.Disconnected },
+            { sessions.abandoned.tryEmit(it) },
+            { sessions.fail(it, SessionOrigin.DASHBOARD, NoStoredKeyException()) },
+        )
+        for (end in endings) {
+            val viewModel = retrying()
 
-        advanceTimeBy(10_001)
-        runCurrent()
+            advanceTimeBy(40_000)
+            runCurrent()
+            assertTrue("still under way", viewModel.problem?.retrying == true)
 
-        assertNull(viewModel.problem)
+            end(launcher.asked!!)
+            assertFalse(viewModel.problem?.retrying ?: false)
+        }
     }
 
     @Test

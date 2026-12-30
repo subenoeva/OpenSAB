@@ -114,9 +114,14 @@ class ConnectionProblemViewModel @Inject constructor(
         val asked = Retry(SessionAttemptId.next(), failure, shown)
         retry.value = asked
         sessionLauncher.start(failure.macAddress, SessionOrigin.DASHBOARD, asked.attempt)
-        // Once the controller has named it, the controller is the one that always ends it.
+        // Once the controller has picked it up, the controller is the one that always ends it. It forgets
+        // the old failure then, long before there is a stage: pairing and opening the link tell none.
         viewModelScope.launch {
-            withTimeoutOrNull(START_LIMIT) { sabSessions.state.first { it.attempt == asked.attempt } } ?: end(asked)
+            withTimeoutOrNull(START_LIMIT) {
+                combine(sabSessions.state, sabSessions.failure) { state, current ->
+                    state.attempt == asked.attempt || current !== asked.from
+                }.first { it }
+            } ?: end(asked)
         }
     }
 
@@ -146,7 +151,7 @@ class ConnectionProblemViewModel @Inject constructor(
     }
 
     private companion object {
-        /** How long a retry may go without the controller naming it. */
+        /** How long a retry may go without the controller picking it up. */
         val START_LIMIT = 10.seconds
     }
 }

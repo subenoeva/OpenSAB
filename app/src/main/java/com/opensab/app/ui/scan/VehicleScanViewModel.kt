@@ -3,6 +3,7 @@ package com.opensab.app.ui.scan
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.base.BaseViewModel
+import com.opensab.app.ui.common.connectionErrorOf
 import com.opensab.app.ui.permissions.PermissionEntry
 import com.opensab.app.ui.permissions.PermissionId
 import com.opensab.app.ui.permissions.PermissionStatus
@@ -11,10 +12,7 @@ import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
-import com.opensab.sab.session.TransportUnreachableException
 import com.opensab.sab.session.ble.BleScanner
-import com.opensab.sab.session.ble.BondFailedException
-import com.opensab.sab.session.ble.BondTimedOutException
 import com.opensab.sab.session.ble.ScannedDevice
 import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.VehicleProfile
@@ -107,7 +105,7 @@ class VehicleScanViewModel @Inject constructor(
                     when (state) {
                         is SabSessionState.Connected -> settle()
                         is SabSessionState.Connecting -> updateState { copy(connectionStep = state.step) }
-                        is SabSessionState.Error -> failWith(scanErrorFor(state.cause))
+                        is SabSessionState.Error -> failWith(connectionErrorOf(state.cause))
                         else -> Unit
                     }
                 }
@@ -200,13 +198,6 @@ class VehicleScanViewModel @Inject constructor(
     private fun settle() {
         attempt = null
         updateState { copy(pairingAddress = null, connectionStep = null) }
-    }
-
-    private fun scanErrorFor(cause: Throwable): ScanError = when (cause) {
-        is BondTimedOutException -> ScanError.BondTimedOut
-        is BondFailedException -> ScanError.BondFailed(detail = cause.message)
-        is TransportUnreachableException -> ScanError.TransportUnreachable
-        else -> ScanError.PipelineFailed(detail = cause.message)
     }
 
     /** Leaves [error] on the banner and pushes it once as a toast; the screen words both. */

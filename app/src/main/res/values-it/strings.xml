@@ -94,6 +94,8 @@
     <string name="scan_error_bond_failed_detail">%1$s. Elimina la moto dalle impostazioni Bluetooth e riprova.</string>
     <string name="scan_error_bond_timeout">L\'associazione con la moto non è stata completata. Accetta la richiesta sul telefono e controlla che il cruscotto sia acceso.</string>
     <string name="scan_error_transport_unreachable">Moto non raggiungibile. Controlla che sia accesa e a portata.</string>
+    <string name="scan_error_cluster_reset_required">La moto è collegata a un\'altra installazione. Elimina il telefono nel menu Bluetooth del cruscotto, rimuovi la moto dalle impostazioni Bluetooth di Android e rifai l\'associazione.</string>
+    <string name="scan_error_security_key_rejected">La moto non ha accettato la chiave salvata. Spegni e riaccendi il quadro e riprova. Se succede ancora, elimina il telefono nel menu Bluetooth del cruscotto e rifai l\'associazione.</string>
     <string name="scan_error_pipeline_failed">Connessione non riuscita. Riprova.</string>
     <string name="scan_error_pipeline_failed_detail">Connessione non riuscita: %1$s</string>
 

@@ -23,6 +23,12 @@ sealed interface ScanError {
 
     data object TransportUnreachable : ScanError
 
+    /** The cluster is paired with an installation whose key this phone does not have. */
+    data object ClusterResetRequired : ScanError
+
+    /** The cluster turned down the stored key. It can be passing, so the key is still kept. */
+    data object SecurityKeyRejected : ScanError
+
     /** The handshake pipeline failed with the link already open. */
     data class PipelineFailed(val detail: String?) : ScanError
 

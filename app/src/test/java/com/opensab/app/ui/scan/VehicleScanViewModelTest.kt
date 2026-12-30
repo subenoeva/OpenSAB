@@ -22,6 +22,7 @@ import com.opensab.sab.session.ble.BondFailedException
 import com.opensab.sab.session.ble.BondTimedOutException
 import com.opensab.sab.session.ble.MockBleScanner
 import com.opensab.sab.session.ble.ScannedDevice
+import com.opensab.sab.session.crypto.NoStoredKeyException
 import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.InMemoryVehicleRepository
@@ -281,6 +282,18 @@ class VehicleScanViewModelTest {
         }
         assertEquals(ScanError.TransportUnreachable, viewModel.uiState.value.error)
         assertNull(viewModel.uiState.value.pairingAddress)
+    }
+
+    @Test
+    fun `a motorcycle paired to another phone asks for a cluster reset`() = runTest {
+        val sessions = FakeSabSessions()
+        val vehicleRepo = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle(mac)) }
+        val viewModel = createViewModel(vehicleRepository = vehicleRepo, sabSessions = sessions)
+
+        viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(ScannedDevice("HONDA-BTU-RH10", mac, -60)))
+        sessions.emit(SabSessionState.Error(NoStoredKeyException()))
+
+        assertEquals(ScanError.ClusterResetRequired, viewModel.uiState.value.error)
     }
 
     /**

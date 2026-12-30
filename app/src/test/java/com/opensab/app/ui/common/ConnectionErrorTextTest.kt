@@ -1,0 +1,30 @@
+package com.opensab.app.ui.common
+
+import com.opensab.app.ui.scan.ScanError
+import com.opensab.sab.session.TransportUnreachableException
+import com.opensab.sab.session.ble.BondFailedException
+import com.opensab.sab.session.ble.BondTimedOutException
+import com.opensab.sab.session.crypto.KeyValidationException
+import com.opensab.sab.session.crypto.NoStoredKeyException
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
+
+class ConnectionErrorTextTest {
+
+    @Test
+    fun everyKnownCauseHasItsOwnError() {
+        val bondFailed = BondFailedException(MAC, reason = 1)
+
+        assertEquals(ScanError.BondTimedOut, connectionErrorOf(BondTimedOutException(MAC, 30.seconds)))
+        assertEquals(ScanError.BondFailed(bondFailed.message), connectionErrorOf(bondFailed))
+        assertEquals(ScanError.TransportUnreachable, connectionErrorOf(TransportUnreachableException(MAC, null)))
+        assertEquals(ScanError.ClusterResetRequired, connectionErrorOf(NoStoredKeyException()))
+        assertEquals(ScanError.SecurityKeyRejected, connectionErrorOf(KeyValidationException(rejected = true)))
+        assertEquals(ScanError.PipelineFailed("x"), connectionErrorOf(IllegalStateException("x")))
+    }
+
+    private companion object {
+        const val MAC = "02:00:00:00:00:AB"
+    }
+}

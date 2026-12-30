@@ -94,6 +94,8 @@
     <string name="scan_error_bond_failed_detail">%1$s. Entferne das Motorrad in den Bluetooth-Einstellungen und versuch es noch mal.</string>
     <string name="scan_error_bond_timeout">Die Kopplung wurde nicht abgeschlossen. Nimm die Kopplungsanfrage am Handy an und prüfe, ob das Cockpit eingeschaltet ist.</string>
     <string name="scan_error_transport_unreachable">Motorrad nicht erreichbar. Prüfe, ob es eingeschaltet und in Reichweite ist.</string>
+    <string name="scan_error_cluster_reset_required">Das Motorrad ist mit einer anderen Installation verbunden. Lösche das Handy im Bluetooth-Menü des Cockpits, entferne das Motorrad in den Bluetooth-Einstellungen von Android und kopple neu.</string>
+    <string name="scan_error_security_key_rejected">Das Motorrad hat den gespeicherten Schlüssel nicht akzeptiert. Schalte die Zündung aus und wieder ein und versuch es noch mal. Passiert es wieder, lösche das Handy im Bluetooth-Menü des Cockpits und kopple neu.</string>
     <string name="scan_error_pipeline_failed">Verbindung fehlgeschlagen. Versuch es noch mal.</string>
     <string name="scan_error_pipeline_failed_detail">Verbindung fehlgeschlagen: %1$s</string>
 

@@ -15,6 +15,10 @@ fun ScanError.resolve(context: Context): String = when (this) {
 
     ScanError.TransportUnreachable -> context.getString(R.string.scan_error_transport_unreachable)
 
+    ScanError.ClusterResetRequired -> context.getString(R.string.scan_error_cluster_reset_required)
+
+    ScanError.SecurityKeyRejected -> context.getString(R.string.scan_error_security_key_rejected)
+
     ScanError.PermissionsMissing -> context.getString(R.string.scan_error_permissions_missing)
 
     is ScanError.PipelineFailed -> detail

@@ -11,9 +11,12 @@ import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.logging.Log
 import com.opensab.logging.LogSink
 import com.opensab.sab.session.CloseReason
+import com.opensab.sab.session.InterruptionOutcome
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.closeForTest
+import com.opensab.sab.session.expectRecoveryForTest
+import com.opensab.sab.session.markRecoveryForTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -81,6 +84,8 @@ class CrashWatchAwakeTest {
         val samples = MutableSharedFlow<AccelSample>(extraBufferCapacity = 64)
         var stream: Flow<AccelSample> = samples
         var collectors = 0
+        var subscriptions = 0
+        private var opened = 0L
         val settings = MutableStateFlow(CrashAlertSettings(enabled = true, emergencyContactPhone = "+34600111222"))
         val watch = Locks { now }
         val impact = Locks { now }
@@ -104,7 +109,7 @@ class CrashWatchAwakeTest {
             controller = controller,
             settings = settings,
             accelerometerSource = object : AccelerometerSource {
-                override fun samples() = stream.onStart { collectors++ }.onCompletion { collectors-- }
+                override fun samples() = stream.onStart { collectors++; subscriptions++ }.onCompletion { collectors-- }
                 override fun describe() = sensor
             },
             monitorScope = monitorScope,
@@ -113,14 +118,15 @@ class CrashWatchAwakeTest {
             holdAwakeWhileWatching = watch::take,
         )
 
-        fun open(): SabSession = SabSession(
-            id = 1,
+        fun open(recovering: Boolean = false): SabSession = SabSession(
+            id = ++opened,
             macAddress = "02:00:00:00:00:AB",
             origin = SessionOrigin.RECEIVER,
             parent = test.backgroundScope.coroutineContext,
             stallThreshold = null,
             onCloseRequested = { _, _ -> },
         ).also {
+            if (recovering) it.markRecoveryForTest()
             participant.onSessionStarted(it)
             test.runCurrent()
         }
@@ -128,6 +134,17 @@ class CrashWatchAwakeTest {
         suspend fun close(session: SabSession, reason: CloseReason = CloseReason.LINK_LOST) {
             participant.onSessionClosing(session)
             session.closeForTest(reason)
+            test.runCurrent()
+        }
+
+        /** The link drops, and another session is expected to follow. */
+        suspend fun lose(session: SabSession) {
+            session.expectRecoveryForTest()
+            close(session)
+        }
+
+        fun tell(outcome: InterruptionOutcome) {
+            participant.onInterruption(outcome)
             test.runCurrent()
         }
 
@@ -263,6 +280,159 @@ class CrashWatchAwakeTest {
 
         assertEquals(2, rig.watch.timeouts.size)
         assertEquals(1, rig.watch.unreleased)
+    }
+
+    @Test
+    fun theWatchGoesOnWhileTheLinkIsRecovered() = runTest {
+        val rig = Rig(this)
+        val session = rig.open()
+        rig.ride(10_000)
+
+        rig.lose(session)
+        assertEquals("during the cut", 1, rig.collectors)
+        rig.ride(10_000)
+        rig.tell(InterruptionOutcome.GRACE_EXPIRED)
+        rig.ride(20_000)
+        val restored = rig.open(recovering = true)
+        rig.tell(InterruptionOutcome.RESTORED)
+        rig.ride(10_000)
+
+        assertEquals(1, rig.collectors)
+        assertEquals("one watch from the first session on", 1, rig.subscriptions)
+        assertEquals(1, lines.count { "Crash watch started" in it })
+        rig.close(restored)
+        rig.assertNothingHeld("closed for good")
+    }
+
+    @Test
+    fun aSessionThatIsNoRecoveryStartsTheWatchAgain() = runTest {
+        val rig = Rig(this)
+        rig.lose(rig.open())
+
+        rig.open()
+
+        assertEquals(1, rig.collectors)
+        assertEquals(2, rig.subscriptions)
+    }
+
+    @Test
+    fun theWakeLockIsRenewedDuringARecovery() = runTest {
+        val rig = Rig(this)
+        val session = rig.open()
+        advanceTimeBy(CrashDetectionParticipant.AWAKE_RENEWAL_MILLIS - 5_000)
+        rig.lose(session)
+        assertEquals(1, rig.watch.timeouts.size)
+
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(2, rig.watch.timeouts.size)
+        assertEquals(1, rig.watch.unreleased)
+    }
+
+    @Test
+    fun aSlowCloseDoesNotStopTheRenewals() = runTest {
+        val rig = Rig(this)
+        val session = rig.open()
+        session.expectRecoveryForTest()
+        session.closeForTest(CloseReason.LINK_LOST)
+
+        advanceTimeBy(CrashDetectionParticipant.AWAKE_RENEWAL_MILLIS)
+        runCurrent()
+        assertEquals(2, rig.watch.timeouts.size)
+
+        rig.participant.onSessionClosing(session)
+        advanceTimeBy(CrashDetectionParticipant.AWAKE_RENEWAL_MILLIS)
+        runCurrent()
+        assertEquals(3, rig.watch.timeouts.size)
+        assertEquals(1, rig.collectors)
+    }
+
+    @Test
+    fun anImpactDuringTheCutRaisesTheAlert() = runTest {
+        val rig = Rig(this)
+        rig.lose(rig.open())
+        rig.ride(8_000)
+
+        rig.feel(8.0)
+        rig.ride(5_500)
+
+        assertTrue(rig.controller.state.value is CrashAlertState.Countdown)
+        assertEquals("still watching", 1, rig.collectors)
+    }
+
+    @Test
+    fun anImpactAtTheEndOfTheWindowIsStillConfirmed() = runTest {
+        val rig = Rig(this)
+        rig.lose(rig.open())
+        rig.ride(55_000)
+        rig.feel(8.0)
+        rig.ride(4_500)
+
+        rig.tell(InterruptionOutcome.ENDED)
+        assertEquals(1, rig.collectors)
+        rig.ride(1_000)
+
+        assertTrue(rig.controller.state.value is CrashAlertState.Countdown)
+        assertEquals("nothing left to watch for", 0, rig.collectors)
+    }
+
+    @Test
+    fun theLingerStartsWhenTheRecoveryEnds() = runTest {
+        val rig = Rig(this)
+        rig.lose(rig.open())
+        rig.ride(55_000)
+        rig.feel(8.0)
+        advanceTimeBy(5_000)
+        rig.tell(InterruptionOutcome.ENDED)
+
+        advanceTimeBy(CrashDetectionParticipant.LINGER_MILLIS - 1)
+        runCurrent()
+        assertEquals(1, rig.collectors)
+        advanceTimeBy(1)
+        runCurrent()
+
+        rig.assertNothingHeld("lingered")
+    }
+
+    @Test
+    fun anEndWithoutAnImpactStopsTheWatchAtOnce() = runTest {
+        val rig = Rig(this)
+        rig.lose(rig.open())
+        rig.ride(60_000)
+        assertEquals(1, rig.collectors)
+
+        rig.tell(InterruptionOutcome.ENDED)
+
+        rig.assertNothingHeld("ended")
+    }
+
+    @Test
+    fun aRecoveryAttemptThatFailsDoesNotStopTheWatch() = runTest {
+        val rig = Rig(this)
+        rig.lose(rig.open())
+        rig.ride(5_000)
+
+        rig.lose(rig.open(recovering = true))
+
+        assertEquals(1, rig.collectors)
+        assertEquals(1, rig.subscriptions)
+        rig.tell(InterruptionOutcome.ENDED)
+        rig.assertNothingHeld("ended")
+    }
+
+    @Test
+    fun aSimulationIsStillCancelledWhenTheLinkDrops() = runTest {
+        val rig = Rig(this)
+        val session = rig.open()
+        rig.controller.startCountdown(isSimulation = true)
+        runCurrent()
+        assertTrue(rig.controller.state.value is CrashAlertState.Countdown)
+
+        rig.lose(session)
+
+        assertEquals(CrashAlertState.Idle, rig.controller.state.value)
+        assertEquals("the watch itself goes on", 1, rig.collectors)
     }
 
     @Test

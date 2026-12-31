@@ -6,6 +6,7 @@ import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.CrashDetector
 import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.logging.Log
+import com.opensab.sab.session.InterruptionOutcome
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionParticipant
 import kotlinx.coroutines.CancellationException
@@ -82,6 +83,10 @@ class CrashDetectionParticipant(
     private var watchJob: Job? = null
     private var lingerJob: Job? = null
     private var sessionLive = false
+
+    /** The link was lost and may come back: the watch goes on as if the session were there. */
+    private var recovering = false
+    private val unwatchedLocked: Boolean get() = !sessionLive && !recovering
     private var vehicleName: String? = null
     private var awaitingRearm = false
     private var wakeLease: AutoCloseable? = null
@@ -93,6 +98,7 @@ class CrashDetectionParticipant(
     override fun onSessionStarted(session: SabSession) {
         synchronized(lock) {
             sessionLive = true
+            recovering = false
             this.session = session
             vehicleName = session.connected?.vehicle?.displayName
             if (_confirmingImpact.value) {
@@ -100,7 +106,7 @@ class CrashDetectionParticipant(
                 lingerJob?.cancel()
                 lingerJob = null
                 stretch?.awake?.renew()
-            } else {
+            } else if (!session.isRecovery || watchJob == null) {
                 stopWatchLocked()
                 startWatchLocked()
             }
@@ -112,16 +118,28 @@ class CrashDetectionParticipant(
         synchronized(lock) {
             sessionLive = false
             this.session = null
-            if (_confirmingImpact.value) {
-                Log.w("Session closing while an impact awaits confirmation: still watching")
-                val id = watchId
-                lingerJob = monitorScope.launch {
-                    delay(LINGER_MILLIS)
-                    synchronized(lock) { if (watchId == id && !sessionLive) stopWatchLocked() }
-                }
-            } else {
-                stopWatchLocked()
-            }
+            recovering = session.recoveryExpected
+            if (!recovering) endWatchLocked()
+        }
+    }
+
+    /** A crash is a likely reason for the link to drop, so only the end of the recovery ends the watch. */
+    override fun onInterruption(outcome: InterruptionOutcome) {
+        if (outcome != InterruptionOutcome.ENDED) return
+        synchronized(lock) {
+            if (!recovering) return
+            recovering = false
+            endWatchLocked()
+        }
+    }
+
+    private fun endWatchLocked() {
+        if (!_confirmingImpact.value) return stopWatchLocked()
+        Log.w("Session closing while an impact awaits confirmation: still watching")
+        val id = watchId
+        lingerJob = monitorScope.launch {
+            delay(LINGER_MILLIS)
+            synchronized(lock) { if (watchId == id && unwatchedLocked) stopWatchLocked() }
         }
     }
 
@@ -201,8 +219,10 @@ class CrashDetectionParticipant(
     private fun renew(current: Stretch) = synchronized(lock) {
         val watched = session
         when {
-            stretch !== current || watched == null -> Unit
-            watched.isClosed -> {
+            stretch !== current -> Unit
+            recovering -> current.awake.renew()
+            watched == null -> Unit
+            watched.isClosed && !watched.recoveryExpected -> {
                 Log.w("Not renewing the wake lock of crash detection: the session is closed")
                 session = null
             }
@@ -228,7 +248,7 @@ class CrashDetectionParticipant(
         awaitingRearm = false
         detector.reset()
         publishVerdictLocked()
-        if (!sessionLive) stopWatchLocked()
+        if (unwatchedLocked) stopWatchLocked()
         watchId == id
     }
 
@@ -246,7 +266,7 @@ class CrashDetectionParticipant(
                 keepAwakeUntilTheCountdownHoldsItsOwnLock()
             }
             publishVerdictLocked()
-            if (!sessionLive && !detector.isConfirmingImpact) stopWatchLocked()
+            if (unwatchedLocked && !detector.isConfirmingImpact) stopWatchLocked()
         }
     }
 

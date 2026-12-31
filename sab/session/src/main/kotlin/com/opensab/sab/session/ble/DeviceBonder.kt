@@ -54,6 +54,9 @@ interface BondController {
 interface DeviceBonder {
     /** Returns once [macAddress] is paired, pairing it first if it is not. */
     suspend fun ensureBonded(macAddress: String): Result<Unit>
+
+    /** Without [allowPairing] it never starts a pairing, and fails with [NotBondedException] where one is needed. */
+    suspend fun ensureBonded(macAddress: String, allowPairing: Boolean): Result<Unit> = ensureBonded(macAddress)
 }
 
 /**
@@ -64,7 +67,9 @@ class DefaultDeviceBonder(
     private val timeout: Duration = BOND_TIMEOUT
 ) : DeviceBonder {
 
-    override suspend fun ensureBonded(macAddress: String): Result<Unit> = runCatchingCancellable {
+    override suspend fun ensureBonded(macAddress: String): Result<Unit> = ensureBonded(macAddress, allowPairing = true)
+
+    override suspend fun ensureBonded(macAddress: String, allowPairing: Boolean): Result<Unit> = runCatchingCancellable {
         if (controller.bondState(macAddress) == BondState.BONDED) {
             Log.d("${DeviceAlias.of(macAddress)} is already bonded; skipping pairing")
             return@runCatchingCancellable
@@ -75,7 +80,7 @@ class DefaultDeviceBonder(
                 // Pairing must not start before we are listening: the stack can report BONDED
                 // before createBond() has even returned, and a broadcast nobody is registered
                 // for is simply gone. onSubscription runs once the subscription is live.
-                .onSubscription { startPairing(macAddress) }
+                .onSubscription { startPairing(macAddress, allowPairing) }
                 .filter { it.macAddress.equals(macAddress, ignoreCase = true) }
                 .first { it.state != BondState.BONDING }
         } ?: throw BondTimedOutException(macAddress, timeout)
@@ -87,16 +92,17 @@ class DefaultDeviceBonder(
     }
 
     /**
-     * Kicks off pairing unless the stack is already on it.
+     * Kicks off pairing unless the stack is already on it, if it is allowed to.
      *
      * Re-reading the state here closes the window between the check above and the subscription:
      * a bond that lands in that gap leaves nothing left to wait for, so it is replayed downstream.
      */
-    private suspend fun FlowCollector<BondEvent>.startPairing(macAddress: String) {
+    private suspend fun FlowCollector<BondEvent>.startPairing(macAddress: String, allowPairing: Boolean) {
         when (controller.bondState(macAddress)) {
             BondState.BONDED -> emit(BondEvent(macAddress, BondState.BONDED))
             BondState.BONDING -> Log.d("Pairing with ${DeviceAlias.of(macAddress)} is already in flight; waiting")
             BondState.NONE -> {
+                if (!allowPairing) throw NotBondedException(macAddress)
                 Log.i("Pairing with ${DeviceAlias.of(macAddress)} before opening GATT")
                 if (!controller.createBond(macAddress)) {
                     throw BondFailedException(

@@ -685,6 +685,14 @@ class SessionHarness(
             bondedAddresses += macAddress
             return result
         }
+
+        /** Whether each attempt could have paired, in order. */
+        val allowedToPair = mutableListOf<Boolean>()
+
+        override suspend fun ensureBonded(macAddress: String, allowPairing: Boolean): Result<Unit> {
+            allowedToPair += allowPairing
+            return ensureBonded(macAddress)
+        }
     }
 
     /**

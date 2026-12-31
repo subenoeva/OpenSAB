@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.seconds
@@ -118,6 +119,60 @@ class DeviceBonderTest {
         val bonder = DefaultDeviceBonder(controller, timeout = 30.seconds)
 
         assertTrue(bonder.ensureBonded(mac).isSuccess)
+    }
+
+    @Test
+    fun aBondedMotorcycleNeedsNoPermissionToPair() = runTest {
+        val controller = FakeBondController(initialState = BondState.BONDED)
+
+        assertTrue(DefaultDeviceBonder(controller).ensureBonded(mac, allowPairing = false).isSuccess)
+        assertEquals(0, controller.createBondCalls)
+    }
+
+    @Test
+    fun withoutABondItFailsInsteadOfPairing() = runTest {
+        val controller = FakeBondController(initialState = BondState.NONE)
+
+        val failure = DefaultDeviceBonder(controller).ensureBonded(mac, allowPairing = false).exceptionOrNull()
+
+        assertTrue("got: $failure", failure is NotBondedException)
+        assertEquals(0L, testScheduler.currentTime)
+        assertEquals(0, controller.createBondCalls)
+        assertFalse(failure!!.message!!.contains(mac, ignoreCase = true))
+    }
+
+    @Test
+    fun aPairingAlreadyUnderWayIsWaitedFor() = runTest {
+        val controller = FakeBondController(initialState = BondState.BONDING)
+        val pending = async { DefaultDeviceBonder(controller).ensureBonded(mac, allowPairing = false) }
+        runCurrent()
+
+        controller.emit(BondEvent(mac, BondState.BONDED))
+
+        assertTrue(pending.await().isSuccess)
+        assertEquals(0, controller.createBondCalls)
+    }
+
+    @Test
+    fun aPairingThatNeverEndsTimesOut() = runTest {
+        val controller = FakeBondController(initialState = BondState.BONDING)
+
+        val failure = DefaultDeviceBonder(controller).ensureBonded(mac, allowPairing = false).exceptionOrNull()
+
+        assertTrue("got: $failure", failure is BondTimedOutException)
+        assertEquals(30_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun aPairingUnderWayThatFailsIsNotStartedAgain() = runTest {
+        val controller = FakeBondController(initialState = BondState.BONDING)
+        val pending = async { DefaultDeviceBonder(controller).ensureBonded(mac, allowPairing = false) }
+        runCurrent()
+
+        controller.emit(BondEvent(mac, BondState.NONE, reason = 1))
+
+        assertTrue(pending.await().exceptionOrNull() is BondFailedException)
+        assertEquals(0, controller.createBondCalls)
     }
 
     /** Records what the bonder asked the platform to do and scripts what the stack answers. */

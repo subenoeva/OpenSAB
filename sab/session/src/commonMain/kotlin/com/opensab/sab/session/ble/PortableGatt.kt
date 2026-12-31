@@ -7,9 +7,9 @@ import kotlin.uuid.Uuid
 expect class GattId
 internal expect fun Uuid.platformId(): GattId
 
-/** Android checks its bond. Apple resolves a previously selected peripheral. */
+/** Android checks its bond, and makes one only if it is allowed to. Apple resolves a previously selected peripheral. */
 expect interface LinkPreparation
-internal expect suspend fun LinkPreparation.prepare(peer: SessionPeerId): Result<Unit>
+internal expect suspend fun LinkPreparation.prepare(peer: SessionPeerId, allowPairing: Boolean = true): Result<Unit>
 
 /** Payload bytes, excluding ATT overhead. Zero disables only that write type. */
 data class WriteLimits(val withResponse: Int, val withoutResponse: Int) {

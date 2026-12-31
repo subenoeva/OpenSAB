@@ -673,7 +673,9 @@ class SabSessionController(
         // Not runCatchingCancellable: a withTimeout inside the pipeline throws a
         // CancellationException into this still-active coroutine, and that one is a failed attempt.
         try {
-            bonder.prepare(SessionPeerId(session.macAddress)).getOrThrow()
+            // Pairing puts a dialog up, so only for whoever is looking at the phone and asked for it.
+            val allowPairing = session.attemptOrigin != SessionOrigin.RECEIVER && !session.isRecovery
+            bonder.prepare(SessionPeerId(session.macAddress), allowPairing).getOrThrow()
             prepared = true
             val opening = if (recovering == null) {
                 links.open(session.macAddress)

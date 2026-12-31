@@ -2,6 +2,7 @@ package com.opensab.sab.session.ble
 
 import com.opensab.sab.session.ble.GattIds as SabGattUuids
 
+import com.opensab.sab.session.FinalSessionFailure
 import kotlin.time.Duration
 
 sealed class BleTransportException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -30,6 +31,14 @@ class BondTimedOutException(
     val macAddress: String,
     val timeout: Duration
 ) : BleTransportException("Pairing did not complete within ${timeout.inWholeMilliseconds}ms")
+
+/**
+ * The phone holds no pairing with the motorcycle, and nobody asked it to make one: the rider has to, so
+ * trying again changes nothing.
+ */
+class NotBondedException(
+    val macAddress: String
+) : BleTransportException("The phone is not paired with the motorcycle"), FinalSessionFailure
 
 class BleDisconnectedException(
     message: String = "BLE connection was terminated unexpectedly",

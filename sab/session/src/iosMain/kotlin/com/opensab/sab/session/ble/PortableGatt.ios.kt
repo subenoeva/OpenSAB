@@ -11,7 +11,9 @@ internal actual fun Uuid.platformId() = this
 actual interface LinkPreparation {
     suspend fun prepareSelection(peer: String): Result<Unit>
 }
-internal actual suspend fun LinkPreparation.prepare(peer: SessionPeerId) = prepareSelection(peer.rawPeerId)
+
+/** The system pairs by itself, on the first encrypted read, so there is nothing here to allow. */
+internal actual suspend fun LinkPreparation.prepare(peer: SessionPeerId, allowPairing: Boolean) = prepareSelection(peer.rawPeerId)
 
 /** No native I/O here. An adapter supplies the selected link's current CoreBluetooth limits. */
 internal abstract class AppleGattContract : GattTransport {

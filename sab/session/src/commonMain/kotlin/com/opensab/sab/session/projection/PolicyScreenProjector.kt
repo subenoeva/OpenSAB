@@ -41,6 +41,11 @@ class PolicyScreenProjector(
     override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =
         delegate.showBottomStrip(policy.adapt(frame, holder.state.value) as ProjectionFrame.PopUp)
 
+    override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> {
+        val adapted = policy.adapt(content, holder.state.value) ?: return Result.failure(UnsupportedByClusterException())
+        return delegate.showPopUp(function, adapted)
+    }
+
     override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> {
         val caps = holder.state.value
         return delegate.postPopUp(

@@ -55,6 +55,12 @@ interface ScreenProjector {
     suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt>
     suspend fun clearBottomStrip(): Result<Receipt>
 
+    /** Writes [content] in the band under the page, in the place of whatever was there. */
+    suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt>
+
+    /** Takes down whatever is in the band. The cluster never does it by itself. */
+    suspend fun clearPopUp(): Result<Receipt>
+
     suspend fun updateActiveIndicators(mask: Int): Result<Receipt>
 }
 
@@ -87,6 +93,9 @@ class DefaultScreenProjector(
      */
     private var shownBaseGeneration = 0L
     private var activePopUp: QueuedPopUp? = null
+
+    /** Something that covers the page was sent and nothing has been confirmed in its place since. */
+    private var mayBeCovered = false
     private var modeObserverJob: Job? = null
 
     override fun start(
@@ -118,6 +127,7 @@ class DefaultScreenProjector(
         currentBaseFrame = null
         forgetShownBase()
         activePopUp = null
+        mayBeCovered = false
         transport = null
         scope = null
     }
@@ -138,7 +148,7 @@ class DefaultScreenProjector(
         if (shownReceipt != null && shownBase.contentEquals(content)) {
             Log.v("Base screen frame unchanged, not writing it again (requestId=%d)", frame.requestId)
             currentBaseFrame = frame
-            _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp)
+            _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp, popUp = shownPopUp)
             return@runCatchingCancellable shownReceipt
         }
         frame.logStructure()
@@ -157,7 +167,7 @@ class DefaultScreenProjector(
             shownBaseReceipt = receipt
         }
         currentBaseFrame = frame
-        _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp)
+        _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp, popUp = shownPopUp)
         receipt
     }
 
@@ -269,6 +279,46 @@ class DefaultScreenProjector(
         )
     }
 
+    override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> = runCatchingCancellable {
+        val frame = content.toFrame(requestIdGenerator.nextId())
+        if (function.coversPage || mayBeCovered) forgetShownBase()
+        if (function.coversPage) mayBeCovered = true
+        val receipt = writeAside(frame).getOrThrow()
+        if (!function.coversPage) mayBeCovered = false
+        val base = currentBaseFrame ?: frame.takeIf { function.coversPage }
+        if (base != null) {
+            _renderState.value = RenderState.Projecting(baseFrame = base, popUp = content.takeIf { function.coversPage })
+        }
+        receipt
+    }
+
+    override suspend fun clearPopUp(): Result<Receipt> = runCatchingCancellable {
+        if (mayBeCovered) forgetShownBase()
+        val receipt = writeAside(ProjectionFrame.DismissModal(requestId = requestIdGenerator.nextId())).getOrThrow()
+        mayBeCovered = false
+        _renderState.value = currentBaseFrame?.let { RenderState.Projecting(baseFrame = it) } ?: RenderState.Idle
+        receipt
+    }
+
+    private fun PopUpContent.toFrame(requestId: Int) = ProjectionFrame.PopUp(
+        requestId = requestId,
+        bgColorId = background,
+        iconId = icon,
+        iconTintColorId = ColorId.PURE_WHITE.takeIf { icon != IconId.IC_NONE },
+        text = text,
+        textColorId = ColorId.PURE_WHITE,
+        leftActionIconId = if (left != null) IconId.POPUP_ARROW_LEFT else IconId.IC_NONE,
+        leftActionIconTintColorId = left?.let { ColorId.PURE_BLACK },
+        leftActionContentIconId = left?.content,
+        leftActionContentIconTintColorId = left?.let { ColorId.PURE_WHITE },
+        leftActionBgColorId = left?.background,
+        rightActionIconId = if (right != null) IconId.POPUP_ARROW_RIGHT else IconId.IC_NONE,
+        rightActionIconTintColorId = right?.let { ColorId.PURE_BLACK },
+        rightActionContentIconId = right?.content,
+        rightActionContentIconTintColorId = right?.let { ColorId.PURE_WHITE },
+        rightActionBgColorId = right?.background
+    )
+
     /**
      * Queues [payload] and writes it as soon as the wire is free.
      *
@@ -295,6 +345,8 @@ class DefaultScreenProjector(
             payload = payload
         )
     }
+
+    private val shownPopUp: PopUpContent? get() = (_renderState.value as? RenderState.Projecting)?.popUp
 
     private fun forgetShownBase() {
         shownBase = null

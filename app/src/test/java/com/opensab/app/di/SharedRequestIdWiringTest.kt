@@ -25,6 +25,8 @@ import com.opensab.sab.session.input.ScreenGrant
 import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.SabModeWatchdog
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RenderState
 import com.opensab.sab.session.projection.ScreenProjector
@@ -143,6 +145,12 @@ class SharedRequestIdWiringTest {
             Result.failure(UnsupportedOperationException("not used in this test"))
 
         override suspend fun clearBottomStrip(): Result<Receipt> =
+            Result.failure(UnsupportedOperationException("not used in this test"))
+
+        override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> =
+            Result.failure(UnsupportedOperationException("not used in this test"))
+
+        override suspend fun clearPopUp(): Result<Receipt> =
             Result.failure(UnsupportedOperationException("not used in this test"))
 
         val indicatorMasks = mutableListOf<Int>()

@@ -106,6 +106,23 @@ class RecordingScreenProjector : ScreenProjector {
         )
     }
 
+    /** Every write to the band in order, a null for each time it was cleared. */
+    val shownPopUps = mutableListOf<Pair<PopUpFunction, PopUpContent>?>()
+
+    /** When set, every write to the band is recorded and fails with it. */
+    var failPopUpWith: Throwable? = null
+
+    override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> =
+        writePopUp(function to content)
+
+    override suspend fun clearPopUp(): Result<Receipt> = writePopUp(null)
+
+    private fun writePopUp(popUp: Pair<PopUpFunction, PopUpContent>?): Result<Receipt> {
+        shownPopUps += popUp
+        failPopUpWith?.let { return Result.failure(it) }
+        return Result.success(Receipt(com.opensab.sab.protocol.projection.CommandId.POP_UP, 0, ReceiptStatus.SUCCESS))
+    }
+
     val indicatorMasks = mutableListOf<Int>()
 
     override suspend fun updateActiveIndicators(mask: Int): Result<Receipt> {

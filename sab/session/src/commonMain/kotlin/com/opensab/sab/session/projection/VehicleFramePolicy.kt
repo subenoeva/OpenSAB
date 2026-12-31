@@ -96,6 +96,17 @@ class VehicleFramePolicy(
         is ProjectionFrame.RequestSabMode -> frame
     }
 
+    /** Null when nothing readable is left of the text: the cluster would accept the popup and draw nothing. */
+    fun adapt(content: PopUpContent, caps: VehicleCapabilities): PopUpContent? {
+        val text = sanitizeMessage(content.text, caps)
+        if (text.isBlank()) return null
+        return content.copy(
+            text = text,
+            background = caps.background(content.background),
+            icon = if (paintsPopUpIcon(content.icon, caps)) content.icon else IconId.IC_NONE
+        )
+    }
+
     /** Also called for the plain message of a queued popup, which never reaches [adapt] as a frame. */
     fun sanitizeMessage(message: String, caps: VehicleCapabilities): String {
         val visible = message.withoutBidiControls()

@@ -49,6 +49,8 @@ sealed interface RenderState {
 
     data class Projecting(
         val baseFrame: ProjectionFrame,
-        val activePopUp: QueuedPopUp? = null
+        val activePopUp: QueuedPopUp? = null,
+        /** What covers the page. The strip with the next turn does not. */
+        val popUp: PopUpContent? = null
     ) : RenderState
 }

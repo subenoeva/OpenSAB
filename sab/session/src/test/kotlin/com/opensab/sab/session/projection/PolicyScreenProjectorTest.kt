@@ -229,4 +229,45 @@ class PolicyScreenProjectorTest {
         assertEquals(true, result.exceptionOrNull() is UnsupportedByClusterException)
         assertEquals(emptyList<ProjectionFrame>(), delegate.welcomes)
     }
+
+    private val popUp = PopUpContent(
+        text = "Jose\u0301 \u200E",
+        background = ColorId.GREY_LIGHT,
+        icon = IconId.INCOMING_CALL,
+        left = PopUpButton(IconId.POPUP_HANGUP, ColorId.NEGATIVE)
+    )
+
+    @Test
+    fun `a popup is cleaned and loses the icon the cluster leaves blank`() = runBlocking {
+        connect(ClusterDisplay.COLOR, seriesCode = "0536", firmware = FirmwareVersion("10", "01"))
+
+        assertEquals(true, projector.showPopUp(PopUpFunction.CALL, popUp).isSuccess)
+        assertEquals(true, projector.showPopUp(PopUpFunction.NAVIGATION, popUp.copy(text = "Left", icon = IconId.DA_TURN_LEFT)).isSuccess)
+
+        val (call, turn) = delegate.shownPopUps.map { it!! }
+        assertEquals(PopUpFunction.CALL, call.first)
+        assertEquals("Jos\u00E9", call.second.text.trim())
+        assertEquals(IconId.IC_NONE, call.second.icon)
+        assertEquals(popUp.left, call.second.left)
+        assertEquals(IconId.DA_TURN_LEFT, turn.second.icon)
+    }
+
+    @Test
+    fun `an unmeasured cluster is sent the popup with its accents and its icon`() = runBlocking {
+        connect(ClusterDisplay.COLOR)
+
+        projector.showPopUp(PopUpFunction.CALL, popUp.copy(text = "Jos\u00E9"))
+
+        assertEquals(popUp.copy(text = "Jos\u00E9"), delegate.shownPopUps.single()?.second)
+    }
+
+    @Test
+    fun `a popup with nothing left to read is not written`() = runBlocking {
+        connect(ClusterDisplay.COLOR)
+
+        val result = projector.showPopUp(PopUpFunction.CALL, popUp.copy(text = "\u200E\u200F"))
+
+        assertEquals(true, result.isFailure)
+        assertEquals(emptyList<Any?>(), delegate.shownPopUps)
+    }
 }

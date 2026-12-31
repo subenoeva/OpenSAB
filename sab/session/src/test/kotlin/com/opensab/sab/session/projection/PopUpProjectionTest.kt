@@ -54,7 +54,7 @@ class PopUpProjectionTest {
 
     private fun ByteArray.hex() = joinToString(" ") { "%02X".format(it) }
     private fun pages() = written.count { it[0] == 0x01.toByte() }
-    private val shown get() = (projector.renderState.value as RenderState.Projecting).popUp
+    private val shown get() = (projector.renderState.value as RenderState.Projecting).activePopUp
 
     @Test
     fun aCallHasItsTwoButtonsOnTheWire() = runTest {

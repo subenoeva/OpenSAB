@@ -40,20 +40,8 @@ interface ScreenProjector {
     /** The page being written is out of date, so it is not worth asking for its Receipt again. */
     fun supersedeBaseScreen() = Unit
 
-    /** The same for the popup or the strip being written. */
+    /** The same for the popup being written. */
     fun supersedePopUp() = Unit
-
-    suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt>
-    suspend fun dismissActivePopUp(): Result<Unit>
-
-    /**
-     * Writes [frame] in the band under the page, where it stays until [clearBottomStrip]: the cluster
-     * never takes it down by itself, and a second one replaces the first. The page is left as it was.
-     *
-     * It is the same slot of the cluster a popup uses, so there is never one of each.
-     */
-    suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt>
-    suspend fun clearBottomStrip(): Result<Receipt>
 
     /** Writes [content] in the band under the page, in the place of whatever was there. */
     suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt>
@@ -92,7 +80,6 @@ class DefaultScreenProjector(
      * means the cluster is no longer showing it.
      */
     private var shownBaseGeneration = 0L
-    private var activePopUp: QueuedPopUp? = null
 
     /** Something that covers the page was sent and nothing has been confirmed in its place since. */
     private var mayBeCovered = false
@@ -126,7 +113,6 @@ class DefaultScreenProjector(
         _renderState.value = RenderState.Idle
         currentBaseFrame = null
         forgetShownBase()
-        activePopUp = null
         mayBeCovered = false
         transport = null
         scope = null
@@ -148,7 +134,7 @@ class DefaultScreenProjector(
         if (shownReceipt != null && shownBase.contentEquals(content)) {
             Log.v("Base screen frame unchanged, not writing it again (requestId=%d)", frame.requestId)
             currentBaseFrame = frame
-            _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp, popUp = shownPopUp)
+            _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = shownPopUp)
             return@runCatchingCancellable shownReceipt
         }
         frame.logStructure()
@@ -167,7 +153,7 @@ class DefaultScreenProjector(
             shownBaseReceipt = receipt
         }
         currentBaseFrame = frame
-        _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = activePopUp, popUp = shownPopUp)
+        _renderState.value = RenderState.Projecting(baseFrame = frame, activePopUp = shownPopUp)
         receipt
     }
 
@@ -190,114 +176,38 @@ class DefaultScreenProjector(
         )
     }
 
-    override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> = runCatchingCancellable {
-        val currentTransport =
-            transport ?: throw IllegalStateException("ScreenProjector is not started")
-
-        val reqId = requestIdGenerator.nextId()
-        // The buttons belong to the popup, not to this method: a navigation alert must not be
-        // painted "hang up / answer". The tint and the background follow the side: NEGATIVE on the
-        // left, POSITIVE on the right. A side the popup leaves out writes IC_NONE, and the encoder
-        // then omits the whole block.
-        val popUpFrame = ProjectionFrame.PopUp(
-            requestId = reqId,
-            bgColorId = ColorId.PURE_BLACK,
-            iconId = if (popUp.iconVisible) popUp.icon else IconId.IC_NONE,
-            iconTintColorId = ColorId.PURE_WHITE.takeIf { popUp.iconVisible },
-            text = popUp.message,
-            textColorId = ColorId.PURE_WHITE.takeIf { popUp.message.isNotEmpty() },
-            leftActionIconId = popUp.leftActionIcon ?: IconId.IC_NONE,
-            leftActionIconTintColorId = popUp.leftActionIcon?.let { ColorId.NEGATIVE },
-            leftActionBgColorId = popUp.leftActionIcon?.let { ColorId.NEGATIVE },
-            rightActionIconId = popUp.rightActionIcon ?: IconId.IC_NONE,
-            rightActionIconTintColorId = popUp.rightActionIcon?.let { ColorId.POSITIVE },
-            rightActionBgColorId = popUp.rightActionIcon?.let { ColorId.POSITIVE }
-        )
-
-        val payload = popUpFrame.encode()
-        forgetShownBase()
-        popUpFrame.logStructure()
-
-        val receipt = controlPointGateway.dispatch(
-            transport = currentTransport,
-            commandId = popUpFrame.commandId,
-            requestId = popUpFrame.requestId,
-            payload = payload
-        )
-
-        activePopUp = popUp
-        val base = currentBaseFrame ?: popUpFrame
-        _renderState.value = RenderState.Projecting(baseFrame = base, activePopUp = popUp)
-
-        // The auto-dismiss watchdog of `popUp.duration` belongs to the modal layer
-        // (com.opensab.cluster.PopupManager), which owns the priority queue and the retained page.
-        // A timer here would dismiss the modal behind its back.
-        receipt
-    }
-
-    override suspend fun dismissActivePopUp(): Result<Unit> = runCatchingCancellable {
-        activePopUp = null
-        forgetShownBase()
-
-        val currentTransport = transport
-        if (currentTransport != null) {
-            val dismissFrame = ProjectionFrame.DismissModal(requestId = requestIdGenerator.nextId())
-            val payload = dismissFrame.encode()
-            dismissFrame.logStructure()
-            controlPointGateway.dispatch(
-                transport = currentTransport,
-                commandId = dismissFrame.commandId,
-                requestId = dismissFrame.requestId,
-                payload = payload
-            )
-        }
-
-        val base = currentBaseFrame
-        if (base != null) {
-            _renderState.value = RenderState.Projecting(baseFrame = base, activePopUp = null)
-        } else {
-            _renderState.value = RenderState.Idle
-        }
-    }
-
-    override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> = writeAside(frame)
-
-    override suspend fun clearBottomStrip(): Result<Receipt> =
-        writeAside(ProjectionFrame.DismissModal(requestId = requestIdGenerator.nextId()))
-
-    /** Writes a frame that lives beside the page, so [currentBaseFrame] and [renderState] stay as they are. */
-    private suspend fun writeAside(frame: ProjectionFrame): Result<Receipt> = runCatchingCancellable {
-        val currentTransport =
-            transport ?: throw IllegalStateException("ScreenProjector is not started")
-        val payload = frame.encode()
-        frame.logStructure()
-        controlPointGateway.dispatch(
-            transport = currentTransport,
-            commandId = frame.commandId,
-            requestId = frame.requestId,
-            payload = payload
-        )
-    }
-
     override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> = runCatchingCancellable {
         val frame = content.toFrame(requestIdGenerator.nextId())
         if (function.coversPage || mayBeCovered) forgetShownBase()
         if (function.coversPage) mayBeCovered = true
-        val receipt = writeAside(frame).getOrThrow()
+        val receipt = writeToBand(frame)
         if (!function.coversPage) mayBeCovered = false
         val base = currentBaseFrame ?: frame.takeIf { function.coversPage }
         if (base != null) {
-            _renderState.value = RenderState.Projecting(baseFrame = base, popUp = content.takeIf { function.coversPage })
+            _renderState.value = RenderState.Projecting(baseFrame = base, activePopUp = content.takeIf { function.coversPage })
         }
         receipt
     }
 
     override suspend fun clearPopUp(): Result<Receipt> = runCatchingCancellable {
         if (mayBeCovered) forgetShownBase()
-        val receipt = writeAside(ProjectionFrame.DismissModal(requestId = requestIdGenerator.nextId())).getOrThrow()
+        val receipt = writeToBand(ProjectionFrame.DismissModal(requestId = requestIdGenerator.nextId()))
         mayBeCovered = false
         _renderState.value = currentBaseFrame?.let { RenderState.Projecting(baseFrame = it) } ?: RenderState.Idle
         receipt
+    }
+
+    private suspend fun writeToBand(frame: ProjectionFrame): Receipt {
+        val currentTransport =
+            transport ?: throw IllegalStateException("ScreenProjector is not started")
+        val payload = frame.encode()
+        frame.logStructure()
+        return controlPointGateway.dispatch(
+            transport = currentTransport,
+            commandId = frame.commandId,
+            requestId = frame.requestId,
+            payload = payload
+        )
     }
 
     private fun PopUpContent.toFrame(requestId: Int) = ProjectionFrame.PopUp(
@@ -346,7 +256,7 @@ class DefaultScreenProjector(
         )
     }
 
-    private val shownPopUp: PopUpContent? get() = (_renderState.value as? RenderState.Projecting)?.popUp
+    private val shownPopUp: PopUpContent? get() = (_renderState.value as? RenderState.Projecting)?.activePopUp
 
     private fun forgetShownBase() {
         shownBase = null

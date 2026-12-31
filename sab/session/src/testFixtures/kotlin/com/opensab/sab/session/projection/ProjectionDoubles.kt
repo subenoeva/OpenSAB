@@ -32,9 +32,6 @@ class RecordingScreenProjector : ScreenProjector {
     }
 
     val frames = mutableListOf<ProjectionFrame>()
-    val popUps = mutableListOf<QueuedPopUp>()
-    var dismissCount = 0
-        private set
 
     private val _renderState = MutableStateFlow<RenderState>(RenderState.Idle)
     override val renderState: StateFlow<RenderState> = _renderState.asStateFlow()
@@ -76,34 +73,6 @@ class RecordingScreenProjector : ScreenProjector {
 
     override fun invalidateShownBase() {
         invalidatedAt += frames.size
-    }
-
-    override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> {
-        popUps += popUp
-        return Result.success(Receipt(com.opensab.sab.protocol.projection.CommandId.POP_UP, 0, ReceiptStatus.SUCCESS))
-    }
-
-    override suspend fun dismissActivePopUp(): Result<Unit> {
-        dismissCount++
-        return Result.success(Unit)
-    }
-
-    /** Every write to the bottom strip in order, a null for each time it was cleared. */
-    val strips = mutableListOf<ProjectionFrame.PopUp?>()
-
-    /** When set, every write to the bottom strip is recorded and fails with it. */
-    var failStripWith: Throwable? = null
-
-    override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> = writeStrip(frame)
-
-    override suspend fun clearBottomStrip(): Result<Receipt> = writeStrip(null)
-
-    private fun writeStrip(frame: ProjectionFrame.PopUp?): Result<Receipt> {
-        strips += frame
-        failStripWith?.let { return Result.failure(it) }
-        return Result.success(
-            Receipt(com.opensab.sab.protocol.projection.CommandId.POP_UP, frame?.requestId ?: 0, ReceiptStatus.SUCCESS)
-        )
     }
 
     /** Every write to the band in order, a null for each time it was cleared. */

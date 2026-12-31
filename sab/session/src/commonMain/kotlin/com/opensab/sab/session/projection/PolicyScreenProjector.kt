@@ -15,10 +15,9 @@ import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
  * What is not overridden here reaches the delegate as it came, so every method of [ScreenProjector] that
  * carries colours or text has to be.
  *
- * It deliberately does NOT turn a modal into an indicator bit. That substitution needs the modal's
- * lifetime — the bit has to go out when the popup would have expired — and it has to go through
- * [ActiveIndicatorsPublisher], the single owner of the status bar mask. Both live in
- * [com.opensab.cluster.PopupManager], which is where the substitution is done.
+ * It deliberately does NOT turn a popup into an indicator. That lasts as long as somebody wants the popup
+ * seen, and goes through [ActiveIndicatorsPublisher], the single owner of the status bar: both are the
+ * business of `com.opensab.cluster.DefaultPopUpBand`.
  */
 class PolicyScreenProjector(
     private val delegate: ScreenProjector,
@@ -38,21 +37,8 @@ class PolicyScreenProjector(
         return delegate.showWelcome(policy.adapt(frame, caps))
     }
 
-    override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =
-        delegate.showBottomStrip(policy.adapt(frame, holder.state.value) as ProjectionFrame.PopUp)
-
     override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> {
         val adapted = policy.adapt(content, holder.state.value) ?: return Result.failure(UnsupportedByClusterException())
         return delegate.showPopUp(function, adapted)
-    }
-
-    override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> {
-        val caps = holder.state.value
-        return delegate.postPopUp(
-            popUp.copy(
-                message = policy.sanitizeMessage(popUp.message, caps),
-                iconVisible = policy.paintsPopUpIcon(popUp.icon, caps)
-            )
-        )
     }
 }

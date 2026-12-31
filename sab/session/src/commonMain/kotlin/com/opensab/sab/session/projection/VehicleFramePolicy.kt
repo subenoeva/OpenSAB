@@ -107,7 +107,7 @@ class VehicleFramePolicy(
         )
     }
 
-    /** Also called for the plain message of a queued popup, which never reaches [adapt] as a frame. */
+    /** Every text on its way to the cluster goes through here, the one of a popup included. */
     fun sanitizeMessage(message: String, caps: VehicleCapabilities): String {
         val visible = message.withoutBidiControls()
         return if (caps.measured != null) MeasuredGlyphs.adapt(visible)

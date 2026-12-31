@@ -119,23 +119,6 @@ class PolicyScreenProjectorTest {
     }
 
     @Test
-    fun `the bottom strip is adapted to the cluster like any other frame`() = runBlocking {
-        connect(ClusterDisplay.COLOR, seriesCode = "0536", firmware = FirmwareVersion("10", "01"))
-        val strip = ProjectionFrame.PopUp(
-            requestId = 1,
-            bgColorId = ColorId.GREEN_DARK,
-            iconId = IconId.NAVIGATION,
-            iconTintColorId = ColorId.PURE_WHITE,
-            text = "200 m ▶",
-            textColorId = ColorId.PURE_WHITE
-        )
-
-        projector.showBottomStrip(strip)
-
-        assertEquals(strip.copy(iconId = IconId.IC_NONE, iconTintColorId = null, text = "200 m >"), delegate.strips.single())
-    }
-
-    @Test
     fun `degrades nothing before a motorcycle has been adopted`() = runBlocking {
         val frame = TestFrames.music(1, "Music", "Café", "Artist", playing = true)
 
@@ -144,15 +127,14 @@ class PolicyScreenProjectorTest {
         assertEquals(frame, delegate.frames.single())
     }
 
+    /** Whether such a cluster gets a popup at all is up to whoever writes the band. */
     @Test
-    fun `sanitises the message of a popup it still forwards`() = runBlocking {
+    fun `sanitises the text of a popup it still forwards`() = runBlocking {
         connect(ClusterDisplay.SEGMENT)
 
-        projector.postPopUp(QueuedPopUp(id = "p1", message = "Llamada de José", icon = IconId.INCOMING_CALL))
+        projector.showPopUp(PopUpFunction.CALL, popUp.copy(text = "Llamada de Jos\u00E9"))
 
-        // The decorator only cleans the text. Whether a segment cluster gets a modal at all is
-        // PopupManager's call, because that is where the modal's lifetime lives.
-        assertEquals("Llamada de Jose", delegate.popUps.single().message)
+        assertEquals("Llamada de Jose", delegate.shownPopUps.single()?.second?.text)
     }
 
     @Test
@@ -160,10 +142,10 @@ class PolicyScreenProjectorTest {
         connect(ClusterDisplay.SEGMENT)
 
         projector.updateActiveIndicators(0x05)
-        projector.dismissActivePopUp()
+        projector.clearPopUp()
 
         assertEquals(listOf(0x05), delegate.indicatorMasks)
-        assertEquals(1, delegate.dismissCount)
+        assertEquals(listOf<Any?>(null), delegate.shownPopUps)
     }
 
     @Test
@@ -177,33 +159,6 @@ class PolicyScreenProjectorTest {
         assertEquals("Canción de Prueba", written.contentTextLine1)
         assertEquals("Artista", written.contentTextLine2)
         assertEquals(frame.headerBgColorId, written.headerBgColorId)
-    }
-
-    @Test
-    fun `a color cluster keeps popup message diacritics intact without throwing`() = runBlocking {
-        connect(ClusterDisplay.COLOR, seriesCode = "9999")
-        projector.postPopUp(QueuedPopUp(id = "p-test", message = "Presión de Aceite", icon = IconId.DFU_WARNING))
-        assertEquals("Presión de Aceite", delegate.popUps.single().message)
-    }
-
-    @Test
-    fun `a popup icon the measured cluster leaves blank is not sent`() = runBlocking {
-        connect(ClusterDisplay.COLOR, seriesCode = "0536", firmware = FirmwareVersion("10", "01"))
-
-        projector.postPopUp(QueuedPopUp(id = "call", message = "Jose\u0301", icon = IconId.INCOMING_CALL))
-        projector.postPopUp(QueuedPopUp(id = "turn", message = "Left", icon = IconId.DA_TURN_LEFT))
-
-        assertEquals(listOf(false, true), delegate.popUps.map { it.iconVisible })
-        assertEquals("Jos\u00E9", delegate.popUps.first().message)
-    }
-
-    @Test
-    fun `an unmeasured cluster is still sent every popup icon`() = runBlocking {
-        connect(ClusterDisplay.COLOR)
-
-        projector.postPopUp(QueuedPopUp(id = "call", message = "José", icon = IconId.INCOMING_CALL))
-
-        assertEquals(true, delegate.popUps.single().iconVisible)
     }
 
     @Test

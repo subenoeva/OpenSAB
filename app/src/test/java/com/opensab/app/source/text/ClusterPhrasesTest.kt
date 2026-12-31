@@ -43,8 +43,8 @@ class ClusterPhrasesTest {
      * The budget is the codec's, quoted and not copied. If `ProjectionBuffer` ever moves either
      * number, this table follows it instead of lying about it.
      *
-     * Every token is a LINE today because no production path builds a `QueuedPopUp` yet; POPUP is
-     * here because the modal budget is a real constant of the codec, not because a token uses it.
+     * Every token is a LINE today because no popup has a text of its own yet; POPUP is here because
+     * its budget is a real constant of the codec, not because a token uses it.
      */
     @Test
     fun `every budget quotes the codec instead of repeating it`() {

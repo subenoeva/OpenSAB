@@ -7,11 +7,9 @@ import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.IconId
-import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.MockGattTransport
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,17 +35,12 @@ class ScreenProjectorTest {
     private val testScope = TestScope(testDispatcher)
 
     @Test
-    fun emptyPopupOmitsTextTint() = testScope.runTest {
-        projectPopUp(backgroundScope, QueuedPopUp(id = "note", message = "", icon = IconId.INCOMING_MESSAGE))
-    }
-
-    @Test
     fun logsOnlyStructuralFrameData() = testScope.runTest {
         val (transport, _) = ackingTransport()
         val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
         val lines = captureLogs {
             projector.updateBaseScreen(TestFrames.music(10, "Music", "PrivateBody", "Alice", true)).getOrThrow()
-            projector.postPopUp(QueuedPopUp(id = "p", message = "Alice", icon = IconId.INCOMING_MESSAGE)).getOrThrow()
+            projector.showPopUp(PopUpFunction.CALL, call).getOrThrow()
         }
         for (secret in listOf("Alice", "PrivateBody")) {
             val hex = secret.encodeToByteArray().joinToString(" ") { "%02X".format(it) }
@@ -262,7 +255,7 @@ class ScreenProjectorTest {
     }
 
     @Test
-    fun postPopUpAndDismissRestoresBaseScreen() = testScope.runTest {
+    fun aPopUpAndItsEndRestoreTheBaseScreen() = testScope.runTest {
         val transport = MockGattTransport()
         transport.connect()
 
@@ -293,23 +286,15 @@ class ScreenProjectorTest {
 
         projector.updateBaseScreen(liveFrame)
 
-        // Post high priority popup
-        val popUp = QueuedPopUp(
-            id = "call-1",
-            message = "Incoming Call",
-            icon = IconId.INCOMING_CALL,
-            priority = PopUpPriority.INCOMING_CALL
-        )
-        val popUpResult = projector.postPopUp(popUp)
-        assertTrue("Expected postPopUp success", popUpResult.isSuccess)
+        val popUpResult = projector.showPopUp(PopUpFunction.CALL, call)
+        assertTrue("Expected showPopUp success", popUpResult.isSuccess)
 
         val modalState = projector.renderState.value
         assertTrue(modalState is RenderState.Projecting)
-        assertEquals(popUp, (modalState as RenderState.Projecting).activePopUp)
+        assertEquals(call, (modalState as RenderState.Projecting).activePopUp)
 
-        // Dismiss modal
-        val dismissResult = projector.dismissActivePopUp()
-        assertTrue("Expected dismissActivePopUp success", dismissResult.isSuccess)
+        val dismissResult = projector.clearPopUp()
+        assertTrue("Expected clearPopUp success", dismissResult.isSuccess)
 
         val restoredState = projector.renderState.value
         assertTrue(restoredState is RenderState.Projecting)
@@ -393,7 +378,7 @@ class ScreenProjectorTest {
         projector.start(transport, modeFlow, backgroundScope)
 
         // The BTU stays silent: dismissing must surface the timeout instead of reporting success.
-        val result = projector.dismissActivePopUp()
+        val result = projector.clearPopUp()
 
         assertTrue("Expected failure when the dismiss Receipt times out", result.isFailure)
         assertTrue(
@@ -441,9 +426,8 @@ class ScreenProjectorTest {
     }
 
     /**
-     * The auto-dismiss watchdog belongs to the modal layer (PopupManager), which owns the queue and
-     * the retained page. A second timer down here would dismiss the modal behind its back and leave
-     * the engine believing a modal is still on screen.
+     * How long a popup stays is up to whoever writes the band. A timer down here would take it down
+     * behind its back and leave the engine believing that it is still on screen.
      */
     @Test
     fun shouldNotScheduleItsOwnPopUpAutoDismiss() = testScope.runTest {
@@ -465,100 +449,15 @@ class ScreenProjectorTest {
         val projector = DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway())
         projector.start(transport, MutableStateFlow(DashboardMode.SAB_MODE), backgroundScope)
 
-        projector.postPopUp(
-            QueuedPopUp(
-                id = "incoming-call",
-                message = "Alice",
-                icon = IconId.INCOMING_CALL,
-                priority = PopUpPriority.INCOMING_CALL,
-                duration = 5.seconds
-            )
-        )
-        advanceTimeBy(5_001L.milliseconds)
+        projector.showPopUp(PopUpFunction.CALL, call).getOrThrow()
+        advanceTimeBy(60_001L.milliseconds)
 
         val dismissFrames = written.filter { it.size == 5 && it[0].toInt() == 0x02 && it[4].toInt() == 0x00 }
-        assertTrue("The projector must not dismiss the modal on its own", dismissFrames.isEmpty())
+        assertTrue("The projector must not take the popup down on its own", dismissFrames.isEmpty())
 
         projector.stop()
     }
 
-    // -------------------------------------------------------------------------------------------
-    // POP_UP action block
-    // -------------------------------------------------------------------------------------------
-
-    /**
-     * A popup that declares nothing special is dismissible on both sides, so both buttons carry
-     * POPUP_CANCEL: only a popup that declares them, such as a call, paints POPUP_HANGUP /
-     * POPUP_ACCEPT.
-     */
-    @Test
-    fun shouldPaintTheDefaultPopUpActionsAsCancelOnBothSides() = testScope.runTest {
-        val frame = projectPopUp(backgroundScope, QueuedPopUp(id = "note", message = "Alice", icon = IconId.INCOMING_MESSAGE))
-
-        assertEquals("Both buttons plus text on a 5 byte message", 22, frame.size)
-        val block = frame.copyOfRange(frame.size - ACTION_BLOCK_BYTES, frame.size)
-        assertEquals("left action icon", IconId.POPUP_CANCEL.id, block[0].toInt() and 0xFF)
-        assertEquals("left action tint", ColorId.NEGATIVE.id, block[1].toInt() and 0xFF)
-        assertEquals("left action background", ColorId.NEGATIVE.id, block[4].toInt() and 0xFF)
-        assertEquals("right action icon", IconId.POPUP_CANCEL.id, block[5].toInt() and 0xFF)
-        assertEquals("right action tint", ColorId.POSITIVE.id, block[6].toInt() and 0xFF)
-        assertEquals("right action background", ColorId.POSITIVE.id, block[9].toInt() and 0xFF)
-    }
-
-    /**
-     * The action block is only present when the left button is, so a popup with no actions has to come out 10 bytes shorter, ending on the colour
-     * of its text TLV.
-     */
-    @Test
-    fun shouldOmitTheActionBlockWhenThePopUpDeclaresNoActions() = testScope.runTest {
-        val withActions = projectPopUp(backgroundScope, QueuedPopUp(id = "note", message = "Alice", icon = IconId.INCOMING_MESSAGE))
-        val withoutActions = projectPopUp(
-            backgroundScope,
-            QueuedPopUp(
-                id = "note",
-                message = "Alice",
-                icon = IconId.INCOMING_MESSAGE,
-                leftActionIcon = null,
-                rightActionIcon = null
-            )
-        )
-
-        assertEquals(
-            "A popup with no actions emits no button block",
-            withActions.size - ACTION_BLOCK_BYTES,
-            withoutActions.size
-        )
-        // command + requestId + bgColor + icon + iconTint + TLV("Alice") = 12 bytes.
-        assertEquals(12, withoutActions.size)
-        assertEquals(
-            "The frame must end on the text colour",
-            ColorId.PURE_WHITE.id,
-            withoutActions.last().toInt() and 0xFF
-        )
-    }
-
-    /** The popup declares its buttons and the projector writes them at the end of the frame. */
-    @Test
-    fun shouldWriteTheActionIconsThePopUpDeclares() = testScope.runTest {
-        val frame = projectPopUp(
-            backgroundScope,
-            QueuedPopUp(
-                id = "call",
-                message = "Alice",
-                icon = IconId.INCOMING_CALL,
-                leftActionIcon = IconId.POPUP_HANGUP,
-                rightActionIcon = IconId.POPUP_ACCEPT
-            )
-        )
-
-        val block = frame.copyOfRange(frame.size - ACTION_BLOCK_BYTES, frame.size)
-        assertEquals("left action icon", IconId.POPUP_HANGUP.id, block[0].toInt() and 0xFF)
-        assertEquals("right action icon", IconId.POPUP_ACCEPT.id, block[5].toInt() and 0xFF)
-    }
-
-    /**
-     * Posts [popUp] on a fresh projector and returns the single POP_UP frame that reached the wire.
-     */
     /**
      * A quarter of the base frames on the 2026-09-30 ride were byte for byte the previous one with a
      * new requestId: the cluster already shows it, so writing it again only queues the wire.
@@ -630,8 +529,8 @@ class ScreenProjectorTest {
         val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
 
         projector.updateBaseScreen(TestFrames.music(1, "Music", title = "A", artist = "B", playing = true))
-        projector.postPopUp(QueuedPopUp(id = "p", message = "Hi", icon = IconId.INCOMING_CALL))
-        projector.dismissActivePopUp()
+        projector.showPopUp(PopUpFunction.CALL, call)
+        projector.clearPopUp()
         projector.updateBaseScreen(TestFrames.music(2, "Music", title = "A", artist = "B", playing = true))
 
         assertEquals(2, written.count { it == 1 || it == 2 })
@@ -664,7 +563,7 @@ class ScreenProjectorTest {
 
         val base = launch { projector.updateBaseScreen(TestFrames.music(1, "Music", title = "A", artist = "B", playing = true)) }
         runCurrent()
-        val popUp = launch { projector.postPopUp(QueuedPopUp(id = "p", message = "Hi", icon = IconId.INCOMING_CALL)) }
+        val popUp = launch { projector.showPopUp(PopUpFunction.CALL, call) }
         runCurrent()
         ackLast()
         runCurrent()
@@ -710,30 +609,23 @@ class ScreenProjectorTest {
         projector.stop()
     }
 
-    /** Acknowledges every command and records the requestId of each base frame (`0x01`) written. */
-    private fun strip(text: String = "200 m") = ProjectionFrame.PopUp(
-        requestId = 0x21,
-        bgColorId = ColorId.GREEN_DARK,
-        iconId = IconId.DA_TURN_RIGHT,
-        iconTintColorId = ColorId.PURE_WHITE,
-        text = text,
-        textColorId = ColorId.PURE_WHITE
-    )
+    private val strip = PopUpContent("200 m", ColorId.GREEN_DARK, IconId.DA_TURN_RIGHT)
+    private val call = PopUpContent("Alice", ColorId.GREY_LIGHT)
 
     @Test
-    fun theBottomStripIsAPopUpFrameWithNoButtonsAndClearsWithTheDismissFrame() = testScope.runTest {
+    fun aStripIsAPopUpFrameWithNoButtonsAndClearsWithTheDismissFrame() = testScope.runTest {
         val (transport, _) = ackingTransport()
         val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
         val written = mutableListOf<ByteArray>()
         val ack = transport.onCharacteristicWrite
         transport.onCharacteristicWrite = { uuid, payload -> written += payload; ack?.invoke(uuid, payload) }
 
-        projector.showBottomStrip(strip()).getOrThrow()
-        projector.clearBottomStrip().getOrThrow()
+        projector.showPopUp(PopUpFunction.NAVIGATION, strip).getOrThrow()
+        projector.clearPopUp().getOrThrow()
 
         val (shown, cleared) = written
         val expected = byteArrayOf(
-            0x02, 0x21, ColorId.GREEN_DARK.id.toByte(), IconId.DA_TURN_RIGHT.id.toByte(), ColorId.PURE_WHITE.id.toByte(), 5
+            0x02, shown[1], ColorId.GREEN_DARK.id.toByte(), IconId.DA_TURN_RIGHT.id.toByte(), ColorId.PURE_WHITE.id.toByte(), 5
         ) + "200 m".encodeToByteArray() + ColorId.PURE_WHITE.id.toByte()
         assertEquals(expected.toList(), shown.toList())
         assertEquals(listOf<Byte>(0x02, cleared[1], 0, 0, 0), cleared.toList())
@@ -742,16 +634,16 @@ class ScreenProjectorTest {
 
     /** The cluster keeps the page under the strip, so an unchanged page is not written again for it. */
     @Test
-    fun theBottomStripLeavesThePageAsItWas() = testScope.runTest {
+    fun aStripLeavesThePageAsItWas() = testScope.runTest {
         val (transport, bases) = ackingTransport()
         val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
         val page = TestFrames.music(1, "Music", "Song", "Artist", true)
         projector.updateBaseScreen(page).getOrThrow()
         val before = projector.renderState.value
 
-        projector.showBottomStrip(strip()).getOrThrow()
+        projector.showPopUp(PopUpFunction.NAVIGATION, strip).getOrThrow()
         projector.updateBaseScreen(page).getOrThrow()
-        projector.clearBottomStrip().getOrThrow()
+        projector.clearPopUp().getOrThrow()
         projector.updateBaseScreen(page).getOrThrow()
 
         assertEquals(listOf(1), bases)
@@ -759,6 +651,7 @@ class ScreenProjectorTest {
         projector.stop()
     }
 
+    /** Acknowledges every command and records the requestId of each base frame (`0x01`) written. */
     private fun ackingTransport(): Pair<MockGattTransport, List<Int>> {
         val transport = MockGattTransport()
         transport.connect()
@@ -785,70 +678,6 @@ class ScreenProjectorTest {
         DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway()).also {
             it.start(transport, mode, backgroundScope)
         }
-
-    private suspend fun projectPopUp(scope: CoroutineScope, popUp: QueuedPopUp): ByteArray {
-        val transport = MockGattTransport()
-        transport.connect()
-
-        val written = mutableListOf<ByteArray>()
-        transport.onCharacteristicWrite = { uuid, payload ->
-            if (uuid == SabGattUuids.CHAR_DATA_COMM_COMMAND) {
-                written += payload.copyOf()
-                transport.emitNotification(
-                    SabGattUuids.SERVICE_DATA_COMM,
-                    SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
-                    byteArrayOf(payload[0], payload[1], 0x00)
-                )
-            }
-        }
-
-        val projector = DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway())
-        projector.start(transport, MutableStateFlow(DashboardMode.SAB_MODE), scope)
-
-        val result = projector.postPopUp(popUp)
-        assertTrue("Expected postPopUp success", result.isSuccess)
-
-        projector.stop()
-        return written.single()
-    }
-
-    private companion object {
-        /** Left button (5 B) plus right button (5 B). */
-        const val ACTION_BLOCK_BYTES = 10
-    }
-
-    @Test
-    fun aPopUpWithoutAVisibleIconWritesNeitherTheIconNorItsTint() = testScope.runTest {
-        val transport = MockGattTransport()
-        transport.connect()
-        val written = mutableListOf<ByteArray>()
-        transport.onCharacteristicWrite = { uuid, payload ->
-            if (uuid == SabGattUuids.CHAR_DATA_COMM_COMMAND) {
-                written += payload.copyOf()
-                transport.emitNotification(
-                    SabGattUuids.SERVICE_DATA_COMM,
-                    SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
-                    byteArrayOf(payload[0], payload[1], 0x00)
-                )
-            }
-        }
-        val projector = DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway())
-        projector.start(transport, MutableStateFlow(DashboardMode.SAB_MODE), backgroundScope)
-
-        projector.postPopUp(
-            QueuedPopUp(
-                id = "p", message = "Hi", icon = IconId.INCOMING_CALL, iconVisible = false,
-                leftActionIcon = null, rightActionIcon = null
-            )
-        )
-
-        val frame = written.single()
-        // command, requestId, background, no icon and no tint after it, then the text and its colour
-        assertEquals(
-            listOf(0x02, frame[1].toInt(), 0x01, 0x00, 0x02, 'H'.code, 'i'.code, 0x00),
-            frame.map { it.toInt() }
-        )
-    }
 
     @Test
     fun `a welcome is written once and waited for two seconds`() = runTest {

@@ -1,5 +1,6 @@
 package com.opensab.app.e2e
 
+import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.app.ui.backup.idleLocalBackup
@@ -170,6 +171,8 @@ class SessionHarness(
     /** A lost link ends the session unless the test is about getting it back. */
     recovery: LinkRecoveryPolicy = LinkRecoveryPolicy.NONE,
     accelerometer: AccelerometerSource = AccelerometerSource { emptyFlow() },
+    /** `callBusWithShade()` for a test that answers: with no shade to read, nothing is ever answered. */
+    val callBus: CallNotificationBus = NotificationModule.provideCallNotificationBus(),
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -258,10 +261,9 @@ class SessionHarness(
     val settings = FakeSettingsRepository()
 
     /**
-     * The three buses of the session, one owner each, built by [NotificationModule] as in the real
-     * graph. A test drives the platform edge through these, or through [callDriver] for calls.
+     * With [callBus], the three buses of the session, one owner each, built by [NotificationModule] as in
+     * the real graph. A test drives the platform edge through these, or through [callDriver] for calls.
      */
-    val callBus = NotificationModule.provideCallNotificationBus()
     val messageBus = NotificationModule.provideMessageNotificationBus()
     val navigationBus = NotificationModule.provideNavigationNotificationBus()
 

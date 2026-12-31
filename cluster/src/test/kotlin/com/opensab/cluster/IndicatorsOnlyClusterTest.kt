@@ -1,16 +1,20 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
-import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
+import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.CallStatus
+import com.opensab.domain.call.RecordingTelecomAdapter
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.speech.MockSpeechSynthesizer
 import com.opensab.domain.speech.SpeechRequest
@@ -72,6 +76,19 @@ class IndicatorsOnlyClusterTest {
         override suspend fun work(): NavigationAction {
             done.await()
             return NavigationAction.Replace(next)
+        }
+    }
+
+    /** SELECT sends, or acts on [figure], depending on what [action] says of the key; NEXT does neither. */
+    private class Acting(private val action: (figure: String) -> MirrorAction) :
+        PageProvider by StubPageProvider("Acting", LiveScreenPresets.idle(0)) {
+        val pressed = mutableListOf<FunctionId>()
+
+        override fun mirror(): MirrorPage = mirrorPageOf(name, render(0), actions = listOf(action("7")))
+
+        override fun onInput(functionId: FunctionId): NavigationAction {
+            pressed += functionId
+            return NavigationAction.None
         }
     }
 
@@ -189,7 +206,109 @@ class IndicatorsOnlyClusterTest {
         assertEquals(MirrorDelivery.Confirmed, rig.shown.delivery)
     }
 
+    private suspend fun TestScope.ringing(phone: RecordingTelecomAdapter): Rig {
+        val rig = started(Menu())
+        phone.setIncomingCall(CallInfo("Ana", "+34600000000", CallStatus.RINGING, id = 1))
+        rig.claims.value = CallPageProvider(phone.currentCall, englishClusterText, phone, null)
+        runCurrent()
+        assertEquals("CallPage", rig.shown.page.pageName)
+        return rig
+    }
+
+    @Test
+    fun selectAnswersARingingCall() = runTest {
+        val phone = RecordingTelecomAdapter()
+        ringing(phone).press(FunctionId.SELECT)
+
+        assertEquals(1, phone.acceptCalls)
+        assertEquals(1, phone.totalCalls)
+    }
+
+    @Test
+    fun backTurnsItDown() = runTest {
+        val phone = RecordingTelecomAdapter()
+        ringing(phone).press(FunctionId.BACK)
+
+        assertEquals(1, phone.rejectCalls)
+        assertEquals(1, phone.totalCalls)
+    }
+
+    @Test
+    fun backHangsUpALiveCall() = runTest {
+        val phone = RecordingTelecomAdapter()
+        val rig = ringing(phone)
+        phone.acceptCall()
+        phone.resetCounts()
+        runCurrent()
+
+        rig.press(FunctionId.BACK)
+
+        assertEquals(1, phone.endCalls)
+        assertEquals(1, phone.totalCalls)
+    }
+
+    /** The rider would be sending something no screen in front of them has shown. */
+    @Test
+    fun aHandlebarPressThatWouldSendAMessageIsDropped() = runTest {
+        val page = Acting { SENDS }
+        val rig = started(page)
+        val drawn = rig.shown.renderToken
+
+        rig.press(FunctionId.SELECT)
+
+        assertEquals(emptyList<FunctionId>(), page.pressed)
+        assertEquals("nothing to repair by drawing it again", drawn, rig.shown.renderToken)
+    }
+
+    @Test
+    fun aHandlebarPressOnAFigureNobodySawIsDropped() = runTest {
+        val page = Acting { figure -> OPENS.copy(seenAs = figure) }
+        val rig = started(page)
+        val drawn = rig.shown.renderToken
+
+        rig.press(FunctionId.SELECT)
+
+        assertEquals(emptyList<FunctionId>(), page.pressed)
+        assertEquals(drawn, rig.shown.renderToken)
+    }
+
+    @Test
+    fun aTouchOnTheMirrorSendsIt() = runTest {
+        val page = Acting { SENDS }
+        val rig = started(page)
+
+        rig.touch(FunctionId.SELECT)
+
+        assertEquals(listOf(FunctionId.SELECT), page.pressed)
+    }
+
+    @Test
+    fun aPressWithoutCommitsWorks() = runTest {
+        val page = Acting { SENDS }
+        val rig = started(page)
+
+        rig.press(FunctionId.NEXT)
+
+        assertEquals(listOf(FunctionId.NEXT), page.pressed)
+    }
+
+    @Test
+    fun aLiveCallIsNotDrawnAgainWithEachPress() = runTest {
+        val phone = RecordingTelecomAdapter()
+        val rig = ringing(phone)
+        phone.acceptCall()
+        runCurrent()
+        val drawn = rig.shown.renderToken
+
+        rig.press(FunctionId.VOLUME_UP)
+
+        assertEquals(drawn, rig.shown.renderToken)
+    }
+
     private companion object {
+        val SENDS = MirrorAction(MirrorActionToken.SEND_MESSAGE, FunctionId.SELECT, MirrorSlot.PRIMARY)
+        val OPENS = MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
+
         fun vehicle(displayCapability: ByteArray) = KnownVehicle(
             macAddress = "02:00:00:12:34:56",
             displayName = "test",

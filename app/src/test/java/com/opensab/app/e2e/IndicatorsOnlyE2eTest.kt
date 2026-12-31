@@ -2,6 +2,8 @@ package com.opensab.app.e2e
 
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.domain.call.CallCommands
+import com.opensab.domain.call.callBusWithShade
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
@@ -56,5 +58,30 @@ class IndicatorsOnlyE2eTest {
         assertTrue("$commands", CommandId.POP_UP.value !in commands)
         assertTrue("$commands", CommandId.REQUEST_SAB_MODE.value in commands)
         assertEquals("the farewell puts the bits out", 0, harness.btu.indicatorMasks.last())
+    }
+
+    @Test
+    fun aCallIsAnsweredFromTheHandlebar() = runTest {
+        var answered = 0
+        val commands = object : CallCommands {
+            override fun answer(): Boolean {
+                answered++
+                return true
+            }
+            override fun reject(): Boolean = false
+            override fun disconnect(): Boolean = false
+        }
+        val harness = SessionHarness(backgroundScope, btu = indicatorsOnly(), callBus = callBusWithShade())
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        runCurrent()
+        harness.callDriver.post("Ana", "+34600000000", commands = commands)
+        runCurrent()
+        assertEquals(ActiveIndicator.PHONE.bit, harness.btu.indicatorMasks.last())
+
+        harness.btu.press(FunctionId.SELECT)
+        runCurrent()
+
+        assertEquals(1, answered)
     }
 }

@@ -637,16 +637,16 @@ class BaseStateManager(
             openHoldDownShortcut(page)
             return
         }
-        if ((page.commitsOn(functionId) && !wasReading(page, press)) || !hasSeen(page, press)) {
+        if (!canActOn(page, press)) {
             Log.i("Press %s on page %s dropped: the cluster is not showing what it would act on", functionId, page.name)
             // A lost frame would leave the key dead until the page changed.
-            if (!isWaitingForReceipt) projectActivePage()
+            if (writesPages && !isWaitingForReceipt) projectActivePage()
             return
         }
         if (page is CallPageProvider) {
             val shown = callShownFor(press)
             // A lost frame would leave the call it was about out of reach of the handlebar.
-            if (page.isLive && callsOnCluster.current != callsDrawn.current && !isWaitingForReceipt) projectActivePage()
+            if (writesPages && page.isLive && callsOnCluster.current != callsDrawn.current && !isWaitingForReceipt) projectActivePage()
             apply(page.onInput(functionId, shown))
         } else {
             apply(page.onInput(functionId))
@@ -703,6 +703,18 @@ class BaseStateManager(
 
     private fun PageProvider.commitsOn(functionId: FunctionId): Boolean =
         mirror().actions.any { it.commits && it.answersTo(functionId) }
+
+    /**
+     * Whether the rider knew what [press] would do. With a cluster that takes no pages nobody has read
+     * anything on it, so from the handlebar it goes through only if it commits to nothing. A live call is
+     * the exception: it rings, PHONE is lit, and its two keys do what they do on any motorcycle.
+     */
+    private fun canActOn(page: PageProvider, press: HandlebarEvent.ButtonPressed): Boolean {
+        val commits = page.commitsOn(press.functionId)
+        if (writesPages) return (!commits || wasReading(page, press)) && hasSeen(page, press)
+        if (press.source == InputSource.MIRROR || (page is CallPageProvider && page.isLive)) return true
+        return !commits && press.functionId !in mirrorOf(page).seenAs()
+    }
 
     /**
      * Whether [press] was made with the cluster already showing what [page] holds now. The hold is asked

@@ -10,6 +10,7 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.coroutines.runCatchingCancellable
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,10 @@ interface ScreenProjector {
     fun stop()
 
     suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt>
+
+    /** Shown before the cluster has granted its screen, and never taken for a page of ours. */
+    suspend fun showWelcome(frame: ProjectionFrame): Result<Receipt> =
+        Result.failure(UnsupportedOperationException("This projector greets nobody"))
 
     /**
      * Forgets what the cluster is believed to show, so the next base frame is written even if it
@@ -156,6 +161,25 @@ class DefaultScreenProjector(
         receipt
     }
 
+    /**
+     * Written once whatever the retry policy says of its command: the request that follows it is the one
+     * that matters, and the session may be waiting for both to open.
+     */
+    override suspend fun showWelcome(frame: ProjectionFrame): Result<Receipt> = runCatchingCancellable {
+        val currentTransport =
+            transport ?: throw IllegalStateException("ScreenProjector is not started")
+        val payload = frame.encode()
+        frame.logStructure()
+        forgetShownBase()
+        controlPointGateway.dispatchOnce(
+            transport = currentTransport,
+            commandId = frame.commandId,
+            requestId = frame.requestId,
+            payload = payload,
+            timeout = WELCOME_WINDOW
+        )
+    }
+
     override suspend fun postPopUp(popUp: QueuedPopUp): Result<Receipt> = runCatchingCancellable {
         val currentTransport =
             transport ?: throw IllegalStateException("ScreenProjector is not started")
@@ -280,6 +304,10 @@ class DefaultScreenProjector(
 
     /** Byte 1 of every frame is its requestId, the one byte a repaint always changes. */
     private fun ByteArray.withoutRequestId(): ByteArray = copyOf().also { if (it.size > 1) it[1] = 0 }
+
+    private companion object {
+        val WELCOME_WINDOW = 2.seconds
+    }
 }
 
 private fun ProjectionFrame.logStructure() {

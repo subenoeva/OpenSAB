@@ -64,6 +64,13 @@ class RecordingScreenProjector : ScreenProjector {
         return Result.success(Receipt(frame.commandId, frame.requestId, ReceiptStatus.SUCCESS))
     }
 
+    val welcomes = mutableListOf<ProjectionFrame>()
+
+    override suspend fun showWelcome(frame: ProjectionFrame): Result<Receipt> {
+        welcomes += frame
+        return Result.success(Receipt(frame.commandId, frame.requestId, ReceiptStatus.SUCCESS))
+    }
+
     /** How many frames had been recorded each time the shown base was invalidated. */
     val invalidatedAt = mutableListOf<Int>()
 

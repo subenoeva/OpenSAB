@@ -12,6 +12,9 @@ import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
  * owns receipt tracking, the one-command-in-flight mutex and the pending queue; degrading a frame
  * for the hardware is orthogonal to all three, and testing it should not need any of them.
  *
+ * What is not overridden here reaches the delegate as it came, so every method of [ScreenProjector] that
+ * carries colours or text has to be.
+ *
  * It deliberately does NOT turn a modal into an indicator bit. That substitution needs the modal's
  * lifetime — the bit has to go out when the popup would have expired — and it has to go through
  * [ActiveIndicatorsPublisher], the single owner of the status bar mask. Both live in
@@ -27,6 +30,12 @@ class PolicyScreenProjector(
         val caps = holder.state.value
         if (!caps.supportsPages) return Result.failure(UnsupportedByClusterException())
         return delegate.updateBaseScreen(policy.adapt(frame, caps))
+    }
+
+    override suspend fun showWelcome(frame: ProjectionFrame): Result<Receipt> {
+        val caps = holder.state.value
+        if (!caps.supportsPages) return Result.failure(UnsupportedByClusterException())
+        return delegate.showWelcome(policy.adapt(frame, caps))
     }
 
     override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =

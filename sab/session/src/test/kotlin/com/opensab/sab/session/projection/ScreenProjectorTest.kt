@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -847,5 +848,41 @@ class ScreenProjectorTest {
             listOf(0x02, frame[1].toInt(), 0x01, 0x00, 0x02, 'H'.code, 'i'.code, 0x00),
             frame.map { it.toInt() }
         )
+    }
+
+    @Test
+    fun `a welcome is written once and waited for two seconds`() = runTest {
+        val transport = MockGattTransport()
+        transport.connect()
+        val written = mutableListOf<Byte>()
+        transport.onCharacteristicWrite = { _, payload -> written += payload[0] }
+        val projector =
+            DefaultScreenProjector(RequestIdGenerator(), DefaultControlPointGateway(ReceiptRetryPolicy.RESEND_SCREENS))
+        projector.start(transport, MutableStateFlow(DashboardMode.HU_MODE), backgroundScope)
+        runCurrent()
+
+        val result = projector.showWelcome(welcomeScreen(1, "Connecting"))
+
+        assertTrue("${result.exceptionOrNull()}", result.exceptionOrNull() is ProjectionTimeoutException)
+        assertEquals(2_000L, currentTime)
+        assertEquals(listOf<Byte>(0x01), written)
+        projector.stop()
+    }
+
+    @Test
+    fun `the page after a welcome is always written`() = testScope.runTest {
+        val (transport, written) = ackingTransport()
+        val projector = startedProjector(transport, MutableStateFlow(DashboardMode.SAB_MODE))
+
+        projector.showWelcome(welcomeScreen(1, "Connecting")).getOrThrow()
+        assertEquals(RenderState.Idle, projector.renderState.value)
+        projector.updateBaseScreen(welcomeScreen(2, "Connecting")).getOrThrow()
+
+        assertEquals(2, written.size)
+        // And the other way round: the page it covered is not on the screen any more.
+        projector.showWelcome(welcomeScreen(3, "Connecting")).getOrThrow()
+        projector.updateBaseScreen(welcomeScreen(4, "Connecting")).getOrThrow()
+        assertEquals(4, written.size)
+        projector.stop()
     }
 }

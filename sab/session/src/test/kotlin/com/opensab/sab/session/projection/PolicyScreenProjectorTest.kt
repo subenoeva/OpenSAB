@@ -205,4 +205,28 @@ class PolicyScreenProjectorTest {
 
         assertEquals(true, delegate.popUps.single().iconVisible)
     }
+
+    @Test
+    fun `a segment cluster is greeted without colours or accents`() = runBlocking {
+        connect(ClusterDisplay.SEGMENT)
+
+        assertEquals(true, projector.showWelcome(welcomeScreen(1, "Verbindung läuft")).isSuccess)
+
+        val welcome = delegate.welcomes.single() as ProjectionFrame.MenuScreen
+        assertEquals(ColorId.PURE_BLACK, welcome.headerBgColorId)
+        assertEquals(ColorId.PURE_BLACK, welcome.bodyBgColorId)
+        assertEquals("OpenSAB", welcome.contentTextLine1)
+        assertEquals(true, welcome.contentTextLine2.orEmpty().let { it.startsWith("Verbindung l") && it.all { c -> c.code < 128 } })
+        assertEquals(emptyList<ProjectionFrame>(), delegate.frames)
+    }
+
+    @Test
+    fun `a cluster without pages is not greeted`() = runBlocking {
+        connect(ClusterDisplay.COLOR, displayCapability = byteArrayOf(0x01))
+
+        val result = projector.showWelcome(welcomeScreen(1, "Connecting"))
+
+        assertEquals(true, result.exceptionOrNull() is UnsupportedByClusterException)
+        assertEquals(emptyList<ProjectionFrame>(), delegate.welcomes)
+    }
 }

@@ -7,10 +7,12 @@ import com.opensab.logging.Log
  * Each [renew] takes the next slice before giving back the one before. Best effort: without a lock the
  * caller carries on. Not thread-safe.
  */
-internal class RenewedWakeLock(
+class RenewedWakeLock(
     private val sliceMillis: Long,
     private val nowMillis: () -> Long,
     private val holdAwake: (timeoutMillis: Long) -> AutoCloseable?,
+    /** For the log. */
+    private val purpose: String = "crash detection",
 ) {
     private var lease: AutoCloseable? = null
     private var takenAtMillis = 0L
@@ -24,7 +26,7 @@ internal class RenewedWakeLock(
         val next = try {
             holdAwake(sliceMillis)
         } catch (failure: Exception) {
-            Log.w(failure, "Could not keep the processor awake for crash detection")
+            Log.w(failure, "Could not keep the processor awake for %s", purpose)
             null
         }
         if (next == null) return lease != null && sinceTaken() < sliceMillis
@@ -41,7 +43,7 @@ internal class RenewedWakeLock(
         try {
             current.close()
         } catch (failure: Exception) {
-            Log.w(failure, "Could not release the wake lock of crash detection")
+            Log.w(failure, "Could not release the wake lock of %s", purpose)
         }
     }
 

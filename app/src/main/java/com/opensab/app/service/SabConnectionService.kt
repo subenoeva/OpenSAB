@@ -7,11 +7,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.opensab.app.MainActivity
 import com.opensab.app.R
+import com.opensab.app.source.power.holdAwake
 import com.opensab.cluster.safety.CrashEmergency
+import com.opensab.cluster.safety.RenewedWakeLock
 import com.opensab.logging.Log
 import com.opensab.sab.session.SabSessionController
 import com.opensab.sab.session.SabSessionState
@@ -54,6 +57,15 @@ class SabConnectionService : Service() {
      */
     private val foreground = SessionForeground()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val awake = SessionAwake(
+        RenewedWakeLock(
+            sliceMillis = SessionAwake.SLICE.inWholeMilliseconds,
+            nowMillis = SystemClock::elapsedRealtime,
+            holdAwake = { timeoutMillis -> holdAwake(applicationContext, "OpenSAB:Session", timeoutMillis) },
+            purpose = "the session",
+        ),
+        serviceScope,
+    )
 
     companion object {
         const val CHANNEL_ID = "opensab_connection_channel"
@@ -89,6 +101,9 @@ class SabConnectionService : Service() {
                 }
             }
 
+            launch { controller.state.collect(awake::onState) }
+            launch { controller.idle.collect(awake::onIdle) }
+
             stopWhenIdle(controller.idle, emergency, foreground, onHeld = ::showCrashAlertText) { startId ->
                 when (val state = controller.state.value) {
                     is SabSessionState.Error ->
@@ -107,6 +122,7 @@ class SabConnectionService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         grant.clear()
+        awake.onDestroy()
         serviceScope.cancel()
     }
 
@@ -148,6 +164,7 @@ class SabConnectionService : Service() {
 
         when (command) {
             is SessionCommand.Start -> {
+                awake.onStart(startId)
                 val connected = controller.state.value as? SabSessionState.Connected
                 val duplicate = foreground.start(startId, command.macAddress, connected?.vehicle?.macAddress)
                 enterForeground(

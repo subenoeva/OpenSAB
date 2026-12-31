@@ -8,7 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import com.opensab.app.source.music.AndroidWakeLockSeam
+import com.opensab.app.source.power.holdAwake
 import com.opensab.app.source.safety.AndroidAccelerometerSource
 import com.opensab.app.source.safety.AndroidCrashAlertPoster
 import com.opensab.app.source.safety.CrashAlertNotifier
@@ -86,13 +86,6 @@ object SafetyModule {
                 )
             },
         )
-    }
-
-    /** Null when the phone gave no lock. */
-    private fun holdAwake(context: Context, tag: String, timeoutMillis: Long): AutoCloseable? {
-        val wakeLock = AndroidWakeLockSeam(context, tag = tag)
-        wakeLock.acquire(timeoutMillis)
-        return if (wakeLock.isHeld) AutoCloseable(wakeLock::release) else null
     }
 
     /**

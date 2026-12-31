@@ -5,7 +5,8 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 
 /**
- * Applies [VehicleFramePolicy] to everything on its way to the cluster.
+ * Applies [VehicleFramePolicy] to everything on its way to the cluster, and lets no page through to one
+ * that takes none.
  *
  * A decorator rather than a branch inside [DefaultScreenProjector] because the projector already
  * owns receipt tracking, the one-command-in-flight mutex and the pending queue; degrading a frame
@@ -22,8 +23,11 @@ class PolicyScreenProjector(
     private val holder: VehicleCapabilitiesHolder
 ) : ScreenProjector by delegate {
 
-    override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> =
-        delegate.updateBaseScreen(policy.adapt(frame, holder.state.value))
+    override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> {
+        val caps = holder.state.value
+        if (!caps.supportsPages) return Result.failure(UnsupportedByClusterException())
+        return delegate.updateBaseScreen(policy.adapt(frame, caps))
+    }
 
     override suspend fun showBottomStrip(frame: ProjectionFrame.PopUp): Result<Receipt> =
         delegate.showBottomStrip(policy.adapt(frame, holder.state.value) as ProjectionFrame.PopUp)

@@ -4,6 +4,7 @@ import com.opensab.logging.Log
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.ProjectionTimeoutException
+import com.opensab.sab.session.projection.UnsupportedByClusterException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -206,7 +207,7 @@ class ProjectionMirror {
 /**
  * Translates what `ScreenProjector.updateBaseScreen` returned into what the rider is shown about it.
  *
- * No silent default: anything the write path can throw beyond the two projection failures is a
+ * No silent default: anything the write path can throw beyond the projection failures is a
  * frame the cluster never acknowledged, which is exactly what [MirrorDelivery.TimedOut] means to
  * the rider — but it is logged rather than absorbed, because it is a case nobody enumerated.
  *
@@ -219,6 +220,7 @@ internal fun mirrorDeliveryOf(result: Result<*>, handoverConfirmed: Boolean = tr
     return when (error) {
         is ProjectionRejectedException -> MirrorDelivery.Rejected(error.status, error.errorPosition)
         is ProjectionTimeoutException -> MirrorDelivery.TimedOut
+        is UnsupportedByClusterException -> MirrorDelivery.IndicatorsOnly
         else -> {
             Log.w(error, "Frame write failed in a way the mirror has no state for")
             MirrorDelivery.TimedOut

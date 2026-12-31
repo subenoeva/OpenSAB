@@ -558,6 +558,7 @@
     <string name="riding_dash_from_handlebar">Oder halte am Lenker einige Sekunden rechts gedrückt, um OpenSAB zu öffnen</string>
     <string name="riding_dash_unconfirmed">Das Cockpit hat nicht bestätigt, dass es dieses Menü zeigt</string>
     <string name="riding_dash_behind">Das Cockpit zeigt vielleicht noch die vorige Seite</string>
+    <string name="riding_dash_indicators_only">Dieses Cockpit zeigt nur Kontrollsymbole</string>
     <string name="riding_arrival">Ankunft %1$s</string>
     <string name="riding_muted">Stumm</string>
     <string name="riding_call_ringing">Eingehender Anruf</string>

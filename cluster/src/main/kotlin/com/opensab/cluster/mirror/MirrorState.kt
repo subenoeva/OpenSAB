@@ -14,6 +14,9 @@ sealed interface MirrorDelivery {
     data object HandoverUnconfirmed : MirrorDelivery
     data class Rejected(val status: Int, val errorPosition: Int?) : MirrorDelivery
     data object TimedOut : MirrorDelivery
+
+    /** Never written: the cluster takes no pages. The mirror is the only place this one is seen. */
+    data object IndicatorsOnly : MirrorDelivery
 }
 
 sealed interface MirrorState {

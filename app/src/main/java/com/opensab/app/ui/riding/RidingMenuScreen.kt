@@ -368,18 +368,24 @@ private fun PopUpText(popUp: MirrorPopUp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Only when the dash may be showing something else: a rider does not need to hear that all is well. */
+/**
+ * Only when the dash may be showing something else: a rider does not need to hear that all is well. A dash
+ * that takes no pages is not a failure, and does not look like one.
+ */
 @Composable
 private fun DeliveryNotice(delivery: MirrorDelivery) {
     val text = when (delivery) {
         MirrorDelivery.InFlight, MirrorDelivery.Confirmed -> return
         MirrorDelivery.HandoverUnconfirmed -> R.string.riding_dash_unconfirmed
         is MirrorDelivery.Rejected, MirrorDelivery.TimedOut -> R.string.riding_dash_behind
+        MirrorDelivery.IndicatorsOnly -> R.string.riding_dash_indicators_only
     }
+    val colors = MaterialTheme.colorScheme
+    val informs = delivery == MirrorDelivery.IndicatorsOnly
     Surface(
         shape = OpenSabShapes.Control,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = if (informs) colors.secondaryContainer else colors.tertiaryContainer,
+        contentColor = if (informs) colors.onSecondaryContainer else colors.onTertiaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(stringResource(text), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))

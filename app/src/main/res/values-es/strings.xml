@@ -560,6 +560,7 @@
     <string name="riding_dash_from_handlebar">O mantén pulsada la derecha en el manillar unos segundos para entrar en OpenSAB</string>
     <string name="riding_dash_unconfirmed">El cuadro no ha confirmado que esté mostrando este menú</string>
     <string name="riding_dash_behind">Puede que el cuadro siga mostrando la página anterior</string>
+    <string name="riding_dash_indicators_only">Este cuadro solo admite indicadores</string>
     <string name="riding_arrival">Llegada %1$s</string>
     <string name="riding_muted">Silenciado</string>
     <string name="riding_call_ringing">Llamada entrante</string>

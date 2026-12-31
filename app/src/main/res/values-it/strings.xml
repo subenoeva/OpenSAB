@@ -558,6 +558,7 @@
     <string name="riding_dash_from_handlebar">Oppure tieni premuta la destra sul manubrio per qualche secondo per entrare in OpenSAB</string>
     <string name="riding_dash_unconfirmed">Il cruscotto non ha confermato che sta mostrando questo menu</string>
     <string name="riding_dash_behind">Il cruscotto potrebbe mostrare ancora la pagina precedente</string>
+    <string name="riding_dash_indicators_only">Questo cruscotto mostra solo gli indicatori</string>
     <string name="riding_arrival">Arrivo %1$s</string>
     <string name="riding_muted">Audio disattivato</string>
     <string name="riding_call_ringing">Chiamata in arrivo</string>

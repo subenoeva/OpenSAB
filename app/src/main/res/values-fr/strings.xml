@@ -558,6 +558,7 @@
     <string name="riding_dash_from_handlebar">Ou maintiens la droite enfoncée au guidon quelques secondes pour entrer dans OpenSAB</string>
     <string name="riding_dash_unconfirmed">Le tableau de bord n\'a pas confirmé qu\'il affiche ce menu</string>
     <string name="riding_dash_behind">Le tableau de bord affiche peut-être encore la page précédente</string>
+    <string name="riding_dash_indicators_only">Ce tableau de bord n\'affiche que des témoins</string>
     <string name="riding_arrival">Arrivée %1$s</string>
     <string name="riding_muted">Son coupé</string>
     <string name="riding_call_ringing">Appel entrant</string>

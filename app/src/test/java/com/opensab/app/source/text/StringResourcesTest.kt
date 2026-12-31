@@ -51,6 +51,10 @@ class StringResourcesTest {
     @Test
     fun everyRidingMenuLabelIsTranslated() = assertParity("riding_", floor = 15)
 
+    /** Nothing else on the screen tells why the dash shows no page, so an English line here explains nothing. */
+    @Test
+    fun everyLanguageWordsTheIndicatorsOnlyDash() = assertTranslated("riding_dash_indicators_only")
+
     @Test
     fun everyBackupLabelIsTranslated() = assertParity("backup_", floor = 40)
 

@@ -30,7 +30,8 @@ class PolicyScreenProjectorTest {
     private fun connect(
         cluster: ClusterDisplay,
         seriesCode: String = "0583",
-        firmware: FirmwareVersion? = null
+        firmware: FirmwareVersion? = null,
+        displayCapability: ByteArray = byteArrayOf(0x07)
     ) {
         holder.adopt(
             KnownVehicle(
@@ -38,7 +39,7 @@ class PolicyScreenProjectorTest {
                 displayName = "test",
                 vehicleInfo = VehicleInformation(
                     vehicleType = 0x01,
-                    displayCapability = byteArrayOf(0x01, 0x02, 0x03),
+                    displayCapability = displayCapability,
                     switchType = SwitchType.TYPE_B,
                     categoryId = 0x01,
                     seriesCode = seriesCode,
@@ -69,6 +70,26 @@ class PolicyScreenProjectorTest {
         projector.updateBaseScreen(frame)
 
         assertEquals(frame, delegate.frames.single())
+    }
+
+    @Test
+    fun `a cluster without pages is written none`() = runBlocking {
+        connect(ClusterDisplay.COLOR, displayCapability = byteArrayOf(0x01))
+
+        val result = projector.updateBaseScreen(TestFrames.music(1, "Music", "Café", "Artist", playing = true))
+
+        assertEquals(true, result.exceptionOrNull() is UnsupportedByClusterException)
+        assertEquals(emptyList<ProjectionFrame>(), delegate.frames)
+    }
+
+    @Test
+    fun `a cluster that declares nothing is written pages`() = runBlocking {
+        connect(ClusterDisplay.COLOR, displayCapability = byteArrayOf())
+
+        val result = projector.updateBaseScreen(TestFrames.music(1, "Music", "Café", "Artist", playing = true))
+
+        assertEquals(true, result.isSuccess)
+        assertEquals(1, delegate.frames.size)
     }
 
     @Test

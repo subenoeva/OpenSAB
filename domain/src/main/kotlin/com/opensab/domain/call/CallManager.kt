@@ -38,6 +38,12 @@ interface CallManager {
     fun start(scope: CoroutineScope)
 
     fun stop()
+
+    /** The session closes, but its link may come back: goes on watching the calls, and takes no order meanwhile. */
+    fun detach() = stop()
+
+    /** The link came back. The calls that are still on are the ones they were, [CallInfo.id] included. */
+    fun resume(scope: CoroutineScope) = start(scope)
 }
 
 /**
@@ -59,12 +65,19 @@ interface CallManager {
  *
  * @param notifications one instance per graph, built by `NotificationModule`.
  * @param phone the lines of the phone, and the other way of answering for its own calls.
+ * **Who hears and who decides.** What the phone tells is heard from [start] to [stop] and queued in
+ * [Watch.pending]. One coroutine at a time takes it from there: on the thread of the session, like the
+ * orders, or on [watchScope] while there is none. Changing it over loses nothing and mixes up no order.
+ *
+ * @param watchScope where the calls are watched while a lost link may still come back. Null watches them
+ *   within the session only, and then [detach] is [stop].
  * @param nowMillis injected so the suite can move it and watch the timestamp not move.
  */
 class DefaultCallManager(
     private val notifications: CallNotificationBus,
     private val audioFocus: AudioFocus,
     private val phone: PhoneCalls = NoPhoneCalls,
+    private val watchScope: CoroutineScope? = null,
     private val nowMillis: () -> Long = System::currentTimeMillis
 ) : CallManager, TelecomAdapter {
 
@@ -146,6 +159,8 @@ class DefaultCallManager(
 
     private fun CallInfo.asNewCall() = copy(timestamp = nowMillis(), id = ++lastId)
 
+    /** Of the session, which is where the orders run. Null without one, and then no order is taken. */
+    @Volatile
     private var scope: CoroutineScope? = null
     private var answering: Answering? = null
 
@@ -155,9 +170,39 @@ class DefaultCallManager(
     private var ending: Answering? = null
 
     private val line = PhoneCallTracker(newId = { ++lastId }, nowMillis = nowMillis)
-    private var lineJob: Job? = null
-    private var busJob: Job? = null
-    private var focusJob: Job? = null
+
+    /** What has been told and not dealt with yet. */
+    private sealed interface Told {
+        class Lines(val lines: PhoneLines?) : Told
+        class Event(val event: CallNotificationEvent) : Told
+    }
+
+    /** One stretch of listening, from [start] to [stop]. */
+    private class Watch {
+        val pending = ArrayDeque<Told>()
+        val news = Channel<Unit>(Channel.CONFLATED)
+        var listening: Job? = null
+    }
+
+    /** Whoever decides now. The one before may still be running, and finds that it is not its turn. */
+    private class Turn(val scope: CoroutineScope) {
+        var deciding: Job? = null
+        var focus: Job? = null
+
+        fun cancel() {
+            deciding?.cancel()
+            focus?.cancel()
+        }
+    }
+
+    /**
+     * Everything the phone tells is dealt with under it, and so are the changes of [turn] and [watch]:
+     * the end of a recovery comes on any thread. The orders do not need it, for they run on the thread
+     * that decides as long as there is a session.
+     */
+    private val lock = Any()
+    private var watch: Watch? = null
+    private var turn: Turn? = null
 
     /**
      * The audio focus of the live call, held for the span of the call and not of the page that
@@ -171,49 +216,119 @@ class DefaultCallManager(
     /** Whether a call is live as far as the focus is concerned; a denied request still counts. */
     private var focusAsked = false
 
-    override fun start(scope: CoroutineScope) {
+    override fun start(scope: CoroutineScope) = synchronized(lock) {
         stop()
         Log.i("Starting CallManager service")
         this.scope = scope
+        val watch = Watch()
+        this.watch = watch
+        watch.listening = (watchScope ?: scope).launch { listen(watch, decides = watchScope == null) }
+        takeTurn(watch, scope)
+    }
 
+    /**
+     * If it is on the thread of the session it [decides] too: one more wait in the queue of that thread would
+     * let a press made after the news go ahead of them, and act on a call that is over.
+     */
+    private fun CoroutineScope.listen(watch: Watch, decides: Boolean) {
         val linesTold = CompletableDeferred<Unit>()
-        lineJob = scope.launch {
+        launch {
             phone.lines.collect {
-                onLines(it)
+                tell(watch, Told.Lines(it), decides)
                 linesTold.complete(Unit)
             }
         }
-
-        busJob = scope.launch {
+        launch {
             // So that a call already there is not taken first for one of an app, and announced twice.
             withTimeoutOrNull(LINES_GRACE) { linesTold.await() }
-            notifications.events.collect { onEvent(it) }
+            notifications.events.collect { tell(watch, Told.Event(it), decides) }
         }
+    }
 
+    private fun tell(watch: Watch, told: Told, decides: Boolean) {
+        synchronized(lock) { watch.pending.addLast(told) }
+        if (decides) catchUp() else watch.news.trySend(Unit)
+    }
+
+    /** On the thread that decides. */
+    private fun catchUp(): Unit = synchronized(lock) {
+        val watch = watch ?: return
+        val mine = turn ?: return
+        while (decideNext(watch, mine)) Unit
+    }
+
+    /** Under [lock]. */
+    private fun takeTurn(watch: Watch, scope: CoroutineScope) {
+        turn?.cancel()
+        val mine = Turn(scope)
+        turn = mine
+        mine.deciding = scope.launch {
+            // Before waiting for news: whoever was at it may have taken them and not got to them.
+            while (true) {
+                while (decideNext(watch, mine)) Unit
+                watch.news.receive()
+            }
+        }
         // The music pauses for as long as a call is live. The cluster lights PHONE from this very
         // flow (`CallIndicator`), so the focus and the bit answer the same question and cannot
         // drift apart. `TRANSIENT` and not `MAY_DUCK`: a conversation the rider has to hold is not
         // something to talk over.
-        focusJob = scope.launch {
+        mine.focus = scope.launch {
             _activeCall.collect { call ->
-                setCallAudioFocus(call != null)
+                synchronized(lock) { if (turn === mine) setCallAudioFocus(call != null) }
             }
         }
     }
 
-    override fun stop() {
-        busJob?.cancel()
-        busJob = null
-        focusJob?.cancel()
-        focusJob = null
-        lineJob?.cancel()
-        lineJob = null
+    /** One at a time, so that the turn can change between any two. False when there is nothing left to do. */
+    private fun decideNext(watch: Watch, mine: Turn): Boolean = synchronized(lock) {
+        if (turn !== mine) return false
+        when (val told = watch.pending.removeFirstOrNull() ?: return false) {
+            is Told.Lines -> onLines(told.lines)
+            is Told.Event -> onEvent(told.event)
+        }
+        true
+    }
+
+    override fun detach() {
+        val watching = watchScope ?: return stop()
+        synchronized(lock) {
+            val watch = watch ?: return
+            Log.i("The session is gone and its link may come back: still watching the calls")
+            scope = null
+            handOver(watch, watching)
+        }
+    }
+
+    override fun resume(scope: CoroutineScope): Unit = synchronized(lock) {
+        val watch = watch?.takeIf { watchScope != null } ?: return start(scope)
+        this.scope = scope
+        handOver(watch, scope)
+    }
+
+    /** Under [lock]. The orders under way die with the session that gave them, and the calls stay as they are. */
+    private fun handOver(watch: Watch, to: CoroutineScope) {
+        dropOrders()
+        val waitedForName = nameless != null
+        dropNameless()
+        takeTurn(watch, to)
+        if (waitedForName) showPhone()
+    }
+
+    private fun dropOrders() {
         answering?.job?.cancel()
         answering = null
         ending?.job?.cancel()
         ending = null
-        nameless?.second?.cancel()
-        nameless = null
+    }
+
+    override fun stop() = synchronized(lock) {
+        watch?.listening?.cancel()
+        watch = null
+        turn?.cancel()
+        turn = null
+        dropOrders()
+        dropNameless()
         scope = null
         line.reset()
         forget()
@@ -235,7 +350,15 @@ class DefaultCallManager(
         }
     }
 
+    /** An order is given on what is known, so what has been told and not dealt with yet goes before it. */
+    private fun takesOrders(): Boolean {
+        if (scope == null) return false
+        catchUp()
+        return true
+    }
+
     override fun acceptCall(shown: CallInfo) {
+        if (!takesOrders()) return
         if (stillOn(shown, "Answering")?.call?.status != CallStatus.RINGING) return
         val ongoing = answering?.takeIf { it.job.isActive }
         if (ongoing?.call == shown.identity) return
@@ -409,6 +532,7 @@ class DefaultCallManager(
     }
 
     override fun rejectCall(shown: CallInfo) {
+        if (!takesOrders()) return
         stopAnswering(shown)
         val found = stillOn(shown, "Rejecting") ?: return
         // The notification of a call that is up no longer carries the means to decline it.
@@ -416,6 +540,7 @@ class DefaultCallManager(
     }
 
     override fun endCall(shown: CallInfo) {
+        if (!takesOrders()) return
         stopAnswering(shown)
         val found = stillOn(shown, "Hanging up") ?: return
         if (shown.isKnownById) endPhone(shown) else turnDown(shown, found, hangsUp = true)
@@ -550,8 +675,7 @@ class DefaultCallManager(
 
     /** The system tells no more, as when it takes the permission away: what the notifications say is what there is. */
     private fun fromLinesToNotices(left: List<CallNotificationEvent.Posted>) {
-        nameless?.second?.cancel()
-        nameless = null
+        dropNameless()
         val calls = left.mapNotNull { post -> CallNotificationParser.parse(post.notification)?.let { it to post } }
         val page = (if (currentKey == PHONE_KEY) current else heldCalls[PHONE_KEY]) ?: return calls.forEach { onPosted(it.second) }
         val same = calls.firstOrNull { it.second.isOf(page.call) } ?: calls.lastOrNull() ?: return onGone(PHONE_KEY)
@@ -569,6 +693,11 @@ class DefaultCallManager(
     /** The call the page waits for a name to show. */
     private var nameless: Pair<Long, Job>? = null
 
+    private fun dropNameless() {
+        nameless?.second?.cancel()
+        nameless = null
+    }
+
     /**
      * One page for the call of the phone, however many notifications there are of it. The system is ahead of
      * them, so a call with no name yet waits [NAME_GRACE] for it, or it would be shown and announced twice.
@@ -576,10 +705,7 @@ class DefaultCallManager(
      */
     private fun showPhone(waits: Boolean = true) {
         val call = line.settled()
-        if (nameless?.first != call?.id) {
-            nameless?.second?.cancel()
-            nameless = null
-        }
+        if (nameless?.first != call?.id) dropNameless()
         if (call == null) return onGone(PHONE_KEY)
         val before = allLive().map { it.call }.firstOrNull { it.isKnownById && it.id == call.id }
         val notices = line.noticesOfCurrent().map { it.notification }
@@ -587,9 +713,10 @@ class DefaultCallManager(
         val isNamed = name.isNotEmpty() || number.isNotEmpty()
         if (before == null && !isNamed && waits) {
             if (nameless == null) {
-                nameless = scope?.launch {
+                val mine = turn
+                nameless = mine?.scope?.launch {
                     delay(NAME_GRACE)
-                    showPhone(waits = false)
+                    synchronized(lock) { if (turn === mine) showPhone(waits = false) }
                 }?.let { call.id to it }
             }
             return

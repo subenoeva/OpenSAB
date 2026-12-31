@@ -300,7 +300,7 @@ class SessionHarness(
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
     val calls =
-        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, NoPhoneCalls)
+        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, NoPhoneCalls, applicationScope = sessionScope)
 
     // --- The ride log --------------------------------------------------------------------------
 

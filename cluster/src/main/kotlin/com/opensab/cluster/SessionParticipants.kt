@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.domain.call.CallManager
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.RideSessionInfo
 import com.opensab.cluster.indicators.IndicatorTranslator
@@ -47,6 +48,34 @@ class StartStopParticipant(
 
     override fun onSessionClosing(session: SabSession) {
         stop()
+    }
+}
+
+/**
+ * The calls of the phone. A link that is lost and may come back does not end them: whoever rings goes on
+ * being the same call for the session that follows, which shows and asks for nothing twice.
+ */
+class CallParticipant(private val calls: CallManager) : SessionParticipant {
+    override val name: String = "call"
+
+    /** The end of a recovery comes on any thread. */
+    private val lock = Any()
+    private var detached = false
+
+    override fun onSessionStarted(session: SabSession) = synchronized(lock) {
+        if (detached && session.isRecovery) calls.resume(session.scope) else calls.start(session.scope)
+        detached = false
+    }
+
+    override fun onSessionClosing(session: SabSession) = synchronized(lock) {
+        detached = session.recoveryExpected
+        if (detached) calls.detach() else calls.stop()
+    }
+
+    override fun onInterruption(outcome: InterruptionOutcome): Unit = synchronized(lock) {
+        if (outcome != InterruptionOutcome.ENDED || !detached) return
+        detached = false
+        calls.stop()
     }
 }
 

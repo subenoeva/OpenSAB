@@ -3,6 +3,7 @@ package com.opensab.app.e2e
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.audio.Cue
+import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.ride.Fix
 import com.opensab.domain.safety.AccelSample
@@ -112,6 +113,20 @@ class LinkRecoveryE2eTest {
             "the new session asks for the screen",
             ride.harness.linked.frames.any { it.commandId == CommandId.REQUEST_SAB_MODE.value }
         )
+    }
+
+    @Test
+    fun aCallKeepsItsIdentityThroughARecovery() = runTest {
+        val ride = ride()
+        CallNotificationDriver(ride.harness.callBus).post("Ana")
+        ride.after(1.seconds)
+        val before = ride.harness.calls.activeCall.value!!
+
+        ride.cut(4.seconds)
+        ride.after(1.seconds)
+
+        ride.assertRecovered()
+        assertEquals(before, ride.harness.calls.activeCall.value)
     }
 
     @Test

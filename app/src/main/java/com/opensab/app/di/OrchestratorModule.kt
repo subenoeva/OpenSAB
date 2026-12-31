@@ -6,6 +6,7 @@ import com.opensab.app.BuildConfig
 import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.app.source.connectivity.AndroidDefaultNetwork
 import com.opensab.app.source.connectivity.ObservedConnectivity
+import com.opensab.cluster.CallParticipant
 import com.opensab.cluster.RideParticipant
 import com.opensab.cluster.indicators.ListeningBlink
 import com.opensab.cluster.indicators.NoNetworkIndicator
@@ -366,14 +367,17 @@ object OrchestratorModule {
      * [TelecomAdapter] is what the call page acts through: the commands that came with the
      * notification sit next to the state they act on, so "which call is live" and "how to act on
      * it" cannot disagree. Two bindings of `DefaultCallManager` would be two calls.
+     *
+     * @param applicationScope where the calls are watched while a lost link may still come back.
      */
     @Provides
     @Singleton
     fun provideDefaultCallManager(
         audioFocus: AudioFocus,
         notifications: CallNotificationBus,
-        phone: PhoneCalls
-    ): DefaultCallManager = DefaultCallManager(notifications, audioFocus, phone)
+        phone: PhoneCalls,
+        applicationScope: CoroutineScope? = null
+    ): DefaultCallManager = DefaultCallManager(notifications, audioFocus, phone, watchScope = applicationScope)
 
     @Provides
     @Singleton
@@ -479,7 +483,7 @@ object OrchestratorModule {
                 .distinctUntilChanged()
         ),
         StartStopParticipant("navigation", navManager::start, navManager::stop),
-        StartStopParticipant("call", callManager::start, callManager::stop),
+        CallParticipant(callManager),
         StartStopParticipant("weather", weatherSource::start, weatherSource::stop),
         StartStopParticipant("message", messageSource::start, messageSource::stop),
         LocalAiSessionParticipant(messageAiCoordinator, localAiEngine),

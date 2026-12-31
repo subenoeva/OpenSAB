@@ -403,7 +403,14 @@
     <string name="settings_sab_mode_rerequest_title">Redemander à chaque HU_MODE</string>
     <string name="settings_sab_mode_rerequest_desc">Expérimental. Pendant la connexion, redemande l\'écran chaque fois que le tableau de bord signale son mode, jusqu\'à ce qu\'il le cède ou que 5 secondes s\'écoulent. S\'applique à la prochaine connexion</string>
     <string name="settings_project_without_grant_title">Afficher sans confirmation</string>
-    <string name="settings_project_without_grant_desc">Expérimental. Si le tableau de bord n\'a pas confirmé la cession 5 secondes après la connexion, envoie quand même les écrans. Ce que montre cette appli peut différer du tableau de bord. S\'applique à la prochaine connexion</string>
+    <string name="settings_project_without_grant_desc">Expérimental. Si le tableau de bord n\'a pas confirmé à la fin de l\'attente initiale, envoie quand même les écrans. L\'affichage de l\'app peut différer du tableau de bord. S\'applique à la prochaine connexion</string>
+    <string name="settings_welcome_title">Écran de bienvenue</string>
+    <string name="settings_welcome_off">Non</string>
+    <string name="settings_welcome_on_timeout">Si besoin</string>
+    <string name="settings_welcome_before_request">Toujours</string>
+    <string name="settings_welcome_off_desc">Demande seulement l\'écran. S\'applique à la prochaine connexion</string>
+    <string name="settings_welcome_on_timeout_desc">Si le tableau de bord n\'a pas cédé son écran après 5 secondes, envoie un message de bienvenue et redemande. S\'applique à la prochaine connexion</string>
+    <string name="settings_welcome_before_request_desc">Expérimental. Envoie un message de bienvenue avant de demander l\'écran. S\'applique à la prochaine connexion</string>
     <string name="settings_app_version_title">Version d\'OpenSAB</string>
     <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
     <string name="settings_clean_room_badge">Clean room</string>

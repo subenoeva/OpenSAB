@@ -403,7 +403,14 @@
     <string name="settings_sab_mode_rerequest_title">Voltar a pedir em cada HU_MODE</string>
     <string name="settings_sab_mode_rerequest_desc">Experimental. Durante a ligação, volta a pedir o ecrã sempre que o painel comunica o seu modo, até o ceder ou passarem 5 segundos. Aplica-se a partir da próxima ligação</string>
     <string name="settings_project_without_grant_title">Projetar sem confirmação</string>
-    <string name="settings_project_without_grant_desc">Experimental. Se o painel não confirmar a cedência 5 segundos depois de ligar, envia os ecrãs na mesma. O que esta app mostra pode não coincidir com o painel. Aplica-se a partir da próxima ligação</string>
+    <string name="settings_project_without_grant_desc">Experimental. Se o painel não confirmar até ao fim da espera inicial, envia os ecrãs na mesma. O que a app mostra pode não coincidir com o painel. Aplica-se na próxima ligação</string>
+    <string name="settings_welcome_title">Ecrã de boas-vindas</string>
+    <string name="settings_welcome_off">Não</string>
+    <string name="settings_welcome_on_timeout">Se preciso</string>
+    <string name="settings_welcome_before_request">Sempre</string>
+    <string name="settings_welcome_off_desc">Só pede o ecrã. Aplica-se na próxima ligação</string>
+    <string name="settings_welcome_on_timeout_desc">Se o painel não ceder o ecrã em 5 segundos, envia as boas-vindas e volta a pedir. Aplica-se na próxima ligação</string>
+    <string name="settings_welcome_before_request_desc">Experimental. Envia as boas-vindas antes de pedir o ecrã. Aplica-se na próxima ligação</string>
     <string name="settings_app_version_title">Versão do OpenSAB</string>
     <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
     <string name="settings_clean_room_badge">Clean room</string>

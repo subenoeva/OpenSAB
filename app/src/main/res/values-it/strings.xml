@@ -403,7 +403,14 @@
     <string name="settings_sab_mode_rerequest_title">Richiedi a ogni HU_MODE</string>
     <string name="settings_sab_mode_rerequest_desc">Sperimentale. Durante la connessione richiede lo schermo ogni volta che il cruscotto comunica la sua modalità, finché non lo cede o passano 5 secondi. Vale dalla prossima connessione</string>
     <string name="settings_project_without_grant_title">Proietta senza conferma</string>
-    <string name="settings_project_without_grant_desc">Sperimentale. Se il cruscotto non ha confermato la cessione entro 5 secondi dalla connessione, invia comunque le schermate. Ciò che mostra l\'app potrebbe non corrispondere al cruscotto. Vale dalla prossima connessione</string>
+    <string name="settings_project_without_grant_desc">Sperimentale. Se il cruscotto non conferma entro la fine dell\'attesa iniziale, invia comunque le schermate. Ciò che mostra l\'app può non corrispondere al cruscotto. Vale dalla prossima connessione</string>
+    <string name="settings_welcome_title">Schermata di benvenuto</string>
+    <string name="settings_welcome_off">No</string>
+    <string name="settings_welcome_on_timeout">Se serve</string>
+    <string name="settings_welcome_before_request">Sempre</string>
+    <string name="settings_welcome_off_desc">Chiede solo lo schermo. Vale dalla prossima connessione</string>
+    <string name="settings_welcome_on_timeout_desc">Se il cruscotto non cede lo schermo entro 5 secondi, invia un benvenuto e lo richiede. Vale dalla prossima connessione</string>
+    <string name="settings_welcome_before_request_desc">Sperimentale. Invia un benvenuto prima di chiedere lo schermo. Vale dalla prossima connessione</string>
     <string name="settings_app_version_title">Versione di OpenSAB</string>
     <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
     <string name="settings_clean_room_badge">Clean room</string>

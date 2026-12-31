@@ -403,7 +403,14 @@
     <string name="settings_sab_mode_rerequest_title">Bei jedem HU_MODE neu anfragen</string>
     <string name="settings_sab_mode_rerequest_desc">Experimentell. Fragt beim Verbinden jedes Mal erneut nach dem Display, wenn das Cockpit seinen Modus meldet, bis es das Display übergibt oder 5 Sekunden vergangen sind. Gilt ab der nächsten Verbindung</string>
     <string name="settings_project_without_grant_title">Ohne Bestätigung anzeigen</string>
-    <string name="settings_project_without_grant_desc">Experimentell. Hat das Cockpit die Übergabe 5 Sekunden nach dem Verbinden nicht bestätigt, werden die Seiten trotzdem gesendet. Die Anzeige in dieser App kann dann vom Cockpit abweichen. Gilt ab der nächsten Verbindung</string>
+    <string name="settings_project_without_grant_desc">Experimentell. Bestätigt das Cockpit die Übergabe bis zum Ende der Wartezeit nicht, werden die Seiten trotzdem gesendet. Die Anzeige der App kann vom Cockpit abweichen. Gilt ab der nächsten Verbindung</string>
+    <string name="settings_welcome_title">Begrüßungsbildschirm</string>
+    <string name="settings_welcome_off">Aus</string>
+    <string name="settings_welcome_on_timeout">Bei Bedarf</string>
+    <string name="settings_welcome_before_request">Immer</string>
+    <string name="settings_welcome_off_desc">Fragt nur nach dem Bildschirm. Gilt ab der nächsten Verbindung</string>
+    <string name="settings_welcome_on_timeout_desc">Gibt das Cockpit den Bildschirm nach 5 Sekunden nicht frei, wird eine Begrüßung gesendet und erneut gefragt. Gilt ab der nächsten Verbindung</string>
+    <string name="settings_welcome_before_request_desc">Experimentell. Sendet eine Begrüßung, bevor nach dem Bildschirm gefragt wird. Gilt ab der nächsten Verbindung</string>
     <string name="settings_app_version_title">OpenSAB-Version</string>
     <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
     <string name="settings_clean_room_badge">Clean Room</string>

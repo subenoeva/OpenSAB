@@ -404,7 +404,14 @@
     <string name="settings_sab_mode_rerequest_title">Ask Again on Every HU_MODE</string>
     <string name="settings_sab_mode_rerequest_desc">Experimental. While connecting, asks the cluster for the screen again each time it reports its own mode, until it hands the screen over or 5 seconds pass. Applies from the next connection</string>
     <string name="settings_project_without_grant_title">Project Without Confirmation</string>
-    <string name="settings_project_without_grant_desc">Experimental. If the cluster has not confirmed the handover 5 seconds after connecting, sends the screens anyway. What this app shows may not match the cluster. Applies from the next connection</string>
+    <string name="settings_project_without_grant_desc">Experimental. If the cluster has not confirmed the handover by the end of the opening wait, sends the screens anyway. What this app shows may not match the cluster. Applies from the next connection</string>
+    <string name="settings_welcome_title">Welcome Screen</string>
+    <string name="settings_welcome_off">Off</string>
+    <string name="settings_welcome_on_timeout">If needed</string>
+    <string name="settings_welcome_before_request">Always</string>
+    <string name="settings_welcome_off_desc">Only asks for the screen. Applies from the next connection</string>
+    <string name="settings_welcome_on_timeout_desc">If the cluster has not handed its screen over after 5 seconds, sends a welcome and asks again. Applies from the next connection</string>
+    <string name="settings_welcome_before_request_desc">Experimental. Sends a welcome before asking for the screen. Applies from the next connection</string>
     <string name="settings_app_version_title">OpenSAB Version</string>
     <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
     <string name="settings_clean_room_badge">Clean-Room</string>

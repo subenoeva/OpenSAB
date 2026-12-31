@@ -405,7 +405,14 @@
     <string name="settings_sab_mode_rerequest_title">Volver a pedir con cada HU_MODE</string>
     <string name="settings_sab_mode_rerequest_desc">Experimental. Al conectar, vuelve a pedir la pantalla al cuadro cada vez que este informa de su propio modo, hasta que la cede o pasan 5 segundos. Se aplica desde la próxima conexión</string>
     <string name="settings_project_without_grant_title">Proyectar sin confirmación</string>
-    <string name="settings_project_without_grant_desc">Experimental. Si el cuadro no ha confirmado la cesión 5 segundos después de conectar, envía las pantallas igualmente. Lo que muestra esta app puede no coincidir con el cuadro. Se aplica desde la próxima conexión</string>
+    <string name="settings_project_without_grant_desc">Experimental. Si el cuadro no confirma el cambio al terminar la espera inicial, envía las pantallas igualmente. Lo que muestra la app puede no coincidir con el cuadro. Se aplica en la próxima conexión</string>
+    <string name="settings_welcome_title">Pantalla de bienvenida</string>
+    <string name="settings_welcome_off">No</string>
+    <string name="settings_welcome_on_timeout">Si hace falta</string>
+    <string name="settings_welcome_before_request">Siempre</string>
+    <string name="settings_welcome_off_desc">Solo pide la pantalla. Se aplica en la próxima conexión</string>
+    <string name="settings_welcome_on_timeout_desc">Si el cuadro no cede la pantalla en 5 segundos, envía una bienvenida y vuelve a pedirla. Se aplica en la próxima conexión</string>
+    <string name="settings_welcome_before_request_desc">Experimental. Envía una bienvenida antes de pedir la pantalla. Se aplica en la próxima conexión</string>
     <string name="settings_app_version_title">Versión de OpenSAB</string>
     <string name="settings_app_version_desc">%1$s (Open Source Honda SAB)</string>
     <string name="settings_clean_room_badge">Ingeniería limpia</string>

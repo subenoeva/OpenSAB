@@ -130,6 +130,24 @@ class StringResourcesTest {
         assertTranslated("scan_error_not_bonded", "connection_problem_pair_again")
     }
 
+    @Test
+    fun everyLanguageWordsTheWelcomeSetting() {
+        assertTranslated(
+            "settings_welcome_title",
+            "settings_welcome_off", "settings_welcome_on_timeout", "settings_welcome_before_request",
+            "settings_welcome_off_desc", "settings_welcome_on_timeout_desc", "settings_welcome_before_request_desc"
+        )
+    }
+
+    /** It takes ten when the cluster is greeted, so the description names no figure. */
+    @Test
+    fun noLanguagePromisesFiveSecondsForTheBlindProjection() {
+        for ((dir, strings) in everyLanguage()) {
+            val description = strings.getValue("settings_project_without_grant_desc")
+            assertFalse("$dir: $description", '5' in description)
+        }
+    }
+
     /** The rider of a four-way pad hears where to press, and nobody hears a raw placeholder. */
     @Test
     fun everyHelpNamesTheButtonsOfTheHandlebar() {

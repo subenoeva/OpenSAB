@@ -1,8 +1,11 @@
 package com.opensab.app.ui.settings
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -17,6 +20,7 @@ import com.opensab.app.debug.ClusterLabLauncher
 import com.opensab.app.debug.NoOpClusterLabLauncher
 import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.SabModeWelcome
 
 @Composable
 internal fun DiagnosticsSection(
@@ -53,6 +57,23 @@ internal fun DiagnosticsSection(
             checked = settings.projectWithoutSabModeGrant,
             onCheckedChange = { checked ->
                 onIntent(SettingsUiIntent.UpdateSettings { it.copy(projectWithoutSabModeGrant = checked) })
+            }
+        )
+        SettingsSegmentedTabSelector(
+            title = stringResource(R.string.settings_welcome_title),
+            subtitle = settings.sabModeWelcome.localizedDescription(),
+            options = SabModeWelcome.entries,
+            selected = settings.sabModeWelcome,
+            optionLabel = { it.localizedLabel() },
+            optionIcon = { welcome ->
+                when (welcome) {
+                    SabModeWelcome.OFF -> Icons.Default.Block
+                    SabModeWelcome.ON_TIMEOUT -> Icons.Default.Timer
+                    SabModeWelcome.BEFORE_REQUEST -> Icons.Default.DoneAll
+                }
+            },
+            onSelect = { welcome ->
+                onIntent(SettingsUiIntent.UpdateSettings { it.copy(sabModeWelcome = welcome) })
             }
         )
         if (clusterLabLauncher.isAvailable) {

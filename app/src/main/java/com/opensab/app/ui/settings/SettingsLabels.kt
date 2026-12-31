@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
 import com.opensab.app.source.text.speaking
 import com.opensab.domain.settings.ClusterLanguage
+import com.opensab.domain.settings.SabModeWelcome
 import com.opensab.domain.settings.TemperatureUnit
 import com.opensab.domain.settings.ThemeMode
 import com.opensab.domain.settings.VoiceVerbosity
@@ -38,6 +39,20 @@ internal fun VoiceVerbosity.localizedDescription(): String = when (this) {
     VoiceVerbosity.NONE -> stringResource(R.string.settings_voice_verbosity_none_desc)
     VoiceVerbosity.STANDARD -> stringResource(R.string.settings_voice_verbosity_standard_desc)
     VoiceVerbosity.ADVANCED -> stringResource(R.string.settings_voice_verbosity_advanced_desc)
+}
+
+@Composable
+internal fun SabModeWelcome.localizedLabel(): String = when (this) {
+    SabModeWelcome.OFF -> stringResource(R.string.settings_welcome_off)
+    SabModeWelcome.ON_TIMEOUT -> stringResource(R.string.settings_welcome_on_timeout)
+    SabModeWelcome.BEFORE_REQUEST -> stringResource(R.string.settings_welcome_before_request)
+}
+
+@Composable
+internal fun SabModeWelcome.localizedDescription(): String = when (this) {
+    SabModeWelcome.OFF -> stringResource(R.string.settings_welcome_off_desc)
+    SabModeWelcome.ON_TIMEOUT -> stringResource(R.string.settings_welcome_on_timeout_desc)
+    SabModeWelcome.BEFORE_REQUEST -> stringResource(R.string.settings_welcome_before_request_desc)
 }
 
 /** Each language by its own name, and anything that is not one of them as what it does: follow the app. */

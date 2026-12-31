@@ -478,6 +478,7 @@
     <string name="notification_channel_name">Liaison OpenSAB avec la moto</string>
     <string name="notification_channel_desc">Affiche en permanence l\'état de la connexion avec ta moto</string>
     <string name="notification_connecting_text">Connexion à la moto…</string>
+    <string name="notification_reconnecting_text">Reconnexion à la moto</string>
     <string name="notification_connected_text">Connecté à la moto Honda</string>
     <string name="notification_title">OpenSAB connecté</string>
 

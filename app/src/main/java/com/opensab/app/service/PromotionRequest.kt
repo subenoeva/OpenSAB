@@ -6,10 +6,10 @@ package com.opensab.app.service
  */
 sealed interface PromotionRequest {
     data object StopSelf : PromotionRequest
-    data class EnterForeground(val connected: Boolean) : PromotionRequest
+    data object EnterForeground : PromotionRequest
 
     companion object {
-        fun of(grantedType: Int?, connected: Boolean): PromotionRequest =
-            if (grantedType == null) StopSelf else EnterForeground(connected)
+        fun of(grantedType: Int?): PromotionRequest =
+            if (grantedType == null) StopSelf else EnterForeground
     }
 }

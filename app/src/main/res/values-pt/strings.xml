@@ -478,6 +478,7 @@
     <string name="notification_channel_name">Ligação do OpenSAB à mota</string>
     <string name="notification_channel_desc">Mostra sempre o estado da ligação à tua mota</string>
     <string name="notification_connecting_text">A ligar à mota…</string>
+    <string name="notification_reconnecting_text">A restabelecer a ligação à mota</string>
     <string name="notification_connected_text">Ligado à mota Honda</string>
     <string name="notification_title">OpenSAB ligado</string>
 

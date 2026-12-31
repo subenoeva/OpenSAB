@@ -118,9 +118,12 @@ class SabSessionController(
         return withTimeoutOrNull(LINK_PRESENT_LIMIT) { answer.await() } ?: false
     }
 
-    private val _idle = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    private val _idle = MutableSharedFlow<Int>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** The `startId` of the last command, whenever nothing is live or pending. */
+    /**
+     * The `startId` of the last command, whenever nothing is live or pending. A slow reader can miss one,
+     * but never the last: only that one stops the service.
+     */
     val idle: SharedFlow<Int> = _idle.asSharedFlow()
 
     /** The controller's own logical thread. A fresh root, not a child of [parent]'s job. */

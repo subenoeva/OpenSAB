@@ -1,6 +1,7 @@
 package com.opensab.app.ble.cts
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
@@ -20,6 +21,7 @@ import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.ble.cts.CtsData
 import com.opensab.sab.session.ble.cts.CtsServer
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration
 
 /**
  * Android implementation of [CtsServer] hosting Current Time Service (CTS 0x1805)
@@ -29,122 +31,190 @@ class AndroidCtsServer(
     private val context: Context
 ) : CtsServer {
 
-    private var gattServer: BluetoothGattServer? = null
-    private var ctsService: BluetoothGattService? = null
-    private val subscribedDevices = ConcurrentHashMap.newKeySet<BluetoothDevice>()
-    private var isReceiverRegistered = false
+    private val lifecycle = CtsLifecycle<Serving> { it.close() }
 
-    private val timeBroadcastReceiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context?, intent: Intent?) {
-            val action = intent?.action ?: return
-            Log.d("Received time broadcast: $action")
-            if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
-                notifyTimeUpdated()
-            }
-        }
-    }
+    /** Everything one start owns, so that closing it late cannot touch the one that replaced it. */
+    private inner class Serving(private val run: CtsLifecycle<Serving>.Run) {
+        private val service = clockService()
+        private val subscribers = ConcurrentHashMap.newKeySet<BluetoothDevice>()
 
-    private val gattServerCallback = object : BluetoothGattServerCallback() {
-        override fun onCharacteristicReadRequest(
-            device: BluetoothDevice,
-            requestId: Int,
-            offset: Int,
-            characteristic: BluetoothGattCharacteristic
-        ) {
-            Log.d("CTS onCharacteristicReadRequest: uuid=${characteristic.uuid} from ${DeviceAlias.of(device.address)}")
-            when (characteristic.uuid) {
-                SabGattUuids.CHAR_CTS_CURRENT_TIME -> {
-                    val payload = CtsData.buildCurrentTimePayload()
-                    sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, payload)
-                }
-                SabGattUuids.CHAR_CTS_LOCAL_TIME_INFO -> {
-                    val payload = CtsData.buildLocalTimeInfoPayload()
-                    sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, payload)
-                }
-                else -> {
-                    sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
+        @Volatile
+        private var server: BluetoothGattServer? = null
+
+        private val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val state = intent?.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    ?: BluetoothAdapter.ERROR
+                val broadcast = CtsBroadcast.of(intent?.action, state) ?: return
+                // Unregistering does not take back a broadcast already on its way.
+                if (!run.isCurrent) return
+                Log.d("CTS received $broadcast")
+                when (broadcast) {
+                    is CtsBroadcast.TimeChanged -> notify(broadcast.adjustReason)
+                    CtsBroadcast.BluetoothOff -> run.endIfCurrent()
                 }
             }
         }
 
-        override fun onDescriptorWriteRequest(
+        val callback = object : BluetoothGattServerCallback() {
+            override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+                if (status != BluetoothGatt.GATT_SUCCESS) Log.w("The CTS service was not added: status=$status")
+                run.settle(status == BluetoothGatt.GATT_SUCCESS)
+            }
+
+            override fun onCharacteristicReadRequest(
+                device: BluetoothDevice,
+                requestId: Int,
+                offset: Int,
+                characteristic: BluetoothGattCharacteristic
+            ) {
+                if (!run.isCurrent) return
+                Log.d("CTS onCharacteristicReadRequest: uuid=${characteristic.uuid} from ${DeviceAlias.of(device.address)}")
+                when (characteristic.uuid) {
+                    SabGattUuids.CHAR_CTS_CURRENT_TIME -> {
+                        val payload = CtsData.buildCurrentTimePayload()
+                        sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, payload)
+                    }
+                    SabGattUuids.CHAR_CTS_LOCAL_TIME_INFO -> {
+                        val payload = CtsData.buildLocalTimeInfoPayload()
+                        sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, payload)
+                    }
+                    else -> {
+                        sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
+                    }
+                }
+            }
+
+            override fun onDescriptorWriteRequest(
+                device: BluetoothDevice,
+                requestId: Int,
+                descriptor: BluetoothGattDescriptor,
+                preparedWrite: Boolean,
+                responseNeeded: Boolean,
+                offset: Int,
+                value: ByteArray?
+            ) {
+                if (!run.isCurrent) return
+                Log.d("CTS onDescriptorWriteRequest: uuid=${descriptor.uuid} from ${DeviceAlias.of(device.address)}")
+                if (descriptor.uuid == SabGattUuids.DESCRIPTOR_CCCD) {
+                    if (value != null && value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
+                        Log.i("Device ${DeviceAlias.of(device.address)} subscribed to CTS notifications")
+                        subscribers.add(device)
+                    } else if (value != null && value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)) {
+                        Log.i("Device ${DeviceAlias.of(device.address)} unsubscribed from CTS notifications")
+                        subscribers.remove(device)
+                    }
+                    if (responseNeeded) {
+                        sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
+                    }
+                } else {
+                    if (responseNeeded) {
+                        sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
+                    }
+                }
+            }
+
+            override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
+                if (!run.isCurrent) return
+                Log.d("CTS onConnectionStateChange: device=${DeviceAlias.of(device.address)}, newState=$newState")
+                if (newState == BluetoothGatt.STATE_DISCONNECTED) {
+                    subscribers.remove(device)
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun sendResponse(
             device: BluetoothDevice,
             requestId: Int,
-            descriptor: BluetoothGattDescriptor,
-            preparedWrite: Boolean,
-            responseNeeded: Boolean,
+            status: Int,
             offset: Int,
             value: ByteArray?
         ) {
-            Log.d("CTS onDescriptorWriteRequest: uuid=${descriptor.uuid} from ${DeviceAlias.of(device.address)}")
-            if (descriptor.uuid == SabGattUuids.DESCRIPTOR_CCCD) {
-                if (value != null && value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
-                    Log.i("Device ${DeviceAlias.of(device.address)} subscribed to CTS notifications")
-                    subscribedDevices.add(device)
-                } else if (value != null && value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)) {
-                    Log.i("Device ${DeviceAlias.of(device.address)} unsubscribed from CTS notifications")
-                    subscribedDevices.remove(device)
-                }
-                if (responseNeeded) {
-                    sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
-                }
+            try {
+                server?.sendResponse(device, requestId, status, offset, value)
+            } catch (t: Throwable) {
+                Log.w(t, "Failed to send GATT server response to ${DeviceAlias.of(device.address)}")
+            }
+        }
+
+        /** False when there is no server, or it did not take the service. */
+        @SuppressLint("MissingPermission")
+        fun open(manager: BluetoothManager): Boolean = try {
+            val opened = manager.openGattServer(context, callback)
+            if (opened == null) {
+                Log.w("openGattServer returned null")
+                false
             } else {
-                if (responseNeeded) {
-                    sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
-                }
+                server = opened
+                register()
+                // Before the service: an immediate failure has to have something to close.
+                run.opened(this)
+                opened.addService(service).also { if (!it) Log.w("The CTS service was refused") }
             }
-        }
-
-        override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
-            Log.d("CTS onConnectionStateChange: device=${DeviceAlias.of(device.address)}, newState=$newState")
-            if (newState == BluetoothGatt.STATE_DISCONNECTED) {
-                subscribedDevices.remove(device)
-            }
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun sendResponse(
-        device: BluetoothDevice,
-        requestId: Int,
-        status: Int,
-        offset: Int,
-        value: ByteArray?
-    ) {
-        try {
-            gattServer?.sendResponse(device, requestId, status, offset, value)
-        } catch (t: Throwable) {
-            Log.w(t, "Failed to send GATT server response to ${DeviceAlias.of(device.address)}")
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    override fun start(): Boolean {
-        if (gattServer != null) {
-            Log.d("CTS GATT server already running")
-            return true
-        }
-
-        val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        if (bluetoothManager == null) {
-            Log.w("BluetoothManager not available, cannot start CTS server")
-            return false
-        }
-
-        val server = try {
-            bluetoothManager.openGattServer(context, gattServerCallback)
         } catch (t: Throwable) {
             Log.e(t, "Failed to open BluetoothGattServer for CTS")
-            null
+            false
         }
 
-        if (server == null) {
-            Log.w("openGattServer returned null")
-            return false
+        private fun register() {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            }
+            try {
+                ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            } catch (t: Throwable) {
+                Log.w(t, "Failed to register the CTS broadcast receiver")
+            }
         }
 
-        gattServer = server
+        @SuppressLint("MissingPermission")
+        fun close() {
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+                // It was never registered.
+            }
+            subscribers.clear()
+            try {
+                server?.removeService(service)
+            } catch (t: Throwable) {
+                Log.w(t, "Error removing the CTS service")
+            }
+            try {
+                server?.close()
+            } catch (t: Throwable) {
+                Log.w(t, "Error closing CTS GATT server")
+            }
+            Log.i("CTS GATT server stopped")
+        }
 
+        @SuppressLint("MissingPermission")
+        fun notify(adjustReason: Byte) {
+            val server = server ?: return
+            val char = service.getCharacteristic(SabGattUuids.CHAR_CTS_CURRENT_TIME) ?: return
+            val payload = CtsData.buildCurrentTimePayload(adjustReason = adjustReason)
+
+            for (device in subscribers) {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        server.notifyCharacteristicChanged(device, char, false, payload)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        char.value = payload
+                        @Suppress("DEPRECATION")
+                        server.notifyCharacteristicChanged(device, char, false)
+                    }
+                } catch (t: Throwable) {
+                    Log.w(t, "Failed to notify CTS time update to ${DeviceAlias.of(device.address)}")
+                }
+            }
+        }
+    }
+
+    private fun clockService(): BluetoothGattService {
         val service = BluetoothGattService(
             SabGattUuids.SERVICE_CTS,
             BluetoothGattService.SERVICE_TYPE_PRIMARY
@@ -169,76 +239,34 @@ class AndroidCtsServer(
             BluetoothGattCharacteristic.PERMISSION_READ
         )
         service.addCharacteristic(localTimeChar)
+        return service
+    }
 
-        server.addService(service)
-        ctsService = service
-
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+    @Synchronized
+    override fun start(): Boolean {
+        val run = lifecycle.begin()
+        if (run == null) {
+            Log.d("CTS GATT server already running")
+            return true
         }
-        try {
-            ContextCompat.registerReceiver(
-                context,
-                timeBroadcastReceiver,
-                filter,
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-            isReceiverRegistered = true
-        } catch (t: Throwable) {
-            Log.w(t, "Failed to register time broadcast receiver")
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        if (manager == null) Log.w("BluetoothManager not available, cannot start CTS server")
+        if (manager == null || !Serving(run).open(manager)) {
+            run.settle(false)
+            return false
         }
-
-        Log.i("CTS GATT server started successfully")
+        Log.i("CTS GATT server opened, waiting for its service")
         return true
     }
 
-    @SuppressLint("MissingPermission")
-    override fun stop() {
-        if (isReceiverRegistered) {
-            try {
-                context.unregisterReceiver(timeBroadcastReceiver)
-            } catch (_: Throwable) {}
-            isReceiverRegistered = false
-        }
+    @Synchronized
+    override fun stop() = lifecycle.end()
 
-        subscribedDevices.clear()
-        val server = gattServer
-        if (server != null) {
-            try {
-                ctsService?.let { server.removeService(it) }
-                server.close()
-            } catch (t: Throwable) {
-                Log.w(t, "Error closing CTS GATT server")
-            }
-            gattServer = null
-            ctsService = null
-        }
-        Log.i("CTS GATT server stopped")
-    }
+    override suspend fun awaitReady(timeout: Duration): Boolean = lifecycle.await(timeout)
 
-    override fun isRunning(): Boolean = gattServer != null
+    override fun isRunning(): Boolean = lifecycle.server != null
 
-    @SuppressLint("MissingPermission")
     override fun notifyTimeUpdated() {
-        val server = gattServer ?: return
-        val service = ctsService ?: return
-        val char = service.getCharacteristic(SabGattUuids.CHAR_CTS_CURRENT_TIME) ?: return
-        val payload = CtsData.buildCurrentTimePayload(adjustReason = 1) // Manual update
-
-        for (device in subscribedDevices) {
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    server.notifyCharacteristicChanged(device, char, false, payload)
-                } else {
-                    @Suppress("DEPRECATION")
-                    char.value = payload
-                    @Suppress("DEPRECATION")
-                    server.notifyCharacteristicChanged(device, char, false)
-                }
-            } catch (t: Throwable) {
-                Log.w(t, "Failed to notify CTS time update to ${DeviceAlias.of(device.address)}")
-            }
-        }
+        lifecycle.server?.notify(CtsBroadcast.MANUAL_UPDATE)
     }
 }

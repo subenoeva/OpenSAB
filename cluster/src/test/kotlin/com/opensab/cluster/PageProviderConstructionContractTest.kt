@@ -206,7 +206,7 @@ class PageProviderConstructionContractTest {
                 doubles = RecordingDoubles(volume = navVolume, navigation = navigationManager),
                 clockReads = { 0 }
             ) {
-                NavigationPageProvider(navInstruction, englishClusterText, navigationManager, navVolume)
+                NavigationPageProvider(navInstruction, englishClusterText, navigationManager, navVolume, navigationStop = null)
             },
 
             ConstructionScenario("WeatherPageProvider",

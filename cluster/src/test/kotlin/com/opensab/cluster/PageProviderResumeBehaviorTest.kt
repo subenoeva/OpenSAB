@@ -68,7 +68,7 @@ class PageProviderResumeBehaviorTest {
         val volume = VolumePageProvider(MutableStateFlow(VolumeLevel(5, false)), englishClusterText, volumeControlOn, volumeSource = null)
         assertEquals(ResumeBehavior.RETAIN, volume.onResumeBehavior)
 
-        val navigation = NavigationPageProvider(MutableStateFlow(null), englishClusterText, navigationManager = null, volumeSource = null)
+        val navigation = NavigationPageProvider(MutableStateFlow(null), englishClusterText, navigationManager = null, volumeSource = null, navigationStop = null)
         assertEquals(ResumeBehavior.RETAIN, navigation.onResumeBehavior)
 
         val call = CallPageProvider(MutableStateFlow(null), englishClusterText, telecomAdapter = null, volumeSource = null)

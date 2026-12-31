@@ -109,7 +109,7 @@ class PageProviderInvalidationContractTest {
             ) { volumeLevel.value = volumeLevel.value.copy(percent = 10) },
             Scenario(
                 "Navigation",
-                NavigationPageProvider(navState, englishClusterText, navigationManager = null, volumeSource = null)
+                NavigationPageProvider(navState, englishClusterText, navigationManager = null, volumeSource = null, navigationStop = null)
             ) { navState.value = NavInstruction("", "", "", com.opensab.domain.nav.ManeuverType.STRAIGHT) },
             Scenario(
                 "Call",

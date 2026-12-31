@@ -623,8 +623,8 @@
     <string name="speech_root_navigation_help">Pulsa %1$s para abrir la búsqueda de destinos.</string>
     <string name="speech_root_navigation_guiding">Navegación, guiando</string>
     <string name="speech_root_navigation_guiding_help">Pulsa %1$s para abrir la ruta.</string>
-    <string name="speech_root_stop_navigation">Detener navegación</string>
-    <string name="speech_root_stop_navigation_help">Pulsa %1$s para terminar la ruta.</string>
+    <string name="speech_nav_stop">Detener navegación</string>
+    <string name="speech_nav_stop_help">Pulsa %1$s para terminar la ruta.</string>
     <string name="speech_root_call">Teléfono</string>
     <string name="speech_root_call_help">Pulsa %1$s para abrir el menú de llamadas.</string>
     <string name="speech_root_message_unread">Mensajes, mensaje de %1$s</string>
@@ -726,7 +726,8 @@
     <string name="speech_help_volume_without_arrows">Pulsa %1$s para silenciar, o %2$s para volver.</string>
     <string name="speech_help_volume_muted_without_arrows">Pulsa %1$s para quitar el silencio, o %2$s para volver.</string>
     <string name="speech_help_weather_no_data">Aún no hay datos. Pulsa %1$s para pedirlos, o %2$s para volver.</string>
-    <string name="speech_help_navigation">Pulsa %1$s para oír la indicación, o %2$s para volver. %5$s y %6$s, volumen.</string>
+    <string name="speech_help_navigation">Pulsa %1$s para oír la indicación, o %2$s para volver. %5$s y %6$s, opción de terminar la ruta.</string>
+    <string name="speech_help_navigation_without_stop">Pulsa %1$s para oír la indicación, o %2$s para volver.</string>
     <string name="speech_help_leave">Pulsa %2$s para volver.</string>
     <string name="speech_help_list">%5$s y %6$s para moverte. Pulsa %2$s para volver.</string>
     <string name="speech_help_voice_results">%5$s y %6$s para ver más. Pulsa %2$s para repetir el nombre.</string>

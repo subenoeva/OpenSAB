@@ -173,7 +173,8 @@ class DefaultPageProviderFactory(
             navInstruction = navManager.currentInstruction,
             copy = presentation.text,
             navigationManager = navManager,
-            volumeSource = volumeSource
+            volumeSource = volumeSource,
+            navigationStop = navigationStop
         )
     }
 
@@ -197,7 +198,7 @@ class DefaultPageProviderFactory(
 
     override fun messagePage(): MessagePageProvider = messagePageInstance
 
-    override fun liveNavPage(): NavigationPageProvider = liveNavPageInstance
+    override fun liveNavPage(): NavigationPageProvider = liveNavPageInstance.also { it.showTurn() }
 
     override fun navMenuPage(): NavMenuPageProvider = navMenuPageInstance
 
@@ -231,7 +232,6 @@ class DefaultPageProviderFactory(
                     )
                     RootMenuItem.RIDE -> createRidePage()
                     RootMenuItem.GARAGE -> garagePageInstance
-                    RootMenuItem.STOP_NAVIGATION -> error("It stops the guidance and opens no page")
                 }
             }
         )

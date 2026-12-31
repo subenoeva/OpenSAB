@@ -94,7 +94,7 @@ class RootMenuPageProviderTest {
                 RootMenuItem.CALL -> callPage
                 RootMenuItem.WEATHER -> weatherPage
                 RootMenuItem.MESSAGE -> messagePage
-                RootMenuItem.RIDE, RootMenuItem.GARAGE, RootMenuItem.STOP_NAVIGATION -> null
+                RootMenuItem.RIDE, RootMenuItem.GARAGE -> null
             }
             // Every entry opens something; a test only names the page whose identity it asserts.
             wired ?: StubPageProvider(item.title.name, ProjectionFrame.RequestSabMode(1))

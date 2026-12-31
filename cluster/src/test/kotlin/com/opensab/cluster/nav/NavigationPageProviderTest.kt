@@ -32,11 +32,12 @@ class NavigationPageProviderTest {
     /**
      * One entry per branch of `onInput` that does something. `VOLUME_MUTE` sits on `RIGHT` because `LEFT` already carries `BACK`.
      */
-    private val expectedActions = listOf(
+    private val standbyActions = listOf(
         MirrorAction(
             token = MirrorActionToken.REPEAT_MANEUVER,
             functionId = FunctionId.SELECT,
-            slot = MirrorSlot.PRIMARY
+            slot = MirrorSlot.PRIMARY,
+            enabled = false
         ),
         MirrorAction(
             token = MirrorActionToken.GO_BACK,
@@ -71,7 +72,7 @@ class NavigationPageProviderTest {
     fun `renders active navigation guidance with turn maneuver, distance, and street`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
 
         navManager.state.value = NavInstruction(
             title = "Turn right",
@@ -97,7 +98,7 @@ class NavigationPageProviderTest {
     @Test
     fun `renders standby screen when no navigation instruction is active`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         val frame = provider.render(requestId = 102) as ProjectionFrame.LiveScreen
         assertEquals(102, frame.requestId)
@@ -111,7 +112,7 @@ class NavigationPageProviderTest {
     @Test
     fun `back button pops back to root menu`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         val action = provider.onInput(FunctionId.BACK)
         assertEquals(NavigationAction.Pop, action)
@@ -120,7 +121,7 @@ class NavigationPageProviderTest {
     @Test
     fun `menu button resets back to root menu`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         val action = provider.onInput(FunctionId.MENU)
         assertEquals(NavigationAction.Reset, action)
@@ -129,7 +130,7 @@ class NavigationPageProviderTest {
     @Test
     fun `select button triggers repeat maneuver on navigationManager and returns none`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         val action = provider.onInput(FunctionId.SELECT)
         assertEquals(NavigationAction.None, action)
@@ -137,10 +138,10 @@ class NavigationPageProviderTest {
     }
 
     @Test
-    fun `previous and volume up buttons raise volume`() {
+    fun `previous and volume up buttons raise volume in standby`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
 
         provider.onInput(FunctionId.PREVIOUS)
         assertEquals(1, volumeSource.raiseCalls)
@@ -150,10 +151,10 @@ class NavigationPageProviderTest {
     }
 
     @Test
-    fun `next and volume down buttons lower volume`() {
+    fun `next and volume down buttons lower volume in standby`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
 
         provider.onInput(FunctionId.NEXT)
         assertEquals(1, volumeSource.lowerCalls)
@@ -163,50 +164,30 @@ class NavigationPageProviderTest {
     }
 
     @Test
-    fun `volume mute button toggles mute`() {
+    fun `volume mute button toggles mute in standby`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
 
         provider.onInput(FunctionId.VOLUME_MUTE)
         assertEquals(1, volumeSource.muteCalls)
     }
 
     @Test
-    fun `mirror declares one zone per input branch that acts, with the volume aliases`() {
+    fun `standby disables repeat maneuver and offers the volume, with its aliases`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource)
-
-        navManager.state.value = NavInstruction(
-            title = "Turn right",
-            streetName = "Main Street",
-            distanceFormatted = "300 m",
-            maneuver = ManeuverType.TURN_RIGHT
-        )
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
 
         val mirror = provider.mirror()
         assertEquals("NavigationPage", mirror.pageName)
-        assertEquals(expectedActions, mirror.actions)
-    }
-
-    @Test
-    fun `standby disables repeat maneuver`() {
-        val navManager = RecordingNavigationManager()
-        val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource)
-
-        val mirror = provider.mirror()
-        assertEquals("NavigationPage", mirror.pageName)
-        assertEquals(expectedActions.map {
-            if (it.functionId == FunctionId.SELECT) it.copy(enabled = false) else it
-        }, mirror.actions)
+        assertEquals(standbyActions, mirror.actions)
     }
 
     @Test
     fun `retains state on resume`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         assertEquals(ResumeBehavior.RETAIN, provider.onResumeBehavior)
         assertEquals("NavigationPage", provider.name)
@@ -231,7 +212,8 @@ class NavigationPageProviderTest {
             navInstruction = navManager.currentInstruction,
             copy = { "[${it.name}]" },
             navigationManager = navManager,
-            volumeSource = null
+            volumeSource = null,
+            navigationStop = null
         )
         navManager.state.value = NavInstruction(
             title = "Turn right",
@@ -253,7 +235,8 @@ class NavigationPageProviderTest {
             navInstruction = navManager.currentInstruction,
             copy = { "[${it.name}]" },
             navigationManager = navManager,
-            volumeSource = null
+            volumeSource = null,
+            navigationStop = null
         )
 
         val frame = provider.render(requestId = 2) as ProjectionFrame.LiveScreen
@@ -280,7 +263,7 @@ class NavigationPageProviderTest {
                 maneuver = ManeuverType.TURN_LEFT
             )
         )
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         provider.onInput(FunctionId.SELECT)
 
@@ -306,7 +289,7 @@ class NavigationPageProviderTest {
                 maneuver = ManeuverType.UNKNOWN
             )
         )
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         provider.onInput(FunctionId.SELECT)
 
@@ -330,7 +313,7 @@ class NavigationPageProviderTest {
             navManager.updateInstruction(
                 NavInstruction(title = "", streetName = "", distanceFormatted = "100 m", maneuver = maneuver)
             )
-            val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+            val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
             provider.onInput(FunctionId.SELECT)
 
@@ -345,7 +328,7 @@ class NavigationPageProviderTest {
     @Test
     fun `select without guidance says nothing`() = runTest {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
         provider.onInput(FunctionId.SELECT)
 
@@ -357,7 +340,7 @@ class NavigationPageProviderTest {
     fun `guidance that ends before the help sounds leaves only the way out`() = runTest {
         val navManager = RecordingNavigationManager()
         navManager.updateInstruction(NavInstruction("250 m", "Calle Mayor", "250 m", ManeuverType.TURN_LEFT))
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
         val help = provider.speech.first().single()
 
         navManager.updateInstruction(null)
@@ -371,8 +354,8 @@ class NavigationPageProviderTest {
         navManager.updateInstruction(
             NavInstruction("250 m", "Calle Mayor", "250 m", ManeuverType.TURN_RIGHT)
         )
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
 
-        assertEquals(listOf(SpeechRequest.helpOnly(SpeechHelp.NAVIGATION)), provider.speech.first())
+        assertEquals(listOf(SpeechRequest.helpOnly(SpeechHelp.NAVIGATION_WITHOUT_STOP)), provider.speech.first())
     }
 }

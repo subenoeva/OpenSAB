@@ -621,8 +621,8 @@
     <string name="speech_root_navigation_help">Drück %1$s, um die Zielsuche zu öffnen.</string>
     <string name="speech_root_navigation_guiding">Navigation, Zielführung läuft</string>
     <string name="speech_root_navigation_guiding_help">Drück %1$s, um die Navigation zu öffnen.</string>
-    <string name="speech_root_stop_navigation">Navigation beenden</string>
-    <string name="speech_root_stop_navigation_help">Drück %1$s, um die Route zu beenden.</string>
+    <string name="speech_nav_stop">Navigation beenden</string>
+    <string name="speech_nav_stop_help">Drück %1$s, um die Route zu beenden.</string>
     <string name="speech_root_call">Telefon</string>
     <string name="speech_root_call_help">Drück %1$s, um das Anrufmenü zu öffnen.</string>
     <string name="speech_root_message_unread">Nachrichten, Nachricht von %1$s</string>
@@ -724,7 +724,8 @@
     <string name="speech_help_volume_without_arrows">Drück %1$s zum Stummschalten oder %2$s, um zurückzugehen.</string>
     <string name="speech_help_volume_muted_without_arrows">Drück %1$s, um den Ton einzuschalten, oder %2$s, um zurückzugehen.</string>
     <string name="speech_help_weather_no_data">Noch keine Daten. Drück %1$s zum Abrufen oder %2$s, um zurückzugehen.</string>
-    <string name="speech_help_navigation">Drück %1$s, um die Anweisung zu hören, oder %2$s, um zurückzugehen. %5$s und %6$s, Lautstärke.</string>
+    <string name="speech_help_navigation">Drück %1$s, um die Anweisung zu hören, oder %2$s, um zurückzugehen. %5$s und %6$s, Option zum Beenden der Route.</string>
+    <string name="speech_help_navigation_without_stop">Drück %1$s, um die Anweisung zu hören, oder %2$s, um zurückzugehen.</string>
     <string name="speech_help_leave">Drück %2$s, um zurückzugehen.</string>
     <string name="speech_help_list">Mit %5$s und %6$s blätterst du. Drück %2$s, um zurückzugehen.</string>
     <string name="speech_help_voice_results">%5$s und %6$s für weitere Treffer. Drück %2$s, um den Namen neu zu sagen.</string>

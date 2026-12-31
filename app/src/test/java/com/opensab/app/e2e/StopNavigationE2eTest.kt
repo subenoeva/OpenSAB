@@ -1,5 +1,6 @@
 package com.opensab.app.e2e
 
+import com.opensab.domain.audio.Cue
 import com.opensab.domain.nav.GuidanceStop
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
@@ -44,6 +45,10 @@ class StopNavigationE2eTest {
         runCurrent()
     }
 
+    /** From the top of the main menu, where Navigation is the second entry. */
+    private suspend fun TestScope.openNavigation(harness: SessionHarness) =
+        press(harness, FunctionId.NEXT, FunctionId.SELECT)
+
     private val SessionHarness.lastPage get() = btu.baseFrames().last().payload
 
     private fun stripIsClear(harness: SessionHarness): Boolean {
@@ -57,13 +62,16 @@ class StopNavigationE2eTest {
         harness.navigationBus.post(turn, stop = exit())
         runCurrent()
 
-        press(harness, FunctionId.NEXT, FunctionId.NEXT)
+        openNavigation(harness)
+        assertTrue(harness.lastPage.containsAscii("200 m - Gran Via"))
+        press(harness, FunctionId.NEXT)
         assertTrue(harness.lastPage.containsAscii("Stop navigation"))
-        assertFalse(stripIsClear(harness))
+        harness.cuePlayer.reset()
         press(harness, FunctionId.SELECT)
 
         assertEquals(1, presses)
         assertEquals(1, harness.timesInFront)
+        assertEquals(listOf(Cue.SUCCESS), harness.cuePlayer.played)
         assertEquals("RootMenu", harness.engine.stack.peek()?.name)
 
         // What Maps does with it: its notification goes.
@@ -71,8 +79,55 @@ class StopNavigationE2eTest {
         runCurrent()
         assertTrue(stripIsClear(harness))
         assertFalse(harness.lastPage.containsAscii("200 m"))
+    }
+
+    @Test
+    fun `the main menu goes from Navigation to Phone, with nothing in between`() = testScope.runTest {
+        val harness = connected(SessionHarness(backgroundScope))
+        harness.navigationBus.post(turn, stop = exit())
+        runCurrent()
+
         press(harness, FunctionId.NEXT)
-        assertFalse("the entry went too", harness.lastPage.containsAscii("Stop navigation"))
+        assertTrue(harness.lastPage.containsAscii("Navigation"))
+        press(harness, FunctionId.NEXT)
+        assertTrue(harness.lastPage.containsAscii("Phone"))
+    }
+
+    @Test
+    fun `up and down change the view and never the volume, and select repeats the turn on the first one`() = testScope.runTest {
+        val harness = connected(SessionHarness(backgroundScope))
+        harness.navigationBus.post(turn, stop = exit())
+        runCurrent()
+        openNavigation(harness)
+
+        for (key in listOf(FunctionId.PREVIOUS, FunctionId.NEXT)) {
+            press(harness, key)
+            assertTrue("$key", harness.lastPage.containsAscii("Stop navigation"))
+            press(harness, key)
+            assertTrue("$key", harness.lastPage.containsAscii("200 m - Gran Via"))
+        }
+        press(harness, FunctionId.SELECT)
+
+        assertEquals("NavigationPage", harness.engine.stack.peek()?.name)
+        assertEquals(0, presses)
+        assertEquals(0, harness.volume.totalCalls)
+    }
+
+    @Test
+    fun `leaving stop navigation goes to the main menu and coming back starts on the turn`() = testScope.runTest {
+        val harness = connected(SessionHarness(backgroundScope))
+        harness.navigationBus.post(turn, stop = exit())
+        runCurrent()
+        openNavigation(harness)
+
+        press(harness, FunctionId.NEXT)
+        assertTrue(harness.lastPage.containsAscii("Stop navigation"))
+        press(harness, FunctionId.BACK)
+        assertEquals("RootMenu", harness.engine.stack.peek()?.name)
+        press(harness, FunctionId.SELECT)
+
+        assertTrue(harness.lastPage.containsAscii("200 m - Gran Via"))
+        assertEquals(0, presses)
     }
 
     @Test
@@ -81,22 +136,25 @@ class StopNavigationE2eTest {
         harness.navigationBus.post(turn, stop = exit { error("cancelled") })
         runCurrent()
 
-        press(harness, FunctionId.NEXT, FunctionId.NEXT, FunctionId.SELECT)
+        openNavigation(harness)
+        press(harness, FunctionId.NEXT, FunctionId.SELECT)
 
         assertEquals(0, harness.timesInFront)
         assertTrue(harness.lastPage.containsAscii("Stop navigation"))
-        assertFalse("still guiding", stripIsClear(harness))
+        press(harness, FunctionId.NEXT)
+        assertTrue("still guiding", harness.lastPage.containsAscii("200 m - Gran Via"))
     }
 
     @Test
-    fun `without a button to press, or without guidance, there is no entry`() = testScope.runTest {
+    fun `without a button to press, or without guidance, there is nothing to stop it with`() = testScope.runTest {
         val harness = connected(SessionHarness(backgroundScope))
         for (guidance in listOf(null, turn)) {
             harness.navigationBus.post(guidance)
             runCurrent()
-            press(harness, FunctionId.MENU, FunctionId.NEXT, FunctionId.NEXT)
+            openNavigation(harness)
+            press(harness, FunctionId.NEXT, FunctionId.PREVIOUS)
             assertFalse(harness.btu.baseFrames().any { it.payload.containsAscii("Stop navigation") })
-            press(harness, FunctionId.PREVIOUS, FunctionId.PREVIOUS)
+            press(harness, FunctionId.MENU, FunctionId.PREVIOUS)
         }
     }
 
@@ -111,7 +169,8 @@ class StopNavigationE2eTest {
         advanceTimeBy(1_000)
         runCurrent()
 
-        press(harness, FunctionId.NEXT, FunctionId.NEXT)
+        openNavigation(harness)
+        press(harness, FunctionId.NEXT)
         assertTrue(harness.lastPage.containsAscii("Stop navigation"))
         press(harness, FunctionId.SELECT)
 

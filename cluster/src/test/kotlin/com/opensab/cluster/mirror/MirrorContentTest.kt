@@ -98,7 +98,8 @@ class MirrorContentTest {
             MutableStateFlow(
                 NavInstruction("Turn right", "Main Street", "300 m", ManeuverType.TURN_RIGHT, etaFormatted = "18:42")
             ),
-            englishClusterText, null, null
+            englishClusterText, null, null,
+            navigationStop = null
         )
 
         assertEquals(
@@ -109,7 +110,7 @@ class MirrorContentTest {
 
     @Test
     fun `a page with nothing to show falls back to the lines`() {
-        val page = NavigationPageProvider(MutableStateFlow(null), englishClusterText, null, null)
+        val page = NavigationPageProvider(MutableStateFlow(null), englishClusterText, null, null, navigationStop = null)
 
         assertEquals(MirrorContent.Lines, page.mirror().content)
     }

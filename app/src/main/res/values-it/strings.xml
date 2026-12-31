@@ -621,8 +621,8 @@
     <string name="speech_root_navigation_help">Premi %1$s per aprire la ricerca della destinazione.</string>
     <string name="speech_root_navigation_guiding">Navigazione, guida in corso</string>
     <string name="speech_root_navigation_guiding_help">Premi %1$s per aprire la navigazione.</string>
-    <string name="speech_root_stop_navigation">Ferma navigazione</string>
-    <string name="speech_root_stop_navigation_help">Premi %1$s per terminare il percorso.</string>
+    <string name="speech_nav_stop">Ferma navigazione</string>
+    <string name="speech_nav_stop_help">Premi %1$s per terminare il percorso.</string>
     <string name="speech_root_call">Telefono</string>
     <string name="speech_root_call_help">Premi %1$s per aprire il menu delle chiamate.</string>
     <string name="speech_root_message_unread">Messaggi, messaggio di %1$s</string>
@@ -724,7 +724,8 @@
     <string name="speech_help_volume_without_arrows">Premi %1$s per togliere l\'audio, o %2$s per tornare.</string>
     <string name="speech_help_volume_muted_without_arrows">Premi %1$s per riattivare l\'audio, o %2$s per tornare.</string>
     <string name="speech_help_weather_no_data">Ancora nessun dato. Premi %1$s per richiederlo, o %2$s per tornare.</string>
-    <string name="speech_help_navigation">Premi %1$s per sentire l\'indicazione, o %2$s per tornare. %5$s e %6$s, volume.</string>
+    <string name="speech_help_navigation">Premi %1$s per sentire l\'indicazione, o %2$s per tornare. %5$s e %6$s, opzione per terminare il percorso.</string>
+    <string name="speech_help_navigation_without_stop">Premi %1$s per sentire l\'indicazione, o %2$s per tornare.</string>
     <string name="speech_help_leave">Premi %2$s per tornare.</string>
     <string name="speech_help_list">%5$s e %6$s per spostarti. Premi %2$s per tornare.</string>
     <string name="speech_help_voice_results">%5$s e %6$s per vederne altri. Premi %2$s per ripetere il nome.</string>

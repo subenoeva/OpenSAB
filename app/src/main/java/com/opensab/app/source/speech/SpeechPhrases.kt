@@ -80,6 +80,10 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
         help = R.string.speech_nav_confirm_help
     )
     SpeechToken.NAV_MANEUVER -> SpeechPhrases(R.string.speech_nav_maneuver)
+    SpeechToken.NAV_STOP -> SpeechPhrases(
+        both = R.string.speech_nav_stop,
+        help = R.string.speech_nav_stop_help
+    )
 
     // Carousel narration
     SpeechToken.ROOT_WEATHER -> SpeechPhrases(
@@ -97,10 +101,6 @@ fun SpeechToken.phrases(): SpeechPhrases = when (this) {
     SpeechToken.ROOT_NAVIGATION_GUIDING -> SpeechPhrases(
         both = R.string.speech_root_navigation_guiding,
         help = R.string.speech_root_navigation_guiding_help
-    )
-    SpeechToken.ROOT_STOP_NAVIGATION -> SpeechPhrases(
-        both = R.string.speech_root_stop_navigation,
-        help = R.string.speech_root_stop_navigation_help
     )
     SpeechToken.ROOT_CALL -> SpeechPhrases(
         both = R.string.speech_root_call,
@@ -304,6 +304,7 @@ fun SpeechHelp.string(): Int = when (this) {
     SpeechHelp.WEATHER -> R.string.speech_weather_forecast_message_help
     SpeechHelp.WEATHER_NO_DATA -> R.string.speech_help_weather_no_data
     SpeechHelp.NAVIGATION -> R.string.speech_help_navigation
+    SpeechHelp.NAVIGATION_WITHOUT_STOP -> R.string.speech_help_navigation_without_stop
     SpeechHelp.LEAVE -> R.string.speech_help_leave
     SpeechHelp.LIST -> R.string.speech_help_list
     SpeechHelp.VOICE_RESULTS -> R.string.speech_help_voice_results

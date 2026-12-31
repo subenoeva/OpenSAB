@@ -156,7 +156,7 @@ internal fun frameOf(
         DashPage.MUSIC_PAUSED -> music(PlaybackStatus.PAUSED)
         DashPage.MUSIC_UNKNOWN -> music(PlaybackStatus.NONE, TrackMetadata())
         DashPage.ROUTE -> NavigationPageProvider(
-            MutableStateFlow(NavInstruction(samples.street, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null,
+            MutableStateFlow(NavInstruction(samples.street, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null, navigationStop = null
         )
         DashPage.MESSAGE_ASKED -> MessagePromptPageProvider(message, copy, null, null) { error("the preview opens nothing") }
         DashPage.MESSAGE_READ -> MessagePageProvider(message, copy, null, MutableStateFlow(true), null)

@@ -622,8 +622,8 @@
     <string name="speech_root_navigation_help">Press %1$s to open destination search.</string>
     <string name="speech_root_navigation_guiding">Navigation, guiding</string>
     <string name="speech_root_navigation_guiding_help">Press %1$s to open the directions.</string>
-    <string name="speech_root_stop_navigation">Stop navigation</string>
-    <string name="speech_root_stop_navigation_help">Press %1$s to end the route.</string>
+    <string name="speech_nav_stop">Stop navigation</string>
+    <string name="speech_nav_stop_help">Press %1$s to end the route.</string>
     <string name="speech_root_call">Phone</string>
     <string name="speech_root_call_help">Press %1$s to open the call menu.</string>
     <string name="speech_root_message_unread">Messages, message from %1$s</string>
@@ -725,7 +725,8 @@
     <string name="speech_help_volume_without_arrows">Press %1$s to mute, or %2$s to go back.</string>
     <string name="speech_help_volume_muted_without_arrows">Press %1$s to unmute, or %2$s to go back.</string>
     <string name="speech_help_weather_no_data">No data yet. Press %1$s to ask for it, or %2$s to go back.</string>
-    <string name="speech_help_navigation">Press %1$s to hear the directions, or %2$s to go back. %5$s and %6$s, volume.</string>
+    <string name="speech_help_navigation">Press %1$s to hear the directions, or %2$s to go back. %5$s and %6$s, option to end the route.</string>
+    <string name="speech_help_navigation_without_stop">Press %1$s to hear the directions, or %2$s to go back.</string>
     <string name="speech_help_leave">Press %2$s to go back.</string>
     <string name="speech_help_list">%5$s and %6$s to move. Press %2$s to go back.</string>
     <string name="speech_help_voice_results">%5$s and %6$s for more. Press %2$s to say the name again.</string>

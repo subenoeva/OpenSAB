@@ -143,18 +143,36 @@ class PageProviderFactoryIdentityTest {
         listening = listening,
     )
 
-    private fun stopNavigationFromTheMenu() {
-        val menu = createFactory().createRootMenuPage()
-        repeat(2) { menu.onInput(FunctionId.NEXT) }
-        assertEquals(RootMenuItem.STOP_NAVIGATION, menu.selectedItem)
-        menu.onInput(FunctionId.SELECT)
+    private fun stopNavigationFromItsPage() {
+        navManager.state.value = NavInstruction("Turn", "", "200 m", ManeuverType.TURN_LEFT)
+        navManager.canStopGuidance.value = true
+        val page = createFactory().liveNavPage()
+        page.onInput(FunctionId.NEXT)
+        page.onInput(FunctionId.SELECT)
+    }
+
+    /** The page is one for the whole session, so what it was showing has to be put away by whoever opens it. */
+    @Test
+    fun navigationOpensOnTheTurnEveryTime() {
+        navManager.state.value = NavInstruction("Turn", "", "200 m", ManeuverType.TURN_LEFT)
+        navManager.canStopGuidance.value = true
+        val factory = createFactory()
+        val menu = factory.createRootMenuPage()
+        menu.onInput(FunctionId.NEXT)
+        assertEquals(RootMenuItem.NAVIGATION, menu.selectedItem)
+        fun enter() = (menu.onInput(FunctionId.SELECT) as NavigationAction.Next).page
+
+        val page = enter()
+        page.onInput(FunctionId.NEXT)
+        assertEquals(listOf("Stop navigation"), page.mirror().lines)
+
+        assertSame(page, enter())
+        assertEquals(listOf("200 m"), page.mirror().lines)
     }
 
     @Test
     fun stoppingTheNavigationBringsOpenSabToTheFront() {
-        navManager.canStopGuidance.value = true
-
-        stopNavigationFromTheMenu()
+        stopNavigationFromItsPage()
 
         assertEquals(1, navManager.stopGuidanceCalls)
         assertEquals(1, timesInFront)
@@ -162,10 +180,9 @@ class PageProviderFactoryIdentityTest {
 
     @Test
     fun aNavigationThatCouldNotBeStoppedStaysInFront() {
-        navManager.canStopGuidance.value = true
         navManager.stops = false
 
-        stopNavigationFromTheMenu()
+        stopNavigationFromItsPage()
 
         assertEquals(1, navManager.stopGuidanceCalls)
         assertEquals(0, timesInFront)

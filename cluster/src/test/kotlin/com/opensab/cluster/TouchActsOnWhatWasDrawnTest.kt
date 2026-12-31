@@ -264,16 +264,15 @@ class TouchActsOnWhatWasDrawnTest {
     }
 
     @Test
-    fun `five of five taps reach the volume while the distance changes every second`() {
+    fun `five of five taps repeat the turn while the distance changes every second`() {
         for (redraw in Redraw.entries) runTest {
             with(TouchActsOnWhatWasDrawnTest()) {
-                val volume = RecordingVolumeSource()
                 val at = { metres: Int -> NavInstruction("Turn right", "Main Street", "$metres m", ManeuverType.TURN_RIGHT) }
                 guidance.state.value = at(300)
-                start(claim = NavigationPageProvider(guidance.currentInstruction, englishClusterText, guidance, volume))
-                fiveTaps(redraw, { guidance.state.value = at(290 - it) }) { input.injectMirrorPress(FunctionId.PREVIOUS, it) }
+                start(claim = NavigationPageProvider(guidance.currentInstruction, englishClusterText, guidance, volumeSource = null, navigationStop = null))
+                fiveTaps(redraw, { guidance.state.value = at(290 - it) }) { input.injectMirrorPress(FunctionId.SELECT, it) }
 
-                assertEquals("$redraw", 5, volume.raiseCalls)
+                assertEquals("$redraw", 5, guidance.repeatManeuverCalls)
             }
         }
     }

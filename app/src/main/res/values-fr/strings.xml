@@ -621,8 +621,8 @@
     <string name="speech_root_navigation_help">Appuie sur %1$s pour ouvrir la recherche de destination.</string>
     <string name="speech_root_navigation_guiding">Navigation, guidage en cours</string>
     <string name="speech_root_navigation_guiding_help">Appuie sur %1$s pour ouvrir le guidage.</string>
-    <string name="speech_root_stop_navigation">Arrêter la navigation</string>
-    <string name="speech_root_stop_navigation_help">Appuie sur %1$s pour terminer le trajet.</string>
+    <string name="speech_nav_stop">Arrêter la navigation</string>
+    <string name="speech_nav_stop_help">Appuie sur %1$s pour terminer le trajet.</string>
     <string name="speech_root_call">Téléphone</string>
     <string name="speech_root_call_help">Appuie sur %1$s pour ouvrir le menu des appels.</string>
     <string name="speech_root_message_unread">Messages, message de %1$s</string>
@@ -724,7 +724,8 @@
     <string name="speech_help_volume_without_arrows">Appuie sur %1$s pour couper le son, ou sur %2$s pour revenir.</string>
     <string name="speech_help_volume_muted_without_arrows">Appuie sur %1$s pour remettre le son, ou sur %2$s pour revenir.</string>
     <string name="speech_help_weather_no_data">Pas encore de données. Appuie sur %1$s pour les demander, ou sur %2$s pour revenir.</string>
-    <string name="speech_help_navigation">Appuie sur %1$s pour entendre l\'indication, ou sur %2$s pour revenir. %5$s et %6$s, volume.</string>
+    <string name="speech_help_navigation">Appuie sur %1$s pour entendre l\'indication, ou sur %2$s pour revenir. %5$s et %6$s, option pour terminer le trajet.</string>
+    <string name="speech_help_navigation_without_stop">Appuie sur %1$s pour entendre l\'indication, ou sur %2$s pour revenir.</string>
     <string name="speech_help_leave">Appuie sur %2$s pour revenir.</string>
     <string name="speech_help_list">%5$s et %6$s pour te déplacer. Appuie sur %2$s pour revenir.</string>
     <string name="speech_help_voice_results">%5$s et %6$s pour en voir d\'autres. Appuie sur %2$s pour redire le nom.</string>

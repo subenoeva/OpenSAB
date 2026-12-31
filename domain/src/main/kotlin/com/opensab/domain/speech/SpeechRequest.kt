@@ -84,12 +84,14 @@ enum class SpeechToken(val arity: Int, val isMenuEntry: Boolean = false) {
      */
     NAV_MANEUVER(1),
 
+    /** The view of the navigation page that ends the guidance. */
+    NAV_STOP(0, isMenuEntry = true),
+
     // Carousel narration
     ROOT_WEATHER(2, isMenuEntry = true),
     ROOT_WEATHER_EMPTY(0, isMenuEntry = true),
     ROOT_NAVIGATION(0, isMenuEntry = true),
     ROOT_NAVIGATION_GUIDING(0, isMenuEntry = true),
-    ROOT_STOP_NAVIGATION(0, isMenuEntry = true),
     ROOT_CALL(0, isMenuEntry = true),
     ROOT_MESSAGE_UNREAD(1, isMenuEntry = true),
     ROOT_MESSAGE(0, isMenuEntry = true),
@@ -199,7 +201,11 @@ enum class SpeechHelp {
 
     WEATHER,
     WEATHER_NO_DATA,
+    /** Up and down go between the turn and what ends the guidance. */
     NAVIGATION,
+
+    /** Guidance that cannot be ended from here: up and down do nothing. */
+    NAVIGATION_WITHOUT_STOP,
 
     /** BACK leaves, and there is nothing else to tell. */
     LEAVE,

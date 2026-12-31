@@ -142,27 +142,6 @@ class PageProviderMirrorContractTest {
             )
         },
 
-        MirrorScenario("RootMenuPageProvider / stop navigation") {
-            val navigation = RecordingNavigationManager()
-            navigation.canStopGuidance.value = true
-            MirrorProbe(
-                provider = RootMenuPageProvider(
-                    navigationStop = NavigationStop(navigation.canStopGuidance, navigation::stopGuidance),
-                    entries = allRootMenuEntries(),
-                    pageFactory = { stubPage() },
-                    copy = englishClusterText,
-                    musicState = null,
-                    navInstruction = navigation.currentInstruction,
-                    activeCall = null,
-                    currentWeather = null,
-                    currentMessage = null,
-                    musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
-                ).also { it.onItemSelected(2) },
-                doubles = RecordingDoubles(navigation = navigation)
-            )
-        },
-
         MirrorScenario("MusicPageProvider / PLAYING") {
             val music = RecordingMusicManager()
             music.state.value = MusicState(
@@ -205,24 +184,12 @@ class PageProviderMirrorContractTest {
             )
         },
 
-        MirrorScenario("NavigationPageProvider / with instruction") {
-            val navigation = RecordingNavigationManager()
-            val volume = RecordingVolumeSource()
-            navigation.state.value = NavInstruction(
-                title = "Turn right",
-                streetName = "Main Street",
-                distanceFormatted = "300 m",
-                maneuver = ManeuverType.TURN_RIGHT
-            )
-            MirrorProbe(
-                provider = NavigationPageProvider(
-                    navigation.currentInstruction,
-                    englishClusterText,
-                    navigation,
-                    volume
-                ),
-                doubles = RecordingDoubles(volume = volume, navigation = navigation)
-            )
+        MirrorScenario("NavigationPageProvider / with instruction") { guidingProbe() },
+
+        MirrorScenario("NavigationPageProvider / guidance that cannot be stopped") { guidingProbe(canStop = false) },
+
+        MirrorScenario("NavigationPageProvider / stop navigation") {
+            guidingProbe().also { it.provider.onInput(FunctionId.NEXT) }
         },
 
         MirrorScenario("NavigationPageProvider / standby") {
@@ -233,7 +200,8 @@ class PageProviderMirrorContractTest {
                     navigation.currentInstruction,
                     englishClusterText,
                     navigation,
-                    volume
+                    volume,
+                    navigationStop = null
                 ),
                 doubles = RecordingDoubles(volume = volume, navigation = navigation)
             )
@@ -891,6 +859,28 @@ class PageProviderMirrorContractTest {
                 actionsPageFactory = { _, _ -> stubPage() }, nowMillis = { 0L }
             ),
             doubles = RecordingDoubles(volume = volume, ride = controller)
+        )
+    }
+
+    private fun guidingProbe(canStop: Boolean = true): MirrorProbe {
+        val navigation = RecordingNavigationManager()
+        val volume = RecordingVolumeSource()
+        navigation.canStopGuidance.value = canStop
+        navigation.state.value = NavInstruction(
+            title = "Turn right",
+            streetName = "Main Street",
+            distanceFormatted = "300 m",
+            maneuver = ManeuverType.TURN_RIGHT
+        )
+        return MirrorProbe(
+            provider = NavigationPageProvider(
+                navigation.currentInstruction,
+                englishClusterText,
+                navigation,
+                volume,
+                NavigationStop(navigation.canStopGuidance, navigation::stopGuidance)
+            ),
+            doubles = RecordingDoubles(volume = volume, navigation = navigation)
         )
     }
 

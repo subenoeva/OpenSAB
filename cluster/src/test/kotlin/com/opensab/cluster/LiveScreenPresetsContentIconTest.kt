@@ -194,7 +194,7 @@ class LiveScreenPresetsContentIconTest {
                 text = mapOf(NavigationNotification.EXTRA_TITLE to "200\u00A0m")::get,
                 int = { null }
             )))
-            val page = NavigationPageProvider(MutableStateFlow(instruction), englishClusterText, null, null)
+            val page = NavigationPageProvider(MutableStateFlow(instruction), englishClusterText, null, null, navigationStop = null)
             val frame = page.render(1) as ProjectionFrame.LiveScreen
             assertEquals(IconId.IC_NONE, frame.contentIconId)
             assertNull(frame.contentIconTintColorId)

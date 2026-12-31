@@ -160,7 +160,8 @@ class GuidedVoiceTest {
                                 navInstruction = instruction,
                                 copy = englishClusterText,
                                 navigationManager = null,
-                                volumeSource = null
+                                volumeSource = null,
+                                navigationStop = null
                             )
                             else -> stub
                         }
@@ -513,10 +514,10 @@ class GuidedVoiceTest {
         val rig = rig()
         rig.input.enterMode(DashboardMode.SAB_MODE)
         rig.input.press(FunctionId.NEXT)
-        rig.voice.endless = { it == "?NAVIGATION" }
+        rig.voice.endless = { it == "?NAVIGATION_WITHOUT_STOP" }
         rig.voice.said.clear()
         rig.input.press(FunctionId.SELECT)
-        assertEquals("the first press only opens the page", listOf("?NAVIGATION"), rig.voice.takeSaid())
+        assertEquals("the first press only opens the page", listOf("?NAVIGATION_WITHOUT_STOP"), rig.voice.takeSaid())
         rig.input.press(FunctionId.SELECT)
         assertEquals(listOf("NAV_MANEUVER", "NAV_MANEUVER"), rig.voice.takeSaid())
 

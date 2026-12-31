@@ -5,6 +5,7 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.input.InputSource
 import com.opensab.sab.protocol.projection.Receipt
+import com.opensab.sab.protocol.projection.withTrailingSpace
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.IndicatorOwner
 import com.opensab.sab.session.projection.PopUpContent
@@ -102,6 +103,13 @@ class DefaultPopUpBand(
     /** Moves when what the cluster shows stops being known. */
     private var epoch = 0
 
+    /** Moves when [visible] does, even if it comes back to the same one. */
+    private var appearance = 0
+
+    /** The wait after a press for the popup that was visible then, and that one only. */
+    private var repaintWait: Job? = null
+    private var scope: CoroutineScope? = null
+
     /** Holds while its slot is the visible one, and is changed only under [lock]. */
     @Volatile
     private var confirmed: Confirmed? = null
@@ -119,6 +127,9 @@ class DefaultPopUpBand(
 
     // Of the writer.
     private val writing = Mutex()
+
+    /** Set while what the cluster shows of it has the space at its end. */
+    private var padded: Slot? = null
 
     /** What the cluster accepted last, or null if that is nothing or not known. */
     @Volatile
@@ -143,6 +154,7 @@ class DefaultPopUpBand(
 
     fun start(scope: CoroutineScope) {
         stop()
+        synchronized(lock) { this.scope = scope }
         job = scope.launch {
             combine(changes, capabilities.state) { _, _ -> }.conflate().collect { settle() }
         }
@@ -156,6 +168,7 @@ class DefaultPopUpBand(
         change {
             slots.clear()
             suspended = false
+            scope = null
             forget()
         }
         covering = null
@@ -207,8 +220,14 @@ class DefaultPopUpBand(
 
     /** The one way to touch what is wanted: a confirmation does not outlive its popup, and the writer wakes. */
     private fun change(edit: () -> Unit) = synchronized(lock) {
+        val before = visible()
         edit()
-        if (confirmed?.slot !== visible()) confirmed = null
+        val now = visible()
+        if (confirmed?.slot !== now) confirmed = null
+        if (before !== now) {
+            appearance++
+            repaintWait?.cancel()
+        }
         changes.value++
     }
 
@@ -238,6 +257,43 @@ class DefaultPopUpBand(
         press.source == InputSource.HANDLEBAR && claims.any { (function, claim) ->
             press.functionId in claim.keys && (claim.isActive() || covering?.function == function)
         }
+
+    /**
+     * The cluster has seen [press], taken by whoever it was. Where that makes it drop the band, the popup of
+     * that moment is painted again [REPAINT_AFTER] the last press, unless anything has come or gone since.
+     */
+    fun onPress(press: HandlebarEvent.ButtonPressed) {
+        if (!capabilities.state.value.quirks.repaintPopUpAfterPress) return
+        if (press.source != InputSource.HANDLEBAR || press.functionId !in KEYS_THAT_DROP_IT) return
+        synchronized(lock) {
+            val slot = visible() ?: return
+            val scope = scope ?: return
+            val pressedOn = appearance
+            repaintWait?.cancel()
+            repaintWait = scope.launch {
+                delay(REPAINT_AFTER)
+                // Apart, because what cancels the wait must not cut a write halfway.
+                scope.launch { repaint(slot, pressedOn) }
+            }
+        }
+    }
+
+    private suspend fun repaint(slot: Slot, pressedOn: Int) = writing.withLock {
+        val writtenIn = synchronized(lock) {
+            if (visible() !== slot || appearance != pressedOn) return@withLock
+            epoch
+        }
+        // The cluster ignores the text it already has.
+        val pads = padded !== slot
+        val content = if (pads) slot.content.copy(text = withTrailingSpace(slot.content.text)) else slot.content
+        shown = null
+        inFlight(slot) { screenProjector.showPopUp(slot.function, content) }
+            .onSuccess {
+                onAccepted(slot, writtenIn)
+                padded = slot.takeIf { pads }
+            }
+            .onFailure { Log.w(it, "Could not paint the %s popup again", slot.function) }
+    }
 
     /** Whether the cluster of the motorcycle at [address] may still have something up. */
     fun mayBeUpOn(address: String): Boolean = address in mayBeUpOn.value
@@ -289,17 +345,21 @@ class DefaultPopUpBand(
         // Sent before it is confirmed: if the Receipt never comes, either of the two may be up.
         shown = null
         val result = inFlight(next) { screenProjector.showPopUp(next.function, next.content) }
-            .onSuccess { onAccepted(next, writtenIn) }
+            .onSuccess {
+                onAccepted(next, writtenIn)
+                padded = null
+            }
             .onFailure { Log.w(it, "Could not project the %s popup", next.function) }
         val isSettled = result.isSettled()
         if (!next.function.coversPage && (isSettled || isLast)) uncover()
         return isSettled
     }
 
+    /** One that was confirmed already is still the one the rider has been looking at. */
     private fun onAccepted(slot: Slot, writtenIn: Int) = synchronized(lock) {
         if (writtenIn != epoch) return@synchronized
         shown = slot
-        if (visible() === slot) confirmed = Confirmed(slot, nanoTime())
+        if (visible() === slot && confirmed?.slot !== slot) confirmed = Confirmed(slot, nanoTime())
     }
 
     private fun cover(slot: Slot) {
@@ -348,5 +408,12 @@ class DefaultPopUpBand(
     private companion object {
         const val ATTEMPTS = 3
         val RETRY_AFTER = 1.seconds
+        val REPAINT_AFTER = 3.seconds
+
+        /** The others change the screen or say nothing to it. */
+        val KEYS_THAT_DROP_IT = setOf(
+            FunctionId.PREVIOUS, FunctionId.NEXT, FunctionId.BACK, FunctionId.SELECT,
+            FunctionId.VOLUME_UP, FunctionId.VOLUME_DOWN
+        )
     }
 }

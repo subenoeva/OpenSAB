@@ -21,7 +21,8 @@ data class VehicleCapabilities(
      */
     val fourWayPad: Boolean = false,
     /** What the panel is known to paint, or null to treat it as any other: see [MeasuredCluster]. */
-    val measured: MeasuredCluster? = null
+    val measured: MeasuredCluster? = null,
+    val quirks: ClusterQuirks = ClusterQuirks()
 ) {
 
     /** A segment cluster has no palette to address. */
@@ -71,7 +72,8 @@ data class VehicleCapabilities(
             declaredCapabilities = declaredFrom(vehicle.vehicleInfo.displayCapability),
             // RESERVED is what a CB650R declares, the one pad whose gestures were checked.
             fourWayPad = vehicle.vehicleInfo.switchType == SwitchType.RESERVED,
-            measured = MeasuredCluster.of(vehicle)
+            measured = MeasuredCluster.of(vehicle),
+            quirks = ClusterQuirks.of(vehicle.vehicleInfo.seriesCode)
         )
     }
 }

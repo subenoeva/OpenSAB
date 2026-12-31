@@ -22,6 +22,7 @@ import com.opensab.sab.session.projection.ProjectionTimeoutException
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.ClusterDisplay
+import com.opensab.sab.session.vehicle.ClusterQuirks
 import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CompletableDeferred
@@ -556,6 +557,212 @@ class PopUpBandTest {
         show(CALL, ana)
         band.onCleared(MAC)
         assertFalse(band.mayBeUpOn(MAC))
+    }
+
+    // --- A cluster that drops the band on a press ------------------------------------------------
+
+    /** Up and running on one of those. */
+    private fun TestScope.startDropping() {
+        capabilities.pretend(ClusterQuirks(repaintPopUpAfterPress = true))
+        start()
+    }
+
+    private fun TestScope.pressed(key: FunctionId = FunctionId.NEXT) {
+        band.onPress(press(key))
+        runCurrent()
+    }
+
+    private fun TestScope.after(millis: Long) {
+        advanceTimeBy(millis.milliseconds)
+        runCurrent()
+    }
+
+    @Test
+    fun aPressPaintsThePopUpAgainAfterThreeSeconds() = runTest {
+        startDropping()
+        show(NAVIGATION, turn)
+        pressed()
+        after(2_999)
+        assertEquals(listOf("200 m"), texts)
+        after(1)
+        assertEquals(listOf("200 m", "200 m "), texts)
+        assertEquals(turn.copy(text = "200 m "), recorder.shownPopUps.last()?.second)
+
+        pressed()
+        after(3_000)
+        assertEquals("the same text would be ignored", listOf("200 m", "200 m ", "200 m"), texts)
+        after(30_000)
+        assertEquals(3, texts.size)
+    }
+
+    @Test
+    fun anotherPressStartsTheWaitAgain() = runTest {
+        startDropping()
+        show(NAVIGATION, turn)
+        pressed()
+        after(2_000)
+        pressed()
+        after(1_000)
+        assertEquals(1, texts.size)
+        after(2_000)
+        assertEquals(listOf("200 m", "200 m "), texts)
+        after(3_000)
+        assertEquals(2, texts.size)
+    }
+
+    @Test
+    fun keysThatChangeTheScreenDoNot() = runTest {
+        startDropping()
+        show(NAVIGATION, turn)
+        for (key in listOf(FunctionId.MODE_SAB, FunctionId.MODE_HU, FunctionId.MENU, FunctionId.VOLUME_MUTE)) {
+            pressed(key)
+            after(3_000)
+            assertEquals("$key", 1, texts.size)
+        }
+        band.onPress(press(FunctionId.NEXT, source = InputSource.MIRROR))
+        after(3_000)
+        assertEquals("nothing was pressed on the motorcycle", 1, texts.size)
+    }
+
+    @Test
+    fun noQuirkMeansNoRepaint() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        pressed()
+        after(3_000)
+        assertEquals(listOf("200 m"), texts)
+    }
+
+    @Test
+    fun aPopUpThatIsGoneIsNotPaintedAgain() = runTest {
+        startDropping()
+        show(NAVIGATION, turn)
+        pressed()
+        withdraw(NAVIGATION)
+        after(3_000)
+        assertEquals(listOf("200 m", null), texts)
+
+        show(NAVIGATION, turn)
+        pressed()
+        band.setSuspended(true)
+        after(3_000)
+        assertEquals(listOf("200 m", null, "200 m", null), texts)
+    }
+
+    @Test
+    fun aPopUpThatTookItsPlaceIsNotPaintedAgain() {
+        val changes = listOf<Pair<String, () -> Unit>>(
+            "a call over the turn" to { band.show(CALL, ana, onAna) },
+            "another turn" to { band.show(NAVIGATION, nextTurn) },
+            "the same one again" to {
+                band.withdraw(NAVIGATION)
+                band.show(NAVIGATION, turn)
+            }
+        )
+        for ((name, change) in changes) runTest {
+            band.stop()
+            recorder.shownPopUps.clear()
+            startDropping()
+            show(NAVIGATION, turn)
+            pressed()
+            after(1_000)
+            change()
+            runCurrent()
+            val written = texts
+            after(2_000)
+            assertEquals(name, written, texts)
+
+            pressed()
+            after(1_000)
+            assertEquals(name, written, texts)
+            after(2_000)
+            assertEquals("$name has a wait of its own", written.size + 1, texts.size)
+        }
+    }
+
+    @Test
+    fun aCallFromTheSamePersonDoesNotInheritTheWait() = runTest {
+        startDropping()
+        show(CALL, ana, onAna)
+        pressed()
+        after(1_000)
+        show(CALL, ana, Heard())
+        after(2_000)
+        assertEquals(listOf("Ana", "Ana"), texts)
+    }
+
+    @Test
+    fun aPopUpUncoveredAgainDoesNotInheritTheWait() = runTest {
+        startDropping()
+        show(NAVIGATION, turn)
+        pressed()
+        after(1_000)
+        show(CALL, ana, onAna)
+        after(1_000)
+        withdraw(CALL)
+        after(1_000)
+        assertEquals(listOf("200 m", "Ana", "200 m"), texts)
+    }
+
+    @Test
+    fun aChangeBehindThePopUpDoesNotStopTheRepaint() = runTest {
+        startDropping()
+        show(NAVIGATION, turn)
+        show(CALL, ana, onAna)
+        pressed()
+        after(1_000)
+        show(NAVIGATION, nextTurn)
+        after(2_000)
+        assertEquals(listOf("200 m", "Ana", "Ana "), texts)
+    }
+
+    @Test
+    fun aRepaintDoesNotForgetWhatWasConfirmed() = runTest {
+        startDropping()
+        show(CALL, ana, onAna)
+        pressed()
+        // Between the first confirmation and the repaint.
+        val made = press(at = now + 1)
+        now += 10
+        hold()
+        after(3_000)
+        assertEquals(listOf("Ana", "Ana "), texts)
+        assertTrue("while it is written", band.takePress(made))
+        answer()
+        assertTrue("and once it is", band.takePress(made))
+        show(NAVIGATION, turn)
+        assertEquals("nothing else is written", 2, texts.size)
+        assertTrue(band.takePress(made))
+        assertEquals(1, host.covered.size)
+    }
+
+    @Test
+    fun aRepaintThatFailsLeavesThePopUpToBeWrittenAgain() = runTest {
+        startDropping()
+        show(CALL, ana, onAna)
+        pressed()
+        hold()
+        after(3_000)
+        answer(ProjectionTimeoutException("no answer"))
+        assertEquals(listOf("Ana", "Ana "), texts)
+
+        // Anything that wakes the writer.
+        show(NAVIGATION, turn)
+        assertEquals(listOf("Ana", "Ana ", "Ana"), texts)
+    }
+
+    @Test
+    fun whatIsWantedMeanwhileIsNotHeldUpByARepaint() = runTest {
+        startDropping()
+        show(CALL, ana, onAna)
+        pressed()
+        hold()
+        after(3_000)
+        val before = recorder.supersededPopUps
+        band.show(CALL, leo, Heard())
+        assertEquals(before + 1, recorder.supersededPopUps)
+        answer(ProjectionSupersededException("out of date"))
+        assertEquals(listOf("Ana", "Ana ", "Leo"), texts)
     }
 
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(

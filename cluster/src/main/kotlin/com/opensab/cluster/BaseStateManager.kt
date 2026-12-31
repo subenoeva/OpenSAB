@@ -393,6 +393,8 @@ class BaseStateManager(
 
     private fun offer(event: HandlebarEvent): Received? {
         if (event !is HandlebarEvent.ButtonPressed || event.source != InputSource.HANDLEBAR) return Received(event, false)
+        // Whoever it is for: what matters there is that the cluster has seen a key.
+        popUpBand.onPress(event)
         if (interruptSource.takePress(event)) return null
         // Read before the popup acts on the press, which may be what ends it.
         val kept = popUpBand.keepsFromPage(event)

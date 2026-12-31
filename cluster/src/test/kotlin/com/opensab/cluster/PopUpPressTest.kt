@@ -36,13 +36,16 @@ import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.ClusterDisplay
+import com.opensab.sab.session.vehicle.ClusterQuirks
 import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -123,6 +126,8 @@ class PopUpPressTest {
             navInstruction = instruction
         )
         val band get() = engine.popUpBand
+
+        fun dropsTheBandOnAPress() = capabilities.pretend(ClusterQuirks(repaintPopUpAfterPress = true))
         val shown get() = mirror.state.value as MirrorState.Projecting
         val functions get() = recorder.shownPopUps.map { it?.first }
 
@@ -205,6 +210,23 @@ class PopUpPressTest {
 
         assertEquals(listOf(FunctionId.NEXT, FunctionId.BACK), rig.onPress.keys)
         assertEquals(listOf(FunctionId.NEXT), rig.root.pressed)
+    }
+
+    /** Whoever the press is for, the cluster has dropped the band. */
+    @Test
+    fun theBandHearsOfEveryPress() {
+        for (alert in listOf(false, true)) runTest {
+            val rig = Rig(this)
+            rig.start()
+            rig.dropsTheBandOnAPress()
+            rig.show(CALL)
+            rig.alertTakesPresses = alert
+            rig.press(FunctionId.NEXT)
+            advanceTimeBy(3.seconds)
+            runCurrent()
+
+            assertEquals("alert=$alert", listOf("Ana", "Ana "), rig.recorder.shownPopUps.map { it?.second?.text })
+        }
     }
 
     @Test

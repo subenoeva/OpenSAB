@@ -105,6 +105,7 @@
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Desligar da mota</string>
+    <string name="dashboard_stop_reconnecting">Parar de tentar ligar</string>
     <string name="dashboard_status_connected">Conectada</string>
     <string name="dashboard_status_disconnected">Sem ligação</string>
     <string name="dashboard_options">Opções da mota</string>

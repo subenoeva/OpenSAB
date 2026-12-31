@@ -108,7 +108,7 @@ class StringResourcesTest {
     /** Read at a glance on the road, while the link comes back. */
     @Test
     fun everyLanguageWordsTheRecovery() {
-        assertTranslated("dashboard_step_recovering_link")
+        assertTranslated("dashboard_step_recovering_link", "dashboard_stop_reconnecting")
     }
 
     /** The rider of a four-way pad hears where to press, and nobody hears a raw placeholder. */

@@ -16,6 +16,7 @@ import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.coroutines.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,6 +42,7 @@ class DashboardViewModel @Inject constructor(
     /** The connection [DashboardUiState.sessionGeneration] counts, told apart by identity. */
     private var shownSession: SabSessionState.Connected? = null
     private var disconnectedGeneration: Long? = null
+    private var stoppedAttempt: SessionAttemptId? = null
 
     private var handover: Job? = null
 
@@ -51,6 +53,8 @@ class DashboardViewModel @Inject constructor(
             sabSessions.state.collect { session ->
                 val isNew = session is SabSessionState.Connected && session !== shownSession
                 shownSession = session as? SabSessionState.Connected
+                // It keeps its attempt when it is lost again, and that recovery can be stopped too.
+                if (shownSession != null) stoppedAttempt = null
                 updateState {
                     copy(
                         sessionState = session,
@@ -80,7 +84,10 @@ class DashboardViewModel @Inject constructor(
             crashAlertController.state.collect { alert ->
                 // The controller of the session drops a disconnect that an alert overtook, and then the
                 // rider has to be able to ask again.
-                if (alert !is CrashAlertState.Idle) disconnectedGeneration = null
+                if (alert !is CrashAlertState.Idle) {
+                    disconnectedGeneration = null
+                    stoppedAttempt = null
+                }
             }
         }
     }
@@ -95,6 +102,7 @@ class DashboardViewModel @Inject constructor(
     override suspend fun handleIntent(intent: DashboardUiIntent) {
         when (intent) {
             is DashboardUiIntent.Disconnect -> disconnect(intent.sessionGeneration)
+            is DashboardUiIntent.StopReconnecting -> stopReconnecting(intent.attempt)
             is DashboardUiIntent.ChooseGarage -> garage.choose(intent.id)
             is DashboardUiIntent.ConfirmGarage -> Unit // Done in handleAtOnce.
             is DashboardUiIntent.RequestHandover -> requestHandover(intent.sessionGeneration)
@@ -142,7 +150,7 @@ class DashboardViewModel @Inject constructor(
             Timber.i("Disconnect dropped: that session is over")
             return
         }
-        if (crashAlertController.state.value !is CrashAlertState.Idle || projectionMirror.state.value.isInterruption) {
+        if (isSomethingMoreUrgent()) {
             Timber.i("Disconnect dropped: something more urgent came up")
             return
         }
@@ -150,6 +158,25 @@ class DashboardViewModel @Inject constructor(
         disconnectedGeneration = generation
         sessionLauncher.stop(SessionOrigin.DASHBOARD, confirmedFor = shown.attempt)
     }
+
+    /** Like [disconnect], for a link that is being recovered. */
+    private fun stopReconnecting(attempt: SessionAttemptId) {
+        val session = sabSessions.state.value
+        if (session !is SabSessionState.Connecting || !session.recovering || session.attempt != attempt) {
+            Timber.i("Stop reconnecting dropped: that recovery is over")
+            return
+        }
+        if (isSomethingMoreUrgent()) {
+            Timber.i("Stop reconnecting dropped: something more urgent came up")
+            return
+        }
+        if (stoppedAttempt == attempt) return
+        stoppedAttempt = attempt
+        sessionLauncher.stop(SessionOrigin.DASHBOARD, confirmedFor = attempt)
+    }
+
+    private fun isSomethingMoreUrgent(): Boolean =
+        crashAlertController.state.value !is CrashAlertState.Idle || projectionMirror.state.value.isInterruption
 
     private fun refreshPermissions() {
         val granted = permissionEntries

@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +111,36 @@ internal fun MissingAccessLine(@StringRes text: Int, onOpen: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+    }
+}
+
+/** The link is being recovered, in one line with the way to give up on it. */
+@Composable
+internal fun ReconnectingLine(onStop: () -> Unit) {
+    Surface(
+        shape = OpenSabShapes.Control,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 48.dp).padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SlidingText(
+                text = stringResource(R.string.dashboard_step_recovering_link),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onStop,
+                shape = OpenSabShapes.Control,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+                modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp)
+            ) {
+                Text(stringResource(R.string.dashboard_stop_reconnecting), style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }

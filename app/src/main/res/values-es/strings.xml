@@ -106,6 +106,7 @@
 
     <!-- Pantalla del Panel de Control (Dashboard) -->
     <string name="dashboard_disconnect_button">Desconectar de la motocicleta</string>
+    <string name="dashboard_stop_reconnecting">Dejar de reconectar</string>
     <string name="dashboard_status_connected">Conectada</string>
     <string name="dashboard_status_disconnected">Sin conexión</string>
     <string name="dashboard_options">Opciones de la motocicleta</string>

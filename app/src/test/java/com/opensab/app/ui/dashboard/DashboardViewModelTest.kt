@@ -226,6 +226,102 @@ class DashboardViewModelTest {
     }
 
     // -------------------------------------------------------------------------------------------
+    // Recovery
+    // -------------------------------------------------------------------------------------------
+
+    private val attempt = SessionAttemptId("recovering")
+
+    private fun recovering(attempt: SessionAttemptId = this.attempt) =
+        SabSessionState.Connecting(ConnectionStep.RECOVERING_LINK, attempt, recovering = true)
+
+    @Test
+    fun stoppingARecoveryAsksForItsOwnAttempt() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emit(recovering())
+
+        viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
+        runCurrent()
+
+        assertEquals(listOf(SessionOrigin.DASHBOARD), launcher.stops)
+        assertEquals(listOf<SessionAttemptId?>(attempt), launcher.confirmedFor)
+    }
+
+    @Test
+    fun stoppingWithAnOldAttemptDoesNothing() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emit(recovering())
+
+        viewModel.sendIntent(DashboardUiIntent.StopReconnecting(SessionAttemptId("old")))
+        runCurrent()
+
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+    }
+
+    @Test
+    fun stoppingAfterItCameBackDoesNothing() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emit(recovering())
+        sessions.emitConnected(mac)
+
+        viewModel.sendIntent(DashboardUiIntent.StopReconnecting(sessions.state.value.attempt!!))
+        runCurrent()
+
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+    }
+
+    @Test
+    fun stoppingDuringACrashAlertDoesNothing() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val crash = crashController(MockSmsSender())
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher, crashAlertController = crash)
+        sessions.emit(recovering())
+        crash.startCountdown()
+
+        viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
+        runCurrent()
+
+        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+    }
+
+    @Test
+    fun stoppingTwiceAsksOnce() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emit(recovering())
+
+        repeat(2) { viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt)) }
+        runCurrent()
+
+        assertEquals(1, launcher.stops.size)
+    }
+
+    /** A session keeps its attempt through every cut, so having asked once must not use the button up. */
+    @Test
+    fun theNextCutCanBeStoppedToo() = runTest {
+        val sessions = FakeSabSessions()
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(sabSessions = sessions, launcher = launcher)
+        sessions.emit(recovering())
+        viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
+        runCurrent()
+
+        sessions.emitConnected(mac)
+        sessions.emit(recovering())
+        viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
+        runCurrent()
+
+        assertEquals(2, launcher.stops.size)
+    }
+
+    // -------------------------------------------------------------------------------------------
     // Mirror
     // -------------------------------------------------------------------------------------------
 

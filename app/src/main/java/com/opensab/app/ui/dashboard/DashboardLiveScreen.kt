@@ -49,7 +49,11 @@ fun DashboardLiveScreen(
     val canOpen = state.sessionState is SabSessionState.Connected && !state.mirrorState.isInterruption && !LocalSosShown.current
     var optionsOpen by remember(state.sessionGeneration, canOpen, projecting?.popUp?.id) { mutableStateOf(false) }
 
+    val recovering = (state.sessionState as? SabSessionState.Connecting)?.takeIf { it.recovering }?.attempt
     val line: (@Composable () -> Unit)? = when {
+        recovering != null -> { ->
+            ReconnectingLine { onIntent(DashboardUiIntent.StopReconnecting(recovering)) }
+        }
         state.sessionState !is SabSessionState.Connected -> null
         !state.mediaAccessGranted -> { ->
             MissingAccessLine(R.string.dashboard_notification_access_missing) { onIntent(DashboardUiIntent.OpenPermissions) }

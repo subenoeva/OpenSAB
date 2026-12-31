@@ -105,6 +105,7 @@
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Vom Motorrad trennen</string>
+    <string name="dashboard_stop_reconnecting">Verbindungsversuche beenden</string>
     <string name="dashboard_status_connected">Verbunden</string>
     <string name="dashboard_status_disconnected">Nicht verbunden</string>
     <string name="dashboard_options">Motorradoptionen</string>

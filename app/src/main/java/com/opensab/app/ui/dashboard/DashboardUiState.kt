@@ -5,6 +5,7 @@ import com.opensab.app.ui.garage.GaragePanel
 import com.opensab.cluster.garage.GarageView
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.session.SabSessionState
+import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.vehicle.KnownVehicle
 
 data class DashboardUiState(
@@ -32,6 +33,9 @@ data class DashboardUiState(
 sealed interface DashboardUiIntent {
     /** Confirmed for the session with this [sessionGeneration], and void for any other. */
     data class Disconnect(val sessionGeneration: Long) : DashboardUiIntent
+
+    /** Gives up on the lost link that [attempt] is trying to get back, and on no other. */
+    data class StopReconnecting(val attempt: SessionAttemptId) : DashboardUiIntent
 
     /** The rider asking the cluster of the session with this [sessionGeneration], and no other, for the screen. Never implicit. */
     data class RequestHandover(val sessionGeneration: Long) : DashboardUiIntent

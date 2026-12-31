@@ -105,6 +105,7 @@
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Disconnect from Motorcycle</string>
+    <string name="dashboard_stop_reconnecting">Stop reconnecting</string>
     <string name="dashboard_status_connected">Connected</string>
     <string name="dashboard_status_disconnected">Not connected</string>
     <string name="dashboard_options">Motorcycle options</string>

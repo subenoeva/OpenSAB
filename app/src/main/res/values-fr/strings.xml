@@ -105,6 +105,7 @@
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Se déconnecter de la moto</string>
+    <string name="dashboard_stop_reconnecting">Arrêter la reconnexion</string>
     <string name="dashboard_status_connected">Connectée</string>
     <string name="dashboard_status_disconnected">Non connectée</string>
     <string name="dashboard_options">Options de la moto</string>

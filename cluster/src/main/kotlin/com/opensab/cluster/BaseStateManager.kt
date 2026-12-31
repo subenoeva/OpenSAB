@@ -70,7 +70,7 @@ class BaseStateManager(
     private val screenProjector: ScreenProjector,
     private val requestIdGenerator: RequestIdGenerator,
     private val rootPageFactory: () -> PageProvider,
-    capabilities: VehicleCapabilitiesHolder,
+    private val capabilities: VehicleCapabilitiesHolder,
     private val activeIndicators: ActiveIndicatorsPublisher,
     private val projectionMirror: ProjectionMirror,
     private val interruptSource: InterruptSource,
@@ -774,9 +774,15 @@ class BaseStateManager(
         }
     }
 
+    /** Whether a page is written at all. Without it the rider has the phone, the voice and the indicators. */
+    private val writesPages: Boolean get() = capabilities.state.value.supportsPages
+
     /**
      * Mounts whatever is on top of the stack, draws it on the mirror and hands its frame to
      * [writerJob]. It never waits for the cluster, and neither does whoever calls it.
+     *
+     * With a cluster that takes no pages everything happens but the frame: the page is mounted, speaks
+     * and works, and nothing is left waiting for a Receipt that cannot come.
      */
     private fun projectActivePage() {
         if (suspended) return
@@ -856,8 +862,8 @@ class BaseStateManager(
         // After the mount and not before it, so that a page that starts again is still listened to.
         if (page.isOver) return
 
-        val frame = page.render(requestIdGenerator.nextId())
-        Log.i("Emitting projection frame for page %s (requestId=%d)", page.name, frame.requestId)
+        val frame = if (writesPages) page.render(requestIdGenerator.nextId()) else null
+        if (frame != null) Log.i("Emitting projection frame for page %s (requestId=%d)", page.name, frame.requestId)
 
         // Mirror first, verdict after. That order is what makes a rejection leave the mirror
         // painted and marked stale, which is the truth: the cluster still shows the previous page.
@@ -865,12 +871,16 @@ class BaseStateManager(
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         val call = (page as? CallPageProvider)?.drawnCall
         callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
-        // The page being written, if any, is not worth asking for its Receipt again.
-        if (writerJob?.isActive == true) screenProjector.supersedeBaseScreen()
-        nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, hold)
-        if (writerJob?.isActive != true) {
-            writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
-                while (true) write(nextRender?.also { nextRender = null } ?: break)
+        if (frame == null) {
+            projectionMirror.publishDelivery(token, MirrorDelivery.IndicatorsOnly)
+        } else {
+            // The page being written, if any, is not worth asking for its Receipt again.
+            if (writerJob?.isActive == true) screenProjector.supersedeBaseScreen()
+            nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, hold)
+            if (writerJob?.isActive != true) {
+                writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
+                    while (true) write(nextRender?.also { nextRender = null } ?: break)
+                }
             }
         }
         navigationStrip.setVisible(popupManager.activePopUp == null && !page.hidesNavigationStrip)

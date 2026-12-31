@@ -15,6 +15,7 @@ import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.DefaultCallManager
+import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.message.MockMessageSource
 import com.opensab.domain.music.DefaultMusicManager
 import com.opensab.domain.music.MockMediaControllerAdapter
@@ -33,12 +34,14 @@ import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.SessionParticipant
 import com.opensab.sab.session.closeForTest
 import com.opensab.sab.session.input.DefaultInputDispatcher
+import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
 import com.opensab.sab.session.vehicle.InMemoryVehicleRepository
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -99,7 +102,11 @@ class SessionParticipantsTest {
             navManager = navManager,
             callManager = callManager,
             messageSource = messageSource,
-            activeIndicators = indicators
+            activeIndicators = indicators,
+            connectivity = object : ConnectivitySource {
+                override val isOnline = MutableStateFlow(true)
+            },
+            sabModeRetry = SabModeRetry()
         )
 
         val participants = OrchestratorModule.provideSessionParticipants(
@@ -170,7 +177,7 @@ class SessionParticipantsTest {
             participants.map { it.name }
         )
         // The translators start in the same order as the sources they read.
-        assertEquals(listOf("music", "navigation", "call", "message"), composition.translatorNames)
+        assertEquals(listOf("music", "navigation", "call", "message", "network"), composition.translatorNames)
     }
 
     @Test

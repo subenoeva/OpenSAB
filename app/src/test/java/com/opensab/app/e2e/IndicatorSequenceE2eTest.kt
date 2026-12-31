@@ -8,7 +8,11 @@ import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.sab.protocol.projection.ActiveIndicator
+import com.opensab.sab.protocol.projection.CommandId
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -164,5 +168,72 @@ class IndicatorSequenceE2eTest {
             "RootMenu",
             harness.engine.stack.peek()?.name
         )
+    }
+
+    @Test
+    fun `three seconds without a network light the bit and its return puts it out`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        runCurrent()
+
+        harness.online.value = false
+        runCurrent()
+        advanceTimeBy(2_999.milliseconds)
+        runCurrent()
+        assertTrue("a short cut is not worth telling", harness.btu.indicatorMasks.none { it != 0 })
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertEquals(ActiveIndicator.NO_NETWORK.bit, harness.btu.indicatorMasks.last())
+
+        harness.online.value = true
+        runCurrent()
+        assertEquals(0, harness.btu.indicatorMasks.last())
+    }
+
+    /**
+     * The opening of the reference motorcycle, `0536` with every capability: whatever the network, the
+     * cluster gets the request and, once it hands the screen over, the first page.
+     */
+    @Test
+    fun `a phone without a network opens the session as before`() {
+        listOf(800.milliseconds, 4_900.milliseconds).forEach { grantAfter ->
+            val openings = listOf(true, false).map { online -> openingWith(online, grantAfter) }
+
+            assertEquals(
+                "granted after $grantAfter",
+                listOf(CommandId.REQUEST_SAB_MODE.value, CommandId.MYSTERY_BOX.value),
+                openings.first().map { it.commandId }
+            )
+            assertEquals(
+                "granted after $grantAfter",
+                openings.first().map { it.payload.toList() },
+                openings.last().map { it.payload.toList() }
+            )
+        }
+    }
+
+    /** Every frame up to the first page, after checking when the bit follows it. */
+    private fun openingWith(online: Boolean, grantAfter: Duration): List<WireFrame> {
+        lateinit var opening: List<WireFrame>
+        runTest {
+            val harness = SessionHarness(backgroundScope)
+            harness.online.value = online
+            harness.connect().getOrThrow()
+            runCurrent()
+            advanceTimeBy(grantAfter)
+            runCurrent()
+            harness.handOverScreen()
+            runCurrent()
+            opening = harness.btu.frames
+
+            advanceTimeBy(2_999.milliseconds)
+            runCurrent()
+            assertTrue("nothing yet", harness.btu.indicatorMasks.none { it != 0 })
+            advanceTimeBy(1.milliseconds)
+            runCurrent()
+            assertEquals(!online, ActiveIndicator.NO_NETWORK.bit in harness.btu.indicatorMasks)
+        }
+        return opening
     }
 }

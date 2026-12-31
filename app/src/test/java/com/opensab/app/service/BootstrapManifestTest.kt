@@ -65,9 +65,17 @@ class BootstrapManifestTest {
 
     @Test
     fun theOverlayPermissionThatExemptsTheLaunchIsDeclared() {
-        val permissions = manifest.getElementsByTagName("uses-permission")
-        val names = (0 until permissions.length).map { (permissions.item(it) as Element).getAttributeNS(android, "name") }
+        assertEquals(true, "android.permission.SYSTEM_ALERT_WINDOW" in permissions())
+    }
 
-        assertEquals(true, "android.permission.SYSTEM_ALERT_WINDOW" in names)
+    /** Without it the system refuses to say whether there is a network, and the cluster is never told. */
+    @Test
+    fun theNetworkStatePermissionIsDeclared() {
+        assertEquals(true, "android.permission.ACCESS_NETWORK_STATE" in permissions())
+    }
+
+    private fun permissions(): List<String> {
+        val nodes = manifest.getElementsByTagName("uses-permission")
+        return (0 until nodes.length).map { (nodes.item(it) as Element).getAttributeNS(android, "name") }
     }
 }

@@ -1,5 +1,6 @@
 package com.opensab.app.e2e
 
+import com.opensab.domain.connectivity.ConnectivitySource
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.domain.settings.VoiceVerbosity
@@ -315,6 +316,12 @@ class SessionHarness(
         settingsRepository = settings,
     )
 
+    /** Whether the phone has a network. */
+    val online = MutableStateFlow(true)
+
+    /** One for the pipeline and for whoever waits for the opening to end, as in the app. */
+    val sabModeRetry = SabModeRetry()
+
     /**
      * Built by the same factory as the app's graph, so the `indicators` participant lights exactly
      * the bits a phone lights.
@@ -324,7 +331,11 @@ class SessionHarness(
         navManager = nav,
         callManager = calls,
         messageSource = message,
-        activeIndicators = indicators
+        activeIndicators = indicators,
+        connectivity = object : ConnectivitySource {
+            override val isOnline: StateFlow<Boolean> = online
+        },
+        sabModeRetry = sabModeRetry
     )
 
     /**
@@ -449,7 +460,6 @@ class SessionHarness(
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)
-    val sabModeRetry = SabModeRetry()
     val sessionPipeline: SessionPipeline = DefaultSessionPipeline(
         sessionManager = OrchestratorModule.provideSecuritySessionManager(InMemorySecureKeyStore()),
         vehicleReader = DefaultVehicleInfoReader(),

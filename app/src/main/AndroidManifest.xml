@@ -20,6 +20,8 @@
     <!-- Weather: the forecast comes from Open-Meteo over HTTPS, for the rider's coarse position;
          a couple of kilometres is exact enough for a forecast. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether there is a network at all, for the no network indicator of the cluster. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Garage webhooks on the rider's own network: Android 17 blocks LAN traffic without it. Asked

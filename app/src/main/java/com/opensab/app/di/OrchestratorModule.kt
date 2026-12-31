@@ -1,9 +1,14 @@
 package com.opensab.app.di
 
 import android.content.Context
+import android.net.ConnectivityManager
 import com.opensab.app.BuildConfig
 import com.opensab.app.source.call.AndroidPhoneCalls
+import com.opensab.app.source.connectivity.AndroidDefaultNetwork
+import com.opensab.app.source.connectivity.ObservedConnectivity
 import com.opensab.cluster.RideParticipant
+import com.opensab.cluster.indicators.NoNetworkIndicator
+import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideController
 import com.opensab.domain.ride.RideRecorder
@@ -359,9 +364,19 @@ object OrchestratorModule {
     @Singleton
     fun provideTelecomAdapter(callManager: DefaultCallManager): TelecomAdapter = callManager
 
+    @Provides
+    @Singleton
+    fun provideConnectivitySource(
+        @ApplicationContext context: Context,
+        applicationScope: CoroutineScope
+    ): ConnectivitySource = ObservedConnectivity(
+        applicationScope,
+        AndroidDefaultNetwork(context.getSystemService(ConnectivityManager::class.java))
+    )
+
     /**
      * The status bar translators, one per capability, in the order the sources start: music,
-     * navigation, call, message. The sources expose state; these decide which bit of
+     * navigation, call, message, and the network last. The sources expose state; these decide which bit of
      * ACTIVE_INDICATORS it lights, and the one publisher keeps the write order.
      */
     @Provides
@@ -371,12 +386,15 @@ object OrchestratorModule {
         navManager: NavigationManager,
         callManager: CallManager,
         messageSource: MessageSource,
-        activeIndicators: ActiveIndicatorsPublisher
+        activeIndicators: ActiveIndicatorsPublisher,
+        connectivity: ConnectivitySource,
+        sabModeRetry: SabModeRetry
     ): List<IndicatorTranslator> = listOf(
         MusicIndicators(musicManager.currentState, activeIndicators),
         NavigationIndicator(navManager.currentInstruction, activeIndicators),
         CallIndicator(callManager.activeCall, activeIndicators),
-        MessageIndicator(messageSource.currentMessage, activeIndicators)
+        MessageIndicator(messageSource.currentMessage, activeIndicators),
+        NoNetworkIndicator(connectivity.isOnline, activeIndicators, opening = sabModeRetry.windowOpen)
     )
 
     /**

@@ -2,15 +2,19 @@ package com.opensab.app.e2e
 
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.domain.call.CallCommands
 import com.opensab.domain.call.callBusWithShade
+import com.opensab.domain.message.MessageMenuGates
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.CommandId
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -83,5 +87,63 @@ class IndicatorsOnlyE2eTest {
         runCurrent()
 
         assertEquals(1, answered)
+    }
+
+    /** On the message menu, one SELECT away from asking for a contact by voice. */
+    private suspend fun TestScope.onTheMessageMenu(): SessionHarness {
+        val harness = SessionHarness(backgroundScope, btu = indicatorsOnly())
+        harness.messageMenuAccess.next = MessageMenuGates(voice = true, favorites = emptyList())
+        harness.recognizer.listensUntilReleased = true
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        runCurrent()
+        repeat(RootMenuItem.entries.indexOf(RootMenuItem.MESSAGE)) {
+            harness.btu.press(FunctionId.NEXT)
+            runCurrent()
+        }
+        harness.btu.press(FunctionId.SELECT)
+        runCurrent()
+        assertEquals("MessageMenu", harness.engine.stack.peek()?.name)
+        return harness
+    }
+
+    /** Nothing on the cluster says "speak now" but the bit. */
+    @Test
+    fun dictatingBlinksTheMessageBit() = runTest {
+        val harness = onTheMessageMenu()
+        val before = harness.btu.indicatorMasks.size
+
+        harness.btu.press(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(1, harness.recognizer.listenCalls)
+        advanceTimeBy(1_600.milliseconds)
+        val message = ActiveIndicator.MESSAGE.bit
+        assertEquals(listOf(message, 0, message, 0), harness.btu.indicatorMasks.drop(before))
+
+        harness.btu.press(FunctionId.BACK)
+        runCurrent()
+        val after = harness.btu.indicatorMasks
+        advanceTimeBy(3.seconds)
+        assertEquals("the bit is given back when the page goes", after, harness.btu.indicatorMasks)
+        assertEquals(0, after.last())
+    }
+
+    @Test
+    fun aSessionThatClosesWhileListeningLeavesNothingLit() = runTest {
+        val harness = onTheMessageMenu()
+        harness.btu.press(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(ActiveIndicator.MESSAGE.bit, harness.btu.indicatorMasks.last())
+
+        harness.disconnect()
+        runCurrent()
+        val written = harness.btu.indicatorMasks
+        advanceTimeBy(3.seconds)
+
+        assertEquals(0, written.last())
+        assertEquals(written, harness.btu.indicatorMasks)
+        assertEquals(emptySet<ActiveIndicator>(), harness.indicators.state.value)
+        harness.indicators.set(ActiveIndicator.MUSIC, true)
+        assertEquals("the next session inherits no override", ActiveIndicator.MUSIC.bit, harness.indicators.mask)
     }
 }

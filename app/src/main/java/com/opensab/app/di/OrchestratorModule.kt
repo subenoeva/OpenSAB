@@ -7,6 +7,7 @@ import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.app.source.connectivity.AndroidDefaultNetwork
 import com.opensab.app.source.connectivity.ObservedConnectivity
 import com.opensab.cluster.RideParticipant
+import com.opensab.cluster.indicators.ListeningBlink
 import com.opensab.cluster.indicators.NoNetworkIndicator
 import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.domain.connectivity.ConnectivitySource
@@ -384,7 +385,7 @@ object OrchestratorModule {
 
     /**
      * The status bar translators, one per capability, in the order the sources start: music,
-     * navigation, call, message, and the network last. The sources expose state; these decide which bit of
+     * navigation, call, message; then the network, and the blink that goes over them. The sources expose state; these decide which bit of
      * ACTIVE_INDICATORS it lights, and the one publisher keeps the write order.
      */
     @Provides
@@ -396,13 +397,16 @@ object OrchestratorModule {
         messageSource: MessageSource,
         activeIndicators: ActiveIndicatorsPublisher,
         connectivity: ConnectivitySource,
-        sabModeRetry: SabModeRetry
+        sabModeRetry: SabModeRetry,
+        listening: ListeningMonitor,
+        capabilities: VehicleCapabilitiesHolder
     ): List<IndicatorTranslator> = listOf(
         MusicIndicators(musicManager.currentState, activeIndicators),
         NavigationIndicator(navManager.currentInstruction, activeIndicators),
         CallIndicator(callManager.activeCall, activeIndicators),
         MessageIndicator(messageSource.currentMessage, activeIndicators),
-        NoNetworkIndicator(connectivity.isOnline, activeIndicators, opening = sabModeRetry.windowOpen)
+        NoNetworkIndicator(connectivity.isOnline, activeIndicators, opening = sabModeRetry.windowOpen),
+        ListeningBlink(listening.target, capabilities.state, activeIndicators)
     )
 
     /**

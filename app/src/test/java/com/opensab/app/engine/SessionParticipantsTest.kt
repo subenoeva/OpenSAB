@@ -3,6 +3,7 @@ package com.opensab.app.engine
 import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.cluster.NoInterruptions
+import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.app.di.OrchestratorModule
 import com.opensab.domain.audio.NoAudioFocus
@@ -106,7 +107,9 @@ class SessionParticipantsTest {
             connectivity = object : ConnectivitySource {
                 override val isOnline = MutableStateFlow(true)
             },
-            sabModeRetry = SabModeRetry()
+            sabModeRetry = SabModeRetry(),
+            listening = ListeningMonitor(),
+            capabilities = capabilities
         )
 
         val participants = OrchestratorModule.provideSessionParticipants(
@@ -177,7 +180,7 @@ class SessionParticipantsTest {
             participants.map { it.name }
         )
         // The translators start in the same order as the sources they read.
-        assertEquals(listOf("music", "navigation", "call", "message", "network"), composition.translatorNames)
+        assertEquals(listOf("music", "navigation", "call", "message", "network", "listening"), composition.translatorNames)
     }
 
     @Test

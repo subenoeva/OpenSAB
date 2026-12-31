@@ -1,5 +1,6 @@
 package com.opensab.app.e2e
 
+import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
 import kotlinx.coroutines.flow.flowOf
@@ -318,6 +319,9 @@ class SessionHarness(
         settingsRepository = settings,
     )
 
+    /** One for [pageFactory] and for the translators, as in the app. */
+    private val listening = ListeningMonitor()
+
     /** Whether the phone has a network. */
     val online = MutableStateFlow(true)
 
@@ -337,7 +341,9 @@ class SessionHarness(
         connectivity = object : ConnectivitySource {
             override val isOnline: StateFlow<Boolean> = online
         },
-        sabModeRetry = sabModeRetry
+        sabModeRetry = sabModeRetry,
+        listening = listening,
+        capabilities = capabilities
     )
 
     /**
@@ -423,6 +429,7 @@ class SessionHarness(
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
         bringAppToFront = { timesInFront++ },
+        listening = listening,
     )
 
     private val latestSafetySettings = settings.settingsFlow

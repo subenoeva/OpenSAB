@@ -10,7 +10,12 @@ class SessionFailure(
     val macAddress: String,
     val origin: SessionOrigin,
     val cause: Throwable,
-    val attempt: SessionAttemptId
+    val attempt: SessionAttemptId,
+    /**
+     * Whether [attempt] had got to be Connected before, so the screen that asked for it stopped following
+     * it long ago. False again once somebody else joins the attempt, because they are waiting on it.
+     */
+    val afterConnected: Boolean = false
 ) {
     /** The class of the cause and not its message, which can come from anywhere. */
     override fun toString(): String =

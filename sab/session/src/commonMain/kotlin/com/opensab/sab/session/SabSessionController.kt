@@ -5,6 +5,7 @@ import com.opensab.logging.Log
 import com.opensab.sab.session.ble.LinkPreparation
 import com.opensab.sab.session.ble.prepare
 import com.opensab.sab.session.coroutines.isCancellationOfTheCaller
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,6 +28,7 @@ import kotlin.concurrent.Volatile
 import kotlinx.coroutines.cancel
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -96,6 +98,26 @@ class SabSessionController(
     override fun dismissFailure(attempt: SessionAttemptId) =
         _failure.update { shown -> shown?.takeIf { it.attempt != attempt } }
 
+    /** Replayed, for whoever was not there: the service that listens comes and goes with the sessions. */
+    private val _ends = MutableSharedFlow<SessionEnd>(replay = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val ends: SharedFlow<SessionEnd> = _ends.asSharedFlow()
+
+    override val activeLink: ActiveLink?
+        get() = liveSession?.takeIf { it.established }?.let { ActiveLink(it.macAddress, it.id) }
+
+    override fun isRecovering(macAddress: String): Boolean =
+        ongoing?.lost?.macAddress.equals(macAddress, ignoreCase = true)
+
+    override fun reportLinkLost(link: ActiveLink) {
+        commands.trySend(Work.LinkLost(link.sessionId, timeSource.markNow()))
+    }
+
+    override suspend fun reportLinkPresent(macAddress: String): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        if (commands.trySend(Work.LinkPresent(macAddress, answer)).isFailure) return false
+        return withTimeoutOrNull(LINK_PRESENT_LIMIT) { answer.await() } ?: false
+    }
+
     private val _idle = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
     /** The `startId` of the last command, whenever nothing is live or pending. */
@@ -120,10 +142,13 @@ class SabSessionController(
         data class VehicleLeft(val retry: PendingRetry) : Work
         data class RecoveryDue(val recovery: PendingRecovery) : Work
         data class WindowExpired(val recovery: PendingRecovery) : Work
+        data class LinkLost(val sessionId: Long, val at: TimeMark) : Work
+        class LinkPresent(val macAddress: String, val answer: CompletableDeferred<Boolean>) : Work
     }
 
     /** The wait between a failed attempt and the next one. Compared by identity, never by value. */
     private class PendingRetry(
+        val sessionId: Long,
         val macAddress: String,
         val origin: SessionOrigin,
         val attempt: SessionAttemptId,
@@ -150,6 +175,13 @@ class SabSessionController(
 
         /** Whether [trying] has a link, and so is left to finish whatever the hour. Under [recoveryLock]. */
         var linked = false
+
+        /** The last session opened for it, [lost] included. */
+        var lastSessionId = lost.id
+
+        /** Whether somebody asked for this motorcycle since, and is waiting on the outcome. */
+        @Volatile
+        var joined = false
 
         /** Set once and under [recoveryLock], by whoever comes first: the session restored, or the end. */
         @Volatile
@@ -238,16 +270,14 @@ class SabSessionController(
                 is Work.VehicleLeft -> handleVehicleLeft(work.retry)
                 is Work.RecoveryDue -> handleRecoveryDue(work.recovery)
                 is Work.WindowExpired -> handleWindowExpired(work.recovery)
+                is Work.LinkLost -> handleLinkLost(work)
+                is Work.LinkPresent -> work.answer.complete(handleLinkPresent(work.macAddress))
             }
             checkIdle()
         }
         // No callback can enqueue more work after close. Drain resources on this same loop.
-        if (cancelPendingRetry()) _state.value = SabSessionState.Disconnected
-        ongoing?.let { endRecovery(it) }
-        liveSession?.let { session ->
-            liveSession = null
-            closeAndPublishDisconnected(session, CloseReason.DISCONNECT)
-        }
+        if (cancelPendingRetry(SessionEndCause.SHUTDOWN)) _state.value = SabSessionState.Disconnected
+        end(CloseReason.DISCONNECT, SessionEndCause.SHUTDOWN)
     }
 
     private suspend fun handleCommand(command: SessionCommand) {
@@ -265,20 +295,22 @@ class SabSessionController(
 
     private suspend fun handleStart(command: SessionCommand.Start) {
         val current = liveSession
-        if (current != null) {
-            if (current.macAddress.equals(command.macAddress, ignoreCase = true)) {
+        val recovering = ongoing
+        val busyWith = current?.macAddress ?: recovering?.lost?.macAddress
+        if (busyWith != null) {
+            if (busyWith.equals(command.macAddress, ignoreCase = true)) {
                 Log.i(
                     "Session command %s ignored: %s",
                     "START",
                     "already live or connecting for ${DeviceAlias.of(command.macAddress)}"
                 )
-                join(current, command.attempt, command.origin)
+                join(current, recovering, command.attempt, command.origin)
+                if (current == null && recovering != null) tryAgain(recovering)
                 return
             }
-            liveSession = null
-            closeAndPublishDisconnected(current, CloseReason.REPLACED)
+            end(CloseReason.REPLACED, SessionEndCause.REPLACED)
         }
-        if (cancelPendingRetry()) {
+        if (cancelPendingRetry(SessionEndCause.REPLACED)) {
             Log.i("Pending retry dropped: a START for %s arrived first", DeviceAlias.of(command.macAddress))
         }
         retriesUsed = 0
@@ -287,11 +319,19 @@ class SabSessionController(
     }
 
     /** Only until it is connected: from then on its name is what a disconnect is confirmed for. */
-    private fun join(session: SabSession, attempt: SessionAttemptId?, origin: SessionOrigin): Unit = stampLock.guarded {
+    private fun join(
+        session: SabSession?,
+        recovering: PendingRecovery?,
+        attempt: SessionAttemptId?,
+        origin: SessionOrigin
+    ): Unit = stampLock.guarded {
         val shown = _state.value
         if (attempt == null || shown is SabSessionState.Connected) return
-        session.attempt = attempt
-        session.attemptOrigin = origin
+        session?.attempt = attempt
+        session?.attemptOrigin = origin
+        recovering?.attempt = attempt
+        recovering?.attemptOrigin = origin
+        recovering?.joined = true
         if (shown is SabSessionState.Connecting) _state.value = shown.copy(attempt = attempt)
     }
 
@@ -300,8 +340,16 @@ class SabSessionController(
     }
 
     /** The failure first, so whoever reacts to the state already finds whose it was. */
-    private fun publishFailure(macAddress: String, origin: SessionOrigin, cause: Throwable, attempt: SessionAttemptId) {
-        _failure.value = SessionFailure(macAddress, origin, cause, attempt)
+    private fun publishFailure(
+        sessionId: Long,
+        macAddress: String,
+        origin: SessionOrigin,
+        cause: Throwable,
+        attempt: SessionAttemptId,
+        afterConnected: Boolean = false
+    ) {
+        _ends.tryEmit(SessionEnd(sessionId, macAddress, SessionEndCause.FAILED))
+        _failure.value = SessionFailure(macAddress, origin, cause, attempt, afterConnected)
         _state.value = SabSessionState.Error(cause, attempt)
     }
 
@@ -326,15 +374,15 @@ class SabSessionController(
         recoveryLock.guarded {
             recovering?.trying = session
             recovering?.linked = false
+            recovering?.lastSessionId = session.id
         }
         liveSession = session
         attemptJob = scope.launch { runAttempt(session, recovering) }
     }
 
     private suspend fun handleDisconnect(confirmedFor: SessionAttemptId?) {
-        val session = liveSession
         if (confirmedFor != null) {
-            if ((session?.attempt ?: pendingRetry?.attempt) != confirmedFor) {
+            if ((liveSession?.attempt ?: ongoing?.attempt ?: pendingRetry?.attempt) != confirmedFor) {
                 Log.i("Session command %s ignored: %s", "DISCONNECT", "confirmed for a session that is over")
                 return
             }
@@ -343,8 +391,8 @@ class SabSessionController(
                 return
             }
         }
-        if (session == null) {
-            if (cancelPendingRetry()) {
+        if (liveSession == null && ongoing == null) {
+            if (cancelPendingRetry(SessionEndCause.REQUESTED)) {
                 Log.i("Pending retry dropped: disconnect requested")
                 _state.value = SabSessionState.Disconnected
                 return
@@ -353,8 +401,7 @@ class SabSessionController(
             Log.i("Session command %s ignored: %s", "DISCONNECT", "no live session")
             return
         }
-        liveSession = null
-        closeAndPublishDisconnected(session, CloseReason.DISCONNECT)
+        end(CloseReason.DISCONNECT, SessionEndCause.REQUESTED)
     }
 
     /** [SabSession.requestClose] comes back here: the controller is the only class that may close. */
@@ -368,7 +415,6 @@ class SabSessionController(
             Log.i("Session command %s ignored: %s", close.reason, "session #${session.id} is not the live one")
             return
         }
-        liveSession = null
         // Until it is over it may still be publishing the session as connected, or restored.
         settleAttempt()
         val recovering = ongoing
@@ -377,11 +423,12 @@ class SabSessionController(
             continueRecovery(recovering, close)
         } else if (failure == null) {
             val deadline = recoveryDeadline(close)
-            if (deadline == null) closeAndPublishDisconnected(session, close.reason) else recover(session, deadline)
+            if (deadline == null) end(close.reason, SessionEndCause.LINK_LOST) else recover(session, deadline)
         } else {
+            liveSession = null
             session.close(close.reason)
             if (!close.retriable || !scheduleRetry(session, failure)) {
-                publishFailure(session.macAddress, session.attemptOrigin, failure, session.attempt)
+                publishFailure(session.id, session.macAddress, session.attemptOrigin, failure, session.attempt)
             }
         }
     }
@@ -402,6 +449,7 @@ class SabSessionController(
         lost.recoveryExpected = true
         val recovering = PendingRecovery(lost, deadline, lost.attempt, lost.attemptOrigin)
         lastRecovery = recovering
+        liveSession = null
         publishRecovering(recovering)
         // Before closing, which can take its time: that comes out of the window.
         recovering.expiry = scope.launch {
@@ -422,7 +470,7 @@ class SabSessionController(
     private suspend fun tryAgain(recovering: PendingRecovery) {
         recovering.next?.cancel()
         if (recovering.deadline.hasPassedNow()) {
-            endRecovery(recovering)
+            end(CloseReason.LINK_LOST, SessionEndCause.LINK_LOST)
             return
         }
         Log.i("Looking for %s, %d s left", DeviceAlias.of(recovering.lost.macAddress), recovering.deadline.left().inWholeSeconds)
@@ -433,19 +481,35 @@ class SabSessionController(
     /** An attempt of [recovering] ended without restoring anything. */
     private suspend fun continueRecovery(recovering: PendingRecovery, close: Work.Close) {
         val final = close.failure?.takeIf { it is FinalSessionFailure }
-        val over = final != null || recovering.deadline.hasPassedNow()
-        recoveryLock.guarded { recovering.trying = null }
-        close.session.recoveryExpected = !over
-        if (!over) publishRecovering(recovering)
-        close.session.close(close.reason)
-        if (over) {
-            endRecovery(recovering, final)
-        } else {
-            recovering.next = scope.launch {
-                delay(recovery.spacing)
-                commands.trySend(Work.RecoveryDue(recovering))
-            }
+        if (final != null || recovering.deadline.hasPassedNow()) {
+            end(close.reason, SessionEndCause.LINK_LOST, final)
+            return
         }
+        recoveryLock.guarded { recovering.trying = null }
+        close.session.recoveryExpected = true
+        liveSession = null
+        publishRecovering(recovering)
+        close.session.close(close.reason)
+        recovering.next = scope.launch {
+            delay(recovery.spacing)
+            commands.trySend(Work.RecoveryDue(recovering))
+        }
+    }
+
+    private suspend fun handleLinkLost(lost: Work.LinkLost) {
+        val session = liveSession?.takeIf { it.id == lost.sessionId && it.established }
+        if (session == null) {
+            Log.i("Lost link ignored: session #%d is not the live one", lost.sessionId)
+            return
+        }
+        handleClose(Work.Close(session, CloseReason.LINK_LOST, at = lost.at))
+    }
+
+    /** Whether there is a recovery to take it from here. */
+    private suspend fun handleLinkPresent(macAddress: String): Boolean {
+        val recovering = ongoing?.takeIf { it.lost.macAddress.equals(macAddress, ignoreCase = true) } ?: return false
+        if (liveSession == null) tryAgain(recovering)
+        return true
     }
 
     private suspend fun handleRecoveryDue(recovering: PendingRecovery) {
@@ -458,24 +522,15 @@ class SabSessionController(
             Log.i("The window is over, but the link is up: letting this attempt finish")
             return
         }
-        endRecovery(recovering)
+        end(CloseReason.LINK_LOST, SessionEndCause.LINK_LOST)
     }
 
-    /** Nothing brought the link back. [failure] is the one that says trying again is of no use. */
-    private suspend fun endRecovery(recovering: PendingRecovery, failure: Throwable? = null) {
-        val session = liveSession
-        liveSession = null
-        settleAttempt()
-        session?.close(CloseReason.LINK_LOST)
-        recoveryLock.guarded { recovering.decided = true }
+    /** Settles [recovering] as over, unless its session was restored first. */
+    private fun giveUp(recovering: PendingRecovery) = recoveryLock.guarded {
+        if (recovering.decided) return@guarded
+        recovering.decided = true
         recovering.cancelTimers()
-        Log.w("Link of %s not recovered", DeviceAlias.of(recovering.lost.macAddress))
-        if (failure != null) {
-            publishFailure(recovering.lost.macAddress, recovering.attemptOrigin, failure, recovering.attempt)
-        } else {
-            _state.value = SabSessionState.Disconnected
-            _abandoned.tryEmit(recovering.attempt)
-        }
+        Log.w("Recovery of the link of session #%d is over", recovering.lost.id)
     }
 
     /** False if it came too late, and then the session is not to be shown as connected. */
@@ -507,7 +562,7 @@ class SabSessionController(
             return false
         }
         retriesUsed = number
-        val retry = PendingRetry(failed.macAddress, failed.origin, failed.attempt, failed.attemptOrigin, number, failure)
+        val retry = PendingRetry(failed.id, failed.macAddress, failed.origin, failed.attempt, failed.attemptOrigin, number, failure)
         pendingRetry = retry
         _state.value = SabSessionState.Connecting(ConnectionStep.WAITING_TO_RETRY, failed.attempt)
         Log.i(
@@ -543,14 +598,15 @@ class SabSessionController(
 
     private fun abandon(retry: PendingRetry) {
         Log.i("Retry %d for %s abandoned: the motorcycle is no longer linked", retry.number, DeviceAlias.of(retry.macAddress))
-        publishFailure(retry.macAddress, retry.attemptOrigin, retry.cause, retry.attempt)
+        publishFailure(retry.sessionId, retry.macAddress, retry.attemptOrigin, retry.cause, retry.attempt)
     }
 
     /** True if there was one. Its timer may already have queued its work, which the identity check drops. */
-    private fun cancelPendingRetry(): Boolean {
+    private fun cancelPendingRetry(cause: SessionEndCause): Boolean {
         val retry = pendingRetry ?: return false
         pendingRetry = null
         retry.timer?.cancel()
+        _ends.tryEmit(SessionEnd(retry.sessionId, retry.macAddress, cause))
         _abandoned.tryEmit(retry.attempt)
         return true
     }
@@ -612,20 +668,45 @@ class SabSessionController(
         attemptJob = null
     }
 
-    /** The rider-visible half of a close: [SessionPipeline.announceClosing] only if it was ever connected. */
-    private suspend fun closeAndPublishDisconnected(session: SabSession, reason: CloseReason) {
+    /**
+     * Closes whatever is live and the recovery under way, if any, and publishes that it is over: as an
+     * error with [failure], as Disconnected without it. [SessionPipeline.announceClosing], the
+     * rider-visible half, only for a session that was ever connected.
+     */
+    private suspend fun end(reason: CloseReason, cause: SessionEndCause, failure: Throwable? = null) {
+        val session = liveSession
+        liveSession = null
         settleAttempt()
-        if (session.connected != null) {
+        // Only now: until the attempt was over it could still restore the session.
+        val recovering = ongoing
+        if (session == null && recovering == null) return
+        if (session?.connected != null) {
             pipeline.announceClosing(session)
         }
-        session.close(reason)
+        session?.close(reason)
+        if (recovering != null) giveUp(recovering)
+        val sessionId = session?.id ?: recovering!!.lastSessionId
+        val macAddress = session?.macAddress ?: recovering!!.lost.macAddress
+        val attempt = session?.attempt ?: recovering!!.attempt
+        if (failure != null && recovering != null) {
+            publishFailure(
+                sessionId, macAddress, recovering.attemptOrigin, failure, attempt, afterConnected = !recovering.joined
+            )
+            return
+        }
+        _ends.tryEmit(SessionEnd(sessionId, macAddress, cause))
         _state.value = SabSessionState.Disconnected
-        _abandoned.tryEmit(session.attempt)
+        _abandoned.tryEmit(attempt)
     }
 
     private fun checkIdle() {
         if (liveSession == null && pendingRetry == null && ongoing == null && commands.isEmpty) {
             _idle.tryEmit(lastStartId)
         }
+    }
+
+    private companion object {
+        /** Whoever reports that the motorcycle is back has seconds to spare, not more. */
+        val LINK_PRESENT_LIMIT = 2.seconds
     }
 }

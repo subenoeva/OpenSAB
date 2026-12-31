@@ -46,6 +46,10 @@ internal class RecoveryRig(
     val states = mutableListOf<SabSessionState>()
     val abandoned = mutableListOf<SessionAttemptId>()
     val idles = mutableListOf<Int>()
+    val ends = mutableListOf<SessionEnd>()
+
+    /** The state there was when each of [ends] was told. */
+    val stateAtEnd = mutableListOf<SabSessionState>()
     val opened = mutableListOf<Long>()
 
     /** When each reopen was asked for, and with how much of the window. */
@@ -134,6 +138,9 @@ internal class RecoveryRig(
         test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) { controller.state.collect { states += it } }
         test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) { controller.abandoned.collect { abandoned += it } }
         test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) { controller.idle.collect { idles += it } }
+        test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) {
+            controller.ends.collect { ends += it; stateAtEnd += controller.state.value }
+        }
     }
 
     val state get() = controller.state.value

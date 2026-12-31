@@ -1,6 +1,7 @@
 package com.opensab.sab.session
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -8,7 +9,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** A link that drops with the session already connected, and what the controller does about it. */
@@ -231,4 +234,343 @@ class LinkRecoveryTest {
         assertEquals(listOf(attempt), rig.abandoned)
         assertFalse(rig.session.recoveryExpected)
     }
+
+    @Test
+    fun disconnectingEndsTheRecoveryAtOnce() = recovery { rig ->
+        val attempt = rig.start()
+        rig.script += silence
+        rig.loseLink()
+        rig.pass(5.seconds)
+
+        rig.disconnect()
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertEquals(listOf(5_000L), rig.cancelledLinks)
+        assertEquals(listOf(attempt), rig.abandoned)
+        assertEquals(listOf(2), rig.idles)
+        rig.pass(60.seconds)
+        assertEquals(1, rig.reopened.size)
+    }
+
+    @Test
+    fun aDisconnectConfirmedForThisAttemptIsAccepted() = recovery { rig ->
+        val attempt = rig.start()
+        rig.script += Attempt(linkFailure = IllegalStateException())
+        rig.loseLink()
+
+        rig.disconnect(confirmedFor = attempt)
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+    }
+
+    @Test
+    fun aDisconnectConfirmedForAnotherAttemptIsIgnored() = recovery { rig ->
+        rig.start()
+        rig.script += Attempt(linkFailure = IllegalStateException())
+        rig.loseLink()
+
+        rig.disconnect(confirmedFor = SessionAttemptId.next())
+
+        assertTrue(assertIs<SabSessionState.Connecting>(rig.state).recovering)
+    }
+
+    @Test
+    fun aDisconnectConfirmedBeforeAnAlertIsIgnored() = recovery { rig ->
+        val attempt = rig.start()
+        rig.script += silence
+        rig.loseLink()
+        rig.alert = true
+
+        rig.disconnect(confirmedFor = attempt)
+
+        assertTrue(assertIs<SabSessionState.Connecting>(rig.state).recovering)
+    }
+
+    @Test
+    fun anotherMotorcycleReplacesTheRecovery() = recovery { rig ->
+        val attempt = rig.start()
+        rig.script += silence
+        rig.loseLink()
+        rig.states.clear()
+
+        rig.start(RecoveryRig.OTHER)
+
+        assertEquals(listOf(attempt), rig.abandoned)
+        assertEquals(RecoveryRig.OTHER, assertIs<SabSessionState.Connected>(rig.state).vehicle.macAddress)
+        assertEquals(2, rig.opened.size)
+        assertTrue(rig.states.filterIsInstance<SabSessionState.Connecting>().none { it.recovering })
+    }
+
+    @Test
+    fun askingForTheSameMotorcycleWhileWaitingTriesAtOnce() = recovery { rig ->
+        rig.start()
+        rig.script += Attempt(linkFailure = IllegalStateException())
+        rig.script += silence
+        rig.loseLink()
+        rig.pass(300.milliseconds)
+
+        val asked = rig.start(RecoveryRig.MAC.lowercase(), SessionOrigin.SCANNER)
+
+        assertEquals(listOf(0L, 300L), rig.reopened.map { it.first })
+        assertEquals(asked, rig.state.attempt)
+        rig.pass(5.seconds)
+        assertEquals(2, rig.reopened.size)
+    }
+
+    @Test
+    fun aFinalFailureEndsInError() = recovery { rig ->
+        val attempt = rig.start()
+        rig.script += Attempt(failure = Final())
+
+        rig.loseLink()
+        rig.pass(60.seconds)
+
+        assertEquals(attempt, assertIs<SabSessionState.Error>(rig.state).attempt)
+        assertEquals(attempt, rig.controller.failure.value?.attempt)
+        assertEquals(emptyList(), rig.abandoned)
+        assertEquals(1, rig.reopened.size)
+        assertEquals(1, rig.idles.size)
+    }
+
+    @Test
+    fun gattAndAclTellOfTheSameLossOnlyOnce() {
+        for (gattFirst in listOf(true, false)) recovery { rig ->
+            rig.start()
+            rig.script += silence
+            val lost = rig.session
+            val link = assertNotNull(rig.controller.activeLink)
+            assertEquals(ActiveLink(RecoveryRig.MAC, 1), link)
+
+            if (gattFirst) rig.loseLink(lost) else rig.controller.reportLinkLost(link)
+            rig.pass(340.milliseconds)
+            if (gattFirst) rig.controller.reportLinkLost(link) else rig.loseLink(lost)
+            rig.pass(5.seconds)
+
+            assertEquals(1, rig.trace.count { it == "close #1" })
+            assertEquals(1, rig.reopened.size)
+            assertEquals(1, rig.states.count { it is SabSessionState.Connecting && it.recovering })
+        }
+    }
+
+    @Test
+    fun aLateAclNoticeDoesNotCloseTheRecoveredSession() = recovery { rig ->
+        rig.start()
+        val link = assertNotNull(rig.controller.activeLink)
+        rig.loseLink()
+        assertEquals(ActiveLink(RecoveryRig.MAC, 2), rig.controller.activeLink)
+
+        rig.controller.reportLinkLost(link)
+        rig.pass(1.seconds)
+
+        assertIs<SabSessionState.Connected>(rig.state)
+        assertFalse(rig.session.isClosed)
+    }
+
+    @Test
+    fun everyEndSaysWhoseItWasAndWhy() {
+        fun ends(cause: SessionEndCause, sessionId: Long, body: suspend TestScope.(RecoveryRig) -> Unit) =
+            recovery(reconnect = ReconnectPolicy.DEFAULT) { rig ->
+                body(rig)
+                assertEquals(listOf(SessionEnd(sessionId, RecoveryRig.MAC, cause)), rig.ends.take(1), cause.toString())
+                // Told first: whoever hears of the end still sees the state before it.
+                assertTrue(rig.stateAtEnd.first().let { it is SabSessionState.Connected || it is SabSessionState.Connecting }, cause.toString())
+                assertEquals(1, rig.ends.size)
+            }
+
+        ends(SessionEndCause.REQUESTED, 1) { it.start(); it.disconnect() }
+        ends(SessionEndCause.REQUESTED, 1) { it.script += Attempt(linkFailure = IllegalStateException()); it.start(); it.disconnect() }
+        ends(SessionEndCause.REQUESTED, 2) { it.start(); it.script += silence; it.loseLink(); it.disconnect() }
+        ends(SessionEndCause.LINK_LOST, 2) { it.start(); it.script += silence; it.loseLink(); it.pass(60.seconds) }
+        ends(SessionEndCause.FAILED, 2) { it.start(); it.script += Attempt(failure = Final()); it.loseLink() }
+        ends(SessionEndCause.REPLACED, 1) { it.start(); it.start(RecoveryRig.OTHER) }
+        ends(SessionEndCause.REPLACED, 2) { it.start(); it.script += silence; it.loseLink(); it.start(RecoveryRig.OTHER) }
+        ends(SessionEndCause.SHUTDOWN, 1) { it.start(); it.shutdown() }
+        ends(SessionEndCause.SHUTDOWN, 2) { it.start(); it.script += silence; it.loseLink(); it.shutdown() }
+        recovery(LinkRecoveryPolicy.NONE) { rig ->
+            rig.start()
+            rig.loseLink()
+            assertEquals(listOf(SessionEnd(1, RecoveryRig.MAC, SessionEndCause.LINK_LOST)), rig.ends)
+        }
+    }
+
+    @Test
+    fun endsThatDoNotChangeTheStateAreStillTold() = recovery { rig ->
+        repeat(2) { rig.script += Attempt(bond = { awaitCancellation() }) }
+
+        rig.start()
+        rig.disconnect()
+        rig.start(RecoveryRig.OTHER)
+        rig.disconnect()
+
+        assertEquals(listOf<SabSessionState>(SabSessionState.Disconnected), rig.states)
+        assertEquals(
+            listOf(
+                SessionEnd(1, RecoveryRig.MAC, SessionEndCause.REQUESTED),
+                SessionEnd(2, RecoveryRig.OTHER, SessionEndCause.REQUESTED)
+            ),
+            rig.ends
+        )
+        // Nobody asked for anything here.
+        rig.disconnect()
+        assertEquals(2, rig.ends.size)
+    }
+
+    @Test
+    fun aFailureWhilePairingDoesNotTakeTheNameOfTheOneBefore() = recovery { rig ->
+        rig.script += Attempt(bond = { awaitCancellation() })
+        rig.script += Attempt(bond = { Result.failure(IllegalStateException()) })
+
+        rig.start()
+        rig.disconnect()
+        rig.start(RecoveryRig.OTHER)
+
+        // As read by somebody who arrives when it is all over.
+        assertEquals(
+            listOf(
+                SessionEnd(1, RecoveryRig.MAC, SessionEndCause.REQUESTED),
+                SessionEnd(2, RecoveryRig.OTHER, SessionEndCause.FAILED)
+            ),
+            rig.controller.ends.replayCache
+        )
+    }
+
+    @Test
+    fun aFailureAfterConnectingIsNobodysOnScreen() = recovery { rig ->
+        rig.start(origin = SessionOrigin.SCANNER)
+        rig.script += Attempt(failure = Final())
+        rig.loseLink()
+        assertEquals(true, rig.controller.failure.value?.afterConnected)
+
+        rig.script += Attempt(failure = Final())
+        rig.start(origin = SessionOrigin.SCANNER)
+        assertEquals(false, rig.controller.failure.value?.afterConnected)
+    }
+
+    @Test
+    fun aFailureOfWhoeverJoinedIsTheirs() = recovery { rig ->
+        rig.start()
+        rig.script += Attempt(link = 5.seconds, failure = Final())
+        rig.loseLink()
+
+        val asked = rig.start(origin = SessionOrigin.SCANNER)
+        rig.pass(5.seconds)
+
+        val failure = assertNotNull(rig.controller.failure.value)
+        assertEquals(asked, failure.attempt)
+        assertEquals(SessionOrigin.SCANNER, failure.origin)
+        assertFalse(failure.afterConnected)
+    }
+
+    @Test
+    fun aLinkLostBehindADisconnectChangesNothing() = recovery { rig ->
+        rig.start()
+        rig.controller.submit(SessionCommand.Disconnect(SessionOrigin.DASHBOARD, 2))
+
+        rig.loseLink()
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertTrue(rig.states.none { it is SabSessionState.Connecting && it.recovering })
+    }
+
+    @Test
+    fun losingTheLinkDuringTheFarewellIsNotRecovered() = recovery { rig ->
+        rig.start()
+        rig.session.onClose("farewell") { delay(100.milliseconds) }
+        rig.disconnect()
+
+        rig.loseLink()
+        rig.pass(5.seconds)
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertEquals(emptyList(), rig.reopened)
+        assertTrue(rig.states.none { it is SabSessionState.Connecting && it.recovering })
+    }
+
+    @Test
+    fun anUnstableLinkSpendsTheFirstWindow() = recovery { rig ->
+        rig.start()
+
+        repeat(30) {
+            if (rig.state is SabSessionState.Connected) rig.loseLink()
+            rig.pass(5.seconds)
+        }
+
+        assertEquals(List(12) { it * 5_000L }, rig.reopened.map { it.first })
+        assertEquals(SabSessionState.Disconnected, rig.state)
+    }
+
+    @Test
+    fun aStableLinkEarnsANewWindow() = recovery { rig ->
+        rig.start()
+        rig.loseLink()
+        rig.pass(11.seconds)
+
+        rig.loseLink()
+
+        assertEquals(listOf(0L to 60.seconds, 11_000L to 60.seconds), rig.reopened)
+    }
+
+    @Test
+    fun theMotorcycleComingBackBringsTheAttemptForward() = recovery { rig ->
+        rig.start()
+        rig.script += Attempt(linkFailure = IllegalStateException())
+        rig.script += silence
+        rig.loseLink()
+        rig.pass(300.milliseconds)
+
+        assertTrue(rig.controller.reportLinkPresent(RecoveryRig.MAC.lowercase()))
+
+        assertEquals(listOf(0L, 300L), rig.reopened.map { it.first })
+        // With the attempt under way there is nothing to bring forward, and it is still being taken care of.
+        assertTrue(rig.controller.reportLinkPresent(RecoveryRig.MAC))
+        assertEquals(2, rig.reopened.size)
+    }
+
+    @Test
+    fun nobodyIsRecoveringOnceItIsOver() = recovery { rig ->
+        suspend fun assertNobody() {
+            assertFalse(rig.controller.isRecovering(RecoveryRig.MAC))
+            assertFalse(rig.controller.reportLinkPresent(RecoveryRig.MAC))
+        }
+        rig.start()
+        assertNobody()
+        rig.script += Attempt(link = 4.seconds)
+        rig.loseLink()
+        assertTrue(rig.controller.isRecovering(RecoveryRig.MAC.lowercase()))
+        assertFalse(rig.controller.isRecovering(RecoveryRig.OTHER))
+        assertFalse(rig.controller.reportLinkPresent(RecoveryRig.OTHER))
+        rig.pass(4.seconds)
+        assertNobody()
+
+        rig.script += silence
+        rig.loseLink()
+        rig.disconnect()
+        assertNobody()
+    }
+
+    @Test
+    fun aLoopThatDoesNotAnswerIsANo() = recovery { rig ->
+        rig.start()
+        rig.session.onClose("slow") { delay(3.seconds) }
+        rig.loseLink()
+
+        assertFalse(rig.controller.reportLinkPresent(RecoveryRig.MAC))
+
+        assertEquals(2_000L, rig.now)
+    }
+
+    @Test
+    fun shutdownEndsTheRecovery() = recovery { rig ->
+        rig.start()
+        rig.script += silence
+        rig.loseLink()
+
+        rig.shutdown()
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertTrue(rig.sessions.all { it.isClosed })
+        assertFalse(rig.controller.reportLinkPresent(RecoveryRig.MAC))
+    }
+
+    private class Final : IllegalStateException(), FinalSessionFailure
 }

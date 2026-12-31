@@ -52,7 +52,8 @@ sealed interface ConnectionProblemEvent {
 
 /**
  * The connection nobody was watching when it failed: one the receiver or the dashboard asked for.
- * The scan screen shows its own failures, so those are left out here. Null when there is nothing to
+ * The scan screen shows its own failures, so those are left out here, unless the connection had already
+ * been made and lost: by then that screen had stopped following it. Null when there is nothing to
  * say. The address never leaves this class.
  */
 @HiltViewModel
@@ -137,7 +138,7 @@ class ConnectionProblemViewModel @Inject constructor(
     }
 
     private suspend fun problemOf(failure: SessionFailure): ConnectionProblem? {
-        if (failure.origin == SessionOrigin.SCANNER) return null
+        if (failure.origin == SessionOrigin.SCANNER && !failure.afterConnected) return null
         val error = connectionErrorOf(failure.cause)
         return ConnectionProblem(
             vehicleName = vehicleRepository.getVehicle(failure.macAddress)?.displayName ?: defaultVehicleName(""),

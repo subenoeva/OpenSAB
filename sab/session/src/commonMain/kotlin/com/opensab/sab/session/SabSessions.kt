@@ -63,7 +63,7 @@ enum class SessionEndCause {
     LINK_LOST,
     FAILED,
 
-    /** Another motorcycle took its place. */
+    /** Another START took its place. */
     REPLACED,
     SHUTDOWN
 }

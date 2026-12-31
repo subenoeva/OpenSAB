@@ -80,6 +80,15 @@ class ConnectionProblemViewModelTest {
     }
 
     @Test
+    fun aRecoveryThatFailsIsShownWhoeverAskedForIt() = runTest {
+        val viewModel = viewModel()
+
+        sessions.fail(FIRST, SessionOrigin.SCANNER, NoStoredKeyException(), afterConnected = true)
+
+        assertEquals(ScanError.ClusterResetRequired, viewModel.problem?.error)
+    }
+
+    @Test
     fun `a missing key offers the Bluetooth settings`() = runTest {
         val viewModel = viewModel()
         sessions.fail(FIRST, cause = NoStoredKeyException())
@@ -305,8 +314,9 @@ class ConnectionProblemViewModelTest {
             attempt: SessionAttemptId,
             origin: SessionOrigin = SessionOrigin.RECEIVER,
             cause: Throwable = TransportUnreachableException(MAC, null),
+            afterConnected: Boolean = false,
         ) {
-            failure.value = SessionFailure(MAC, origin, cause, attempt)
+            failure.value = SessionFailure(MAC, origin, cause, attempt, afterConnected)
             state.value = SabSessionState.Error(cause, attempt)
         }
 

@@ -190,7 +190,7 @@
     <string name="settings_auto_connect_title">Autoconectar a la moto</string>
     <string name="settings_auto_connect_desc">Inicia la conexión automáticamente al detectar el enlace Bluetooth de la moto</string>
     <string name="settings_auto_disconnect_title">Autodesconectar al apagar</string>
-    <string name="settings_auto_disconnect_desc">Detiene el servicio en primer plano cuando se corta el enlace con la moto</string>
+    <string name="settings_auto_disconnect_desc">Si la moto se apaga, cierra la sesión tras un minuto de intentos</string>
     <string name="riding_profile_title">Perfil de conducción</string>
     <string name="riding_profile_desc">Propone ajustes según cómo lleves el móvil</string>
     <string name="riding_profile_mount">Soporte</string>

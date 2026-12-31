@@ -10,7 +10,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.opensab.app.di.ReceiverEntryPoint
 import com.opensab.logging.Log
-import com.opensab.sab.session.SabSessionState
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +18,7 @@ import kotlinx.coroutines.launch
 
 /**
  * BroadcastReceiver listening to system Bluetooth ACL events to automatically connect
- * and disconnect the motorcycle session.
+ * the motorcycle and to report that its link was lost.
  *
  * Declared in the manifest, so the system may start the process just to deliver one broadcast and
  * kill it as soon as the broadcast is over. The work therefore runs under `goAsync()`: the pending
@@ -53,18 +52,19 @@ class BluetoothDeviceStateReceiver : BroadcastReceiver() {
             context.applicationContext,
             ReceiverEntryPoint::class.java
         )
+        val sessions = graph.sabSessions()
         val handler = AclBroadcastHandler(
             knownVehicleMacs = {
                 graph.vehicleRepository().getAllVehicles().map { it.macAddress.uppercase() }.toSet()
             },
             settings = { graph.settingsRepository().getSettings() },
-            activeSessionMac = {
-                (graph.sabSessions().state.value as? SabSessionState.Connected)?.vehicle?.macAddress
-            },
+            activeLink = sessions.activeLink,
             recordAcl = graph.aclPresence()::record,
             connect = { graph.sessionBootstrapper().connect(it) },
-            disconnect = { graph.sessionBootstrapper().disconnect() },
-            budget = AclBroadcastHandler.BROADCAST_BUDGET
+            linkLost = sessions::reportLinkLost,
+            budget = AclBroadcastHandler.BROADCAST_BUDGET,
+            isRecovering = sessions::isRecovering,
+            linkPresent = sessions::reportLinkPresent
         )
 
         val pending = goAsync()

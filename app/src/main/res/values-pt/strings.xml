@@ -189,7 +189,7 @@
     <string name="settings_auto_connect_title">Ligação automática à mota</string>
     <string name="settings_auto_connect_desc">Inicia a ligação assim que deteta a ligação Bluetooth da Honda</string>
     <string name="settings_auto_disconnect_title">Terminar a ligação ao desligar a mota</string>
-    <string name="settings_auto_disconnect_desc">Para o serviço em segundo plano quando se perde a ligação à mota</string>
+    <string name="settings_auto_disconnect_desc">Se a mota se desligar, termina a sessão após um minuto de tentativas</string>
     <string name="riding_profile_title">Perfil de condução</string>
     <string name="riding_profile_desc">Propõe definições conforme levas o telemóvel</string>
     <string name="riding_profile_mount">Suporte</string>

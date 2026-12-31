@@ -112,18 +112,6 @@ class SessionBootstrapperTest {
         assertEquals(listOf("start $mac RECEIVER"), launcher.calls)
     }
 
-    @Test
-    fun aDisconnectBeforeTheActivityArrivesCancelsThePendingStart() = runTest {
-        val b = bootstrapper(backgroundScope)
-        b.connect(mac)
-
-        b.disconnect()
-        advanceAndRun(10.seconds)
-
-        assertFalse(b.startClaimed())
-        assertEquals(listOf("stop RECEIVER"), launcher.calls)
-    }
-
     private fun TestScope.advanceAndRun(duration: Duration) {
         advanceTimeBy(duration)
         runCurrent()

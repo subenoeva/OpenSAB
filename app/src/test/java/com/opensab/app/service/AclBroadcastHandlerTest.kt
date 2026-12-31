@@ -4,6 +4,7 @@ import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.autoconnect.AutoConnectDecision
 import com.opensab.domain.autoconnect.AutoConnectEvaluator
 import com.opensab.domain.settings.AppSettings
+import com.opensab.sab.session.ActiveLink
 import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -27,21 +29,26 @@ class AclBroadcastHandlerTest {
     private val mac = "02:00:00:00:00:AB"
     private val btuName = "HONDA BTU 73FD"
     private val calls = mutableListOf<String>()
+    private val lost = mutableListOf<ActiveLink>()
     private val presence = AclPresence()
 
     private fun handler(
         vehicles: Set<String> = setOf(mac.lowercase()),
         settings: AppSettings = AppSettings(),
-        activeSessionMac: String? = null,
-        readDelay: Duration = Duration.ZERO
+        activeLink: ActiveLink? = null,
+        readDelay: Duration = Duration.ZERO,
+        recovering: Boolean = false,
+        taken: Boolean = false
     ) = AclBroadcastHandler(
         knownVehicleMacs = { delay(readDelay); vehicles },
         settings = { settings },
-        activeSessionMac = { activeSessionMac },
+        activeLink = activeLink,
         recordAcl = presence::record,
         connect = { calls += "connect $it"; Job().apply { complete() } },
-        disconnect = { calls += "disconnect" },
-        budget = 8.seconds
+        linkLost = { lost += it },
+        budget = 8.seconds,
+        isRecovering = { recovering && it == mac },
+        linkPresent = { calls += "present $it"; taken }
     )
 
     /**
@@ -76,12 +83,68 @@ class AclBroadcastHandlerTest {
     }
 
     @Test
-    fun aclDisconnectedFromTheActiveSessionAsksForTheDisconnection() = runTest {
-        val decision = handler(activeSessionMac = mac)
+    fun losingTheLinkOfTheActiveSessionIsReported() = runTest {
+        val decision = handler(activeLink = ActiveLink(mac, 1))
             .handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, btuName, mac)
 
-        assertEquals(AutoConnectDecision.Disconnect(mac), decision)
-        assertEquals(listOf("disconnect"), calls)
+        assertEquals(AutoConnectDecision.LinkLost(mac), decision)
+        assertEquals(listOf(ActiveLink(mac, 1)), lost)
+        assertEquals("nothing is started or stopped", emptyList<String>(), calls + launcher.calls)
+    }
+
+    /** The session may have been recovered, and be another one, by the time the settings are read. */
+    @Test
+    fun theLossIsAboutTheSessionThereWasWhenItArrived() = runTest {
+        var live: ActiveLink? = ActiveLink(mac, 1)
+        val handler = handler(activeLink = live, readDelay = 1.seconds)
+        launch { handler.handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, btuName, mac) }
+        advanceTimeBy(500.milliseconds)
+        live = ActiveLink(mac, 2)
+        advanceTimeBy(1.seconds)
+
+        assertEquals(2L, live.sessionId)
+        assertEquals(listOf(ActiveLink(mac, 1)), lost)
+    }
+
+    @Test
+    fun aLossThatArrivesWithoutASessionIsIgnored() = runTest {
+        val decision = handler(activeLink = null, readDelay = 1.seconds)
+            .handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, btuName, mac)
+
+        assertEquals(AutoConnectDecision.Ignore, decision)
+        assertEquals(emptyList<ActiveLink>(), lost)
+    }
+
+    @Test
+    fun withAutoDisconnectOffTheLossIsLeftToTheGatt() = runTest {
+        handler(settings = AppSettings(autoDisconnect = false), activeLink = ActiveLink(mac, 1))
+            .handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, btuName, mac)
+
+        assertEquals(emptyList<ActiveLink>(), lost)
+    }
+
+    @Test
+    fun aMotorcycleComingBackDuringARecoveryOpensNoActivity() = runTest {
+        handler(recovering = true, taken = true).handle(AutoConnectEvaluator.ACTION_ACL_CONNECTED, btuName, mac)
+
+        assertEquals(listOf("present $mac"), calls)
+    }
+
+    @Test
+    fun aRecoveryThatJustEndedStartsNormally() = runTest {
+        handler(recovering = true, taken = false).handle(AutoConnectEvaluator.ACTION_ACL_CONNECTED, btuName, mac)
+
+        assertEquals(listOf("present $mac", "connect $mac"), calls)
+    }
+
+    @Test
+    fun bothBroadcastsAreStillRecorded() = runTest {
+        val handler = handler(activeLink = ActiveLink(mac, 1), recovering = true, taken = true)
+
+        handler.handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, btuName, mac)
+        assertEquals(false, presence.linked(mac).first())
+        handler.handle(AutoConnectEvaluator.ACTION_ACL_CONNECTED, btuName, mac)
+        assertEquals(true, presence.linked(mac).first())
     }
 
     @Test
@@ -135,10 +198,10 @@ class AclBroadcastHandlerTest {
     private fun handlerOver(bootstrapper: SessionBootstrapper, readDelay: Duration = Duration.ZERO) = AclBroadcastHandler(
         knownVehicleMacs = { delay(readDelay); setOf(mac) },
         settings = { AppSettings() },
-        activeSessionMac = { null },
+        activeLink = null,
         recordAcl = presence::record,
         connect = bootstrapper::connect,
-        disconnect = bootstrapper::disconnect,
+        linkLost = { lost += it },
         budget = 8.seconds
     )
 
@@ -196,7 +259,7 @@ class AclBroadcastHandlerTest {
             val secretDeviceName = "Maria Personal Headphones"
             handlerOver(bootstrapper(backgroundScope, overlay = false))
                 .handle(AutoConnectEvaluator.ACTION_ACL_CONNECTED, secretDeviceName, mac)
-            handler(activeSessionMac = mac).handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, secretDeviceName, mac)
+            handler(activeLink = ActiveLink(mac, 1)).handle(AutoConnectEvaluator.ACTION_ACL_DISCONNECTED, secretDeviceName, mac)
             assertTrue("nothing was recorded", recorded.isNotEmpty())
             assertEquals(emptyList<String>(), recorded.filter { it.contains(secretDeviceName) || it.contains(mac) })
         } finally {

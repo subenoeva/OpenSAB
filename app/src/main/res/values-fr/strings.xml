@@ -189,7 +189,7 @@
     <string name="settings_auto_connect_title">Connexion automatique à la moto</string>
     <string name="settings_auto_connect_desc">Lance la connexion dès que la liaison Bluetooth Honda est détectée</string>
     <string name="settings_auto_disconnect_title">Déconnexion automatique à l\'arrêt</string>
-    <string name="settings_auto_disconnect_desc">Arrête le service en arrière-plan quand la liaison avec la moto est perdue</string>
+    <string name="settings_auto_disconnect_desc">Si la moto s\'éteint, ferme la session après une minute de tentatives</string>
     <string name="riding_profile_title">Profil de conduite</string>
     <string name="riding_profile_desc">Propose des réglages selon la façon dont tu portes le téléphone</string>
     <string name="riding_profile_mount">Support</string>

@@ -189,7 +189,7 @@
     <string name="settings_auto_connect_title">Automatisch mit dem Motorrad verbinden</string>
     <string name="settings_auto_connect_desc">Startet die Verbindung, sobald die Honda-Bluetooth-Verbindung erkannt wird</string>
     <string name="settings_auto_disconnect_title">Beim Ausschalten automatisch trennen</string>
-    <string name="settings_auto_disconnect_desc">Beendet den Hintergrunddienst, wenn die Verbindung zum Motorrad abbricht</string>
+    <string name="settings_auto_disconnect_desc">Wenn das Motorrad ausgeht, endet die Sitzung nach einer Minute mit Verbindungsversuchen</string>
     <string name="riding_profile_title">Fahrprofil</string>
     <string name="riding_profile_desc">Schlägt Einstellungen vor, je nachdem, wo du das Handy hast</string>
     <string name="riding_profile_mount">Halterung</string>

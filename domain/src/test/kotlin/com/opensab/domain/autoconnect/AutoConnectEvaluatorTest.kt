@@ -68,7 +68,7 @@ class AutoConnectEvaluatorTest {
     }
 
     @Test
-    fun shouldReturnDisconnectWhenAclDisconnectedMatchesActiveSession() {
+    fun shouldReportTheLinkLostWhenAclDisconnectedMatchesActiveSession() {
         val decision = AutoConnectEvaluator.evaluate(
             action = "android.bluetooth.device.action.ACL_DISCONNECTED",
             deviceAddress = knownMac,
@@ -76,7 +76,7 @@ class AutoConnectEvaluatorTest {
             autoConnectEnabled = true,
             activeSessionMac = knownMac
         )
-        assertEquals(AutoConnectDecision.Disconnect(knownMac), decision)
+        assertEquals(AutoConnectDecision.LinkLost(knownMac), decision)
     }
 
     @Test
@@ -116,7 +116,7 @@ class AutoConnectEvaluatorTest {
     }
 
     @Test
-    fun shouldStillDisconnectWhenOnlyAutoConnectIsDisabled() {
+    fun shouldReportTheLinkLostWhenOnlyAutoConnectIsDisabled() {
         val decision = AutoConnectEvaluator.evaluate(
             action = "android.bluetooth.device.action.ACL_DISCONNECTED",
             deviceAddress = knownMac,
@@ -127,7 +127,7 @@ class AutoConnectEvaluatorTest {
         )
         assertEquals(
             "Turning off automatic connecting must not strand a live session",
-            AutoConnectDecision.Disconnect(knownMac),
+            AutoConnectDecision.LinkLost(knownMac),
             decision
         )
     }

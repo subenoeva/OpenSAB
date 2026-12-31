@@ -42,7 +42,7 @@ class SessionBootstrapper(
 
     /**
      * Completes once this claim is over: the START has left, from the activity or from the fallback,
-     * or a [disconnect] or a later [connect] dropped it. Waiting on it never cancels the fallback.
+     * or a later [connect] dropped it. Waiting on it never cancels the fallback.
      */
     fun connect(macAddress: String): Job {
         if (!overlayGranted()) {
@@ -71,12 +71,7 @@ class SessionBootstrapper(
         return claim
     }
 
-    fun disconnect() {
-        takePending()?.claim?.complete()
-        launcher.stop(SessionOrigin.RECEIVER)
-    }
-
-    /** Called by the resumed activity. False if the START already left, or was cancelled. */
+    /** Called by the resumed activity. False if the START already left. */
     fun startClaimed(): Boolean {
         val claimed = takePending() ?: return false
         Log.i("Bootstrap activity visible, starting the session with the app on top")

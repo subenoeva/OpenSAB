@@ -179,7 +179,7 @@ class DomainLogPrivacyTest {
             RideEvent.Weather(1L, LATITUDE, LONGITUDE, 20.0, WeatherConditionType.SUNNY, WmoCaption.UNKNOWN, STREET),
             RideSummary(1, 1L, 2L, 3.0, 4L, 5L, preview = POLYLINE),
             AutoConnectDecision.Connect(MAC),
-            AutoConnectDecision.Disconnect(MAC)
+            AutoConnectDecision.LinkLost(MAC)
         )
         assertPrivate(models.map { it.toString() })
     }

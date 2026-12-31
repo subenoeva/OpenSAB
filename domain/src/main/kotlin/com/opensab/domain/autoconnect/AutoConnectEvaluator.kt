@@ -7,8 +7,8 @@ object AutoConnectEvaluator {
 
     /**
      * [autoConnectEnabled] and [autoDisconnectEnabled] are separate preferences and gate one branch
-     * each. A rider who only turned off automatic connecting still expects the session to be torn
-     * down when the motorcycle goes out of range.
+     * each. A rider who only turned off automatic connecting still expects the session to notice
+     * at once that the motorcycle went out of range.
      */
     fun evaluate(
         action: String?,
@@ -39,7 +39,7 @@ object AutoConnectEvaluator {
                 val matchesActiveSession = activeSessionMac != null &&
                     normalizedAddress.equals(activeSessionMac, ignoreCase = true)
                 if (autoDisconnectEnabled && matchesActiveSession) {
-                    AutoConnectDecision.Disconnect(normalizedAddress)
+                    AutoConnectDecision.LinkLost(normalizedAddress)
                 } else {
                     AutoConnectDecision.Ignore
                 }

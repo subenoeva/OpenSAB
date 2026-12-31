@@ -189,7 +189,7 @@
     <string name="settings_auto_connect_title">Auto-Connect to Motorcycle</string>
     <string name="settings_auto_connect_desc">Automatically starts connection when Honda Bluetooth link is detected</string>
     <string name="settings_auto_disconnect_title">Auto-Disconnect on Shutdown</string>
-    <string name="settings_auto_disconnect_desc">Stops background foreground service when motorcycle link is lost</string>
+    <string name="settings_auto_disconnect_desc">If the motorcycle turns off, ends the session after a minute of attempts</string>
     <string name="riding_profile_title">Riding profile</string>
     <string name="riding_profile_desc">Suggests settings for how you carry the phone</string>
     <string name="riding_profile_mount">Mount</string>

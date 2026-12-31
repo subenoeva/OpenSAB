@@ -5,6 +5,7 @@ import com.opensab.domain.autoconnect.AutoConnectEvaluator
 import com.opensab.domain.settings.AppSettings
 import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
+import com.opensab.sab.session.ActiveLink
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -13,7 +14,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What [BluetoothDeviceStateReceiver] does with one ACL broadcast, without the framework: read the
  * known vehicles and the settings, let [AutoConnectEvaluator] decide, and ask for the connection or
- * the disconnection. Every broadcast is also recorded as the device being linked or not, which is
+ * report the lost link. Every broadcast is also recorded as the device being linked or not, which is
  * the only writer `AclPresence` has.
  *
  * The reads, the decision and the START of a connection must fit in [budget], so the broadcast
@@ -26,11 +27,14 @@ import kotlin.time.Duration.Companion.seconds
 class AclBroadcastHandler(
     private val knownVehicleMacs: suspend () -> Set<String>,
     private val settings: suspend () -> AppSettings,
-    private val activeSessionMac: () -> String?,
+    /** The live session as the broadcast arrived. By the time the settings are read it can be another one. */
+    private val activeLink: ActiveLink?,
     private val recordAcl: (action: String, deviceAddress: String) -> Unit,
     private val connect: (String) -> Job,
-    private val disconnect: () -> Unit,
-    private val budget: Duration
+    private val linkLost: (ActiveLink) -> Unit,
+    private val budget: Duration,
+    private val isRecovering: (String) -> Boolean = { false },
+    private val linkPresent: suspend (String) -> Boolean = { false }
 ) {
 
     /**
@@ -49,19 +53,24 @@ class AclBroadcastHandler(
                 deviceAddress = deviceAddress,
                 knownVehicleMacs = knownVehicleMacs(),
                 autoConnectEnabled = appSettings.autoConnect,
-                activeSessionMac = activeSessionMac(),
+                activeSessionMac = activeLink?.macAddress,
                 autoDisconnectEnabled = appSettings.autoDisconnect
             )
             decision = decided
             Log.d("BluetoothDeviceStateReceiver: action=$action, device=${DeviceAlias.of(deviceAddress)} -> decision=$decided")
             when (decided) {
                 is AutoConnectDecision.Connect -> {
-                    Log.i("Auto-connecting to known vehicle: ${DeviceAlias.of(decided.macAddress)}")
-                    connect(decided.macAddress).join()
+                    // A recovery needs no START, nor the activity one would open. It can end meanwhile.
+                    if (isRecovering(decided.macAddress) && linkPresent(decided.macAddress)) {
+                        Log.i("Known vehicle is back during a recovery: ${DeviceAlias.of(decided.macAddress)}")
+                    } else {
+                        Log.i("Auto-connecting to known vehicle: ${DeviceAlias.of(decided.macAddress)}")
+                        connect(decided.macAddress).join()
+                    }
                 }
-                is AutoConnectDecision.Disconnect -> {
-                    Log.i("Auto-disconnecting motorcycle session: ${DeviceAlias.of(decided.macAddress)}")
-                    disconnect()
+                is AutoConnectDecision.LinkLost -> {
+                    Log.i("Reporting the lost link of the motorcycle: ${DeviceAlias.of(decided.macAddress)}")
+                    activeLink?.let(linkLost)
                 }
                 AutoConnectDecision.Ignore -> Unit
             }

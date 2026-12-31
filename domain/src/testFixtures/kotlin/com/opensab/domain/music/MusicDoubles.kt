@@ -123,6 +123,14 @@ class RecordingPauseHandle(var playing: Boolean = true) : PauseHandle {
         pauses++
         playing = false
     }
+
+    var resumes = 0
+        private set
+
+    override fun resume() {
+        resumes++
+        playing = true
+    }
 }
 
 /** **Owner: the test that constructs it.** */
@@ -187,6 +195,8 @@ class MockMediaControllerAdapter : MediaControllerAdapter {
             override fun isPlaying(): Boolean = player.musicState.value.status == PlaybackStatus.PLAYING
 
             override fun pause() = player.pause()
+
+            override fun resume() = player.play()
         }
     }
 

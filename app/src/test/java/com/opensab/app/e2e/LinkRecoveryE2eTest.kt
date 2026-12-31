@@ -276,7 +276,7 @@ class LinkRecoveryE2eTest {
 
         ride.harness.dropLink()
         ride.after(20.seconds)
-        ride.harness.sessionLauncher.stop(SessionOrigin.DASHBOARD, confirmedFor = ride.state.attempt)
+        ride.harness.sessionLauncher.stopRecovering(SessionOrigin.DASHBOARD, checkNotNull(ride.state.attempt))
         ride.after(1.seconds)
 
         assertEquals(SabSessionState.Disconnected, ride.state)

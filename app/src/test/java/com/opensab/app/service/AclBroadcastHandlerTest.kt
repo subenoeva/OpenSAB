@@ -175,6 +175,8 @@ class AclBroadcastHandlerTest {
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             calls += "stop $origin"
         }
+
+        override fun stopRecovering(origin: SessionOrigin, attempt: SessionAttemptId) = error("Nobody here recovers a link")
     }
 
     private val launcher = RecordingLauncher()

@@ -144,6 +144,8 @@ class FakeMediaSessionSource : MediaSessionSource {
         private set
     var pauseCount = 0
         private set
+    /** Whose handle was resumed. */
+    val resumed = mutableListOf<String>()
     var skipNextCount = 0
         private set
     var skipPrevCount = 0
@@ -181,6 +183,10 @@ class FakeMediaSessionSource : MediaSessionSource {
 
             override fun pause() {
                 pauseCount++
+            }
+
+            override fun resume() {
+                resumed += bound.packageName
             }
         }
     }

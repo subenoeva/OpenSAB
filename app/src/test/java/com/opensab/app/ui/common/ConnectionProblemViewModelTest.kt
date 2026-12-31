@@ -339,6 +339,8 @@ class ConnectionProblemViewModelTest {
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             stops += origin
         }
+
+        override fun stopRecovering(origin: SessionOrigin, attempt: SessionAttemptId) = error("Nobody here recovers a link")
     }
 
     private companion object {

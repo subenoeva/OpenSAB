@@ -150,6 +150,7 @@ class AutoPauseMusicParticipantTest {
         cut.tell(RESTORED)
 
         assertEquals(0, cut.pauses)
+        assertEquals(0, cut.player.resumes)
         assertEquals(0, cut.music.playCalls)
     }
 
@@ -165,8 +166,26 @@ class AutoPauseMusicParticipantTest {
         cut.start(recovering = true)
         cut.tell(RESTORED)
 
-        assertEquals(1, cut.music.playCalls)
+        assertEquals("the player that was paused", 1, cut.player.resumes)
+        assertEquals("and not whichever the manager would choose", 0, cut.music.playCalls)
         assertEquals(1, cut.pauses)
+    }
+
+    /** By the time the link is back another player may be the current one. */
+    @Test
+    fun theOneResumedIsTheOnePausedThoughAnotherTookItsPlace() = runTest {
+        val cut = Cut(this)
+        cut.lose(cut.start())
+        cut.tell(GRACE_EXPIRED)
+        val other = RecordingPauseHandle(playing = false)
+        cut.music.handle = other
+        cut.lose(cut.start(recovering = true))
+        cut.start(recovering = true)
+        cut.tell(RESTORED)
+
+        assertEquals(1, cut.player.resumes)
+        assertEquals(0, other.resumes)
+        assertEquals(0, cut.music.playCalls)
     }
 
     @Test
@@ -179,6 +198,7 @@ class AutoPauseMusicParticipantTest {
         cut.tell(RESTORED)
 
         assertEquals(0, cut.pauses)
+        assertEquals(0, cut.player.resumes)
         assertEquals(0, cut.music.playCalls)
     }
 
@@ -257,7 +277,7 @@ class AutoPauseMusicParticipantTest {
         }
 
         assertEquals(2, cut.pauses)
-        assertEquals(2, cut.music.playCalls)
+        assertEquals(2, cut.player.resumes)
     }
 
     @Test
@@ -268,6 +288,7 @@ class AutoPauseMusicParticipantTest {
             cut.tell(*outcomes)
 
             assertEquals(outcomes.joinToString(), 0, cut.pauses)
+            assertEquals(outcomes.joinToString(), 0, cut.player.resumes)
             assertEquals(outcomes.joinToString(), 0, cut.music.playCalls)
         }
     }

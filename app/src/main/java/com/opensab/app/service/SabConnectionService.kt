@@ -61,6 +61,7 @@ class SabConnectionService : Service() {
 
         const val ACTION_START_CONNECT = "com.opensab.service.START_CONNECT"
         const val ACTION_DISCONNECT = "com.opensab.service.DISCONNECT"
+        const val ACTION_STOP_RECOVERING = "com.opensab.service.STOP_RECOVERING"
 
         /**
          * Sent by [ForegroundPromoter] while the app is visible: repeat `startForeground` so a
@@ -163,6 +164,7 @@ class SabConnectionService : Service() {
                 Log.i("Stopping connection service")
                 controller.submit(command)
             }
+            is SessionCommand.StopRecovering -> controller.submit(command)
         }
 
         return START_NOT_STICKY

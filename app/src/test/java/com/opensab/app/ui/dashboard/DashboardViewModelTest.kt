@@ -244,8 +244,8 @@ class DashboardViewModelTest {
         viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
         runCurrent()
 
-        assertEquals(listOf(SessionOrigin.DASHBOARD), launcher.stops)
-        assertEquals(listOf<SessionAttemptId?>(attempt), launcher.confirmedFor)
+        assertEquals(listOf(attempt), launcher.recoveriesStopped)
+        assertEquals("A session is not what it ends", emptyList<SessionOrigin>(), launcher.stops)
     }
 
     @Test
@@ -258,7 +258,7 @@ class DashboardViewModelTest {
         viewModel.sendIntent(DashboardUiIntent.StopReconnecting(SessionAttemptId("old")))
         runCurrent()
 
-        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+        assertEquals(emptyList<SessionAttemptId>(), launcher.recoveriesStopped)
     }
 
     @Test
@@ -272,7 +272,7 @@ class DashboardViewModelTest {
         viewModel.sendIntent(DashboardUiIntent.StopReconnecting(sessions.state.value.attempt!!))
         runCurrent()
 
-        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+        assertEquals(emptyList<SessionAttemptId>(), launcher.recoveriesStopped)
     }
 
     @Test
@@ -287,7 +287,7 @@ class DashboardViewModelTest {
         viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
         runCurrent()
 
-        assertEquals(emptyList<SessionOrigin>(), launcher.stops)
+        assertEquals(emptyList<SessionAttemptId>(), launcher.recoveriesStopped)
     }
 
     @Test
@@ -300,7 +300,7 @@ class DashboardViewModelTest {
         repeat(2) { viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt)) }
         runCurrent()
 
-        assertEquals(1, launcher.stops.size)
+        assertEquals(1, launcher.recoveriesStopped.size)
     }
 
     /** A session keeps its attempt through every cut, so having asked once must not use the button up. */
@@ -318,7 +318,7 @@ class DashboardViewModelTest {
         viewModel.sendIntent(DashboardUiIntent.StopReconnecting(attempt))
         runCurrent()
 
-        assertEquals(2, launcher.stops.size)
+        assertEquals(2, launcher.recoveriesStopped.size)
     }
 
     // -------------------------------------------------------------------------------------------
@@ -533,6 +533,12 @@ class DashboardViewModelTest {
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             stops += origin
             this.confirmedFor += confirmedFor
+        }
+
+        val recoveriesStopped = mutableListOf<SessionAttemptId>()
+
+        override fun stopRecovering(origin: SessionOrigin, attempt: SessionAttemptId) {
+            recoveriesStopped += attempt
         }
     }
 

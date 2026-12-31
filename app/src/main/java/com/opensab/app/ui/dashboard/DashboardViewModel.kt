@@ -172,7 +172,7 @@ class DashboardViewModel @Inject constructor(
         }
         if (stoppedAttempt == attempt) return
         stoppedAttempt = attempt
-        sessionLauncher.stop(SessionOrigin.DASHBOARD, confirmedFor = attempt)
+        sessionLauncher.stopRecovering(SessionOrigin.DASHBOARD, attempt)
     }
 
     private fun isSomethingMoreUrgent(): Boolean =

@@ -26,4 +26,14 @@ sealed interface SessionCommand {
         val startId: Int,
         val confirmedFor: SessionAttemptId? = null
     ) : SessionCommand
+
+    /**
+     * Gives up on the lost link that [attempt] is getting back. Void once it is back: the session that
+     * restored it goes by the same attempt, and nobody asked to end that one.
+     */
+    data class StopRecovering(
+        val origin: SessionOrigin,
+        val startId: Int,
+        val attempt: SessionAttemptId
+    ) : SessionCommand
 }

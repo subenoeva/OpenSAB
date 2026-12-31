@@ -187,6 +187,16 @@ class SabSessionController(
         @Volatile
         var decided = false
 
+        /** Whether somebody gave up on it, so it can no longer be restored. Under [recoveryLock]. */
+        var stopped = false
+            private set
+
+        /** False if it was decided first. Under [recoveryLock]. */
+        fun stop(): Boolean {
+            if (!decided) stopped = true
+            return stopped
+        }
+
         var expiry: Job? = null
         var grace: Job? = null
         var next: Job? = null
@@ -289,12 +299,14 @@ class SabSessionController(
         val (kind, origin, startId) = when (command) {
             is SessionCommand.Start -> Triple("START", command.origin, command.startId)
             is SessionCommand.Disconnect -> Triple("DISCONNECT", command.origin, command.startId)
+            is SessionCommand.StopRecovering -> Triple("STOP_RECOVERING", command.origin, command.startId)
         }
         lastStartId = startId
         Log.i("Session command %s from %s (startId=%d)", kind, origin, startId)
         when (command) {
             is SessionCommand.Start -> handleStart(command)
             is SessionCommand.Disconnect -> handleDisconnect(command.confirmedFor)
+            is SessionCommand.StopRecovering -> handleStopRecovering(command.attempt)
         }
     }
 
@@ -409,6 +421,20 @@ class SabSessionController(
         end(CloseReason.DISCONNECT, SessionEndCause.REQUESTED)
     }
 
+    /** Never ends a session that is up, not even one that is being restored right now on another thread. */
+    private suspend fun handleStopRecovering(attempt: SessionAttemptId) {
+        val recovering = ongoing?.takeIf { it.attempt == attempt }
+        if (recovering != null && alertOngoing()) {
+            Log.w("Session command %s ignored: %s", "STOP_RECOVERING", "an alert started after it was asked for")
+            return
+        }
+        if (recovering == null || !recoveryLock.guarded { recovering.stop() }) {
+            Log.i("Session command %s ignored: %s", "STOP_RECOVERING", "that recovery is over")
+            return
+        }
+        end(CloseReason.DISCONNECT, SessionEndCause.REQUESTED)
+    }
+
     /** [SabSession.requestClose] comes back here: the controller is the only class that may close. */
     private fun requestSessionClose(session: SabSession, reason: CloseReason) {
         commands.trySend(Work.Close(session, reason, at = timeSource.markNow()))
@@ -508,7 +534,10 @@ class SabSessionController(
             end(close.reason, SessionEndCause.LINK_LOST, final)
             return
         }
-        recoveryLock.guarded { recovering.trying = null }
+        recoveryLock.guarded {
+            recovering.trying = null
+            recovering.linked = false
+        }
         close.session.recoveryExpected = true
         liveSession = null
         publishRecovering(recovering)
@@ -562,7 +591,7 @@ class SabSessionController(
      * comes in between has to find that [session] is already the one everybody goes by.
      */
     private fun restore(recovering: PendingRecovery, session: SabSession): Boolean = recoveryLock.guarded {
-        if (recovering.decided) return@guarded false
+        if (recovering.decided || recovering.stopped) return@guarded false
         recovering.decided = true
         recovering.cancelTimers()
         restored = Restored(session, recovering.deadline, timeSource.markNow())

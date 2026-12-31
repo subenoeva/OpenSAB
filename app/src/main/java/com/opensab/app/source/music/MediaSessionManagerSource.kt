@@ -166,6 +166,10 @@ class MediaSessionManagerSource(
             override fun pause() {
                 bound.transportControls.pause()
             }
+
+            override fun resume() {
+                bound.transportControls.play()
+            }
         }
     }
 

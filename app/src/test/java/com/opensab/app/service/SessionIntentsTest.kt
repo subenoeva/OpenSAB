@@ -99,6 +99,15 @@ class SessionIntentsTest {
     }
 
     @Test
+    fun `giving up on a lost link names its attempt or decodes to nothing`() {
+        fun decode(attempt: String?) =
+            SessionIntents.decode(SabConnectionService.ACTION_STOP_RECOVERING, null, "DASHBOARD", startId = 7, attempt = attempt)
+
+        assertEquals(SessionCommand.StopRecovering(SessionOrigin.DASHBOARD, 7, SessionAttemptId("a")), decode("a"))
+        assertNull(decode(null))
+    }
+
+    @Test
     fun `a disconnect decodes whatever extras it carries`() {
         val withOrigin = SessionIntents.decode(
             action = SabConnectionService.ACTION_DISCONNECT,

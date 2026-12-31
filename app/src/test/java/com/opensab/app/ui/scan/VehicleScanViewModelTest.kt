@@ -622,6 +622,8 @@ class VehicleScanViewModelTest {
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             stops += origin to confirmedFor
         }
+
+        override fun stopRecovering(origin: SessionOrigin, attempt: SessionAttemptId) = error("Nobody here recovers a link")
     }
 
     /**

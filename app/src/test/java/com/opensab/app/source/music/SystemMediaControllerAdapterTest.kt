@@ -143,8 +143,36 @@ class SystemMediaControllerAdapterTest {
         assertEquals(0, sessions.playCount)
     }
 
-    private fun playing() = MediaSessionSnapshot(
-        packageName = "com.spotify.music",
+    /** The music that a lost link paused was not in the favourite app, which has nothing to do with it. */
+    @Test
+    fun theHandleResumesItsOwnPlayerAndNeverTheFavourite() = testScope.runTest {
+        val sessions = FakeMediaSessionSource()
+        val launcher = FakeMediaAppLauncher()
+        val keys = FakeAudioKeyDispatcher()
+        val adapter = SystemMediaControllerAdapter(
+            sessions, FakeVolumeSource(), InMemoryFavoriteMediaRepository("com.spotify.music"),
+            launcher, appScanner = null, audioKeyDispatcher = keys, applicationScope = backgroundScope
+        )
+        adapter.start(backgroundScope)
+        sessions.emit(playing("com.google.android.apps.youtube.music"))
+
+        val handle = checkNotNull(adapter.pauseHandle())
+        adapter.stop()
+        handle.pause()
+        sessions.emit(playing("com.spotify.music").copy(status = PlaybackStatus.PAUSED))
+        adapter.start(backgroundScope)
+        handle.resume()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(listOf("com.google.android.apps.youtube.music"), sessions.resumed)
+        assertEquals("the favourite is not opened", 0, launcher.launchCount)
+        assertEquals("nor resumed", 0, sessions.playCount)
+        assertFalse(keys.dispatchedPlayKey)
+    }
+
+    private fun playing(packageName: String = "com.spotify.music") = MediaSessionSnapshot(
+        packageName = packageName,
         metadata = TrackMetadata("Yesterday", "The Beatles"),
         status = PlaybackStatus.PLAYING
     )

@@ -22,6 +22,7 @@ object SessionIntents {
                 else SessionCommand.Start(macAddress, decodedOrigin, startId, attemptId)
             }
             SabConnectionService.ACTION_DISCONNECT -> SessionCommand.Disconnect(decodedOrigin, startId, attemptId)
+            SabConnectionService.ACTION_STOP_RECOVERING -> attemptId?.let { SessionCommand.StopRecovering(decodedOrigin, startId, it) }
             else -> null
         }
     }

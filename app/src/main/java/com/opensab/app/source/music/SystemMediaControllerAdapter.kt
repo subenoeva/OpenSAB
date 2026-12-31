@@ -252,6 +252,12 @@ class SystemMediaControllerAdapter(
                 withdrawPlay()
                 player.pause()
             }
+
+            /** Not [play]: that one goes for the favourite app when this player is not the one in front. */
+            override fun resume() {
+                Log.d("Media transport command: resume through a handle")
+                player.resume()
+            }
         }
     }
 

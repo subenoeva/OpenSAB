@@ -702,6 +702,10 @@ class SessionHarness(
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             controller.submit(SessionCommand.Disconnect(origin, nextStartId.getAndIncrement(), confirmedFor))
         }
+
+        override fun stopRecovering(origin: SessionOrigin, attempt: SessionAttemptId) {
+            controller.submit(SessionCommand.StopRecovering(origin, nextStartId.getAndIncrement(), attempt))
+        }
     }
 
     companion object {

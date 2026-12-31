@@ -88,6 +88,9 @@ class UiScenarioSession(
     override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) =
         controller.submit(SessionCommand.Disconnect(origin, nextStartId.getAndIncrement(), confirmedFor))
 
+    override fun stopRecovering(origin: SessionOrigin, attempt: SessionAttemptId) =
+        controller.submit(SessionCommand.StopRecovering(origin, nextStartId.getAndIncrement(), attempt))
+
     /** Lets the attempt through the stage it is waiting at. Throws if no attempt is waiting. */
     fun advance() = release(Result.success(Unit))
 

@@ -135,7 +135,8 @@ class AutoResumeMusicParticipant(
  * lets a mid-ride toggle take effect when that same session closes without suspending during close.
  *
  * A link that is lost and may come back pauses nothing until its grace is over. By then the media
- * controller is detached, so the pause goes through a [PauseHandle] taken when the link was lost.
+ * controller is detached, so the pause goes through a [PauseHandle] taken when the link was lost, and
+ * so does the resume: `play()` could open the favourite app instead of the one that was sounding.
  */
 class AutoPauseMusicParticipant(
     private val musicManager: MusicManager,
@@ -146,7 +147,9 @@ class AutoPauseMusicParticipant(
     /** What one interruption did to the music. Each one pauses at most once. */
     private class Cut(val armed: Boolean, var player: PauseHandle?) {
         var settled = false
-        var pausedByUs = false
+
+        /** The player this interruption paused, which is the only one it may resume. */
+        var paused: PauseHandle? = null
     }
 
     @Volatile
@@ -183,9 +186,9 @@ class AutoPauseMusicParticipant(
         when (outcome) {
             InterruptionOutcome.GRACE_EXPIRED -> settleLocked(beginCutLocked())
             InterruptionOutcome.RESTORED -> {
-                if (cut?.pausedByUs == true) {
+                cut?.paused?.let {
                     Log.i("Resuming the playback that the lost link paused")
-                    musicManager.play()
+                    it.resume()
                 }
                 cut = null
             }
@@ -210,7 +213,7 @@ class AutoPauseMusicParticipant(
         if (!current.armed || player?.isPlaying() != true) return
         Log.i("Auto-pausing playback: the link has not come back")
         player.pause()
-        current.pausedByUs = true
+        current.paused = player
     }
 }
 

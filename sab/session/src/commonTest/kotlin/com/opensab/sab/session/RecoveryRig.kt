@@ -182,6 +182,11 @@ internal class RecoveryRig(
         test.runCurrent()
     }
 
+    fun stopRecovering(attempt: SessionAttemptId) {
+        controller.submit(SessionCommand.StopRecovering(SessionOrigin.DASHBOARD, ++startId, attempt))
+        test.runCurrent()
+    }
+
     fun loseLink(of: SabSession = session) {
         of.requestClose(CloseReason.LINK_LOST)
         test.runCurrent()

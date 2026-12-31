@@ -168,6 +168,21 @@ class LinkRecoveryTest {
         assertEquals(SabSessionState.Disconnected, rig.state)
     }
 
+    /** The attempt is over, and its link with it: the last second is not waited out. */
+    @Test
+    fun aLinkedAttemptThatFailsBeforeTheDeadlineDoesNotOutliveIt() = recovery { rig ->
+        rig.start()
+        rig.script += Attempt(link = 59_999.milliseconds, failure = IllegalStateException())
+        rig.loseLink()
+        rig.waitUntil(59_999)
+        assertEquals(ConnectionStep.RECOVERING_LINK, assertIs<SabSessionState.Connecting>(rig.state).step)
+
+        rig.waitUntil(60_000)
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertEquals(1, rig.reopened.size)
+    }
+
     @Test
     fun aSlowCloseSpendsTheWindowAndDoesNotMoveIt() = recovery { rig ->
         rig.start()
@@ -284,6 +299,66 @@ class LinkRecoveryTest {
         rig.disconnect(confirmedFor = attempt)
 
         assertTrue(assertIs<SabSessionState.Connecting>(rig.state).recovering)
+    }
+
+    @Test
+    fun stoppingTheRecoveryEndsItAtOnce() = recovery { rig ->
+        val attempt = assertNotNull(rig.start())
+        rig.script += silence
+        rig.loseLink()
+        rig.pass(20.seconds)
+
+        rig.stopRecovering(attempt)
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertEquals(listOf(SessionEnd(2, RecoveryRig.MAC, SessionEndCause.REQUESTED)), rig.ends)
+        assertEquals(listOf(attempt), rig.abandoned)
+        assertEquals(1, rig.idles.size)
+        rig.pass(60.seconds)
+        assertEquals(1, rig.reopened.size)
+    }
+
+    @Test
+    fun stoppingBetweenTwoAttemptsEndsItToo() = recovery { rig ->
+        val attempt = assertNotNull(rig.start())
+        rig.script += Attempt(linkFailure = IllegalStateException())
+        rig.loseLink()
+
+        rig.stopRecovering(attempt)
+        rig.pass(5.seconds)
+
+        assertEquals(SabSessionState.Disconnected, rig.state)
+        assertEquals(1, rig.reopened.size)
+    }
+
+    /** The restored session has the attempt of the lost one, so the name alone does not tell them apart. */
+    @Test
+    fun stoppingRightAfterItCameBackLeavesTheNewSessionAlone() = recovery { rig ->
+        val attempt = assertNotNull(rig.start())
+        rig.onRestored = { rig.controller.submit(SessionCommand.StopRecovering(SessionOrigin.DASHBOARD, 2, attempt)) }
+
+        rig.loseLink()
+        rig.pass(5.seconds)
+
+        assertEquals(attempt, assertIs<SabSessionState.Connected>(rig.state).attempt)
+        assertEquals(ActiveLink(RecoveryRig.MAC, 2), rig.controller.activeLink)
+        assertFalse(rig.session.isClosed)
+        assertEquals(emptyList(), rig.ends)
+        assertEquals(emptyList(), rig.idles)
+    }
+
+    @Test
+    fun stoppingAnotherAttemptOrDuringAnAlertIsIgnored() = recovery { rig ->
+        val attempt = assertNotNull(rig.start())
+        rig.script += silence
+        rig.loseLink()
+
+        rig.stopRecovering(SessionAttemptId.next())
+        rig.alert = true
+        rig.stopRecovering(attempt)
+
+        assertTrue(rig.controller.isRecovering(RecoveryRig.MAC))
+        assertEquals(emptyList(), rig.ends)
     }
 
     @Test

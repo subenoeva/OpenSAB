@@ -67,6 +67,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.hasMotorcycle
 import com.opensab.sab.session.input.FakeInputDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -89,7 +90,7 @@ class NavigationScenario : ViewModel() {
     /** What the rider chose. Nothing opens by itself until a test says so. */
     val settings = MutableStateFlow(AppSettings(keepScreenOnWhileRiding = false))
 
-    val connected = session.map { it is SabSessionState.Connected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val connected = session.map { it.hasMotorcycle }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val inbox = OutsideInbox()
 
     /** Whether the rider still has to be told about precise location, which the app remembers for good. */

@@ -4,6 +4,7 @@ import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.domain.settings.FakeSettingsRepository
+import com.opensab.app.ui.preview.PreviewMockData
 import com.opensab.app.ui.rides.FakeRideLibrary
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.domain.audio.NoCuePlayer
@@ -20,8 +21,10 @@ import com.opensab.domain.update.AppUpdateDownloader
 import com.opensab.domain.update.AppUpdateRepository
 import com.opensab.domain.update.AppVersion
 import com.opensab.domain.update.FakeAppUpdateStore
+import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
+import com.opensab.sab.session.SessionAttemptId
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -42,9 +45,13 @@ class MainTabsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private fun TestScope.watching(settings: FakeSettingsRepository, recorder: RideRecorder = IdleRideRecorder.create()): MainTabsViewModel {
+    private fun TestScope.watching(
+        settings: FakeSettingsRepository,
+        recorder: RideRecorder = IdleRideRecorder.create(),
+        session: MutableStateFlow<SabSessionState> = MutableStateFlow(SabSessionState.Disconnected),
+    ): MainTabsViewModel {
         val sessions = object : SabSessions {
-            override val state = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
+            override val state = session
         }
         val crash = CrashAlertController(
             alertScope = backgroundScope,
@@ -78,6 +85,51 @@ class MainTabsViewModelTest {
         backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.badges.collect {} }
         runCurrent()
         return viewModel
+    }
+
+    private val connected = SabSessionState.Connected(PreviewMockData.sampleVehicle1, PreviewMockData.sampleSession1)
+
+    @Test
+    fun aCutNeverLooksDisconnected() = runTest {
+        val session = MutableStateFlow<SabSessionState>(connected)
+        val viewModel = watching(FakeSettingsRepository(), session = session)
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.connected.collect { seen += it } }
+
+        for (step in ConnectionStep.entries) {
+            session.value = SabSessionState.Connecting(step, SessionAttemptId.next(), recovering = true)
+            runCurrent()
+        }
+        session.value = connected
+        runCurrent()
+
+        assertEquals(listOf(true), seen)
+    }
+
+    @Test
+    fun aRecoveryAlreadyUnderWayCountsFromTheFirstFrame() = runTest {
+        val session = MutableStateFlow<SabSessionState>(SabSessionState.Connecting(ConnectionStep.RECOVERING_LINK, recovering = true))
+
+        assertEquals(true, watching(FakeSettingsRepository(), session = session).connected.value)
+    }
+
+    @Test
+    fun anOrdinaryConnectionStaysOutOfTheDashboard() = runTest {
+        val session = MutableStateFlow<SabSessionState>(SabSessionState.Connecting(ConnectionStep.NEGOTIATING_MTU))
+
+        assertEquals(false, watching(FakeSettingsRepository(), session = session).connected.value)
+    }
+
+    @Test
+    fun theLinkDotIsOffDuringARecovery() = runTest {
+        val session = MutableStateFlow<SabSessionState>(connected)
+        val viewModel = watching(FakeSettingsRepository(), session = session)
+        assertEquals(true, viewModel.badges.value.linked)
+
+        session.value = SabSessionState.Connecting(ConnectionStep.RECOVERING_LINK, recovering = true)
+        runCurrent()
+
+        assertEquals(false, viewModel.badges.value.linked)
     }
 
     @Test

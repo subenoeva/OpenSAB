@@ -70,6 +70,14 @@ class ScreenOnPolicyTest {
     }
 
     @Test
+    fun theScreenStaysOnWhileTheLinkIsRecovered() {
+        val settings = AppSettings(keepScreenOnWhileRiding = true)
+        for (step in ConnectionStep.entries) {
+            assertTrue("$step", ScreenOnPolicy.shouldKeepScreenOn(settings, SabSessionState.Connecting(step, recovering = true)))
+        }
+    }
+
+    @Test
     fun shouldNotKeepScreenOnWhileConnectingOrOnError() {
         val settings = AppSettings(keepScreenOnWhileRiding = true)
         assertFalse(

@@ -31,6 +31,10 @@ sealed interface SabSessionState {
     data class Error(val cause: Throwable, override val attempt: SessionAttemptId? = null) : SabSessionState
 }
 
+/** Whether there is a motorcycle to show, its link up or being recovered. What needs the link asks for Connected. */
+val SabSessionState.hasMotorcycle: Boolean
+    get() = this is SabSessionState.Connected || (this is SabSessionState.Connecting && recovering)
+
 /**
  * The stages [SabSessionState.Connecting] walks through, named rather than worded.
  *

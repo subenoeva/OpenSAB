@@ -11,6 +11,9 @@ import com.opensab.app.ui.navigation.AppRoute.Setup
 import com.opensab.app.ui.navigation.TopLevelTab.MOTO
 import com.opensab.app.ui.navigation.TopLevelTab.RIDES
 import com.opensab.app.ui.navigation.TopLevelTab.SETTINGS
+import com.opensab.sab.session.ConnectionStep
+import com.opensab.sab.session.SabSessionState
+import com.opensab.sab.session.hasMotorcycle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +40,19 @@ class SessionNavigationPolicyTest {
         assertEquals(moto(Scan), moto(Dashboard).lost())
         assertEquals(moto(Dashboard), moto(Dashboard).linked())
         assertEquals(moto(Scan), moto(Scan).lost())
+    }
+
+    @Test
+    fun aLinkBeingRecoveredKeepsTheDashboard() {
+        fun rootFor(session: SabSessionState) =
+            SessionNavigationPolicy.settle(moto(Dashboard), connected = session.hasMotorcycle).stack(MOTO).single()
+
+        for (step in ConnectionStep.entries) {
+            assertEquals("$step", Dashboard, rootFor(SabSessionState.Connecting(step, recovering = true)))
+            assertEquals("$step", Scan, rootFor(SabSessionState.Connecting(step)))
+        }
+        assertEquals(Scan, rootFor(SabSessionState.Error(IllegalStateException())))
+        assertEquals(Scan, rootFor(SabSessionState.Disconnected))
     }
 
     @Test

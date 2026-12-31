@@ -31,12 +31,14 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -359,5 +361,151 @@ class ClusterHandoverCoordinatorTest {
         } catch (expected: CancellationException) {
             assertEquals(MirrorState.ClusterOwnsScreen(handoverPending = false), mirror.state.value)
         }
+    }
+
+    // --- For a call -------------------------------------------------------------------------
+
+    /** A live session on a cluster that answers each request with [receipt], or with nothing if it is null. */
+    private inner class CallRig(private val test: TestScope, private val receipt: Int? = 0x00, connected: Boolean = true) {
+        val rig = createRig()
+        val requests = mutableListOf<Int>()
+        val states = mutableListOf<MirrorState>()
+        private val transport = MockGattTransport()
+        lateinit var link: LiveSessionLink
+            private set
+
+        init {
+            transport.connect()
+            transport.onCharacteristicWrite = { uuid, payload ->
+                if (uuid == SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT) {
+                    requests += payload[1].toInt()
+                    if (receipt != null) {
+                        transport.emitNotification(
+                            SabGattUuids.SERVICE_DATA_COMM,
+                            SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
+                            byteArrayOf(payload[0], payload[1], receipt.toByte())
+                        )
+                    }
+                }
+            }
+            test.backgroundScope.launch { rig.gateway.start(transport, test.backgroundScope) }
+            if (connected) connect()
+            rig.mirror.publishClusterOwnsScreen()
+            test.backgroundScope.launch { rig.mirror.state.collect { states += it } }
+            test.runCurrent()
+        }
+
+        fun connect() {
+            link = LiveSessionLink(test.createConnectedSession(transport), transport)
+            rig.linkHolder.set(link)
+        }
+
+        fun ask(callId: Long) = test.backgroundScope.async { rig.coordinator.requestForCall(callId) }
+
+        fun pass(millis: Long = 2_500) {
+            test.advanceTimeBy(millis.milliseconds)
+            test.runCurrent()
+        }
+    }
+
+    @Test
+    fun aCallAsksForTheScreenOnce() = runTest {
+        val calls = CallRig(this)
+        for (id in listOf(7L, 7L, 8L, 7L)) {
+            calls.ask(id)
+            calls.pass()
+        }
+
+        assertEquals(2, calls.requests.size)
+        assertEquals("each with an id of its own", 2, calls.requests.distinct().size)
+    }
+
+    @Test
+    fun itAsksForNothingWhenTheScreenIsOurs() = runTest {
+        val calls = CallRig(this)
+        calls.rig.inputDispatcher.assumeSabMode()
+        calls.ask(7)
+        calls.pass()
+
+        assertEquals(emptyList<Int>(), calls.requests)
+    }
+
+    /** Turned down, unanswered, and accepted by a cluster that then keeps its screen. */
+    @Test
+    fun itSaysNothingToTheRiderWhenItFails() {
+        for (receipt in listOf(0x04, null, 0x00)) runTest {
+            val calls = CallRig(this, receipt)
+            val asked = calls.ask(7)
+            calls.pass(10_000)
+
+            assertEquals("receipt=$receipt", receipt == 0x00, asked.await().isSuccess)
+            assertEquals("receipt=$receipt", 1, calls.requests.size)
+            assertEquals("receipt=$receipt", listOf<MirrorState>(MirrorState.ClusterOwnsScreen()), calls.states)
+        }
+    }
+
+    @Test
+    fun itDoesNotTakeOverAWaitThatIsRunning() = runTest {
+        val calls = CallRig(this)
+        var verdicts = 0
+        val wait = calls.rig.watchdog.start(calls.rig.inputDispatcher.currentMode, backgroundScope) { verdicts++ }
+        calls.link.watchdogJob.set(wait)
+        calls.ask(7)
+        calls.pass(50)
+        assertTrue(wait.isActive)
+        assertSame(wait, calls.link.watchdogJob.get())
+
+        calls.pass()
+        assertEquals(1, calls.requests.size)
+        assertEquals(1, verdicts)
+    }
+
+    @Test
+    fun itDoesNotAskOverTheRidersOwnRequest() = runTest {
+        val calls = CallRig(this)
+        calls.rig.mirror.markHandoverRequested()
+        calls.ask(7)
+        calls.pass()
+
+        assertEquals(emptyList<Int>(), calls.requests)
+    }
+
+    @Test
+    fun theRidersRequestStillWorksAfterIt() = runTest {
+        val calls = CallRig(this)
+        calls.ask(7)
+        calls.pass(50)
+        backgroundScope.launch { calls.rig.coordinator.requestClusterHandover() }
+        calls.pass(20)
+        assertEquals(MirrorState.ClusterOwnsScreen(handoverPending = true), calls.rig.mirror.state.value)
+
+        calls.pass()
+        assertEquals(2, calls.requests.size)
+        assertEquals(MirrorState.ClusterOwnsScreen(grantOverdue = true), calls.rig.mirror.state.value)
+    }
+
+    @Test
+    fun aRecoveredSessionDoesNotAskAgainForTheSameCall() = runTest {
+        val calls = CallRig(this)
+        calls.ask(7)
+        calls.pass()
+        calls.connect()
+        calls.ask(7)
+        calls.pass()
+
+        assertEquals(1, calls.requests.size)
+    }
+
+    @Test
+    fun withNoSessionTheCallIsNotSpent() = runTest {
+        val calls = CallRig(this, connected = false)
+        val asked = calls.ask(7)
+        calls.pass()
+        assertTrue(asked.await().isFailure)
+
+        calls.connect()
+        calls.ask(7)
+        calls.pass()
+        assertEquals(1, calls.requests.size)
     }
 }

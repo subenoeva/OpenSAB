@@ -1,10 +1,19 @@
 package com.opensab.sab.session.input
 
 import com.opensab.sab.protocol.input.DashboardMode
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
@@ -99,5 +108,97 @@ class SabModeWatchdogTest {
 
         first.cancel()
         second.cancel()
+    }
+
+    private val mode = MutableStateFlow(DashboardMode.HU_MODE)
+    private val verdicts = mutableListOf<Long>()
+
+    private fun TestScope.watch(patience: Duration, opening: Job, hasGranted: () -> Boolean = { false }): Job =
+        SabModeWatchdog(patience).start(mode, backgroundScope, opening, hasGranted) { verdicts += currentTime }
+
+    @Test
+    fun theVerdictWaitsForTheOpeningToEnd() = runTest {
+        watch(6.seconds, opening = backgroundScope.launch { delay(10.seconds) })
+
+        advanceTimeBy(9_999.milliseconds)
+        runCurrent()
+        assertEquals(emptyList(), verdicts)
+        advanceTimeBy(60.seconds)
+        assertEquals(listOf(10_000L), verdicts)
+    }
+
+    @Test
+    fun aLongerPatienceIsNotShortened() = runTest {
+        watch(30.seconds, opening = backgroundScope.launch { delay(10.seconds) })
+
+        advanceTimeBy(60.seconds)
+        assertEquals(listOf(30_000L), verdicts)
+    }
+
+    @Test
+    fun aGrantInTheSecondWindowSettlesIt() = runTest {
+        for (patience in listOf(6.seconds, 10.seconds)) {
+            mode.value = DashboardMode.HU_MODE
+            watch(patience, opening = backgroundScope.launch { delay(10.seconds) })
+            advanceTimeBy(9.seconds)
+            mode.value = DashboardMode.SAB_MODE
+            advanceTimeBy(60.seconds)
+            assertEquals(emptyList(), verdicts, "$patience")
+        }
+    }
+
+    @Test
+    fun aGrantUndoneBeforeTheVerdictStillCounts() = runTest {
+        watch(6.seconds, opening = backgroundScope.launch { delay(10.seconds) })
+
+        advanceTimeBy(7.seconds)
+        mode.value = DashboardMode.SAB_MODE
+        advanceTimeBy(1.seconds)
+        mode.value = DashboardMode.HU_MODE
+        advanceTimeBy(60.seconds)
+        assertEquals(emptyList(), verdicts)
+    }
+
+    /** The mode is state: only the dispatcher remembers a grant that was gone at once. */
+    @Test
+    fun aGrantTheModeNeverShowedStillCounts() = runTest {
+        watch(6.seconds, opening = backgroundScope.launch { delay(10.seconds) }, hasGranted = { true })
+
+        advanceTimeBy(60.seconds)
+        assertEquals(emptyList(), verdicts)
+    }
+
+    @Test
+    fun nothingIsLeftWaitingOnceItIsSettled() = runTest {
+        val overdue = watch(6.seconds, opening = backgroundScope.launch { delay(10.seconds) })
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertEquals(listOf(10_000L), verdicts)
+        assertTrue(overdue.isCompleted)
+        assertTrue(overdue.children.none())
+
+        val opening = CompletableDeferred<Unit>()
+        val granted = watch(6.seconds, opening)
+        advanceTimeBy(8.seconds)
+        mode.value = DashboardMode.SAB_MODE
+        runCurrent()
+        assertTrue(granted.isCompleted)
+        assertTrue(granted.children.none())
+        assertTrue(opening.isActive)
+        assertEquals(1, verdicts.size)
+    }
+
+    @Test
+    fun cancellingItLeavesTheOpeningAlone() = runTest {
+        val opening = CompletableDeferred<Unit>()
+        val watchdog = watch(6.seconds, opening)
+        advanceTimeBy(8.seconds)
+        watchdog.cancel()
+        runCurrent()
+
+        assertTrue(opening.isActive)
+        opening.complete(Unit)
+        advanceTimeBy(60.seconds)
+        assertEquals(emptyList(), verdicts)
     }
 }

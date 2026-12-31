@@ -133,8 +133,8 @@ class ProjectionMirror {
     /**
      * Mounts [page] with its navigation [trail]. The delivery resets to
      * [MirrorDelivery.InFlight] — a fresh frame is unacknowledged until the cluster answers — while
-     * the indicators and the modal carry over: neither is torn down by projecting a page, and
-     * `PopupManager.onRestoreBase` re-projects with the modal already dismissed. For [mount] see
+     * the indicators and the popup carry over: neither is torn down by projecting a page, and
+     * the engine re-projects with the popup already taken down. For [mount] see
      * [MirrorState.Projecting].
      */
     fun publishPage(page: MirrorPage, trail: List<String>, mount: Any = Unit): Long {
@@ -162,7 +162,7 @@ class ProjectionMirror {
     }
 
     /**
-     * Raises the modal layer over the page, or drops it with `null`. It is another drawing, so a touch
+     * Raises a popup over the page, or drops it with `null`. It is another drawing, so a touch
      * made on what was there before does not pass for one made on this.
      */
     fun publishPopUp(popUp: MirrorPopUp?) {

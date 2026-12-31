@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -32,6 +33,7 @@ import com.opensab.sab.session.input.ScreenGrant
 import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.ControlPointExclusiveHoldException
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.ProjectionSupersededException
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -46,9 +48,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -83,7 +85,6 @@ class BaseStateManager(
     private val cuePlayer: CuePlayer,
     /** What holding ▼ opens when the rider gave that press a job of its own. */
     private val holdDownShortcut: HoldDownShortcut = HoldDownShortcut.None,
-    popUpQueue: PopUpQueue = PopUpQueue(),
     /** The language the pages are written in. Whatever page is on screen is drawn again when it changes. */
     private val language: StateFlow<*> = MutableStateFlow(null),
     /** The turn to keep in sight under every other page. See [NavigationStrip]. */
@@ -92,24 +93,31 @@ class BaseStateManager(
 
     val stack = NavigationStack<PageProvider>()
 
-    /** Modal layer sitting above the page stack; restores the retained page when the queue drains. */
-    val popupManager = PopupManager(
-        screenProjector = screenProjector,
-        onRestoreBase = { projectActivePage() },
-        capabilities = capabilities,
-        activeIndicators = activeIndicators,
-        projectionMirror = projectionMirror,
-        queue = popUpQueue,
-        onCover = ::makeRoomForPopUp
-    )
+    /** The page under the band: written before it, unread while something covers it, and drawn again after. */
+    private val underBand = object : PopUpHost {
+        override suspend fun pageWritten() {
+            writerJob?.join()
+        }
 
-    private val navigationStrip = NavigationStrip(
-        instruction = navInstruction,
-        capabilities = capabilities,
-        screenProjector = screenProjector,
-        requestIdGenerator = requestIdGenerator,
-        pageWritten = { writerJob?.join() }
-    )
+        override fun onCovered(popUp: ShownPopUp) {
+            forgetAccepted()
+            // The phone shows a call as a page of its own, so of a call popup it is told nothing.
+            putOnMirror(popUp.takeIf { it.function == PopUpFunction.VOICE_INPUT })
+        }
+
+        override fun onUncovered() {
+            putOnMirror(null)
+            projectActivePage()
+        }
+    }
+
+    /** What the cluster shows under the page, or over it when it has something urgent to say. */
+    val popUpBand = DefaultPopUpBand(screenProjector, capabilities, activeIndicators, underBand)
+
+    /** The [ShownPopUp.id] of the popup the mirror has, which is not every one that covers the page. */
+    private var popUpOnMirror: String? = null
+
+    private val navigationStrip = NavigationStrip(navInstruction, capabilities, popUpBand)
 
     /** The hold the engine is projecting in. It may trail [currentHold], which is the cluster's word. */
     @Volatile
@@ -251,16 +259,29 @@ class BaseStateManager(
         lastRender = 0L
     }
 
-    private fun makeRoomForPopUp() {
-        forgetAccepted()
-        navigationStrip.giveWay()
+    /**
+     * Draws [popUp] over the page on the phone, or takes down the one there was. It keeps no press for
+     * itself: the only button it offers is the BACK of the page.
+     */
+    private fun putOnMirror(popUp: ShownPopUp?) {
+        if (popUp == null && popUpOnMirror == null) return
+        popUpOnMirror = null
+        if (projectionMirror.state.value !is MirrorState.Projecting) return
+        popUpOnMirror = popUp?.id
+        projectionMirror.publishPopUp(
+            popUp?.let { MirrorPopUp(it.id, it.content.text, it.function, listOfNotNull(backOfPage())) }
+        )
+    }
+
+    private fun backOfPage(): MirrorAction? = stack.peek()?.let(::mirrorOf)?.actions?.firstOrNull {
+        it.enabled && it.functionId == FunctionId.BACK && it.purpose == MirrorPurpose.Ordinary
     }
 
     /** For whoever closes a session: whether the band under the page may still be up on that motorcycle. */
-    fun bottomBandMayBeUpOn(address: String): Boolean = navigationStrip.mayBeUpOn(address)
+    fun bottomBandMayBeUpOn(address: String): Boolean = popUpBand.mayBeUpOn(address)
 
     /** The cluster of that motorcycle has confirmed that the band is gone. */
-    fun onBottomBandCleared(address: String) = navigationStrip.onCleared(address)
+    fun onBottomBandCleared(address: String) = popUpBand.onCleared(address)
 
     /** The calls drawn on the phone and handed to [writerJob], and the ones the cluster took. */
     private val callsDrawn = CallsShown()
@@ -271,19 +292,19 @@ class BaseStateManager(
 
     fun isReadyForLab(requireConfirmedGrant: Boolean = true): Boolean =
         (!requireConfirmedGrant || grant == ScreenGrant.CONFIRMED) && interruptingPage == null &&
-            !popupManager.hasActiveOrPendingWork && stack.peek() !is WorkingPage
+            !popUpBand.hasActiveOrPendingWork && stack.peek() !is WorkingPage
 
     /** Call inside session.confined so the engine owns suspension and mount changes together. */
     suspend fun setSuspended(suspended: Boolean, onPriorityInterrupt: (() -> Unit)? = null) {
         this.onPriorityInterrupt = if (suspended) onPriorityInterrupt else null
         this.suspended = suspended
-        popupManager.setSuspended(suspended)
+        popUpBand.setSuspended(suspended)
         offerHandoverHint()
         if (suspended) {
             detachFromMountedPage()
             navigationStrip.setVisible(false)
             // Whoever suspends the engine may take the wire for itself right after this.
-            navigationStrip.settle()
+            popUpBand.settle()
         } else {
             screenProjector.invalidateShownBase()
             if (grant != ScreenGrant.NONE) {
@@ -297,7 +318,7 @@ class BaseStateManager(
         stop()
         this.scope = scope
         Log.i("Starting projection engine loop")
-        popupManager.start(scope)
+        popUpBand.start(scope)
         navigationStrip.start(scope)
 
         currentHold = inputDispatcher.screenHold
@@ -308,10 +329,10 @@ class BaseStateManager(
 
         // Undispatched, so a press received right after this method returns already has a listener.
         eventJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            inputDispatcher.eventsNotTaken().collect { event ->
-                when (event) {
+            inputDispatcher.eventsNotTaken().collect { received ->
+                when (val event = received.event) {
                     is HandlebarEvent.ButtonPressed ->
-                        if (isForMountedPage(event)) onButtonPressed(event)
+                        if (isForMountedPage(event)) onButtonPressed(event, received.keptFromPage)
 
                     is HandlebarEvent.ItemSelected ->
                         if (isStillDrawn(event)) onItemSelected(event.index)
@@ -353,16 +374,27 @@ class BaseStateManager(
         }
     }
 
+    /** [keptFromPage] is what the band said when it arrived, which may be over by the time it is dealt with. */
+    private class Received(val event: HandlebarEvent, val keptFromPage: Boolean)
+
     /**
-     * What is left for the pages. [Dispatchers.Unconfined] is the point of it: the interrupt source is
-     * offered each press by whoever received it, not when this engine gets to it, and the rest wait
-     * here without holding up the next one. A tap on the mirror is not offered: it is for the page it
-     * was drawn on.
+     * What is left for the pages. [Dispatchers.Unconfined] is the point of it: the interrupt source and
+     * then the band are offered each press by whoever received it, not when this engine gets to it, and
+     * the rest wait here without holding up the next one. A tap on the mirror is not offered: it is for
+     * the page it was drawn on.
      */
-    private fun InputDispatcher.eventsNotTaken(): Flow<HandlebarEvent> = events
-        .filterNot { it is HandlebarEvent.ButtonPressed && it.source == InputSource.HANDLEBAR && interruptSource.takePress(it) }
+    private fun InputDispatcher.eventsNotTaken(): Flow<Received> = events
+        .mapNotNull(::offer)
         .buffer(Channel.UNLIMITED)
         .flowOn(Dispatchers.Unconfined)
+
+    private fun offer(event: HandlebarEvent): Received? {
+        if (event !is HandlebarEvent.ButtonPressed || event.source != InputSource.HANDLEBAR) return Received(event, false)
+        if (interruptSource.takePress(event)) return null
+        // Read before the popup acts on the press, which may be what ends it.
+        val kept = popUpBand.keepsFromPage(event)
+        return if (popUpBand.takePress(event)) null else Received(event, kept)
+    }
 
     fun stop() {
         suspended = false
@@ -388,8 +420,9 @@ class BaseStateManager(
         helpGiven = false
         scope = null
         interruptingPage = null
-        popupManager.clear()
         navigationStrip.stop()
+        popUpBand.stop()
+        popUpOnMirror = null
         stack.clear()
         hold = ScreenHold()
         currentHold = null
@@ -519,11 +552,14 @@ class BaseStateManager(
             // no longer see must not keep talking to him.
             detachFromMountedPage()
             if (lost) screenProjector.invalidateShownBase()
-            // The one thing written without the screen: the cluster never takes the strip down by
-            // itself, and an old turn must not stay on a dash nobody is updating.
-            navigationStrip.forgetShown()
-            navigationStrip.setVisible(false)
             projectionMirror.publishClusterOwnsScreen()
+            popUpOnMirror = null
+            // Written without the screen: the cluster never takes the band down by itself, and an old turn
+            // must not stay on a dash nobody is updating. A call is left alone, because there it is the one
+            // way to answer it. The turn goes first, or it would be seen for a moment behind the voice.
+            navigationStrip.setVisible(false)
+            popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
+            popUpBand.forgetShown()
         }
         // Lost and back already, when the engine only gets to see the end of it.
         if (granted == ScreenGrant.NONE) return
@@ -541,7 +577,7 @@ class BaseStateManager(
             Log.i("Handover confirmed after projecting without it: writing the current page again")
             projectedOnAssumedGrant = false
             screenProjector.invalidateShownBase()
-            navigationStrip.forgetShown()
+            popUpBand.forgetShown()
         }
 
         if (!stack.hasRoot) {
@@ -567,7 +603,7 @@ class BaseStateManager(
      */
     private fun drawingTouched(renderToken: Long?): MirrorState.Projecting? {
         if (renderedPage !== stack.peek() || currentHold?.value?.losses != hold.losses) return null
-        return projectionMirror.drawing(renderToken)?.takeIf { it.popUp?.id == popupManager.activePopUp?.id }
+        return projectionMirror.drawing(renderToken)?.takeIf { it.popUp?.id == popUpOnMirror }
     }
 
     /**
@@ -610,15 +646,11 @@ class BaseStateManager(
         pageVoice?.skipHelp()
         helpGiven = false
         if (grant == ScreenGrant.NONE) return
-        if (popupManager.ownsInput) {
-            Log.d("Selection %d swallowed by the active modal", index)
-            return
-        }
         val page = stack.peek() ?: return
         apply(page.onItemSelected(index))
     }
 
-    private fun onButtonPressed(press: HandlebarEvent.ButtonPressed) {
+    private fun onButtonPressed(press: HandlebarEvent.ButtonPressed, keptFromPage: Boolean) {
         val functionId = press.functionId
         if (suspended) return
         pageVoice?.skipHelp()
@@ -626,13 +658,14 @@ class BaseStateManager(
         if (grant == ScreenGrant.NONE) {
             return
         }
-        if (popupManager.activePopUp != null) {
-            // Closing it waits for the cluster, and the next press may be the one that hangs up.
-            scope?.launch(start = CoroutineStart.UNDISPATCHED) { popupManager.onInput(functionId) }
-            return
-        }
 
         val page = stack.peek() ?: return
+        // Asked again, because another call may have begun to ring since. An alert keeps every key.
+        val isAlert = stack.hasInterrupt && page !is CallPageProvider
+        if ((keptFromPage || popUpBand.keepsFromPage(press)) && !isAlert) {
+            Log.i("Press %s kept from page %s: it is for the popup or for nobody", functionId, page.name)
+            return
+        }
         if (functionId == FunctionId.VOLUME_MUTE && holdDownLabelOn(page) != null) {
             openHoldDownShortcut(page)
             return
@@ -811,6 +844,8 @@ class BaseStateManager(
         val s = scope ?: return
         if (page !== renderedPage) {
             forgetAccepted()
+            // It was about the page that goes, and its button with it: the phone must not hide the new one.
+            putOnMirror(null)
             redrawJob?.cancel()
             mount = Any()
             mountedAt = System.nanoTime()
@@ -895,7 +930,7 @@ class BaseStateManager(
                 }
             }
         }
-        navigationStrip.setVisible(popupManager.activePopUp == null && !page.hidesNavigationStrip)
+        navigationStrip.setVisible(!page.hidesNavigationStrip)
     }
 
     /**
@@ -906,7 +941,7 @@ class BaseStateManager(
         val before = accepted
         accepted = null
         lastRender = render.token
-        val underPopUp = popupManager.activePopUp != null
+        val underPopUp = popUpBand.covering != null
         val result = screenProjector.updateBaseScreen(render.frame)
         val failure = result.exceptionOrNull()
         if (failure is ProjectionSupersededException || failure is ControlPointExclusiveHoldException) {

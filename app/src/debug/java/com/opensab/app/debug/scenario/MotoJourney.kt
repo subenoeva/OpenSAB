@@ -52,7 +52,7 @@ import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.ble.MockBleScanner
 import com.opensab.sab.session.input.FakeInputDispatcher
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -205,7 +205,7 @@ class MotoJourney : ViewModel() {
             Step.UNCONFIRMED -> showMusic(MirrorDelivery.HandoverUnconfirmed)
             Step.REFUSED -> showMusic(MirrorDelivery.Rejected(status = 2, errorPosition = 7))
             Step.TIMED_OUT -> showMusic(MirrorDelivery.TimedOut)
-            Step.CALL -> mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpPriority.INCOMING_CALL, emptyList()))
+            Step.CALL -> mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpFunction.CALL, emptyList()))
             Step.CALL_OVER -> mirror.publishPopUp(null)
             Step.SOS -> crash.startCountdown()
             Step.SOS_TEST -> crash.startCountdown(isSimulation = true)

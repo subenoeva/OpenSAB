@@ -4,22 +4,20 @@ import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
-import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.ScreenProjector
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.advanceTimeBy
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.ControlPointExclusiveHoldException
-import com.opensab.sab.session.projection.PopUpPriority
 import com.opensab.sab.session.projection.ProjectionSupersededException
-import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,9 +42,7 @@ class BaseStateManagerLabSuspendTest {
         presses++
         NavigationAction.None
     })
-    private val popup = QueuedPopUp(
-        id = "test", message = "test", icon = IconId.INCOMING_MESSAGE, priority = PopUpPriority.SYSTEM_NOTIFICATION
-    )
+    private val popup = PopUpContent("test", ColorId.GREY_LIGHT)
 
     private fun manager(page: PageProvider = root) = BaseStateManager(
         projector, RequestIdGenerator(), { page }, VehicleCapabilitiesHolder(),
@@ -67,11 +63,13 @@ class BaseStateManagerLabSuspendTest {
         var aborts = 0
         engine.setSuspended(true) { aborts++ }
         engine.invalidate()
-        engine.popupManager.post(popup)
+        engine.popUpBand.show(PopUpFunction.VOICE_INPUT, popup)
         input.press(FunctionId.SELECT)
         runCurrent()
         assertEquals(0, presses)
-        assertFalse(engine.popupManager.hasActiveOrPendingWork)
+        assertEquals("nothing is written while the lab has the wire", emptyList<Any?>(), projector.shownPopUps)
+        engine.popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
+        assertFalse(engine.popUpBand.hasActiveOrPendingWork)
         val call = StubPageProvider("call", frame)
         source.interrupting.value = call
         runCurrent()
@@ -83,7 +81,8 @@ class BaseStateManagerLabSuspendTest {
         assertEquals(before + 1, projector.frames.size)
         source.interrupting.value = null
         runCurrent()
-        engine.popupManager.post(popup)
+        assertTrue(engine.isReadyForLab())
+        engine.popUpBand.show(PopUpFunction.VOICE_INPUT, popup)
         assertFalse(engine.isReadyForLab())
         engine.stop()
     }
@@ -105,30 +104,6 @@ class BaseStateManagerLabSuspendTest {
         runCurrent()
         assertEquals(before + 1, projector.frames.size)
         engine.stop()
-    }
-
-    @Test
-    fun lateModalCompletionCannotRearmExpiryAfterSuspension() = runTest {
-        val resume = CompletableDeferred<Unit>()
-        val delayed = object : ScreenProjector by projector {
-            override suspend fun postPopUp(popUp: QueuedPopUp) = projector.postPopUp(popUp).also { resume.await() }
-        }
-        val manager = PopupManager(
-            delayed, {}, VehicleCapabilitiesHolder(), ActiveIndicatorsPublisher(delayed), ProjectionMirror()
-        )
-        manager.start(backgroundScope)
-        val posting = async { manager.post(popup) }
-        runCurrent()
-        assertTrue(manager.hasActiveOrPendingWork)
-        manager.setSuspended(true)
-        assertFalse(manager.onInput(FunctionId.SELECT))
-        manager.setSuspended(false)
-        resume.complete(Unit)
-        posting.await()
-        advanceTimeBy(popup.duration.inWholeMilliseconds + 1)
-        assertEquals(0, projector.dismissCount)
-        manager.clear()
-        assertFalse(manager.hasActiveOrPendingWork)
     }
 
     /** The lab took the wire: that is not the cluster running late, and the page comes back after it. */

@@ -34,7 +34,7 @@ import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.input.FakeInputDispatcher
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -183,7 +183,7 @@ class RidingMenuViewModelTest {
 
         viewModel.sendIntent(RidingMenuUiIntent.Press(FunctionId.SELECT, token, pressedAt = 7L))
         viewModel.sendIntent(RidingMenuUiIntent.Select(index = 3, renderToken = token, pressedAt = 7L))
-        mirror.publishPopUp(MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList()))
+        mirror.publishPopUp(MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, emptyList()))
         viewModel.sendIntent(RidingMenuUiIntent.Select(index = 2, renderToken = token, pressedAt = 7L))
         runCurrent()
 
@@ -290,7 +290,7 @@ class RidingMenuViewModelTest {
         garage.open(backgroundScope)
         val changes = listOf<() -> Unit>(
             { mount(open) },
-            { mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpPriority.INCOMING_CALL, emptyList())) },
+            { mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpFunction.CALL, emptyList())) },
             { doorPage(garage.present(GarageRoute.MENU, door)) },
             { crash.startCountdown() },
             { session.value = SabSessionState.Disconnected },

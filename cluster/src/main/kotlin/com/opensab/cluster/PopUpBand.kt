@@ -175,9 +175,12 @@ class DefaultPopUpBand(
         if (isNew) screenProjector.supersedePopUp()
     }
 
-    /** It supersedes nothing: what comes next may be nothing at all, and is waiting right behind. */
-    override fun withdraw(function: PopUpFunction) = synchronized(lock) {
-        if (function in slots) change { slots.remove(function) }
+    /**
+     * It supersedes nothing: what comes next may be nothing at all, and is waiting right behind. With
+     * nothing to withdraw it still wakes the writer, whose last removal may have been lost.
+     */
+    override fun withdraw(function: PopUpFunction) {
+        change { slots.remove(function) }
     }
 
     override fun claimKeys(function: PopUpFunction, claim: KeyClaim?) = synchronized(lock) {

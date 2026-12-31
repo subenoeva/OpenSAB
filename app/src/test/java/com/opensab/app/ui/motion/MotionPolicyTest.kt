@@ -11,7 +11,7 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -87,7 +87,7 @@ class MotionPolicyTest {
             projecting(MirrorContent.Volume(10, muted = false), "Root", "Volume"),
             projecting(MirrorContent.Listening, "Root", "Voice"),
             projecting(MirrorContent.Busy, "Root", "Busy"),
-            music.copy(popUp = MirrorPopUp("id", "Hi", PopUpPriority.INCOMING_CALL, emptyList())),
+            music.copy(popUp = MirrorPopUp("id", "Hi", PopUpFunction.CALL, emptyList())),
         )
         for (other in interruptions) {
             assertEquals("to ${other.page.content}", 0, page(menu, other))

@@ -12,7 +12,7 @@ import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -68,15 +68,15 @@ class SessionPresentationTest {
 
     @Test
     fun onlyWhatCannotWaitInterrupts() {
-        fun popUp(priority: PopUpPriority) = projecting().copy(popUp = MirrorPopUp("p", "Hi", priority, emptyList()))
+        fun popUp(function: PopUpFunction) = projecting().copy(popUp = MirrorPopUp("p", "Hi", function, emptyList()))
         fun call(status: CallStatus) = projecting(content = MirrorContent.Call("Alice", "1", status))
 
         assertTrue(projecting(alertRun = AlertRunId("a")).isInterruption)
-        assertTrue(popUp(PopUpPriority.INCOMING_CALL).isInterruption)
+        assertTrue(popUp(PopUpFunction.CALL).isInterruption)
         assertTrue(call(CallStatus.RINGING).isInterruption)
         assertTrue(call(CallStatus.ACTIVE).isInterruption)
         assertFalse(call(CallStatus.DISCONNECTED).isInterruption)
-        assertFalse(popUp(PopUpPriority.SYSTEM_NOTIFICATION).isInterruption)
+        assertFalse(popUp(PopUpFunction.VOICE_INPUT).isInterruption)
         for (mirror in mirrors) assertFalse(mirror.isInterruption)
     }
 }

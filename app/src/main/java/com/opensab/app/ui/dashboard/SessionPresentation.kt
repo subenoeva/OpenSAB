@@ -6,7 +6,7 @@ import com.opensab.app.ui.riding.isLiveCall
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 
 /*
  * How the session and the mirror are worded. Pure functions of the state they are given: whoever
@@ -38,6 +38,6 @@ internal fun sessionStatusOf(session: SabSessionState): Int = when (session) {
 internal val MirrorState.isInterruption: Boolean
     get() = this is MirrorState.Projecting && when {
         page.alertRun != null -> true
-        popUp != null -> popUp?.priority == PopUpPriority.INCOMING_CALL
+        popUp != null -> popUp?.function == PopUpFunction.CALL
         else -> page.content.isLiveCall
     }

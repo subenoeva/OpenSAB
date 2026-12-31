@@ -5,7 +5,7 @@ import com.opensab.cluster.safety.AlertRunId
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 
 /**
  * What an action means to the rider, independent of which physical button carries it.
@@ -175,16 +175,16 @@ data class MirrorPage(
 }
 
 /**
- * Modal layer mirrored above the page. While this is non-null every page action is inert:
- * `PopupManager.onInput` swallows the press before the page ever sees it.
+ * A popup mirrored above the page, which the rider cannot see meanwhile. The only [actions] on offer are
+ * its own, and a touch on one of them reaches the page as that key.
  */
 data class MirrorPopUp(
     val id: String,
     val message: String,
-    val priority: PopUpPriority,
+    val function: PopUpFunction,
     val actions: List<MirrorAction>
 ) {
-    override fun toString(): String = "MirrorPopUp(messageChars=${message.length}, priority=$priority, actions=$actions)"
+    override fun toString(): String = "MirrorPopUp(messageChars=${message.length}, function=$function, actions=$actions)"
 }
 
 /**

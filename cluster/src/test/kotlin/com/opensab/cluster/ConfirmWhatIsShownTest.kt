@@ -46,11 +46,11 @@ import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.speech.MockSpeechRecognizer
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.HandlebarEvent
-import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.ReceiptStatus
@@ -61,8 +61,9 @@ import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.ProjectionTimeoutException
-import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -818,23 +819,30 @@ class ConfirmWhatIsShownTest {
 
     // --- Something covering the page --------------------------------------------------------
 
-    private val notice = QueuedPopUp(
-        id = "notice",
-        message = "Notice",
-        icon = IconId.INCOMING_MESSAGE,
-        duration = 5.seconds
-    )
+    private val notice = PopUpContent("Notice", ColorId.GREY_LIGHT)
 
+    private fun TestScope.cover(rig: Rig) {
+        rig.engine.popUpBand.show(PopUpFunction.VOICE_INPUT, notice)
+        runCurrent()
+    }
+
+    private fun TestScope.uncover(rig: Rig) {
+        rig.engine.popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
+        runCurrent()
+    }
+
+    /** Nobody has read it with the popup in front, but nothing else takes the press either. */
     @Test
-    fun `two presses queued on a popup close it and nothing else`() = runTest {
+    fun `a press on a popup that takes none is the one of the page and commits to nothing`() = runTest {
         val dialer = MockCallDialer()
         val rig = started(dialPage(dialer))
-        rig.engine.popupManager.post(notice)
+        cover(rig)
 
         rig.pressAtOnce(FunctionId.SELECT, FunctionId.SELECT)
-
-        assertEquals(null, rig.shown.popUp)
+        assertEquals(notice.text, rig.shown.popUp?.message)
         assertEquals(emptyList<String>(), dialer.placedNumbers)
+
+        uncover(rig)
         rig.press(FunctionId.SELECT)
         assertEquals("the page works again once it is back", 1, dialer.placeCalls)
     }
@@ -844,9 +852,10 @@ class ConfirmWhatIsShownTest {
         whileTheNextFrameIsNotShown { notShown ->
             val dialer = MockCallDialer()
             val rig = started(dialPage(dialer))
-            rig.engine.popupManager.post(notice)
+            cover(rig)
 
             rig.cluster.answer = notShown
+            uncover(rig)
             rig.press(FunctionId.SELECT, FunctionId.SELECT)
 
             assertEquals(emptyList<String>(), dialer.placedNumbers)
@@ -857,29 +866,27 @@ class ConfirmWhatIsShownTest {
     fun `a page redrawn under a popup is not one the rider has read`() = runTest {
         val dialer = MockCallDialer()
         val rig = started(dialPage(dialer))
-        rig.engine.popupManager.post(notice)
+        cover(rig)
         rig.engine.invalidate()
         rig.cluster.dismissal = CompletableDeferred()
 
-        testScheduler.advanceTimeBy(notice.duration)
-        runCurrent()
+        uncover(rig)
         rig.press(FunctionId.SELECT)
 
         assertEquals(emptyList<String>(), dialer.placedNumbers)
     }
 
-    /** The frame is older than the popup and its answer newer. */
+    /** The frame is older than the end of the popup and its answer newer. */
     @Test
-    fun `a frame in flight when a popup came up is not one the rider has read`() = runTest {
+    fun `a frame in flight when a popup goes is not one the rider has read`() = runTest {
         val dialer = MockCallDialer()
         val rig = started(dialPage(dialer))
+        cover(rig)
         rig.cluster.answer = Answer.NONE_YET
-        backgroundScope.launch { rig.engine.invalidate() }
+        rig.engine.invalidate()
         runCurrent()
-        rig.engine.popupManager.post(notice)
         rig.cluster.dismissal = CompletableDeferred()
-        testScheduler.advanceTimeBy(notice.duration)
-        runCurrent()
+        uncover(rig)
         val overPopUp = HandlebarEvent.ButtonPressed(FunctionId.SELECT)
         rig.cluster.acceptWaiting()
         runCurrent()
@@ -895,16 +902,15 @@ class ConfirmWhatIsShownTest {
     }
 
     @Test
-    fun `an expired popup still on the cluster covers the page`() = runTest {
+    fun `a popup withdrawn but still on the cluster covers the page`() = runTest {
         val dialer = MockCallDialer()
         val rig = started(dialPage(dialer))
         val dismissal = CompletableDeferred<Result<Unit>>()
         rig.cluster.dismissal = dismissal
-        rig.engine.popupManager.post(notice)
+        cover(rig)
         val overPopUp = rig.shown.renderToken
 
-        testScheduler.advanceTimeBy(notice.duration)
-        runCurrent()
+        uncover(rig)
         assertEquals(1, rig.cluster.dismissals)
         rig.press(FunctionId.SELECT)
         rig.input.injectMirrorPress(FunctionId.SELECT, overPopUp)
@@ -1013,7 +1019,7 @@ class ConfirmWhatIsShownTest {
     /** Everything that holds a commit back, popups included. */
     private enum class Trouble {
         FRAME_REJECTED, FRAME_UNANSWERED, KEY_FRAME_UNANSWERED,
-        POPUP_NOT_GONE_YET, POPUP_CLOSED_BUT_UNANSWERED, POPUP_DISMISSAL_LOST
+        POPUP_UP, POPUP_NOT_GONE_YET, POPUP_DISMISSAL_LOST
     }
 
     /** A session in the middle of [trouble]. */
@@ -1026,20 +1032,16 @@ class ConfirmWhatIsShownTest {
                 rig.cluster.answer = Answer.NONE_YET
                 rig.press(FunctionId.NEXT)
             }
+            Trouble.POPUP_UP -> cover(rig)
             Trouble.POPUP_NOT_GONE_YET -> {
                 rig.cluster.dismissal = CompletableDeferred()
-                rig.engine.popupManager.post(notice)
-                testScheduler.advanceTimeBy(notice.duration)
-            }
-            Trouble.POPUP_CLOSED_BUT_UNANSWERED -> {
-                rig.cluster.dismissal = CompletableDeferred()
-                rig.engine.popupManager.post(notice)
-                rig.press(FunctionId.SELECT)
+                cover(rig)
+                uncover(rig)
             }
             Trouble.POPUP_DISMISSAL_LOST -> {
                 rig.cluster.dismissal = CompletableDeferred(Result.failure(ProjectionTimeoutException("no answer")))
-                rig.engine.popupManager.post(notice)
-                rig.press(FunctionId.SELECT)
+                cover(rig)
+                uncover(rig)
             }
         }
         return rig

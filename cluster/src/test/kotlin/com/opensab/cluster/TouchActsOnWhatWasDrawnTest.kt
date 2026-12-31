@@ -3,9 +3,14 @@ package com.opensab.cluster
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
+import com.opensab.cluster.mirror.MirrorAction
+import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
+import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.music.MusicPageProvider
 import com.opensab.cluster.music.musicAutoReturnOff
 import com.opensab.cluster.music.volumeControlOn
@@ -28,19 +33,22 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
 import com.opensab.domain.settings.RootMenuEntry
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
-import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
-import com.opensab.sab.session.projection.QueuedPopUp
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -358,64 +366,114 @@ class TouchActsOnWhatWasDrawnTest {
 
     // --- Notices ----------------------------------------------------------------------------
 
-    private val notice = QueuedPopUp(id = "p", message = "Hi", icon = IconId.MESSAGE, duration = 5.seconds)
+    private val pressed = mutableListOf<FunctionId>()
+
+    /** A page whose BACK is the one the notice over it offers. */
+    private val listening = object : PageProvider by StubPageProvider("listening", LiveScreenPresets.idle(0)) {
+        val redraws = MutableStateFlow(0)
+        override val invalidations: Flow<Unit> = redraws.drop(1).map { }
+
+        override fun mirror(): MirrorPage = mirrorPageOf(
+            name,
+            render(0),
+            listOf(
+                MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT),
+                MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY)
+            )
+        )
+
+        override fun onInput(functionId: FunctionId): NavigationAction {
+            pressed += functionId
+            return NavigationAction.None
+        }
+    }
+
+    private fun TestScope.postNotice() {
+        engine.popUpBand.show(PopUpFunction.VOICE_INPUT, PopUpContent("Hi", ColorId.GREY_LIGHT))
+        runCurrent()
+    }
+
+    private fun TestScope.withdrawNotice() {
+        engine.popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
+        runCurrent()
+    }
 
     @Test
     fun `a notice does not take the touch made on the page before it came up`() = runTest {
-        start()
+        start(claim = listening)
         val page = shown.renderToken
-        engine.popupManager.post(notice)
+        postNotice()
         input.injectMirrorPress(FunctionId.BACK, page)
         runCurrent()
-        assertEquals("p", shown.popUp?.id)
+        assertEquals(emptyList<FunctionId>(), pressed)
+        assertEquals("Hi", shown.popUp?.message)
 
+        touch(FunctionId.SELECT)
         touch(FunctionId.BACK)
         runCurrent()
-        assertEquals("its own Dismiss works", null, shown.popUp)
+        assertEquals("its own button works, and no other", listOf(FunctionId.BACK), pressed)
     }
 
     @Test
     fun `a touch on a notice is not lost when the page under it is drawn again`() = runTest {
-        start()
-        engine.popupManager.post(notice)
+        start(claim = listening)
+        postNotice()
         val overNotice = shown.renderToken
-        music.state.value = playing(1)
+        listening.redraws.value++
         runCurrent()
         assertNotEquals(overNotice, shown.renderToken)
 
         input.injectMirrorPress(FunctionId.BACK, overNotice)
         runCurrent()
 
-        assertEquals(null, shown.popUp)
+        assertEquals(listOf(FunctionId.BACK), pressed)
     }
 
     @Test
     fun `the page does not take the touch made on a notice that is gone`() = runTest {
-        start()
-        engine.popupManager.post(notice)
+        start(claim = listening)
+        postNotice()
         val overNotice = shown.renderToken
-        advanceTimeBy(notice.duration)
-        runCurrent()
+        withdrawNotice()
         assertEquals(null, shown.popUp)
 
-        input.injectMirrorPress(FunctionId.SELECT, overNotice)
+        input.injectMirrorPress(FunctionId.BACK, overNotice)
         runCurrent()
 
-        assertEquals(emptyList<RootMenuItem>(), opened)
+        assertEquals(emptyList<FunctionId>(), pressed)
     }
 
     @Test
-    fun `a notice posted before the screen came is not closed by a touch on the page`() = runTest {
+    fun `a notice shown before the screen came is not closed by a touch on the page`() = runTest {
         engine.start(input, backgroundScope)
         runCurrent()
-        engine.popupManager.post(notice)
+        postNotice()
         input.enterMode(DashboardMode.SAB_MODE)
         runCurrent()
 
         touch(FunctionId.SELECT)
         runCurrent()
 
-        assertEquals("p", engine.popupManager.activePopUp?.id)
+        assertEquals("Hi", engine.popUpBand.covering?.content?.text)
+    }
+
+    /** Its button was the BACK of the page that goes, and on the next one BACK may be something else. */
+    @Test
+    fun `a page that comes up under a notice is not hidden by it nor pressed through it`() = runTest {
+        start()
+        postNotice()
+        val overNotice = shown.renderToken
+        claims.value = listening
+        runCurrent()
+        assertEquals("listening", shown.page.pageName)
+        assertEquals(null, shown.popUp)
+
+        input.injectMirrorPress(FunctionId.BACK, overNotice)
+        runCurrent()
+        assertEquals(emptyList<FunctionId>(), pressed)
+        touch(FunctionId.BACK)
+        runCurrent()
+        assertEquals(listOf(FunctionId.BACK), pressed)
     }
 
     // --- Messages ---------------------------------------------------------------------------
@@ -521,7 +579,7 @@ class TouchActsOnWhatWasDrawnTest {
     fun `a notice coming up or going away is another drawing of the same page`() = runTest {
         start()
         val page = shown
-        engine.popupManager.post(notice)
+        postNotice()
         val overNotice = shown
         assertNotEquals(page.renderToken, overNotice.renderToken)
         assertSame(page.mount, overNotice.mount)

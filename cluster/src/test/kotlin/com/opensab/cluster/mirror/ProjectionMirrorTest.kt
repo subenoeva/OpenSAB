@@ -6,7 +6,7 @@ import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.CommandId
 import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.ReceiptStatus
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.ProjectionTimeoutException
 import com.opensab.sab.session.projection.UnsupportedByClusterException
@@ -39,7 +39,7 @@ class ProjectionMirrorTest {
     private fun popUp() = MirrorPopUp(
         id = "incoming-call",
         message = "Alice",
-        priority = PopUpPriority.INCOMING_CALL,
+        function = PopUpFunction.CALL,
         actions = listOf(
             MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT),
             MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.RIGHT)

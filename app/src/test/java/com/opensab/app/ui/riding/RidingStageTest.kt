@@ -20,7 +20,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -130,7 +130,7 @@ class RidingStageTest {
 
     @Test
     fun `back on a crash alert does nothing, cancellable or not`() {
-        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, listOf(back))
+        val popUp = MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, listOf(back))
 
         val run = AlertRunId("run")
         assertEquals(RidingBack.Stay, RidingStage.Live(live(cancelCrash, menu, alertRun = run)).back())
@@ -161,7 +161,7 @@ class RidingStageTest {
     @Test
     fun `back dismisses the notice before touching the page`() {
         val dismiss = MirrorAction(MirrorActionToken.DISMISS, FunctionId.SELECT, MirrorSlot.RIGHT)
-        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, listOf(dismiss))
+        val popUp = MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, listOf(dismiss))
 
         assertEquals(RidingBack.Press(FunctionId.SELECT, 7), RidingStage.Live(live(back, popUp = popUp)).back())
     }
@@ -211,7 +211,7 @@ class RidingStageTest {
 
     @Test
     fun `a notice makes the list inert`() {
-        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
+        val popUp = MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, emptyList())
         assertNull(live(open, content = items(0), popUp = popUp).tapOn(2))
     }
 
@@ -243,7 +243,7 @@ class RidingStageTest {
     fun `another action, page, object or notice voids the touch, whatever they say`() {
         val music = open.copy(subject = "Music")
         val aimed = live(music).targetOf(music)
-        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
+        val popUp = MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, emptyList())
 
         assertNotEquals(aimed, live(music).targetOf(music.copy(token = MirrorActionToken.SEND_MESSAGE)))
         assertNotEquals(aimed, live(music, mount = "the same page, gone and back").targetOf(music))
@@ -289,7 +289,7 @@ class RidingStageTest {
     @Test
     fun `a press reaches only an enabled action of the layer on top`() {
         val dismiss = MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT)
-        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, listOf(dismiss))
+        val popUp = MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, listOf(dismiss))
 
         assertEquals(open, live(open).actionOn(FunctionId.SELECT))
         assertNull(live(open.copy(enabled = false)).actionOn(FunctionId.SELECT))
@@ -388,7 +388,7 @@ class RidingStageTest {
 
     @Test
     fun `the menu button is hidden at the root and under a notice`() {
-        val popUp = MirrorPopUp("p", "Hi", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())
+        val popUp = MirrorPopUp("p", "Hi", PopUpFunction.VOICE_INPUT, emptyList())
 
         assertEquals(menu, live(open, menu).menuAction())
         assertNull(live(open, menu, trail = listOf("RootMenu")).menuAction())

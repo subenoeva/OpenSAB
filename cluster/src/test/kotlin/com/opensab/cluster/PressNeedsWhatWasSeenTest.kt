@@ -9,15 +9,16 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.domain.audio.NoCuePlayer
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
-import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
-import com.opensab.sab.session.projection.QueuedPopUp
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +28,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 /** A key held to the object the cluster has shown, on a page whose figures change by themselves. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -173,10 +173,10 @@ class PressNeedsWhatWasSeenTest {
     fun aNoticeOverThePageAsksForItAgain() = runTest {
         val page = RidingPage("A")
         val rig = started(page)
-        val notice = QueuedPopUp("notice", "Notice", IconId.INCOMING_MESSAGE, duration = 5.seconds)
-        rig.engine.popupManager.post(notice)
+        rig.engine.popUpBand.show(PopUpFunction.VOICE_INPUT, PopUpContent("Notice", ColorId.GREY_LIGHT))
+        runCurrent()
         rig.cluster.answer = Answer.NONE_YET
-        testScheduler.advanceTimeBy(notice.duration)
+        rig.engine.popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
         runCurrent()
 
         rig.press()

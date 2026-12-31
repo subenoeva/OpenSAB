@@ -52,7 +52,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.vehicle.FirmwareVersion
 import com.opensab.sab.session.ConnectionStep
 import com.opensab.sab.session.SabSessionState
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -309,7 +309,7 @@ class DashboardLiveScreenTest {
         show(connected.copy(mirrorState = projecting()))
         options().performClick()
         composeTestRule.runOnIdle {
-            state = state.copy(mirrorState = projecting().copy(popUp = MirrorPopUp("p", "Come home", PopUpPriority.SYSTEM_NOTIFICATION, emptyList())))
+            state = state.copy(mirrorState = projecting().copy(popUp = MirrorPopUp("p", "Come home", PopUpFunction.VOICE_INPUT, emptyList())))
         }
         composeTestRule.onNodeWithText("Come home").assertIsDisplayed()
     }

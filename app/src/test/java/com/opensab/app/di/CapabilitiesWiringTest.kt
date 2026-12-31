@@ -1,6 +1,9 @@
 package com.opensab.app.di
 
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.cluster.DefaultPageProviderFactory
@@ -34,14 +37,11 @@ import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.MockSpeechSynthesizer
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.sab.protocol.projection.ActiveIndicator
-import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
-import com.opensab.sab.session.projection.PopUpPriority
-import com.opensab.sab.session.projection.QueuedPopUp
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.KnownVehicle
@@ -50,6 +50,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -165,23 +166,17 @@ class CapabilitiesWiringTest {
                 copy = englishReadyText,
             )
         )
-        engine.popupManager.start(backgroundScope)
+        engine.popUpBand.start(backgroundScope)
 
         // What DefaultSabConnectionOrchestrator does right after reading vehicle identity.
         holder.adopt(segmentClusterVehicle())
 
-        engine.popupManager.post(
-            QueuedPopUp(
-                id = "incoming-call",
-                message = "Llamada",
-                icon = IconId.INCOMING_CALL,
-                priority = PopUpPriority.INCOMING_CALL
-            )
-        )
+        engine.popUpBand.show(PopUpFunction.CALL, PopUpContent("Llamada", ColorId.GREY_LIGHT))
+        runCurrent()
 
         // Had the engine been built with a holder of its own, this modal would have gone out as a
         // modal onto a cluster with no layer to draw one on.
-        assertTrue("No modal may reach a segment cluster", projector.popUps.isEmpty())
+        assertTrue("No modal may reach a segment cluster", projector.shownPopUps.isEmpty())
         assertEquals(ActiveIndicator.PHONE.bit, indicators.mask)
     }
 
@@ -228,13 +223,14 @@ class CapabilitiesWiringTest {
                 copy = englishReadyText,
             )
         )
-        engine.popupManager.start(backgroundScope)
+        engine.popUpBand.start(backgroundScope)
 
-        engine.popupManager.post(QueuedPopUp(id = "incoming-call", message = "Llamada", icon = IconId.INCOMING_CALL))
+        engine.popUpBand.show(PopUpFunction.CALL, PopUpContent("Llamada", ColorId.GREY_LIGHT))
+        runCurrent()
 
         // Before a motorcycle is identified the baseline is permissive, so an app that never
         // connected behaves exactly as it did before the catalog existed.
-        assertEquals(1, projector.popUps.size)
+        assertEquals(1, projector.shownPopUps.size)
         assertEquals(0, indicators.mask)
     }
 }

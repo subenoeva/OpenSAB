@@ -43,7 +43,7 @@ import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -199,7 +199,7 @@ class RidingInputTest {
         fun notice(subject: Long): RidingMenuUiState {
             val page = (live(action(MirrorActionToken.OPEN), renderToken = subject).stage as RidingStage.Live).mirror
             val dismiss = MirrorAction(MirrorActionToken.DISMISS, FunctionId.BACK, MirrorSlot.LEFT, subject = subject)
-            val popUp = MirrorPopUp("notice", "Notice", PopUpPriority.SYSTEM_NOTIFICATION, listOf(dismiss))
+            val popUp = MirrorPopUp("notice", "Notice", PopUpFunction.VOICE_INPUT, listOf(dismiss))
             return RidingMenuUiState(RidingStage.Live(page.copy(popUp = popUp)))
         }
         show(notice(1))

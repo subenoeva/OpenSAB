@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * What a page does with its internal state when it is resumed after being covered by another page
- * or by a modal interruption.
+ * or by an interruption.
  */
 enum class ResumeBehavior {
     /** Keeps the previous internal state, e.g. the cursor position of a list. */

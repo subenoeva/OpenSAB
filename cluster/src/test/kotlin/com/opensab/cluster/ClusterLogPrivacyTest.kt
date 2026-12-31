@@ -23,7 +23,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.weather.WeatherConditionType
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -80,7 +80,7 @@ class ClusterLogPrivacyTest {
         val drawings = contents.map { content ->
             MirrorState.Projecting(
                 page = MirrorPage("Page", NAME, listOf(PHONE, TEXT), ColorId.BLUE, actions, content),
-                popUp = MirrorPopUp("p", TEXT, PopUpPriority.SYSTEM_NOTIFICATION, actions)
+                popUp = MirrorPopUp("p", TEXT, PopUpFunction.VOICE_INPUT, actions)
             )
         }
 

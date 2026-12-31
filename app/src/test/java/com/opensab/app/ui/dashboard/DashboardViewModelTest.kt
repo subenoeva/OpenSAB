@@ -29,7 +29,7 @@ import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.crypto.SecuritySession
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -217,7 +217,7 @@ class DashboardViewModelTest {
         val viewModel = createViewModel(sabSessions = sessions, launcher = launcher, projectionMirror = mirror)
         sessions.emitConnected(mac)
         mirror.publishPage(MirrorPage("Page", null, emptyList(), ColorId.BLUE, emptyList()), emptyList())
-        mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpPriority.INCOMING_CALL, emptyList()))
+        mirror.publishPopUp(MirrorPopUp("call", "Alice", PopUpFunction.CALL, emptyList()))
 
         viewModel.sendIntent(DashboardUiIntent.Disconnect(viewModel.uiState.value.sessionGeneration))
         runCurrent()

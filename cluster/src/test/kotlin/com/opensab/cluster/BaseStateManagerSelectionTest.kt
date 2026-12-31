@@ -8,14 +8,15 @@ import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
+import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
-import com.opensab.sab.protocol.projection.IconId
-import com.opensab.sab.session.projection.QueuedPopUp
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -155,12 +156,24 @@ class BaseStateManagerSelectionTest {
     }
 
     @Test
-    fun `a modal swallows the selection like it swallows a press`() = runTest {
+    fun `a call on the band leaves the selection to the page`() = runTest {
         startProjecting()
-        engine.popupManager.post(QueuedPopUp(id = "p", message = "Hi", icon = IconId.MESSAGE))
+        engine.popUpBand.show(PopUpFunction.CALL, PopUpContent("Hi", ColorId.GREY_LIGHT))
         runCurrent()
 
         select(4)
+
+        assertEquals(RootMenuItem.MUSIC, root.selectedItem)
+    }
+
+    @Test
+    fun `a selection waiting when a notice comes up is for a list nobody can see`() = runTest {
+        startProjecting()
+        engine.popUpBand.show(PopUpFunction.VOICE_INPUT, PopUpContent("Hi", ColorId.GREY_LIGHT))
+        val seen = projecting().renderToken
+        runCurrent()
+
+        select(4, token = seen)
 
         assertEquals(0, root.selectionIndex)
     }

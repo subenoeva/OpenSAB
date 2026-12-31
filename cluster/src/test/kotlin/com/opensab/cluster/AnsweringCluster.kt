@@ -41,14 +41,14 @@ internal class AnsweringCluster(
         waiting = CompletableDeferred()
     }
 
-    /** Set to keep the modal up: the dismissal is written and gets no answer until completed. */
+    /** Set to keep the popup up: the dismissal is written and gets no answer until completed. */
     var dismissal: CompletableDeferred<Result<Unit>>? = null
     var dismissals = 0
         private set
 
-    override suspend fun dismissActivePopUp(): Result<Unit> = wire.withLock {
+    override suspend fun clearPopUp(): Result<Receipt> = wire.withLock {
         dismissals++
-        dismissal?.await() ?: recording.dismissActivePopUp()
+        dismissal?.await()?.exceptionOrNull()?.let { Result.failure(it) } ?: recording.clearPopUp()
     }
 
     override suspend fun updateBaseScreen(frame: ProjectionFrame): Result<Receipt> = wire.withLock {

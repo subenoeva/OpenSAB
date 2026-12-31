@@ -21,7 +21,7 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.input.FakeInputDispatcher
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
-import com.opensab.sab.session.projection.PopUpPriority
+import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
@@ -330,7 +330,7 @@ class CrashPressOwnershipTest {
         rig.start(DashboardMode.SAB_MODE)
         rig.controller.startCountdown()
         runCurrent()
-        rig.mirror.publishPopUp(MirrorPopUp("low-battery", "Low battery", PopUpPriority.SYSTEM_NOTIFICATION, emptyList()))
+        rig.mirror.publishPopUp(MirrorPopUp("low-battery", "Low battery", PopUpFunction.VOICE_INPUT, emptyList()))
         rig.input.injectMirrorPress(FunctionId.SELECT, rig.drawn)
 
         assertEquals(1, rig.smsSentAtTheEnd())

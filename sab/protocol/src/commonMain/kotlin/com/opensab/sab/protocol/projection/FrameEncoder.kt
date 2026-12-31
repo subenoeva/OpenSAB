@@ -122,6 +122,7 @@ object FrameEncoder {
         if (hasRight && !hasLeft) {
             throw IllegalArgumentException("right action requires left action")
         }
+        requireValid(frame)
 
         val out = FrameBuffer()
 
@@ -150,6 +151,50 @@ object FrameEncoder {
         }
 
         return out.toByteArray()
+    }
+
+    /**
+     * The cluster takes a popup with a hole in it and paints the rest. Told from the object and not from
+     * the bytes, where a missing field and [ColorId.PURE_WHITE] are both a zero.
+     */
+    private fun requireValid(frame: ProjectionFrame.PopUp) {
+        require(ProjectionBuffer.isPresent(frame.iconId) == (frame.iconTintColorId != null)) {
+            "The icon of a popup and its tint go together"
+        }
+        require(frame.text.isNullOrEmpty() == (frame.textColorId == null)) {
+            "The text of a popup and its colour go together"
+        }
+        requireButton(
+            "Left", frame.leftActionIconId, frame.leftActionIconTintColorId, frame.leftActionContentIconId,
+            frame.leftActionContentIconTintColorId, frame.leftActionBgColorId
+        )
+        requireButton(
+            "Right", frame.rightActionIconId, frame.rightActionIconTintColorId, frame.rightActionContentIconId,
+            frame.rightActionContentIconTintColorId, frame.rightActionBgColorId
+        )
+    }
+
+    private fun requireButton(
+        side: String,
+        arrow: IconId,
+        arrowTint: ColorId?,
+        content: IconId?,
+        contentTint: ColorId?,
+        background: ColorId?
+    ) {
+        if (!ProjectionBuffer.isPresent(arrow)) {
+            require(arrowTint == null && content == null && contentTint == null && background == null) {
+                "$side popup button has no arrow and still carries something"
+            }
+            return
+        }
+        require(
+            arrowTint != null && content != null && ProjectionBuffer.isPresent(content) && contentTint != null &&
+                background != null
+        ) { "$side popup button requires its arrow, its content, their tints and its background" }
+        require(arrowTint != background && contentTint != background) {
+            "$side popup button would be drawn in the colour of its background"
+        }
     }
 
     fun encodeActiveIndicators(frame: ProjectionFrame.ActiveIndicators): ByteArray {

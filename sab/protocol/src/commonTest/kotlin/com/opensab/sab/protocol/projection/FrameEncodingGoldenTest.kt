@@ -197,31 +197,43 @@ class FrameEncodingGoldenTest {
         )
     }
 
+    private val callPopUp = ProjectionFrame.PopUp(
+        requestId = 0x07,
+        bgColorId = ColorId.GREY_LIGHT,
+        iconId = IconId.IC_NONE,
+        iconTintColorId = null,
+        text = "Ana",
+        textColorId = ColorId.PURE_WHITE,
+        leftActionIconId = IconId.POPUP_ARROW_LEFT,
+        leftActionIconTintColorId = ColorId.PURE_BLACK,
+        leftActionContentIconId = IconId.POPUP_HANGUP,
+        leftActionContentIconTintColorId = ColorId.PURE_WHITE,
+        leftActionBgColorId = ColorId.NEGATIVE,
+        rightActionIconId = IconId.POPUP_ARROW_RIGHT,
+        rightActionIconTintColorId = ColorId.PURE_BLACK,
+        rightActionContentIconId = IconId.POPUP_CALL,
+        rightActionContentIconTintColorId = ColorId.PURE_WHITE,
+        rightActionBgColorId = ColorId.POSITIVE
+    )
+
+    @Test
+    fun encodeGoldenVectorOfACallPopUp() {
+        assertContentEquals(
+            byteArrayOf(
+                0x02, 0x07, 0x10, 0x00, 0x03, 0x41, 0x6E, 0x61, 0x00,
+                0x01, 0x01, 0x02, 0x00, 0x02,
+                0x02, 0x01, 0x03, 0x00, 0x03
+            ),
+            callPopUp.encode()
+        )
+    }
+
     @Test
     fun encodePopUpWithBothActionsEmitsTenByteActionBlock() {
-        val frame = ProjectionFrame.PopUp(
-            requestId = 0x02,
-            bgColorId = ColorId.PURE_BLACK,
-            iconId = IconId.INCOMING_CALL,
-            iconTintColorId = null,
-            text = "Call",
-            textColorId = ColorId.PURE_WHITE,
-            leftActionIconId = IconId.POPUP_HANGUP,
-            leftActionIconTintColorId = ColorId.NEGATIVE,
-            leftActionContentIconId = IconId.IC_NONE,
-            leftActionContentIconTintColorId = null,
-            leftActionBgColorId = ColorId.NEGATIVE,
-            rightActionIconId = IconId.POPUP_ACCEPT,
-            rightActionIconTintColorId = ColorId.POSITIVE,
-            rightActionContentIconId = IconId.IC_NONE,
-            rightActionContentIconTintColorId = null,
-            rightActionBgColorId = ColorId.POSITIVE
-        )
-        val encoded = frame.encode()
+        val frame = callPopUp.copy(text = "Call", iconId = IconId.INCOMING_CALL, iconTintColorId = ColorId.PURE_WHITE)
 
-        // Base popup without actions = cmd(1) + reqId(1) + bg(1) + icon(1) + text(1+4+1) = 10 B
-        // With both actions = 10 B + 10 B = 20 B
-        assertEquals(20, encoded.size)
+        // Base popup without actions = cmd(1) + reqId(1) + bg(1) + icon(1) + tint(1) + text(1+4+1) = 11 B
+        assertEquals(21, frame.encode().size)
     }
 
     @Test
@@ -230,17 +242,73 @@ class FrameEncodingGoldenTest {
             requestId = 0x03,
             bgColorId = ColorId.PURE_BLACK,
             iconId = IconId.DFU_WARNING,
-            iconTintColorId = null,
+            iconTintColorId = ColorId.PURE_WHITE,
             text = "Notice",
             textColorId = ColorId.PURE_WHITE,
             leftActionIconId = IconId.IC_NONE,
             rightActionIconId = IconId.IC_NONE
         )
-        val encoded = frame.encode()
 
-        // cmd(1) + reqId(1) + bg(1) + icon(1) + text(1+6+1) = 12 B
-        assertEquals(12, encoded.size)
+        // cmd(1) + reqId(1) + bg(1) + icon(1) + tint(1) + text(1+6+1) = 13 B
+        assertEquals(13, frame.encode().size)
     }
+
+    private fun assertRefused(vararg cases: Pair<String, ProjectionFrame.PopUp>) {
+        for ((case, frame) in cases) assertFailsWith<IllegalArgumentException>(case) { frame.encode() }
+    }
+
+    @Test
+    fun aPopUpButtonMissingAFieldIsRefused() = assertRefused(
+        "no content" to callPopUp.copy(leftActionContentIconId = null),
+        "an empty content" to callPopUp.copy(leftActionContentIconId = IconId.IC_NONE),
+        "no tint of the arrow" to callPopUp.copy(leftActionIconTintColorId = null),
+        "no tint of the content" to callPopUp.copy(leftActionContentIconTintColorId = null),
+        "no background" to callPopUp.copy(leftActionBgColorId = null),
+        "the right one as well" to callPopUp.copy(rightActionBgColorId = null)
+    )
+
+    @Test
+    fun anAbsentPopUpButtonCarriesNothing() {
+        val alone = callPopUp.copy(
+            rightActionIconId = IconId.IC_NONE,
+            rightActionIconTintColorId = null,
+            rightActionContentIconId = null,
+            rightActionContentIconTintColorId = null,
+            rightActionBgColorId = null
+        )
+        assertEquals(15, alone.encode().size, "one button is six bytes")
+        assertRefused(
+            "right with a content" to alone.copy(rightActionContentIconId = IconId.POPUP_CALL),
+            "left with a background" to ProjectionFrame.PopUp(
+                requestId = 1,
+                bgColorId = ColorId.GREY_LIGHT,
+                iconId = IconId.IC_NONE,
+                iconTintColorId = null,
+                text = "Ana",
+                textColorId = ColorId.PURE_WHITE,
+                leftActionBgColorId = ColorId.NEGATIVE
+            )
+        )
+    }
+
+    /** It would be there and nobody would see it. */
+    @Test
+    fun aPopUpButtonTheColourOfItsBackgroundIsRefused() = assertRefused(
+        "the arrow" to callPopUp.copy(leftActionIconTintColorId = ColorId.NEGATIVE),
+        "the content" to callPopUp.copy(rightActionContentIconTintColorId = ColorId.POSITIVE)
+    )
+
+    @Test
+    fun aPopUpIconAndItsTintGoTogether() = assertRefused(
+        "an icon with no tint" to callPopUp.copy(iconId = IconId.DFU_WARNING),
+        "a tint with no icon" to callPopUp.copy(iconTintColorId = ColorId.PURE_WHITE)
+    )
+
+    @Test
+    fun aPopUpTextAndItsColourGoTogether() = assertRefused(
+        "a text with no colour" to callPopUp.copy(textColorId = null),
+        "a colour with no text" to callPopUp.copy(text = null)
+    )
 
     /**
      * Holds for every one of the five MENU icon slots: the tint byte follows its icon only when

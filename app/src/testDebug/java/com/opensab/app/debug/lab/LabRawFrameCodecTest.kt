@@ -126,29 +126,21 @@ class LabRawFrameCodecTest {
         assertArrayEquals(production, lab)
     }
 
+    /** Production refuses such a button, and the lab is there to try what the cluster makes of it. */
     @Test
-    fun popUpMatchesFrameEncoderWithTwoButtonsAndZeroFilledInnerIcons() {
-        val production = FrameEncoder.encodePopUp(
-            ProjectionFrame.PopUp(
-                requestId = 9,
-                bgColorId = ColorId.PURE_BLACK,
-                iconId = IconId.fromId(31)!!,
-                iconTintColorId = ColorId.PURE_WHITE,
-                text = "Incoming",
-                textColorId = ColorId.PURE_WHITE,
-                leftActionIconId = IconId.fromId(1)!!,
-                leftActionIconTintColorId = ColorId.PURE_WHITE,
-                leftActionBgColorId = ColorId.NEGATIVE,
-                rightActionIconId = IconId.fromId(2)!!,
-                rightActionIconTintColorId = ColorId.PURE_WHITE,
-                rightActionBgColorId = ColorId.POSITIVE
-            )
-        )
+    fun popUpZeroFillsWhatTheTwoButtonsLeaveOut() {
         val lab = LabRawFrameCodec.encodePopUp(
             requestId = 9, bg = 1, icon = LabIcon(31, 0), text = LabText("Incoming", 0),
             left = SlotAction(1, 0, 0, 0, 2), right = SlotAction(2, 0, 0, 0, 3)
         )
-        assertArrayEquals(production, lab)
+        assertArrayEquals(
+            byteArrayOf(
+                0x02, 0x09, 0x01, 0x1F, 0x00, 0x08, 0x49, 0x6E, 0x63, 0x6F, 0x6D, 0x69, 0x6E, 0x67, 0x00,
+                0x01, 0x00, 0x00, 0x00, 0x02,
+                0x02, 0x00, 0x00, 0x00, 0x03
+            ),
+            lab
+        )
     }
 
     @Test

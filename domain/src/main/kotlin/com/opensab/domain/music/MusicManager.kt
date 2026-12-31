@@ -20,6 +20,10 @@ interface MusicManager {
 
     fun play()
     fun pause()
+
+    /** The player bound right now, or null without one. It outlives [stop]. */
+    fun pauseHandle(): PauseHandle? = null
+
     fun togglePlayPause()
     fun skipToNext()
     fun skipToPrevious()
@@ -37,6 +41,7 @@ class DefaultMusicManager(
 
     override fun play() = mediaAdapter.play()
     override fun pause() = mediaAdapter.pause()
+    override fun pauseHandle(): PauseHandle? = mediaAdapter.pauseHandle()
     override fun togglePlayPause() = mediaAdapter.togglePlayPause()
     override fun skipToNext() = mediaAdapter.skipToNext()
     override fun skipToPrevious() = mediaAdapter.skipToPrevious()

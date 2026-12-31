@@ -14,6 +14,10 @@ interface MediaControllerAdapter {
 
     fun play()
     fun pause()
+
+    /** The player bound right now, or null without one. It outlives [stop]. */
+    fun pauseHandle(): PauseHandle? = null
+
     fun togglePlayPause()
     fun skipToNext()
     fun skipToPrevious()

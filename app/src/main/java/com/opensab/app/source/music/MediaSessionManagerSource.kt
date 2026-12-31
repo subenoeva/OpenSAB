@@ -11,6 +11,8 @@ import android.os.Looper
 import com.opensab.domain.music.LiveMediaSession
 import com.opensab.domain.music.MediaSessionSnapshot
 import com.opensab.domain.music.MediaSessionSource
+import com.opensab.domain.music.PauseHandle
+import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
 import com.opensab.domain.music.isSameSession
 import com.opensab.domain.music.playbackStatusOf
@@ -151,6 +153,20 @@ class MediaSessionManagerSource(
 
     override fun pause() {
         controller?.transportControls?.pause()
+    }
+
+    override fun pauseHandle(): PauseHandle? {
+        val bound = controller ?: return null
+        return object : PauseHandle {
+            /** A player that has gone since says nothing, which is not playing. */
+            override fun isPlaying(): Boolean = runCatching {
+                playbackStatusOf(bound.playbackState?.state ?: PLAYBACK_STATE_NONE) == PlaybackStatus.PLAYING
+            }.getOrDefault(false)
+
+            override fun pause() {
+                bound.transportControls.pause()
+            }
+        }
     }
 
     override fun skipToNext() {

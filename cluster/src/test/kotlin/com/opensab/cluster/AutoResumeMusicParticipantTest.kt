@@ -11,6 +11,7 @@ import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.closeForTest
 import com.opensab.sab.session.crypto.SecuritySession
 import com.opensab.sab.session.markConnectedForTest
+import com.opensab.sab.session.markRecoveryForTest
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -55,6 +56,18 @@ class AutoResumeMusicParticipantTest {
         runCurrent()
 
         assertEquals(1, music.playCalls)
+        session.closeForTest(CloseReason.DISCONNECT)
+    }
+
+    @Test
+    fun aRecoveredSessionDoesNotStartTheMusic() = runTest {
+        val music = RecordingMusicManager()
+        val session = connectedSession().apply { markRecoveryForTest() }
+
+        AutoResumeMusicParticipant(music, enabled = { true }).onSessionStarted(session)
+        runCurrent()
+
+        assertEquals(0, music.playCalls)
         session.closeForTest(CloseReason.DISCONNECT)
     }
 

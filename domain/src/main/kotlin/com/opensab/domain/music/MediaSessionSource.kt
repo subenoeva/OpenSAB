@@ -25,6 +25,10 @@ interface MediaSessionSource {
 
     fun play()
     fun pause()
+
+    /** The player bound right now, or null without one. It outlives [stop]. */
+    fun pauseHandle(): PauseHandle? = null
+
     fun skipToNext()
     fun skipToPrevious()
 

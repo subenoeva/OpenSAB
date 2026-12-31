@@ -4,9 +4,11 @@ import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.RideSessionInfo
 import com.opensab.cluster.indicators.IndicatorTranslator
 import com.opensab.domain.music.MusicManager
+import com.opensab.domain.music.PauseHandle
 import com.opensab.domain.music.shouldAutoPause
 import com.opensab.logging.DeviceAlias
 import com.opensab.logging.Log
+import com.opensab.sab.session.InterruptionOutcome
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.SessionParticipant
@@ -102,6 +104,8 @@ class KnownVehicleParticipant(
  * session that closes first takes the pending play with it. `status` is read after the suspending
  * settings and favourite reads, so it is the freshest; a stray `play()` on an already PLAYING
  * player is harmless.
+ *
+ * A session that recovers a lost link starts nothing: [AutoPauseMusicParticipant] resumes what it paused.
  */
 class AutoResumeMusicParticipant(
     private val musicManager: MusicManager,
@@ -110,6 +114,7 @@ class AutoResumeMusicParticipant(
     override val name: String = "auto-resume"
 
     override fun onSessionStarted(session: SabSession) {
+        if (session.isRecovery) return
         session.scope.launch {
             if (enabled()) {
                 Log.i("Auto-resuming the favourite player on connect")
@@ -128,6 +133,9 @@ class AutoResumeMusicParticipant(
  *
  * Owner of the launched collector: the session ([SabSession.scope]). Collecting the live flow
  * lets a mid-ride toggle take effect when that same session closes without suspending during close.
+ *
+ * A link that is lost and may come back pauses nothing until its grace is over. By then the media
+ * controller is detached, so the pause goes through a [PauseHandle] taken when the link was lost.
  */
 class AutoPauseMusicParticipant(
     private val musicManager: MusicManager,
@@ -135,10 +143,21 @@ class AutoPauseMusicParticipant(
 ) : SessionParticipant {
     override val name: String = "auto-pause"
 
+    /** What one interruption did to the music. Each one pauses at most once. */
+    private class Cut(val armed: Boolean, var player: PauseHandle?) {
+        var settled = false
+        var pausedByUs = false
+    }
+
     @Volatile
     private var armed: Boolean = false
 
+    /** The grace can expire while the lost session is still closing, on another thread. */
+    private val lock = Any()
+    private var cut: Cut? = null
+
     override fun onSessionStarted(session: SabSession) {
+        if (!session.isRecovery) synchronized(lock) { cut = null }
         armed = false
         session.scope.launch {
             enabled.collect { armed = it }
@@ -146,11 +165,52 @@ class AutoPauseMusicParticipant(
     }
 
     override fun onSessionClosing(session: SabSession) {
-        if (shouldAutoPause(armed, musicManager.currentState.value.status)) {
-            Log.i("Auto-pausing playback on disconnect")
-            musicManager.pause()
+        synchronized(lock) {
+            val interrupted = cut
+            when {
+                session.recoveryExpected -> beginCutLocked()
+                interrupted != null -> settleLocked(interrupted)
+                shouldAutoPause(armed, musicManager.currentState.value.status) -> {
+                    Log.i("Auto-pausing playback on disconnect")
+                    musicManager.pause()
+                }
+            }
         }
         armed = false
+    }
+
+    override fun onInterruption(outcome: InterruptionOutcome) = synchronized(lock) {
+        when (outcome) {
+            InterruptionOutcome.GRACE_EXPIRED -> settleLocked(beginCutLocked())
+            InterruptionOutcome.RESTORED -> {
+                if (cut?.pausedByUs == true) {
+                    Log.i("Resuming the playback that the lost link paused")
+                    musicManager.play()
+                }
+                cut = null
+            }
+            InterruptionOutcome.ENDED -> {
+                cut?.let(::settleLocked)
+                cut = null
+            }
+        }
+    }
+
+    /** The interruption under way, or a new one. The first player found is the one that was sounding. */
+    private fun beginCutLocked(): Cut {
+        val current = cut ?: Cut(armed, player = null).also { cut = it }
+        if (current.player == null) current.player = musicManager.pauseHandle()
+        return current
+    }
+
+    private fun settleLocked(current: Cut) {
+        if (current.settled) return
+        current.settled = true
+        val player = current.player ?: musicManager.pauseHandle()
+        if (!current.armed || player?.isPlaying() != true) return
+        Log.i("Auto-pausing playback: the link has not come back")
+        player.pause()
+        current.pausedByUs = true
     }
 }
 

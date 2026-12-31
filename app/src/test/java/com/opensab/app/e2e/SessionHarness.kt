@@ -67,6 +67,7 @@ import com.opensab.domain.nav.FakeDeviceUnlockSource
 import com.opensab.domain.nav.MockNavigationLauncher
 import com.opensab.domain.nav.NavigationLauncher
 import com.opensab.domain.nav.NavigationManager
+import com.opensab.domain.safety.AccelerometerSource
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.speech.MockSpeechRecognizer
 import com.opensab.domain.speech.MockSpeechSynthesizer
@@ -76,7 +77,7 @@ import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.MockWeatherSource
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.DefaultSessionPipeline
-import com.opensab.sab.session.LinkOpener
+import com.opensab.sab.session.LinkRecoveryPolicy
 import com.opensab.sab.session.LiveSessionLinkHolder
 import com.opensab.sab.session.ReconnectPolicy
 import com.opensab.sab.session.SabSessionController
@@ -88,11 +89,13 @@ import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.SessionParticipant
 import com.opensab.sab.session.SessionPipeline
 import com.opensab.sab.session.assignment.DefaultAssignmentManager
+import com.opensab.sab.session.ble.BleDisconnectedException
 import com.opensab.sab.session.ble.DeviceBonder
 import com.opensab.sab.session.ble.GattTransport
 import com.opensab.sab.session.ble.MockBleScanner
 import com.opensab.sab.session.ble.cts.FakeCtsServer
 import com.opensab.sab.session.crypto.InMemorySecureKeyStore
+import com.opensab.sab.session.input.DefaultInputDispatcher
 import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.SabModeWatchdog
@@ -108,16 +111,20 @@ import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import com.opensab.sab.session.vehicle.VehicleRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A whole OpenSAB session on the JVM: the real graph, built through the very factories Hilt calls.
@@ -136,6 +143,7 @@ import kotlin.time.Duration.Companion.seconds
  *   so asserting on [cuePlayer].played proves the gate cuts before the recorder, for both the
  *   engine's cues and the link's. A lambda because [cuePlayer] does not exist yet at this point.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SessionHarness(
     private val sessionScope: CoroutineScope,
     val btu: BtuSimulator = BtuSimulator(),
@@ -158,7 +166,14 @@ class SessionHarness(
     /** Where the ride log writes; a fresh temporary directory unless the test reads it. */
     val rideRoot: File = Files.createTempDirectory("rides").toFile().apply { deleteOnExit() },
     crashClockMillis: () -> Long = { 0L },
+    /** A lost link ends the session unless the test is about getting it back. */
+    recovery: LinkRecoveryPolicy = LinkRecoveryPolicy.NONE,
+    accelerometer: AccelerometerSource = AccelerometerSource { emptyFlow() },
 ) {
+
+    /** What passes for time in the session: the virtual clock of the test. */
+    private val timeSource: TimeSource =
+        sessionScope.coroutineContext[TestCoroutineScheduler]?.timeSource ?: TimeSource.Monotonic
 
     // --- Platform leaves -----------------------------------------------------------------------
 
@@ -169,7 +184,16 @@ class SessionHarness(
     val vehicles = CountingVehicleRepository()
     val capabilities = VehicleCapabilitiesHolder()
     val bonder = RecordingDeviceBonder()
-    val transportFactory = FixedTransportFactory(btu.transport)
+    val transportFactory = FixedTransportFactory(btu.transport, ::relink)
+
+    /** The BTU on the wire: [btu] until a recovery links to another. */
+    var linked: BtuSimulator = btu
+        private set
+
+    /** What a recovery finds: the same motorcycle, with nothing left of the link before. */
+    var nextBtu: () -> BtuSimulator = { BtuSimulator() }
+
+    private val inRange = MutableStateFlow(true)
 
     /** What the ACL receiver would have recorded. A test says when the motorcycle is linked. */
     val aclPresence = AclPresence()
@@ -214,7 +238,9 @@ class SessionHarness(
 
     val requestIdGenerator: RequestIdGenerator = OrchestratorModule.provideRequestIdGenerator()
     val controlPointGateway: ControlPointGateway = OrchestratorModule.provideControlPointGateway()
-    val inputDispatcher: InputDispatcher = OrchestratorModule.provideInputDispatcher(controlPointGateway)
+
+    /** Not through its provider, which has no clock to give it. */
+    val inputDispatcher: InputDispatcher = DefaultInputDispatcher(controlPointGateway, timeSource)
     val screenProjector: ScreenProjector = projectorWrapper(
         OrchestratorModule.provideScreenProjector(
             requestIdGenerator = requestIdGenerator,
@@ -489,7 +515,7 @@ class SessionHarness(
         crashDetectionParticipant = com.opensab.cluster.safety.CrashDetectionParticipant(
             controller = crashAlertController,
             settings = settings.settingsFlow.map { it.safety }.distinctUntilChanged(),
-            accelerometerSource = { emptyFlow() },
+            accelerometerSource = accelerometer,
             monitorScope = sessionScope,
         ),
         garageGeofenceParticipant = com.opensab.cluster.garage.GarageGeofenceParticipant(
@@ -507,14 +533,16 @@ class SessionHarness(
      */
     val sessionController: SabSessionController = SabSessionController(
         bonder = bonder,
-        links = LinkOpener(transportFactory::connect),
+        links = SessionModule.provideLinkOpener(transportFactory),
         pipeline = sessionPipeline,
         participants = sessionParticipants,
         parent = sessionScope.coroutineContext,
         stallThreshold = null,
         reconnect = reconnect,
         presence = SessionModule.provideVehiclePresence(aclPresence),
-        alertOngoing = { crashAlertController.state.value !is com.opensab.cluster.safety.CrashAlertState.Idle }
+        alertOngoing = { crashAlertController.state.value !is com.opensab.cluster.safety.CrashAlertState.Idle },
+        recovery = recovery,
+        timeSource = timeSource,
     )
 
     val sessions: SabSessions = sessionController
@@ -578,6 +606,25 @@ class SessionHarness(
         sessions.state.first { it is SabSessionState.Disconnected }
     }
 
+    /** The motorcycle goes out of range, and stays there until [comeBack]. */
+    suspend fun dropLink() {
+        inRange.value = false
+        linked.transport.disconnect()
+    }
+
+    fun comeBack() {
+        inRange.value = true
+    }
+
+    /** What a phone does while it waits for a device: nothing at all until it answers. */
+    private suspend fun relink(window: Duration, onLinked: () -> Unit): Result<GattTransport> {
+        withTimeoutOrNull(window) { inRange.first { it } }
+            ?: return Result.failure(BleDisconnectedException("Nothing answered within $window"))
+        onLinked()
+        linked = nextBtu().also { it.boot() }
+        return Result.success(linked.transport)
+    }
+
     /**
      * The cluster hands the screen over, and the carousel goes out.
      *
@@ -589,7 +636,10 @@ class SessionHarness(
     }
 
     /** Hands back a transport that is already the simulated BTU, whatever address is asked for. */
-    class FixedTransportFactory(private val transport: GattTransport) : GattTransportFactory {
+    class FixedTransportFactory(
+        private val transport: GattTransport,
+        private val relink: suspend (window: Duration, onLinked: () -> Unit) -> Result<GattTransport>
+    ) : GattTransportFactory {
         val connectedAddresses = mutableListOf<String>()
 
         /** Failures to answer with before the transport opens, first in first out. */
@@ -599,6 +649,11 @@ class SessionHarness(
             connectedAddresses += macAddress
             val failure = failures.removeFirstOrNull()
             return if (failure != null) Result.failure(failure) else Result.success(transport)
+        }
+
+        override suspend fun reconnect(macAddress: String, window: Duration, onLinked: () -> Unit): Result<GattTransport> {
+            connectedAddresses += macAddress
+            return relink(window, onLinked)
         }
     }
 

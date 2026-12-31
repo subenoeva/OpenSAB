@@ -72,6 +72,18 @@ class AppUpdateNotifierTest {
     }
 
     @Test
+    fun aCutDoesNotLookLikeTheEndOfTheRide() = runTest {
+        val h = harness()
+        h.notifier.start()
+        for (state in listOf(connected(), SabSessionState.Connecting(ConnectionStep.RECOVERING_LINK, recovering = true), connected())) {
+            h.sessions.value = state
+            runCurrent()
+        }
+
+        assertEquals(0, h.repo.calls)
+    }
+
+    @Test
     fun connectingThatNeverConnectedDoesNotTriggerTheCheck() = runTest {
         val h = harness()
         h.notifier.start()

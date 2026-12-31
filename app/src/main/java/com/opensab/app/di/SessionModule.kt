@@ -27,6 +27,7 @@ import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.DefaultSessionPipeline
 import com.opensab.sab.session.LinkOpener
+import com.opensab.sab.session.LinkRecoveryPolicy
 import com.opensab.sab.session.LiveSessionLinkHolder
 import com.opensab.sab.session.ReconnectPolicy
 import com.opensab.sab.session.SabSessionController
@@ -227,6 +228,7 @@ object SessionModule {
         reconnect = ReconnectPolicy.DEFAULT,
         presence = presence,
         alertOngoing = { crashAlertController.state.value !is CrashAlertState.Idle },
+        recovery = LinkRecoveryPolicy.ANDROID,
     )
 
     @Provides

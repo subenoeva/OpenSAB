@@ -181,6 +181,15 @@ class MockMediaControllerAdapter : MediaControllerAdapter {
         _musicState.value = _musicState.value.copy(status = PlaybackStatus.PAUSED)
     }
 
+    override fun pauseHandle(): PauseHandle {
+        val player = this
+        return object : PauseHandle {
+            override fun isPlaying(): Boolean = player.musicState.value.status == PlaybackStatus.PLAYING
+
+            override fun pause() = player.pause()
+        }
+    }
+
     override fun togglePlayPause() {
         if (_musicState.value.status == PlaybackStatus.PLAYING) {
             pause()

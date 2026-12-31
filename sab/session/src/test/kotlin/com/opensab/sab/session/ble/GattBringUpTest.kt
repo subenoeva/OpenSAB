@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -21,11 +22,12 @@ class GattBringUpTest {
     private val steps = ScriptedSteps()
     private val states = mutableListOf<BleConnectionState>()
 
-    private fun bringUp() = GattBringUp(link, SerializedGattQueue(), steps)
+    private fun bringUp(connectTimeout: Duration) =
+        GattBringUp(link, SerializedGattQueue(), steps, connectTimeout) { steps.trace += "linked" }
 
-    private suspend fun connect(): Result<Unit> {
+    private suspend fun connect(connectTimeout: Duration = GattBringUp.CONNECT_TIMEOUT): Result<Unit> {
         assertTrue(link.connecting())
-        return bringUp().run()
+        return bringUp(connectTimeout).run()
     }
 
     private fun assertGivenUp() {
@@ -52,6 +54,48 @@ class GattBringUpTest {
         assertEquals("GATT connect", (failure as BleTimeoutException).operation)
         assertEquals(15_000, testScheduler.currentTime)
         assertGivenUp()
+    }
+
+    @Test
+    fun aRecoveryWaitsForTheLinkAsLongAsItIsTold() = runTest {
+        steps.onConnect = { awaitCancellation() }
+
+        val failure = connect(connectTimeout = 42.seconds).exceptionOrNull()
+
+        assertTrue("got $failure", failure is BleTimeoutException)
+        assertEquals(42_000, testScheduler.currentTime)
+        assertGivenUp()
+    }
+
+    @Test
+    fun onlyTheConnectionGetsTheLongerLimit() = runTest {
+        steps.onConnect = { delay(1.seconds) }
+        steps.onDiscover = { delay(12.seconds) }
+        assertTrue(connect(connectTimeout = 2.seconds).isSuccess)
+        assertEquals(13_000, testScheduler.currentTime)
+        link.lost()
+
+        steps.reset()
+        steps.onDiscover = { awaitCancellation() }
+        steps.onInventory = { null }
+        assertTrue(connect(connectTimeout = 42.seconds).exceptionOrNull() is BleTimeoutException)
+        assertEquals(33_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun theLinkIsToldBeforeAnythingIsAskedOfIt() = runTest {
+        assertTrue(connect().isSuccess)
+
+        assertEquals(listOf("connect", "linked", "mtu", "discover"), steps.trace)
+    }
+
+    @Test
+    fun aLinkThatNeverComesIsNotTold() = runTest {
+        steps.onConnect = { awaitCancellation() }
+
+        assertTrue(connect().isFailure)
+
+        assertEquals(listOf("connect"), steps.trace)
     }
 
     @Test
@@ -193,12 +237,22 @@ class GattBringUpTest {
             closed = 0
         }
 
-        override suspend fun connect() = onConnect()
+        val trace = mutableListOf<String>()
+
+        override suspend fun connect() {
+            trace += "connect"
+            onConnect()
+        }
+
         override suspend fun requestMtu(): Result<Int> {
             mtuRequests++
+            trace += "mtu"
             return onMtu()
         }
-        override suspend fun discoverServices() = onDiscover()
+        override suspend fun discoverServices() {
+            trace += "discover"
+            onDiscover()
+        }
         override fun inventory() = onInventory()
         override fun close() {
             closed++

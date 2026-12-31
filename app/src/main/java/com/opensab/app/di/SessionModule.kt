@@ -64,6 +64,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -112,7 +113,12 @@ object SessionModule {
 
     /** Adapts [GattTransportFactory] so the session package never has to see it. */
     @Provides
-    fun provideLinkOpener(factory: GattTransportFactory): LinkOpener = LinkOpener(factory::connect)
+    fun provideLinkOpener(factory: GattTransportFactory): LinkOpener = object : LinkOpener {
+        override suspend fun open(macAddress: String) = factory.connect(macAddress)
+
+        override suspend fun reopen(macAddress: String, window: Duration, onLinked: () -> Unit) =
+            factory.reconnect(macAddress, window, onLinked)
+    }
 
     @Provides
     fun provideStoredVehicleProfileResolver(

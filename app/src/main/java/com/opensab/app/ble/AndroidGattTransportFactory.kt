@@ -12,6 +12,7 @@ import com.opensab.sab.session.ble.NotificationRouter
 import com.opensab.sab.session.ble.PendingGattOperations
 import com.opensab.sab.session.ble.SerializedGattQueue
 import com.opensab.sab.session.coroutines.runCatchingCancellable
+import kotlin.time.Duration
 
 @SuppressLint("MissingPermission")
 class AndroidGattTransportFactory(context: Context) : GattTransportFactory {
@@ -20,7 +21,15 @@ class AndroidGattTransportFactory(context: Context) : GattTransportFactory {
 
     private val bluetoothManager = appContext.getSystemService(BluetoothManager::class.java)
 
-    override suspend fun connect(macAddress: String): Result<GattTransport> = runCatchingCancellable {
+    override suspend fun connect(macAddress: String): Result<GattTransport> = build(macAddress) { it.connect() }
+
+    override suspend fun reconnect(macAddress: String, window: Duration, onLinked: () -> Unit): Result<GattTransport> =
+        build(macAddress) { it.connect(autoConnect = true, timeout = window, onLinked = onLinked) }
+
+    private suspend fun build(
+        macAddress: String,
+        connect: suspend (AndroidGattTransport) -> Result<Unit>
+    ): Result<GattTransport> = runCatchingCancellable {
         val adapter = bluetoothManager?.adapter
             ?: throw BleDisconnectedException("This device has no Bluetooth adapter")
         if (!adapter.isEnabled) {
@@ -38,7 +47,7 @@ class AndroidGattTransportFactory(context: Context) : GattTransportFactory {
             pending = PendingGattOperations(),
             notifications = NotificationRouter()
         ).also { transport ->
-            transport.connect().getOrThrow()
+            connect(transport).getOrThrow()
         }
     }
 }

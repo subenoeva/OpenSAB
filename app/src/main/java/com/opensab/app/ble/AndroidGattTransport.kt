@@ -41,6 +41,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.resumeWithException
+import kotlin.time.Duration
 
 /**
  * Production [GattTransport] backed by the Android [BluetoothGatt] stack: a thin layer over the pure
@@ -105,31 +106,38 @@ class AndroidGattTransport(
      *
      * A second call while a link is up or coming up is refused before touching anything: running the
      * failure path here would close the GATT of the link that is alive.
+     *
+     * With [autoConnect] the stack waits for the motorcycle to show up, at little cost, instead of giving
+     * up by itself; [timeout] is then the only limit.
      */
-    suspend fun connect(): Result<Unit> {
+    suspend fun connect(
+        autoConnect: Boolean = false,
+        timeout: Duration = GattBringUp.CONNECT_TIMEOUT,
+        onLinked: () -> Unit = {}
+    ): Result<Unit> {
         if (!link.connecting()) {
             return Result.failure(IllegalStateException("GATT is already connecting or connected"))
         }
         pending.reopen()
         Log.i("Connecting GATT to ${DeviceAlias.of(device.address)}")
-        return GattBringUp(link, operationQueue, linkSteps).run()
+        return GattBringUp(link, operationQueue, linkSteps(autoConnect), timeout, onLinked).run()
             .onSuccess { Log.i("GATT ready on ${DeviceAlias.of(device.address)} with MTU ${link.negotiatedMtu}") }
             .onFailure { Log.e(it, "GATT connection to ${DeviceAlias.of(device.address)} failed") }
     }
 
     /** The order and the time limits are [GattBringUp]'s; here is only how the stack is asked. */
-    private val linkSteps = object : GattLinkSteps {
-        override suspend fun connect() = openGatt()
+    private fun linkSteps(autoConnect: Boolean) = object : GattLinkSteps {
+        override suspend fun connect() = openGatt(autoConnect)
         override suspend fun requestMtu() = negotiateMtu()
         override suspend fun discoverServices() = awaitDiscovery()
         override fun inventory() = gattInventorySnapshot()
         override fun close() = closeGatt()
     }
 
-    private suspend fun openGatt(): Unit = suspendCancellableCoroutine { continuation ->
+    private suspend fun openGatt(autoConnect: Boolean): Unit = suspendCancellableCoroutine { continuation ->
         pending.arm(GattOp.Connect, continuation)
         @Suppress("DEPRECATION")
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        gatt = device.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)
         continuation.invokeOnCancellation {
             pending.disarm(GattOp.Connect, continuation)
             closeGatt()

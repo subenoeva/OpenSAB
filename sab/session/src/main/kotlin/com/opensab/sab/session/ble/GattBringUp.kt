@@ -3,6 +3,7 @@ package com.opensab.sab.session.ble
 import com.opensab.logging.Log
 import com.opensab.sab.session.coroutines.isCancellationOfTheCaller
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** What [GattBringUp] asks of the radio stack. */
@@ -26,11 +27,16 @@ interface GattLinkSteps {
 class GattBringUp(
     private val link: GattLink,
     private val queue: SerializedGattQueue,
-    private val steps: GattLinkSteps
+    private val steps: GattLinkSteps,
+    /** For the link alone. A recovery gives it what is left of its window. */
+    private val connectTimeout: Duration = CONNECT_TIMEOUT,
+    /** Called as soon as there is a link, with all the rest still to do. */
+    private val onLinked: () -> Unit = {}
 ) {
     /** The caller has already moved [link] to [BleConnectionState.Connecting]. */
     suspend fun run(): Result<Unit> = try {
-        withTimeoutOrNull(CONNECT_TIMEOUT) { steps.connect() } ?: throw BleTimeoutException("GATT connect", CONNECT_TIMEOUT)
+        withTimeoutOrNull(connectTimeout) { steps.connect() } ?: throw BleTimeoutException("GATT connect", connectTimeout)
+        onLinked()
 
         requireAlive(link.requestingMtu())
         steps.requestMtu().onFailure { cause ->

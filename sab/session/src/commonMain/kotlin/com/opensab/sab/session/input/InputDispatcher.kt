@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 interface InputDispatcher {
 
@@ -52,6 +53,11 @@ interface InputDispatcher {
     fun assumeSabMode(): Boolean
 
     suspend fun startListening(transport: GattTransport, scope: CoroutineScope)
+
+    /** With [recovering], a HU_MODE left over from the session that was lost does not take the screen away. */
+    suspend fun startListening(transport: GattTransport, scope: CoroutineScope, recovering: Boolean) =
+        startListening(transport, scope)
+
     fun stopListening()
 
     /**
@@ -85,7 +91,8 @@ interface InputDispatcher {
 }
 
 class DefaultInputDispatcher(
-    private val controlPointGateway: ControlPointGateway
+    private val controlPointGateway: ControlPointGateway,
+    private val timeSource: TimeSource = TimeSource.Monotonic
 ) : InputDispatcher {
 
     private val _events = MutableSharedFlow<HandlebarEvent>(extraBufferCapacity = 64)
@@ -117,18 +124,25 @@ class DefaultInputDispatcher(
 
     private var listeningJob: Job? = null
 
-    override suspend fun startListening(transport: GattTransport, scope: CoroutineScope) {
+    override suspend fun startListening(transport: GattTransport, scope: CoroutineScope) =
+        startListening(transport, scope, recovering = false)
+
+    override suspend fun startListening(transport: GattTransport, scope: CoroutineScope, recovering: Boolean) {
         stopListening()
         Log.i("Starting handlebar input listening loop on FunctionNotification")
         controlPointGateway.start(transport, scope)
 
         val armed = CompletableDeferred<Unit>()
         val job = scope.launch {
+            var lateHu: LateHuGuard? = null
             try {
                 transport.observeNotifications(
                     serviceUuid = SabGattUuids.SERVICE_DATA_COMM,
                     characteristicUuid = SabGattUuids.CHAR_FUNCTION_NOTIFICATION,
-                    onSubscriptionArmed = { armed.complete(Unit) }
+                    onSubscriptionArmed = {
+                        if (recovering) lateHu = LateHuGuard(timeSource)
+                        armed.complete(Unit)
+                    }
                 ).collect { payload ->
                     val event = FunctionNotificationParser.parse(payload)
                     if (event != null) {
@@ -136,6 +150,10 @@ class DefaultInputDispatcher(
                         if (event is HandlebarEvent.ButtonPressed) Log.i("Handlebar press %s", event.functionId)
                         Log.d("Received handlebar event: $event")
                         if (event is HandlebarEvent.ModeChanged) {
+                            if (lateHu?.swallows(event.mode) == true) {
+                                Log.i("Ignoring a HU_MODE left over from the session that lost its link")
+                                return@collect
+                            }
                             _currentMode.value = event.mode
                             onModeNotified(event.mode)
                         }

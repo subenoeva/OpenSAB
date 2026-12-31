@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -20,6 +21,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SharedInputDispatcherTest {
@@ -80,6 +83,47 @@ class SharedInputDispatcherTest {
         assertEquals(ScreenHold(ScreenGrant.CONFIRMED, losses = 1), dispatcher.screenHold.value)
         dispatcher.stopListening()
         gateway.stop()
+    }
+
+    @Test
+    fun aLateHuKeepsTheScreenOfARecoveredSession() = runTest {
+        val seen = mutableListOf<DashboardMode>()
+        val dispatcher = lateHu(seen) { link -> startListening(link, backgroundScope, recovering = true) }
+
+        assertEquals(ScreenGrant.CONFIRMED, dispatcher.screenGrant.value)
+        assertEquals(ScreenHold(ScreenGrant.CONFIRMED), dispatcher.screenHold.value)
+        assertEquals(DashboardMode.SAB_MODE, dispatcher.currentMode.value)
+        assertEquals(listOf(DashboardMode.SAB_MODE), seen)
+    }
+
+    @Test
+    fun anOrdinarySessionObeysAHuAtOnce() = runTest {
+        val seen = mutableListOf<DashboardMode>()
+        val dispatcher = lateHu(seen) { link -> startListening(link, backgroundScope) }
+
+        assertEquals(ScreenHold(ScreenGrant.NONE, losses = 1), dispatcher.screenHold.value)
+        assertEquals(DashboardMode.HU_MODE, dispatcher.currentMode.value)
+        assertEquals(listOf(DashboardMode.SAB_MODE, DashboardMode.HU_MODE), seen)
+    }
+
+    /** 0x09, and 0x0A 200 ms later, on a dispatcher that [listen] has started. */
+    private suspend fun TestScope.lateHu(
+        seen: MutableList<DashboardMode>,
+        listen: suspend DefaultInputDispatcher.(Link) -> Unit
+    ): DefaultInputDispatcher {
+        val time = TestTimeSource()
+        val link = Link()
+        val dispatcher = DefaultInputDispatcher(DefaultControlPointGateway(), time)
+        backgroundScope.launch {
+            dispatcher.events.collect { if (it is HandlebarEvent.ModeChanged) seen += it.mode }
+        }
+        dispatcher.listen(link)
+        link.modes.send(byteArrayOf(9))
+        runCurrent()
+        time += 200.milliseconds
+        link.modes.send(byteArrayOf(10))
+        runCurrent()
+        return dispatcher
     }
 
     @Test

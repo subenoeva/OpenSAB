@@ -120,7 +120,7 @@ class DefaultSessionPipeline(
         report(ConnectionStep.ARMING_CHANNELS)
         controlPointGateway.start(transport, scope)
         session.onClose("gateway") { controlPointGateway.stop() }
-        inputDispatcher.startListening(transport, scope)
+        inputDispatcher.startListening(transport, scope, recovering = session.isRecovery)
         session.onClose("input") { inputDispatcher.stopListening() }
 
         report(ConnectionStep.RUNNING_ASSIGNMENT)

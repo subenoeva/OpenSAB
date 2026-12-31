@@ -488,6 +488,25 @@ class DefaultSessionPipelineTest {
         assertEquals(ScreenGrant.NONE, dispatcher.screenGrant.value)
     }
 
+    @Test
+    fun aRecoveredSessionListensAsOne() = runTest {
+        for (recovering in listOf(true, false)) {
+            val (pipeline, _) = pipeline()
+            val dispatcher = builtDispatcher
+            val transport = createPrimedTransport()
+            val session = session().apply { if (recovering) markRecoveryForTest() }
+
+            pipeline.open(session, transport) { }
+            transport.notifyMode(0x09)
+            runCurrent()
+            transport.notifyMode(0x0A)
+            runCurrent()
+
+            val expected = if (recovering) ScreenGrant.CONFIRMED else ScreenGrant.NONE
+            assertEquals("recovering=$recovering", expected, dispatcher.screenGrant.value)
+        }
+    }
+
     private suspend fun MockGattTransport.notifyMode(code: Int) = emitNotification(
         SabGattUuids.SERVICE_DATA_COMM,
         SabGattUuids.CHAR_FUNCTION_NOTIFICATION,

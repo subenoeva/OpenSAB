@@ -121,8 +121,8 @@ class SabModeRetry(
         }
 
         return scope.launch {
-            val outcome = awaitGrantOrTimeout(mode, huModeSeen, granted, requestInWindow)
-            if (outcome == Outcome.TIMED_OUT && !hasGranted()) {
+            val outcome = awaitGrantOrTimeout(mode, huModeSeen, granted, isGranted, requestInWindow)
+            if (outcome == Outcome.TIMED_OUT && !isGranted()) {
                 Log.w("No 0x09 %d ms after REQUEST_SAB_MODE: requesting SAB_MODE once more", timeout.inWholeMilliseconds)
                 greetAndRequest()
                 val isGrantedLate = greet != null && awaitGrant(mode, granted)
@@ -138,12 +138,13 @@ class SabModeRetry(
         }
     }
 
-    /** The only place that writes a welcome. A grant that comes meanwhile leaves nothing to ask for. */
+    /** The only place that writes a welcome. A grant from before it or during it leaves nothing to ask for. */
     private suspend fun greetAndRequest(
         greet: suspend () -> Unit,
         request: suspend () -> Unit,
         isGranted: () -> Boolean
     ) {
+        if (isGranted()) return
         runCatchingCancellable { greet() }.onFailure { failure ->
             Log.w(failure, "The cluster did not take the welcome; requesting SAB_MODE anyway")
         }
@@ -165,6 +166,7 @@ class SabModeRetry(
         mode: StateFlow<DashboardMode>,
         huModeSeen: Channel<Unit>,
         granted: StateFlow<Boolean>,
+        isGranted: () -> Boolean,
         request: suspend () -> Unit
     ): Outcome = coroutineScope {
         val grant = launch { mode.first { it == DashboardMode.SAB_MODE } }
@@ -187,10 +189,18 @@ class SabModeRetry(
                 Outcome.GRANTED, Outcome.TIMED_OUT -> break
                 Outcome.SPACED -> continue
                 Outcome.HU_MODE -> {
-                    if (granted.value) continue
+                    // Not [granted] alone: its collector may still be behind a grant everybody else knows of.
+                    if (isGranted()) {
+                        outcome = Outcome.GRANTED
+                        break
+                    }
                     Log.i("HU_MODE notified before the first grant: requesting SAB_MODE again")
                     spaced = launch { delay(spacing) }
                     request()
+                    if (isGranted()) {
+                        outcome = Outcome.GRANTED
+                        break
+                    }
                 }
             }
         }

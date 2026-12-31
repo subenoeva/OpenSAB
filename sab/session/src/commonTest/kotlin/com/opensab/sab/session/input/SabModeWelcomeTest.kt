@@ -49,6 +49,7 @@ class SabModeWelcomeTest {
         fallbacks: SabModeFallbacks,
         scope: CoroutineScope = backgroundScope,
         greets: Boolean = true,
+        hasGranted: () -> Boolean = { false },
         duringWelcome: suspend () -> Unit = {},
         duringRequest: () -> Unit = {}
     ): Job = retry.requestUntilGranted(
@@ -60,6 +61,7 @@ class SabModeWelcomeTest {
             written += REQUEST to currentTime
             duringRequest()
         },
+        hasGranted = hasGranted,
         welcome = if (!greets) null else suspend {
             written += WELCOME to currentTime
             duringWelcome()
@@ -167,6 +169,65 @@ class SabModeWelcomeTest {
         receipt.complete(Unit)
         advanceTimeBy(120.seconds)
         expect(WELCOME to 0, REQUEST to 0, WELCOME to 1_000)
+    }
+
+    /** The dispatcher and the mode know first: the HU_MODE before the grant can still be on its way here. */
+    @Test
+    fun aGrantThatOvertakesTheHuModeBeforeItIsNotGreeted() = runTest {
+        var hasGranted = false
+        val window = open(BEFORE_REQUEST.copy(rerequestOnHuMode = true), hasGranted = { hasGranted })
+
+        advanceTimeBy(1.seconds)
+        notifications.tryEmit(DashboardMode.HU_MODE)
+        mode.value = DashboardMode.SAB_MODE
+        hasGranted = true
+        expect(WELCOME to 0, REQUEST to 0)
+        assertTrue(window.isCompleted)
+
+        notifications.tryEmit(DashboardMode.SAB_MODE)
+        notify(DashboardMode.HU_MODE)
+        advanceTimeBy(120.seconds)
+        expect(WELCOME to 0, REQUEST to 0)
+    }
+
+    /** Only [SabModeRetry]'s caller remembers a grant that the mode no longer shows. */
+    @Test
+    fun aGrantUndoneAtOnceIsNotGreetedForItsHuMode() = runTest {
+        for (policy in listOf(BEFORE_REQUEST, SabModeFallbacks())) {
+            written.clear()
+            var hasGranted = false
+            val opened = currentTime
+            val window = open(policy.copy(rerequestOnHuMode = true), hasGranted = { hasGranted })
+            val opening = written.toList()
+
+            advanceTimeBy(1.seconds)
+            mode.value = DashboardMode.SAB_MODE
+            mode.value = DashboardMode.HU_MODE
+            hasGranted = true
+            notifications.tryEmit(DashboardMode.HU_MODE)
+            runCurrent()
+            assertTrue(window.isCompleted, "$policy")
+            assertEquals(opened + 1_000, currentTime)
+
+            advanceTimeBy(120.seconds)
+            assertEquals(opening, written.toList(), "$policy")
+        }
+    }
+
+    /** Nothing is left to wait for, so the window does not last until the timeout. */
+    @Test
+    fun aGrantDuringTheWelcomeOfARetryEndsTheWindow() = runTest {
+        var hasGranted = false
+        val window = open(
+            BEFORE_REQUEST.copy(rerequestOnHuMode = true),
+            hasGranted = { hasGranted },
+            duringWelcome = { if (currentTime > 0) hasGranted = true }
+        )
+
+        advanceTimeBy(1.seconds)
+        notifications.tryEmit(DashboardMode.HU_MODE)
+        expect(WELCOME to 0, REQUEST to 0, WELCOME to 1_000)
+        assertTrue(window.isCompleted)
     }
 
     @Test

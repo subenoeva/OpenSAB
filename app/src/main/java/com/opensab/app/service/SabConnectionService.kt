@@ -1,7 +1,6 @@
 package com.opensab.app.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -54,6 +53,9 @@ class SabConnectionService : Service() {
     @Inject
     lateinit var marker: SessionMarkerKeeper
 
+    @Inject
+    lateinit var resumeNotice: ResumeNotice
+
     /**
      * Mounted once in [onCreate], not once per `START`: a per-`START` collector of `sessionState`
      * never dies until `onDestroy`, so a session that lives through several `START`s would leave as
@@ -87,11 +89,12 @@ class SabConnectionService : Service() {
         const val EXTRA_MAC_ADDRESS = "extra_mac_address"
         const val EXTRA_ORIGIN = "extra_origin"
         const val EXTRA_ATTEMPT = "extra_attempt"
+        const val EXTRA_ONLY_IF_FIRST = "extra_only_if_first"
     }
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        createConnectionChannel(this)
 
         // One collector setup for the whole life of the service. The notification text and the
         // idle-driven stop are, deliberately, the same mounting call: a nested
@@ -110,7 +113,10 @@ class SabConnectionService : Service() {
             launch { controller.ends.collect(marker::onEnd) }
             launch {
                 controller.state.collect { state ->
-                    if (state is SabSessionState.Connected) controller.activeLink?.let(marker::onConnected)
+                    if (state is SabSessionState.Connected) {
+                        controller.activeLink?.let(marker::onConnected)
+                        resumeNotice.cancel()
+                    }
                 }
             }
             launch {
@@ -169,7 +175,14 @@ class SabConnectionService : Service() {
 
         val mac = intent.getStringExtra(EXTRA_MAC_ADDRESS)
         val origin = intent.getStringExtra(EXTRA_ORIGIN)
-        val command = SessionIntents.decode(action, mac, origin, startId, intent.getStringExtra(EXTRA_ATTEMPT))
+        val command = SessionIntents.decode(
+            action,
+            mac,
+            origin,
+            startId,
+            intent.getStringExtra(EXTRA_ATTEMPT),
+            onlyIfFirst = intent.getBooleanExtra(EXTRA_ONLY_IF_FIRST, false)
+        )
 
         if (command == null) {
             when (action) {
@@ -187,6 +200,8 @@ class SabConnectionService : Service() {
                 val duplicate = foreground.start(startId, command.macAddress, connected?.vehicle?.macAddress)
                 enterForeground(
                     when {
+                        // It may open nothing, so it says what there is.
+                        command.onlyIfFirst -> SessionNotificationText.of(controller.state.value, emergency.isOngoing())
                         duplicate -> R.string.notification_connected_text
                         controller.isRecovering(command.macAddress) -> R.string.notification_reconnecting_text
                         else -> R.string.notification_connecting_text
@@ -225,18 +240,6 @@ class SabConnectionService : Service() {
         }
         grant.publish(obtained, startedVisible = visibility.isVisible())
         Log.i("SabConnectionService in foreground with type %d", obtained)
-    }
-
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = getString(R.string.notification_channel_desc)
-        }
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(channel)
     }
 
     private fun buildOngoingNotification(statusText: String): Notification {

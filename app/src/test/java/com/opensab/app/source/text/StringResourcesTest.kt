@@ -112,6 +112,11 @@ class StringResourcesTest {
     }
 
     @Test
+    fun everyLanguageWordsTheResumeNotice() {
+        assertTranslated("resume_notice_title", "resume_notice_text")
+    }
+
+    @Test
     fun everyLanguageNamesThePairedMotorcycles() {
         assertTranslated("scan_bonded_motorcycles")
     }

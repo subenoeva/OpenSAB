@@ -482,6 +482,8 @@
     <string name="notification_channel_desc">Zeigt dauerhaft den Verbindungsstatus mit deinem Motorrad</string>
     <string name="notification_connecting_text">Verbindung zum Motorrad wird aufgebaut…</string>
     <string name="notification_reconnecting_text">Verbindung zum Motorrad wird wiederhergestellt</string>
+    <string name="resume_notice_title">Motorrad verbunden</string>
+    <string name="resume_notice_text">Zum Fortsetzen tippen</string>
     <string name="notification_connected_text">Mit Honda-Motorrad verbunden</string>
     <string name="notification_title">OpenSAB verbunden</string>
 

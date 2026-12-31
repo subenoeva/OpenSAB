@@ -266,6 +266,9 @@ class SabSessionController(
     @Volatile
     private var lastStartId: Int = 0
 
+    /** Every order but the ones that ask to be the first. Only on [processCommands]. */
+    private var ordersAccepted = 0
+
     private val commandLoop = scope.launch { processCommands() }
 
     /** End an isolated owner permanently. Normal disconnects reuse the same owner. */
@@ -309,6 +312,13 @@ class SabSessionController(
         }
         lastStartId = startId
         Log.i("Session command %s from %s (startId=%d)", kind, origin, startId)
+        if (command !is SessionCommand.Start || !command.onlyIfFirst) {
+            ordersAccepted++
+        } else if (ordersAccepted > 0) {
+            // Not even to join: whatever came of those orders, somebody has already decided.
+            Log.i("Session command %s ignored: %s", kind, "it asked to be the first, and it is not")
+            return
+        }
         when (command) {
             is SessionCommand.Start -> handleStart(command)
             is SessionCommand.Disconnect -> handleDisconnect(command.confirmedFor)

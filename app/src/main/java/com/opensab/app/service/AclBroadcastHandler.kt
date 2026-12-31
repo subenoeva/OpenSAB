@@ -14,8 +14,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What [BluetoothDeviceStateReceiver] does with one ACL broadcast, without the framework: read the
  * known vehicles and the settings, let [AutoConnectEvaluator] decide, and ask for the connection or
- * report the lost link. Every broadcast is also recorded as the device being linked or not, which is
- * the only writer `AclPresence` has.
+ * report the lost link. Every broadcast is also recorded as the device being linked or not, which only
+ * the probe of a process that begins writes besides.
  *
  * The reads, the decision and the START of a connection must fit in [budget], so the broadcast
  * keeps the process until the session has actually been asked for. Past it the broadcast lets go:

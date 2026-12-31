@@ -14,6 +14,9 @@ interface SessionLauncher {
     /** [attempt] is what the states of this attempt will carry, for a screen that follows it. */
     fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId? = null)
 
+    /** Asks for a session only if nobody has given an order in this process yet. */
+    fun startIfFirst(macAddress: String, origin: SessionOrigin) = start(macAddress, origin)
+
     /** With [confirmedFor], only that session ends, and not while an alert is up. */
     fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId? = null)
 
@@ -23,12 +26,19 @@ interface SessionLauncher {
 
 class AndroidSessionLauncher(private val context: Context) : SessionLauncher {
 
-    override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
+    override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) =
+        start(macAddress, origin, attempt, onlyIfFirst = false)
+
+    override fun startIfFirst(macAddress: String, origin: SessionOrigin) =
+        start(macAddress, origin, attempt = null, onlyIfFirst = true)
+
+    private fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?, onlyIfFirst: Boolean) {
         val intent = Intent(context, SabConnectionService::class.java).apply {
             action = SabConnectionService.ACTION_START_CONNECT
             putExtra(SabConnectionService.EXTRA_MAC_ADDRESS, macAddress)
             putExtra(SabConnectionService.EXTRA_ORIGIN, origin.name)
             putExtra(SabConnectionService.EXTRA_ATTEMPT, attempt?.value)
+            putExtra(SabConnectionService.EXTRA_ONLY_IF_FIRST, onlyIfFirst)
         }
         ContextCompat.startForegroundService(context, intent)
     }

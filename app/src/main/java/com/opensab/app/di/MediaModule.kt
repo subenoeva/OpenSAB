@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.opensab.app.persistence.DataStoreFavoriteMediaRepository
+import com.opensab.app.service.ConnectedVehicleProbe
 import com.opensab.app.source.music.AndroidAppOpenerSeam
 import com.opensab.app.source.music.AndroidAudioKeyDispatcher
 import com.opensab.app.source.music.AndroidMediaAppLauncher
@@ -36,6 +37,7 @@ import com.opensab.domain.settings.MusicAutoReturn
 import com.opensab.domain.settings.MuteAction
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.coldStartMediaIdFor
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -43,6 +45,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.StateFlow
@@ -76,10 +79,12 @@ object MediaModule {
     fun provideNotificationListenerLink(
         @ApplicationContext context: Context,
         applicationScope: CoroutineScope,
+        connectedVehicleProbe: Lazy<ConnectedVehicleProbe>,
     ): NotificationListenerLink = NotificationListenerLink(
         isGranted = { MediaAccess.isGranted(context) },
         requestRebind = context::requestListenerRebind,
         scope = applicationScope,
+        onLinked = { applicationScope.launch { connectedVehicleProbe.get().run() } },
         nowMillis = SystemClock::elapsedRealtime,
     )
 

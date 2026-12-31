@@ -1,17 +1,26 @@
 package com.opensab.app.di
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import com.opensab.cluster.safety.CrashAlertController
 import com.opensab.cluster.safety.CrashAlertState
+import com.opensab.app.ble.BondedVehicleSource
 import com.opensab.app.ble.GattTransportFactory
 import com.opensab.app.service.AndroidSessionLauncher
 import com.opensab.app.service.AppVisibility
+import com.opensab.app.service.ConnectedVehicleProbe
 import com.opensab.app.service.ForegroundPromoter
 import com.opensab.app.service.ForegroundServiceGrant
+import com.opensab.app.service.ResumeNotice
 import com.opensab.app.service.SabConnectionService
 import com.opensab.app.service.SessionBootstrapActivity
 import com.opensab.app.service.SessionBootstrapper
@@ -26,6 +35,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.HeadsetPresence
 import com.opensab.domain.autoconnect.AclPresence
+import com.opensab.domain.autoconnect.AutoConnectEvaluator
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.DefaultSessionPipeline
@@ -34,6 +44,7 @@ import com.opensab.sab.session.LinkRecoveryPolicy
 import com.opensab.sab.session.LiveSessionLinkHolder
 import com.opensab.sab.session.ReconnectPolicy
 import com.opensab.sab.session.SabSessionController
+import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.SessionAnnouncer
 import com.opensab.sab.session.SessionFarewell
@@ -277,6 +288,57 @@ object SessionModule {
         scope = applicationScope,
         claimTimeout = BOOTSTRAP_CLAIM_TIMEOUT
     )
+
+    @Provides
+    @Singleton
+    fun provideResumeNotice(@ApplicationContext context: Context): ResumeNotice = ResumeNotice(context)
+
+    /** One per process, like the one time it acts. */
+    @Provides
+    @Singleton
+    fun provideConnectedVehicleProbe(
+        @ApplicationContext context: Context,
+        controller: SabSessionController,
+        settingsRepository: SettingsRepository,
+        vehicleRepository: VehicleRepository,
+        bondedVehicles: BondedVehicleSource,
+        markerStore: SessionMarkerStore,
+        visibility: AppVisibility,
+        aclPresence: AclPresence,
+        bootstrapper: SessionBootstrapper,
+        resumeNotice: ResumeNotice
+    ): ConnectedVehicleProbe = ConnectedVehicleProbe(
+        facts = {
+            val canConnect = context.canUseBluetooth()
+            ConnectedVehicleProbe.Facts(
+                autoConnect = settingsRepository.getSettings().autoConnect,
+                canConnect = canConnect,
+                busy = controller.state.value !is SabSessionState.Disconnected,
+                marker = markerStore.read(),
+                knownMacs = vehicleRepository.getAllVehicles().mapTo(mutableSetOf()) { it.macAddress },
+                bondedMacs = bondedVehicles.bonded().mapTo(mutableSetOf()) { it.macAddress },
+                linkedMacs = if (canConnect) context.linkedMacs() else emptySet(),
+                visible = visibility.isVisible(),
+                canDrawOverlays = Settings.canDrawOverlays(context),
+                nowMillis = System.currentTimeMillis()
+            )
+        },
+        // Without it the retries of a failed connection would take the motorcycle for gone.
+        recordLinked = { aclPresence.record(AutoConnectEvaluator.ACTION_ACL_CONNECTED, it) },
+        connect = bootstrapper::connectIfFirst,
+        notifyResumable = { resumeNotice.show() }
+    )
+
+    private fun Context.canUseBluetooth(): Boolean {
+        val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        return permitted && getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun Context.linkedMacs(): Set<String> = getSystemService(BluetoothManager::class.java)
+        ?.getConnectedDevices(BluetoothProfile.GATT).orEmpty()
+        .mapTo(mutableSetOf()) { it.address }
 
     @Provides
     @Singleton

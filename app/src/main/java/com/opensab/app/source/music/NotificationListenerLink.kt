@@ -26,6 +26,8 @@ class NotificationListenerLink(
     private val isGranted: () -> Boolean,
     private val requestRebind: () -> Unit,
     private val scope: CoroutineScope,
+    /** Android has just connected the listener, which is also how it wakes a process that died. */
+    private val onLinked: () -> Unit = {},
     private val nowMillis: () -> Long,
 ) {
     private var connected: Any? = null
@@ -36,11 +38,13 @@ class NotificationListenerLink(
     // comes in the middle of a request is not disturbed by it.
 
     /** @param listener the service instance: an old one may say goodbye after the new one is in. */
-    @Synchronized
     fun onConnected(listener: Any) {
-        connected = listener
-        pending?.cancel()
-        pending = null
+        synchronized(this) {
+            connected = listener
+            pending?.cancel()
+            pending = null
+        }
+        onLinked()
     }
 
     @Synchronized

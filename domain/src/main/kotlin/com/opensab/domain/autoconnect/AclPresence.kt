@@ -7,17 +7,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
- * Which devices the system has reported as linked, by address, from the ACL broadcasts alone.
+ * Which devices the system has reported as linked, by address, from the ACL broadcasts and
+ * from one look at what was already linked when the process began.
  *
- * It is what the phone was told, not what is true: nothing is linked until a broadcast says so, so
- * a process started for any other reason knows of no motorcycle, and a link that drops without an
- * `ACL_DISCONNECTED` stays linked here until the next one. Both errors are safe for the
- * retry of a failed connection: the first retries nothing, the second retries a bounded number of
+ * It is what the phone was told, not what is true: nothing is linked until one of the two says
+ * so, and a link that drops without an `ACL_DISCONNECTED` stays linked here until the next one. Both
+ * errors are safe for the retry of a failed connection: the first retries nothing, the second retries a bounded number of
  * times. They are for the maintenance notice too: it also waits for hours without any sign of riding,
  * and a link believed alive only delays it.
  *
- * **Written only by the ACL broadcast handler**, once per broadcast. In memory: it dies with the
- * process, and so does the retry that reads it.
+ * **Written only by the ACL broadcast handler**, once per broadcast, and by the probe of a
+ * process that begins. In memory: it dies with the process, and so does the retry that reads it.
  */
 class AclPresence {
 

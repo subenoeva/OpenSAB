@@ -20,11 +20,15 @@ import kotlin.time.Duration.Companion.seconds
 class SessionBootstrapperTest {
 
     private val mac = "02:00:00:00:00:AB"
+    private val other = "02:00:00:00:00:CD"
 
     private class RecordingLauncher : SessionLauncher {
         val calls = mutableListOf<String>()
         override fun start(macAddress: String, origin: SessionOrigin, attempt: SessionAttemptId?) {
             calls += "start $macAddress $origin"
+        }
+        override fun startIfFirst(macAddress: String, origin: SessionOrigin) {
+            calls += "startIfFirst $macAddress $origin"
         }
         override fun stop(origin: SessionOrigin, confirmedFor: SessionAttemptId?) {
             calls += "stop $origin"
@@ -112,6 +116,53 @@ class SessionBootstrapperTest {
         advanceAndRun(10.seconds)
 
         assertEquals(listOf("start $mac RECEIVER"), launcher.calls)
+    }
+
+    @Test
+    fun theProbeDoesNotTakeThePlaceOfAPendingStart() = runTest {
+        val b = bootstrapper(backgroundScope)
+        b.connect(mac)
+
+        assertFalse(b.connectIfFirst(other))
+        assertEquals(1, activityLaunches)
+        b.startClaimed()
+
+        assertEquals(listOf("start $mac RECEIVER"), launcher.calls)
+    }
+
+    @Test
+    fun aLaterBroadcastTakesThePlaceOfTheProbe() = runTest {
+        val b = bootstrapper(backgroundScope)
+        assertTrue(b.connectIfFirst(other))
+
+        b.connect(mac)
+        b.startClaimed()
+        advanceAndRun(10.seconds)
+
+        assertEquals(listOf("start $mac RECEIVER"), launcher.calls)
+    }
+
+    @Test
+    fun aProbeWaitingForItsActivityIsStillConditional() = runTest {
+        val b = bootstrapper(backgroundScope)
+        b.connectIfFirst(mac)
+        launcher.start(mac, SessionOrigin.SCANNER, null)
+        launcher.stop(SessionOrigin.DASHBOARD)
+
+        advanceAndRun(6.seconds)
+
+        assertEquals(listOf("start $mac SCANNER", "stop DASHBOARD", "startIfFirst $mac RECEIVER"), launcher.calls)
+    }
+
+    @Test
+    fun theProbeAsksOnlyIfFirst() = runTest {
+        bootstrapper(backgroundScope).run { connectIfFirst(mac); startClaimed() }
+        bootstrapper(backgroundScope).connectIfFirst(mac)
+        advanceAndRun(6.seconds)
+        bootstrapper(backgroundScope, overlay = false).connectIfFirst(mac)
+        bootstrapper(backgroundScope, launchSucceeds = false).connectIfFirst(mac)
+
+        assertEquals(List(4) { "startIfFirst $mac RECEIVER" }, launcher.calls)
     }
 
     private fun TestScope.advanceAndRun(duration: Duration) {

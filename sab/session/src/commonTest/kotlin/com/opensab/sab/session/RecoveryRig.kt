@@ -197,6 +197,13 @@ internal class RecoveryRig(
         return attempt
     }
 
+    /** What a process that has just begun asks for. Returns its start id. */
+    fun startIfFirst(mac: String): Int {
+        controller.submit(SessionCommand.Start(mac, SessionOrigin.RECEIVER, ++startId, onlyIfFirst = true))
+        test.runCurrent()
+        return startId
+    }
+
     fun disconnect(confirmedFor: SessionAttemptId? = null) {
         controller.submit(SessionCommand.Disconnect(SessionOrigin.DASHBOARD, ++startId, confirmedFor))
         test.runCurrent()

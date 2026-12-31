@@ -22,6 +22,8 @@ import com.opensab.app.logging.TimberLogSink
 import com.opensab.app.logging.VerboseLoggingOverride
 import com.opensab.app.logging.isDebuggableBuild
 import com.opensab.app.service.AppVisibility
+import com.opensab.app.service.ConnectedVehicleProbe
+import com.opensab.app.service.SessionBootstrapActivity
 import com.opensab.app.ui.backup.BackupFiles
 import com.opensab.logging.Log
 import com.opensab.logging.journal.JournalReader
@@ -110,10 +112,22 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var backupFiles: Lazy<BackupFiles>
 
+    /** Lazy: resolving it builds the session, which is not needed to begin. */
+    @Inject
+    lateinit var connectedVehicleProbe: Lazy<ConnectedVehicleProbe>
+
+    @Inject
+    lateinit var applicationScope: CoroutineScope
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) = appVisibility.onResumed()
+            override fun onActivityResumed(activity: Activity) {
+                appVisibility.onResumed()
+                // The bootstrap activity already has a START to give.
+                if (activity !is SessionBootstrapActivity) applicationScope.launch { connectedVehicleProbe.get().run() }
+            }
+
             override fun onActivityPaused(activity: Activity) = appVisibility.onPaused()
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityStarted(activity: Activity) = Unit

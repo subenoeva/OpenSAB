@@ -65,6 +65,24 @@ internal class RecoveryRig(
     /** Runs as the last of the pipeline, with the session about to be handed to the participants. */
     var onSession: (SabSession) -> Unit = {}
 
+    /** Makes the next attempt fail with [participantFailure] once its participants have started. */
+    var failParticipants = false
+    var participantFailure: Throwable = IllegalStateException()
+    var onRestored: () -> Unit = {}
+    var onEnd: () -> Unit = {}
+
+    private val saboteur = object : SessionParticipant {
+        override val name = "saboteur"
+
+        override fun onSessionStarted(session: SabSession) {
+            if (!failParticipants) return
+            failParticipants = false
+            throw participantFailure
+        }
+
+        override fun onSessionClosing(session: SabSession) = Unit
+    }
+
     private val links = object : LinkOpener {
         override suspend fun open(macAddress: String): Result<GattTransport> {
             opened += test.testScheduler.currentTime
@@ -119,6 +137,7 @@ internal class RecoveryRig(
 
         override fun announceInterruption(session: SabSession, outcome: InterruptionOutcome, restoredAs: SabSession?) {
             trace += "$outcome #${session.id}" + restoredAs?.let { " as #${it.id}" }.orEmpty()
+            if (outcome == InterruptionOutcome.RESTORED) onRestored()
         }
     }
 
@@ -128,7 +147,7 @@ internal class RecoveryRig(
             trace += "bond"
             current.bond()
         },
-        links, pipeline, participants(trace), test.coroutineContext, null, reconnect,
+        links, pipeline, participants(trace) + saboteur, test.coroutineContext, null, reconnect,
         VehiclePresence { MutableStateFlow(true) }, { alert }, policy, test.testScheduler.timeSource
     )
 
@@ -139,7 +158,7 @@ internal class RecoveryRig(
         test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) { controller.abandoned.collect { abandoned += it } }
         test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) { controller.idle.collect { idles += it } }
         test.backgroundScope.launch(now, CoroutineStart.UNDISPATCHED) {
-            controller.ends.collect { ends += it; stateAtEnd += controller.state.value }
+            controller.ends.collect { ends += it; stateAtEnd += controller.state.value; onEnd() }
         }
     }
 

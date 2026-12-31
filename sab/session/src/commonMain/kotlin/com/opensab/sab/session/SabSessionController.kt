@@ -188,9 +188,11 @@ class SabSessionController(
         var decided = false
 
         var expiry: Job? = null
+        var grace: Job? = null
         var next: Job? = null
 
         fun cancelTimers() {
+            grace?.cancel()
             expiry?.cancel()
             next?.cancel()
         }
@@ -232,7 +234,10 @@ class SabSessionController(
     @Volatile
     private var restored: Restored? = null
 
-    /** The link, the end of the window and the restored session come from different threads. */
+    /**
+     * The link, the grace, the end of the window and the restored session come from different threads.
+     * [tell] runs under it too, so that what a recovery came to is told once and in order.
+     */
     private val recoveryLock = SessionLock()
 
     /** Retries spent since the last accepted START. Written only by [processCommands]. */
@@ -423,7 +428,7 @@ class SabSessionController(
             continueRecovery(recovering, close)
         } else if (failure == null) {
             val deadline = recoveryDeadline(close)
-            if (deadline == null) end(close.reason, SessionEndCause.LINK_LOST) else recover(session, deadline)
+            if (deadline == null) end(close.reason, SessionEndCause.LINK_LOST) else recover(session, deadline, lostAt = close.at)
         } else {
             liveSession = null
             session.close(close.reason)
@@ -444,14 +449,19 @@ class SabSessionController(
     }
 
     /** Published before anything closes, so that nobody sees the session end. */
-    private suspend fun recover(lost: SabSession, deadline: TimeMark) {
+    private suspend fun recover(lost: SabSession, deadline: TimeMark, lostAt: TimeMark) {
         Log.w("Link of session #%d lost: recovering it for %d s", lost.id, deadline.left().inWholeSeconds)
         lost.recoveryExpected = true
         val recovering = PendingRecovery(lost, deadline, lost.attempt, lost.attemptOrigin)
         lastRecovery = recovering
         liveSession = null
         publishRecovering(recovering)
-        // Before closing, which can take its time: that comes out of the window.
+        // Before closing, which can take its time: that comes out of the window and of the grace. The loop
+        // may still be closing when the grace is over, so telling it does not wait for the loop.
+        recovering.grace = scope.launch {
+            delay((lostAt + recovery.sideEffectGrace).left())
+            recoveryLock.guarded { if (!recovering.decided) tell(recovering, InterruptionOutcome.GRACE_EXPIRED) }
+        }
         recovering.expiry = scope.launch {
             delay(deadline.left())
             commands.trySend(Work.WindowExpired(recovering))
@@ -459,6 +469,19 @@ class SabSessionController(
         pipeline.announceClosing(lost)
         lost.close(CloseReason.LINK_LOST)
         tryAgain(recovering)
+    }
+
+    /** Under [recoveryLock]. */
+    private fun tell(recovering: PendingRecovery, outcome: InterruptionOutcome, restoredAs: SabSession? = null) {
+        Log.i("Interruption of session #%d: %s", recovering.lost.id, outcome)
+        for (participant in participants) {
+            try {
+                participant.onInterruption(outcome)
+            } catch (failure: Exception) {
+                Log.w(failure, "Participant %s failed on %s", participant.name, outcome)
+            }
+        }
+        pipeline.announceInterruption(recovering.lost, outcome, restoredAs)
     }
 
     private fun TimeMark.left(): Duration = (-elapsedNow()).coerceAtLeast(Duration.ZERO)
@@ -530,16 +553,21 @@ class SabSessionController(
         if (recovering.decided) return@guarded
         recovering.decided = true
         recovering.cancelTimers()
-        Log.w("Recovery of the link of session #%d is over", recovering.lost.id)
+        tell(recovering, InterruptionOutcome.ENDED)
     }
 
-    /** False if it came too late, and then the session is not to be shown as connected. */
+    /**
+     * False if it came too late, and then the session is not to be shown as connected. On the confined
+     * dispatcher of [session], with every participant started. Before it is published: a disconnect that
+     * comes in between has to find that [session] is already the one everybody goes by.
+     */
     private fun restore(recovering: PendingRecovery, session: SabSession): Boolean = recoveryLock.guarded {
         if (recovering.decided) return@guarded false
         recovering.decided = true
         recovering.cancelTimers()
         restored = Restored(session, recovering.deadline, timeSource.markNow())
         session.established = true
+        tell(recovering, InterruptionOutcome.RESTORED, session)
         true
     }
 

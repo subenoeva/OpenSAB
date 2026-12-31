@@ -558,6 +558,7 @@ class SessionHarness(
             handover = handoverCoordinator,
             copy = clusterResolver,
         ),
+        voicePopUp = OrchestratorModule.provideVoicePopUpSource(listening, capabilities, engine, clusterResolver),
     )
 
     /**

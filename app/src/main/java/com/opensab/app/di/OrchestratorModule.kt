@@ -12,6 +12,7 @@ import com.opensab.cluster.call.CallPopUpSource
 import com.opensab.cluster.indicators.ListeningBlink
 import com.opensab.cluster.indicators.NoNetworkIndicator
 import com.opensab.cluster.speech.ListeningMonitor
+import com.opensab.cluster.speech.VoicePopUpSource
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.ride.RideCommandSink
@@ -465,6 +466,7 @@ object OrchestratorModule {
         garageExecutionGate: GarageExecutionGate,
         notificationListenerLink: NotificationListenerLink,
         callPopUp: CallPopUpSource,
+        voicePopUp: VoicePopUpSource,
     ): List<SessionParticipant> = listOf(
         // Before anything that shows a garage action: without a session the gate takes none.
         garageExecutionGate,
@@ -488,6 +490,7 @@ object OrchestratorModule {
         StartStopParticipant("navigation", navManager::start, navManager::stop),
         CallParticipant(callManager),
         StartStopParticipant("call-popup", callPopUp::start, callPopUp::stop),
+        StartStopParticipant("voice-popup", voicePopUp::start, voicePopUp::stop),
         StartStopParticipant("weather", weatherSource::start, weatherSource::stop),
         StartStopParticipant("message", messageSource::start, messageSource::stop),
         LocalAiSessionParticipant(messageAiCoordinator, localAiEngine),
@@ -521,6 +524,16 @@ object OrchestratorModule {
         handover = handover,
         copy = copy
     )
+
+    @Provides
+    @Singleton
+    fun provideVoicePopUpSource(
+        listening: ListeningMonitor,
+        capabilities: VehicleCapabilitiesHolder,
+        baseStateManager: BaseStateManager,
+        copy: ClusterTextResolver,
+    ): VoicePopUpSource =
+        VoicePopUpSource(listening.target, capabilities.state, baseStateManager.popUpBand, copy)
 
     @Provides
     @Singleton

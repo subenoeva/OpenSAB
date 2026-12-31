@@ -181,6 +181,7 @@ class SessionParticipantsTest {
                 ),
                 copy = englishClusterText,
             ),
+            voicePopUp = OrchestratorModule.provideVoicePopUpSource(ListeningMonitor(), capabilities, baseStateManager, englishClusterText),
         )
 
         return Composition(participants, translators.map { it.name })
@@ -192,7 +193,7 @@ class SessionParticipantsTest {
         val participants = composition.participants
         assertEquals(
             listOf(
-                "garage-actions", "engine", "notification-listener", "music", "auto-resume", "auto-pause", "navigation", "call", "call-popup", "weather", "message", "local-ai", "indicators",
+                "garage-actions", "engine", "notification-listener", "music", "auto-resume", "auto-pause", "navigation", "call", "call-popup", "voice-popup", "weather", "message", "local-ai", "indicators",
                 "known-vehicle", "crash-detection", "garage", "ride"
             ),
             participants.map { it.name }

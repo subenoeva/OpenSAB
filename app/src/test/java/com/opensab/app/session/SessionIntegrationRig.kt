@@ -243,6 +243,7 @@ internal fun TestScope.sessionIntegrationRig(
             handover = coordinator,
             copy = englishClusterText,
         ),
+        voicePopUp = OrchestratorModule.provideVoicePopUpSource(ListeningMonitor(), capabilitiesHolder, baseStateManager, englishClusterText),
     )
     return SessionIntegrationRig(pipeline, coordinator, participants, backgroundScope.coroutineContext, testScheduler)
 }

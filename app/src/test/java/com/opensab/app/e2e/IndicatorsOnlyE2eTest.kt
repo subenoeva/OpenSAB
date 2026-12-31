@@ -12,12 +12,14 @@ import com.opensab.domain.nav.NavInstruction
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.CommandId
+import com.opensab.sab.protocol.projection.ProjectionFrame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,8 +92,8 @@ class IndicatorsOnlyE2eTest {
     }
 
     /** On the message menu, one SELECT away from asking for a contact by voice. */
-    private suspend fun TestScope.onTheMessageMenu(): SessionHarness {
-        val harness = SessionHarness(backgroundScope, btu = indicatorsOnly())
+    private suspend fun TestScope.onTheMessageMenu(btu: BtuSimulator = indicatorsOnly()): SessionHarness {
+        val harness = SessionHarness(backgroundScope, btu = btu)
         harness.messageMenuAccess.next = MessageMenuGates(voice = true, favorites = emptyList())
         harness.recognizer.listensUntilReleased = true
         harness.connect().getOrThrow()
@@ -126,6 +128,26 @@ class IndicatorsOnlyE2eTest {
         advanceTimeBy(3.seconds)
         assertEquals("the bit is given back when the page goes", after, harness.btu.indicatorMasks)
         assertEquals(0, after.last())
+    }
+
+    @Test
+    fun listeningShowsAPopUpWhereThereAreNoPages() = runTest {
+        val harness = onTheMessageMenu(BtuSimulator(profile = BtuProfile(displayCapability = byteArrayOf(0x03))))
+        fun popUps() = harness.btu.frames.filter { it.commandId == CommandId.POP_UP.value }
+        assertEquals(0, popUps().size)
+
+        harness.btu.press(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(1, harness.recognizer.listenCalls)
+        assertTrue(popUps().single().payload.containsAscii("Listening"))
+
+        harness.btu.press(FunctionId.BACK)
+        runCurrent()
+        assertEquals(2, popUps().size)
+        val last = popUps().last()
+        assertArrayEquals(ProjectionFrame.DismissModal(last.requestId).encode(), last.payload)
+        assertEquals("the page heard the BACK too", "MessageMenu", harness.engine.stack.peek()?.name)
+        assertEquals(0, harness.btu.baseFrames().size)
     }
 
     @Test

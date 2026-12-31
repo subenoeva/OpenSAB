@@ -1,0 +1,349 @@
+package com.opensab.cluster
+
+import com.opensab.logging.Log
+import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.input.InputSource
+import com.opensab.sab.protocol.projection.Receipt
+import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.IndicatorOwner
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
+import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.ProjectionSupersededException
+import com.opensab.sab.session.projection.ProjectionTimeoutException
+import com.opensab.sab.session.projection.ScreenProjector
+import com.opensab.sab.session.projection.UnsupportedByClusterException
+import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.EnumMap
+import kotlin.time.Duration.Companion.seconds
+
+/** Offered a press made with this very popup confirmed on the cluster. True takes it. Any thread; must not block. */
+fun interface PopUpPress {
+    fun take(press: HandlebarEvent.ButtonPressed): Boolean
+}
+
+/** [keys] of the handlebar are kept from the page while [isActive]. Read on any thread; must not block. */
+class KeyClaim(val keys: Set<FunctionId>, val isActive: () -> Boolean)
+
+/**
+ * The band under the page, for whoever has something to say in it. Each function has one place, a newer
+ * content takes it from the older one, and the cluster shows the most urgent of them.
+ */
+interface PopUpBand {
+
+    /**
+     * [onPress] is part of what this popup is: the same text with another one is another popup, and has to
+     * reach the cluster before it is offered a press.
+     */
+    fun show(function: PopUpFunction, content: PopUpContent, onPress: PopUpPress? = null)
+
+    fun withdraw(function: PopUpFunction)
+
+    /** Null gives the keys back. It says nothing about what is shown. */
+    fun claimKeys(function: PopUpFunction, claim: KeyClaim?)
+}
+
+/** What covers the page. The [id] is of this appearance: the same call shown twice has two. */
+class ShownPopUp(val id: String, val function: PopUpFunction, val content: PopUpContent)
+
+/** The owner of the page under the band. */
+interface PopUpHost {
+
+    /** Returns once the page has nothing left to write. */
+    suspend fun pageWritten()
+
+    fun onCovered(popUp: ShownPopUp)
+    fun onUncovered()
+}
+
+/**
+ * The one writer of the band. Everybody else says what they want seen, and [settle] brings the cluster to
+ * the most urgent of it, one write at a time and never the same popup twice.
+ *
+ * On a cluster with no popups each function lights its indicator instead.
+ */
+class DefaultPopUpBand(
+    private val screenProjector: ScreenProjector,
+    private val capabilities: VehicleCapabilitiesHolder,
+    private val activeIndicators: ActiveIndicatorsPublisher,
+    private val host: PopUpHost,
+    private val nanoTime: () -> Long = System::nanoTime
+) : PopUpBand {
+
+    /** Told apart by instance: showing the same again after withdrawing it is another appearance. */
+    private class Slot(val function: PopUpFunction, val content: PopUpContent, val onPress: PopUpPress?) {
+        fun isSame(function: PopUpFunction, content: PopUpContent, onPress: PopUpPress?): Boolean =
+            this.function == function && this.content == content && this.onPress === onPress
+    }
+
+    /** The cluster took [slot], and the first moment it was known to. */
+    private class Confirmed(val slot: Slot, val since: Long)
+
+    /** What is being written. A removal is one with no [slot]. */
+    private class InFlight(val slot: Slot?)
+
+    private val lock = Any()
+
+    // Under [lock].
+    private val slots = EnumMap<PopUpFunction, Slot>(PopUpFunction::class.java)
+    private var suspended = false
+
+    /** Moves when what the cluster shows stops being known. */
+    private var epoch = 0
+
+    /** Holds while its slot is the visible one, and is changed only under [lock]. */
+    @Volatile
+    private var confirmed: Confirmed? = null
+
+    @Volatile
+    private var claims: Map<PopUpFunction, KeyClaim> = emptyMap()
+
+    @Volatile
+    private var inFlight: InFlight? = null
+
+    /** What covers the page, until its removal has settled. */
+    @Volatile
+    var covering: ShownPopUp? = null
+        private set
+
+    // Of the writer.
+    private val writing = Mutex()
+
+    /** What the cluster accepted last, or null if that is nothing or not known. */
+    @Volatile
+    private var shown: Slot? = null
+    private var coveringSlot: Slot? = null
+    private var appearances = 0L
+    private val lit = mutableSetOf<PopUpFunction>()
+
+    private val changes = MutableStateFlow(0L)
+    private var job: Job? = null
+
+    /**
+     * The motorcycles whose cluster may still have something up, by address. It outlives the session on
+     * purpose: a link that drops takes the chance to clear it along, and the next session with that same
+     * motorcycle has to do it.
+     */
+    private val mayBeUpOn = MutableStateFlow(emptySet<String?>())
+
+    /** The next turn does not count: it is there for as long as the guidance. */
+    val hasActiveOrPendingWork: Boolean
+        get() = covering != null || synchronized(lock) { slots.keys.any { it.coversPage } }
+
+    fun start(scope: CoroutineScope) {
+        stop()
+        job = scope.launch {
+            combine(changes, capabilities.state) { _, _ -> }.conflate().collect { settle() }
+        }
+    }
+
+    /** Writes nothing: the link may be gone already. */
+    fun stop() {
+        job?.cancel()
+        job = null
+        claims = emptyMap()
+        change {
+            slots.clear()
+            suspended = false
+            forget()
+        }
+        covering = null
+        coveringSlot = null
+        lit.clear()
+    }
+
+    override fun show(function: PopUpFunction, content: PopUpContent, onPress: PopUpPress?) {
+        val isNew = synchronized(lock) {
+            if (slots[function]?.isSame(function, content, onPress) == true) return
+            change { slots[function] = Slot(function, content, onPress) }
+            // By content and not by the mere change, because the writer may have picked the new one already.
+            val current = inFlight
+            val next = visible()
+            current != null && next != null && !next.isAlready(current.slot)
+        }
+        if (isNew) screenProjector.supersedePopUp()
+    }
+
+    /** It supersedes nothing: what comes next may be nothing at all, and is waiting right behind. */
+    override fun withdraw(function: PopUpFunction) = synchronized(lock) {
+        if (function in slots) change { slots.remove(function) }
+    }
+
+    override fun claimKeys(function: PopUpFunction, claim: KeyClaim?) = synchronized(lock) {
+        claims = if (claim == null) claims - function else claims + (function to claim)
+    }
+
+    /** While suspended nothing is up. Whatever is still wanted afterwards has to reach the cluster anew. */
+    fun setSuspended(suspended: Boolean) = synchronized(lock) {
+        if (this.suspended == suspended) return@synchronized
+        change {
+            this.suspended = suspended
+            if (!suspended) slots.replaceAll { _, slot -> Slot(slot.function, slot.content, slot.onPress) }
+        }
+    }
+
+    /** The cluster may have lost what it showed, so it is written again if it still has to be there. */
+    fun forgetShown() = change { forget() }
+
+    private fun forget() {
+        shown = null
+        confirmed = null
+        epoch++
+    }
+
+    /** The one way to touch what is wanted: a confirmation does not outlive its popup, and the writer wakes. */
+    private fun change(edit: () -> Unit) = synchronized(lock) {
+        edit()
+        if (confirmed?.slot !== visible()) confirmed = null
+        changes.value++
+    }
+
+    /** Under [lock]. */
+    private fun visible(): Slot? =
+        if (suspended || !capabilities.state.value.supportsModals) null else slots.values.minByOrNull { it.function.rank }
+
+    /** With nobody to offer presses to, what it says is all there is to a popup. */
+    private fun Slot.isAlready(other: Slot?): Boolean =
+        this === other || (onPress == null && other?.isSame(function, content, onPress = null) == true)
+
+    /**
+     * Whether the popup on the cluster takes [press]. Only one that the cluster had confirmed before it was
+     * made: nobody answers what they could not see.
+     */
+    fun takePress(press: HandlebarEvent.ButtonPressed): Boolean {
+        val current = confirmed ?: return false
+        if (press.source != InputSource.HANDLEBAR || press.pressedAt <= current.since) return false
+        return current.slot.onPress?.take(press) ?: false
+    }
+
+    /**
+     * Whether no page may hear [press], which [takePress] has already let through. The popup it was meant
+     * for may be on its way, refused or on its way out, and the page behind it would act on another call.
+     */
+    fun keepsFromPage(press: HandlebarEvent.ButtonPressed): Boolean =
+        press.source == InputSource.HANDLEBAR && claims.any { (function, claim) ->
+            press.functionId in claim.keys && (claim.isActive() || covering?.function == function)
+        }
+
+    /** Whether the cluster of the motorcycle at [address] may still have something up. */
+    fun mayBeUpOn(address: String): Boolean = address in mayBeUpOn.value
+
+    /** Someone else took it down on that motorcycle, so its next session has nothing to clear. */
+    fun onCleared(address: String) = mayBeUpOn.update { it - address }
+
+    /**
+     * Brings the cluster to what it should show. On return it has, or it did not take it, or the write has
+     * failed [ATTEMPTS] times.
+     */
+    suspend fun settle() = writing.withLock {
+        for (attempt in 1..ATTEMPTS) {
+            if (attempt > 1) delay(RETRY_AFTER)
+            // An alert goes out before the band it takes down.
+            host.pageWritten()
+            if (write(isLast = attempt == ATTEMPTS)) break
+        }
+    }
+
+    /** Returns whether there is no point in trying again until something changes. */
+    private suspend fun write(isLast: Boolean): Boolean {
+        lightIndicators()
+        val vehicle = capabilities.vehicleAddress
+        val writtenIn: Int
+        val next: Slot?
+        synchronized(lock) {
+            writtenIn = epoch
+            next = visible()
+            if (next != null && next.isAlready(shown) && (next.onPress == null || confirmed?.slot === next)) return true
+        }
+        if (next == null) {
+            if (vehicle !in mayBeUpOn.value || !capabilities.state.value.supportsModals) {
+                uncover()
+                return true
+            }
+            shown = null
+            val result = inFlight(null) { screenProjector.clearPopUp() }
+                .onSuccess { mayBeUpOn.update { it - vehicle } }
+                .onFailure { Log.w(it, "Could not clear the band under the page") }
+            val isSettled = result.isSettled()
+            // The page is the rider's again, even if the cluster never said so.
+            if (isSettled || isLast) uncover()
+            return isSettled
+        }
+
+        if (next.function.coversPage && next !== coveringSlot) cover(next)
+        mayBeUpOn.update { it + vehicle }
+        // Sent before it is confirmed: if the Receipt never comes, either of the two may be up.
+        shown = null
+        val result = inFlight(next) { screenProjector.showPopUp(next.function, next.content) }
+            .onSuccess { onAccepted(next, writtenIn) }
+            .onFailure { Log.w(it, "Could not project the %s popup", next.function) }
+        val isSettled = result.isSettled()
+        if (!next.function.coversPage && (isSettled || isLast)) uncover()
+        return isSettled
+    }
+
+    private fun onAccepted(slot: Slot, writtenIn: Int) = synchronized(lock) {
+        if (writtenIn != epoch) return@synchronized
+        shown = slot
+        if (visible() === slot) confirmed = Confirmed(slot, nanoTime())
+    }
+
+    private fun cover(slot: Slot) {
+        coveringSlot = slot
+        val popUp = ShownPopUp("popup-${++appearances}", slot.function, slot.content)
+        covering = popUp
+        host.onCovered(popUp)
+    }
+
+    private fun uncover() {
+        // One that covers it as well is right behind, and the page would only be written to be hidden again.
+        if (covering == null || synchronized(lock) { visible() }?.function?.coversPage == true) return
+        coveringSlot = null
+        covering = null
+        host.onUncovered()
+    }
+
+    private suspend fun lightIndicators() {
+        val wanted = synchronized(lock) {
+            if (suspended || capabilities.state.value.supportsModals) emptySet() else slots.keys.toSet()
+        }
+        for (function in PopUpFunction.entries) {
+            val isWanted = function in wanted
+            if (isWanted == function in lit) continue
+            activeIndicators.set(function.indicator, isWanted, IndicatorOwner.POPUP)
+            if (isWanted) lit += function else lit -= function
+        }
+    }
+
+    private suspend fun inFlight(slot: Slot?, write: suspend () -> Result<Receipt>): Result<Receipt> {
+        inFlight = InFlight(slot)
+        return try {
+            write()
+        } finally {
+            inFlight = null
+        }
+    }
+
+    /** The gateway has asked again for what the cluster did not answer, and a refusal would be repeated. */
+    private fun Result<Receipt>.isSettled(): Boolean = when (exceptionOrNull()) {
+        null, is ProjectionRejectedException, is ProjectionTimeoutException, is ProjectionSupersededException,
+        is UnsupportedByClusterException -> true
+        else -> false
+    }
+
+    private companion object {
+        const val ATTEMPTS = 3
+        val RETRY_AFTER = 1.seconds
+    }
+}

@@ -1,0 +1,581 @@
+package com.opensab.cluster
+
+import com.opensab.sab.protocol.assignment.ColorId
+import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.input.HandlebarEvent
+import com.opensab.sab.protocol.input.InputSource
+import com.opensab.sab.protocol.projection.ActiveIndicator
+import com.opensab.sab.protocol.projection.IconId
+import com.opensab.sab.protocol.projection.Receipt
+import com.opensab.sab.protocol.vehicle.DestinationId
+import com.opensab.sab.protocol.vehicle.SwitchType
+import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
+import com.opensab.sab.session.projection.PopUpContent
+import com.opensab.sab.session.projection.PopUpFunction
+import com.opensab.sab.session.projection.PopUpFunction.CALL
+import com.opensab.sab.session.projection.PopUpFunction.NAVIGATION
+import com.opensab.sab.session.projection.PopUpFunction.VOICE_INPUT
+import com.opensab.sab.session.projection.ProjectionRejectedException
+import com.opensab.sab.session.projection.ProjectionSupersededException
+import com.opensab.sab.session.projection.ProjectionTimeoutException
+import com.opensab.sab.session.projection.RecordingScreenProjector
+import com.opensab.sab.session.projection.ScreenProjector
+import com.opensab.sab.session.vehicle.ClusterDisplay
+import com.opensab.sab.session.vehicle.KnownVehicle
+import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PopUpBandTest {
+
+    private val recorder = RecordingScreenProjector()
+
+    /** Set to hold each write once it is out. It ends with the cause it is given, or is accepted. */
+    private var gate: CompletableDeferred<Throwable?>? = null
+
+    private val projector = object : ScreenProjector by recorder {
+        override suspend fun showPopUp(function: PopUpFunction, content: PopUpContent): Result<Receipt> =
+            answered(recorder.showPopUp(function, content))
+
+        override suspend fun clearPopUp(): Result<Receipt> = answered(recorder.clearPopUp())
+
+        private suspend fun answered(accepted: Result<Receipt>): Result<Receipt> =
+            gate?.await()?.let { Result.failure(it) } ?: accepted
+    }
+
+    private val host = object : PopUpHost {
+        var page: CompletableDeferred<Unit>? = null
+        val covered = mutableListOf<ShownPopUp>()
+        var uncovered = 0
+
+        override suspend fun pageWritten() {
+            page?.await()
+        }
+
+        override fun onCovered(popUp: ShownPopUp) {
+            covered += popUp
+        }
+
+        override fun onUncovered() {
+            uncovered++
+        }
+    }
+
+    private val capabilities = VehicleCapabilitiesHolder().apply { adopt(vehicle(0x07)) }
+    private val indicators = ActiveIndicatorsPublisher(recorder)
+
+    /** What [HandlebarEvent.ButtonPressed.pressedAt] is measured on. */
+    private var now = 100L
+    private val band = DefaultPopUpBand(projector, capabilities, indicators, host, nanoTime = { now })
+
+    private val ana = PopUpContent("Ana", ColorId.GREY_LIGHT)
+    private val leo = PopUpContent("Leo", ColorId.GREY_LIGHT)
+    private val listening = PopUpContent("Listening", ColorId.GREY_LIGHT)
+    private val turn = PopUpContent("200 m", ColorId.GREEN_DARK, IconId.DA_TURN_LEFT)
+    private val nextTurn = turn.copy(text = "100 m")
+
+    private class Heard : PopUpPress {
+        val presses = mutableListOf<HandlebarEvent.ButtonPressed>()
+        override fun take(press: HandlebarEvent.ButtonPressed): Boolean {
+            presses += press
+            return true
+        }
+    }
+
+    private val onAna = Heard()
+
+    private fun press(
+        key: FunctionId = FunctionId.SELECT,
+        at: Long = now + 1,
+        source: InputSource = InputSource.HANDLEBAR
+    ) = HandlebarEvent.ButtonPressed(key, source, pressedAt = at)
+
+    private fun TestScope.start() {
+        band.start(backgroundScope)
+        runCurrent()
+    }
+
+    private fun TestScope.show(function: PopUpFunction, content: PopUpContent, onPress: PopUpPress? = null) {
+        band.show(function, content, onPress)
+        runCurrent()
+    }
+
+    private fun TestScope.withdraw(function: PopUpFunction) {
+        band.withdraw(function)
+        runCurrent()
+    }
+
+    /** The write on its way ends, and the ones after it are answered at once. */
+    private fun TestScope.answer(cause: Throwable? = null) {
+        val held = gate
+        gate = null
+        held?.complete(cause)
+        runCurrent()
+    }
+
+    private fun hold() {
+        gate = CompletableDeferred()
+    }
+
+    private val texts get() = recorder.shownPopUps.map { it?.second?.text }
+
+    @Test
+    fun theMostUrgentFunctionIsTheOneShown() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        show(VOICE_INPUT, listening)
+        show(CALL, ana)
+        withdraw(CALL)
+        withdraw(VOICE_INPUT)
+        withdraw(NAVIGATION)
+
+        assertEquals(
+            listOf(NAVIGATION, VOICE_INPUT, CALL, VOICE_INPUT, NAVIGATION, null),
+            recorder.shownPopUps.map { it?.first }
+        )
+    }
+
+    @Test
+    fun aSecondOneOfTheSameFunctionReplacesTheFirst() = runTest {
+        start()
+        show(CALL, ana)
+        show(CALL, leo)
+        withdraw(CALL)
+
+        assertEquals(listOf("Ana", "Leo", null), texts)
+        assertEquals(2, host.covered.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun theSameContentIsNotWrittenTwice() = runTest {
+        start()
+        show(CALL, ana, onAna)
+        show(CALL, ana, onAna)
+        show(CALL, ana.copy(), onAna)
+
+        assertEquals(listOf("Ana"), texts)
+    }
+
+    @Test
+    fun anotherCallerHandlerIsAnotherPopUp() = runTest {
+        start()
+        show(CALL, ana, onAna)
+        show(CALL, ana, Heard())
+
+        assertEquals(listOf("Ana", "Ana"), texts)
+    }
+
+    @Test
+    fun thePageIsPaintedAgainWhenItIsUncovered() = runTest {
+        start()
+        show(CALL, ana)
+        assertEquals(CALL, band.covering?.function)
+        withdraw(CALL)
+        assertEquals(1, host.uncovered)
+        assertNull(band.covering)
+
+        show(CALL, ana)
+        show(NAVIGATION, turn)
+        withdraw(CALL)
+        assertEquals(2, host.uncovered)
+
+        withdraw(NAVIGATION)
+        assertEquals(2, host.uncovered)
+        assertEquals(2, host.covered.size)
+    }
+
+    @Test
+    fun aPopUpThatComesInDuringARemovalDoesNotShowThePageInBetween() = runTest {
+        start()
+        show(CALL, ana)
+        hold()
+        withdraw(CALL)
+        val removal = gate
+        gate = null
+        band.show(CALL, leo)
+        removal?.complete(ProjectionSupersededException("out of date"))
+        runCurrent()
+
+        assertEquals(listOf("Ana", null, "Leo"), texts)
+        assertEquals(0, host.uncovered)
+        assertEquals("Leo", band.covering?.content?.text)
+    }
+
+    @Test
+    fun itWaitsForThePageBeforeWriting() = runTest {
+        start()
+        val page = CompletableDeferred<Unit>().also { host.page = it }
+        show(CALL, ana)
+        assertEquals(emptyList<String?>(), texts)
+
+        page.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("Ana"), texts)
+    }
+
+    @Test
+    fun withoutAPopUpLayerEachFunctionLightsItsBit() = runTest {
+        capabilities.adopt(vehicle(0x01))
+        start()
+        show(CALL, ana)
+        show(VOICE_INPUT, listening)
+        assertEquals(setOf(ActiveIndicator.PHONE, ActiveIndicator.MESSAGE), indicators.state.value)
+        assertTrue(band.hasActiveOrPendingWork)
+
+        withdraw(CALL)
+        assertEquals(setOf(ActiveIndicator.MESSAGE), indicators.state.value)
+        assertEquals(emptyList<String?>(), texts)
+        assertEquals(0, host.covered.size)
+    }
+
+    @Test
+    fun itDoesNotPutOutAnIndicatorSomebodyElseLit() = runTest {
+        capabilities.adopt(vehicle(0x01))
+        start()
+        indicators.set(ActiveIndicator.PHONE, enabled = true)
+        show(CALL, ana)
+        withdraw(CALL)
+
+        assertEquals(setOf(ActiveIndicator.PHONE), indicators.state.value)
+    }
+
+    @Test
+    fun aPressBeforeTheReceiptIsNotTaken() = runTest {
+        start()
+        hold()
+        show(CALL, ana, onAna)
+        val early = press()
+        assertFalse(band.takePress(early))
+
+        now = 200
+        answer()
+        assertFalse("made before the cluster had it", band.takePress(early))
+        assertFalse(band.takePress(press(at = 200)))
+        assertEquals(0, onAna.presses.size)
+        val late = press(at = 201)
+        assertTrue(band.takePress(late))
+        assertEquals(listOf(late), onAna.presses)
+
+        show(CALL, leo) { false }
+        assertFalse(band.takePress(press()))
+    }
+
+    @Test
+    fun onlyTheVisiblePopUpHearsPresses() = runTest {
+        start()
+        val onListening = Heard()
+        show(VOICE_INPUT, listening, onListening)
+        show(CALL, ana)
+        assertFalse("covered, and the one on top hears nothing", band.takePress(press()))
+
+        show(CALL, ana, onAna)
+        assertFalse("from the phone", band.takePress(press(source = InputSource.MIRROR)))
+        band.withdraw(CALL)
+        assertFalse("before the writer gets to it", band.takePress(press()))
+        runCurrent()
+
+        band.setSuspended(true)
+        assertFalse(band.takePress(press()))
+        assertEquals(0, onAna.presses.size + onListening.presses.size)
+    }
+
+    @Test
+    fun aPopUpTheClusterRefusedTakesNothing() = runTest {
+        start()
+        recorder.failPopUpWith = ProjectionRejectedException(0x0C)
+        show(CALL, ana, onAna)
+        advanceTimeBy(60.seconds)
+
+        assertFalse(band.takePress(press()))
+        assertEquals(1, texts.size)
+    }
+
+    @Test
+    fun withdrawingSomethingElseKeepsTheCallAnswerable() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        show(VOICE_INPUT, listening)
+        show(CALL, ana, onAna)
+        val written = texts.size
+
+        show(NAVIGATION, nextTurn)
+        withdraw(NAVIGATION)
+        withdraw(VOICE_INPUT)
+        withdraw(VOICE_INPUT)
+
+        assertEquals(written, texts.size)
+        assertTrue(band.takePress(press()))
+    }
+
+    @Test
+    fun aLateReceiptDoesNotArmAPopUpThatIsGone() = runTest {
+        start()
+        hold()
+        show(CALL, ana, onAna)
+        band.withdraw(CALL)
+        answer()
+        assertFalse(band.takePress(press()))
+
+        hold()
+        show(CALL, ana, onAna)
+        val first = gate
+        hold()
+        band.show(CALL, leo, Heard())
+        first?.complete(null)
+        runCurrent()
+        assertFalse(band.takePress(press()))
+        assertEquals(0, onAna.presses.size)
+    }
+
+    @Test
+    fun aLateReceiptDoesNotArmTheSamePopUpShownAgain() = runTest {
+        start()
+        hold()
+        show(CALL, ana, onAna)
+        val first = gate
+        hold()
+        band.withdraw(CALL)
+        band.show(CALL, ana, onAna)
+        first?.complete(null)
+        runCurrent()
+        assertFalse(band.takePress(press()))
+
+        answer()
+        assertTrue(band.takePress(press()))
+        assertEquals(listOf("Ana", "Ana"), texts)
+    }
+
+    @Test
+    fun aNavigationStripShownAgainUnchangedIsNotRewritten() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        band.withdraw(NAVIGATION)
+        band.show(NAVIGATION, turn.copy())
+        runCurrent()
+
+        assertEquals(listOf("200 m"), texts)
+    }
+
+    @Test
+    fun aLostRemovalLetsThePressesThroughAndIsTriedAgainOnTheNextChange() = runTest {
+        start()
+        show(CALL, ana, onAna)
+        recorder.failPopUpWith = ProjectionTimeoutException("no Receipt")
+        withdraw(CALL)
+        recorder.failPopUpWith = null
+        advanceTimeBy(60.seconds)
+
+        assertFalse(band.takePress(press()))
+        assertTrue(band.mayBeUpOn(MAC))
+        assertEquals("the page is the rider's again", 1, host.uncovered)
+        assertEquals(listOf("Ana", null), texts)
+
+        band.show(CALL, leo)
+        band.withdraw(CALL)
+        runCurrent()
+        assertEquals(listOf("Ana", null, null), texts)
+        assertFalse(band.mayBeUpOn(MAC))
+    }
+
+    @Test
+    fun aWriteThatFailedOnThePhoneIsTriedThreeTimes() = runTest {
+        start()
+        recorder.failPopUpWith = IllegalStateException("GATT refused the write")
+        show(CALL, ana)
+        assertEquals(1, texts.size)
+        advanceTimeBy(1_000.milliseconds)
+        runCurrent()
+        assertEquals(2, texts.size)
+        advanceTimeBy(60.seconds)
+        assertEquals(3, texts.size)
+        assertEquals("one appearance, however many writes", 1, host.covered.size)
+    }
+
+    @Test
+    fun aNewerContentSupersedesTheOneInFlight() = runTest {
+        start()
+        hold()
+        show(NAVIGATION, turn)
+        show(NAVIGATION, turn.copy())
+        assertEquals(0, recorder.supersededPopUps)
+        show(NAVIGATION, nextTurn)
+        assertEquals(1, recorder.supersededPopUps)
+        answer(ProjectionSupersededException("out of date"))
+        assertEquals(listOf("200 m", "100 m"), texts)
+
+        hold()
+        show(CALL, ana)
+        show(NAVIGATION, turn)
+        assertEquals("what changes behind it is nobody's hurry", 1, recorder.supersededPopUps)
+    }
+
+    @Test
+    fun aRemovalSupersedesNothing() = runTest {
+        start()
+        hold()
+        show(NAVIGATION, turn)
+        show(CALL, ana)
+        val superseded = recorder.supersededPopUps
+        withdraw(CALL)
+        withdraw(NAVIGATION)
+
+        assertEquals(superseded, recorder.supersededPopUps)
+    }
+
+    @Test
+    fun suspendingTakesItDownAndReleasingBringsItBack() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        band.setSuspended(true)
+        band.settle()
+        assertEquals(listOf("200 m", null), texts)
+
+        show(NAVIGATION, nextTurn)
+        assertEquals(2, texts.size)
+        band.setSuspended(false)
+        runCurrent()
+        assertEquals(listOf("200 m", null, "100 m"), texts)
+    }
+
+    @Test
+    fun claimedKeysAreKeptFromThePageUntilThePopUpIsConfirmed() = runTest {
+        start()
+        band.claimKeys(CALL, KeyClaim(KEYS) { true })
+        assertTrue("with no popup", band.keepsFromPage(press()))
+        assertTrue(band.keepsFromPage(press(FunctionId.BACK)))
+        assertFalse(band.keepsFromPage(press(FunctionId.NEXT)))
+        assertFalse(band.keepsFromPage(press(source = InputSource.MIRROR)))
+
+        hold()
+        show(CALL, ana, onAna)
+        assertTrue("with its Receipt on the way", band.keepsFromPage(press()))
+        answer(ProjectionRejectedException(0x0C))
+        assertTrue("refused", band.keepsFromPage(press()))
+    }
+
+    @Test
+    fun claimedKeysAreKeptUntilTheRemovalSettles() = runTest {
+        for (cause in listOf(null, ProjectionTimeoutException("no Receipt"))) {
+            var ringing = true
+            start()
+            band.claimKeys(CALL, KeyClaim(KEYS) { ringing })
+            show(CALL, ana, onAna)
+            ringing = false
+            assertTrue(band.keepsFromPage(press()))
+            hold()
+            withdraw(CALL)
+            assertTrue("$cause", band.keepsFromPage(press()))
+            answer(cause)
+            assertFalse("$cause", band.keepsFromPage(press()))
+            band.stop()
+        }
+    }
+
+    @Test
+    fun withoutAClaimNothingIsKept() = runTest {
+        start()
+        show(CALL, ana, onAna)
+        assertFalse(band.keepsFromPage(press()))
+        band.claimKeys(CALL, KeyClaim(KEYS) { true })
+        band.claimKeys(CALL, null)
+        assertFalse(band.keepsFromPage(press()))
+        band.claimKeys(CALL, KeyClaim(KEYS) { true })
+        band.stop()
+        assertFalse(band.keepsFromPage(press()))
+    }
+
+    @Test
+    fun aBriefSuspensionDoesNotLeaveTheCallDeaf() = runTest {
+        start()
+        show(CALL, ana, onAna)
+        band.setSuspended(true)
+        band.setSuspended(false)
+        assertFalse(band.takePress(press()))
+        runCurrent()
+
+        assertEquals(listOf("Ana", "Ana"), texts)
+        assertTrue(band.takePress(press()))
+    }
+
+    @Test
+    fun whatTheClusterMayHaveLostIsWrittenAgain() = runTest {
+        start()
+        show(CALL, ana, onAna)
+        band.forgetShown()
+        assertFalse(band.takePress(press()))
+        runCurrent()
+
+        assertEquals(listOf("Ana", "Ana"), texts)
+        assertTrue(band.takePress(press()))
+    }
+
+    @Test
+    fun onlyWhatCoversThePageCountsAsWork() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        assertFalse(band.hasActiveOrPendingWork)
+        band.show(VOICE_INPUT, listening)
+        assertTrue(band.hasActiveOrPendingWork)
+        runCurrent()
+        hold()
+        withdraw(VOICE_INPUT)
+        assertTrue("until it is off the cluster", band.hasActiveOrPendingWork)
+        answer()
+        assertFalse(band.hasActiveOrPendingWork)
+    }
+
+    @Test
+    fun whatMayBeUpOutlivesTheSessionAndIsPerMotorcycle() = runTest {
+        start()
+        show(CALL, ana)
+        band.stop()
+        capabilities.adopt(vehicle(0x07, OTHER_MAC))
+        start()
+        assertEquals(listOf("Ana"), texts)
+        assertTrue(band.mayBeUpOn(MAC))
+        assertFalse(band.mayBeUpOn(OTHER_MAC))
+
+        band.stop()
+        capabilities.adopt(vehicle(0x07))
+        start()
+        assertEquals(listOf("Ana", null), texts)
+
+        show(CALL, ana)
+        band.onCleared(MAC)
+        assertFalse(band.mayBeUpOn(MAC))
+    }
+
+    private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(
+        macAddress = macAddress,
+        displayName = "test",
+        vehicleInfo = VehicleInformation(
+            vehicleType = 0x01,
+            displayCapability = byteArrayOf(capability.toByte()),
+            switchType = SwitchType.TYPE_B,
+            categoryId = 0x01,
+            seriesCode = "0583",
+            destinationId = DestinationId.EU
+        ),
+        firmwareVersion = null,
+        clusterDisplay = ClusterDisplay.COLOR
+    )
+
+    private companion object {
+        const val MAC = "02:00:00:12:34:56"
+        const val OTHER_MAC = "02:00:00:65:43:21"
+        val KEYS = setOf(FunctionId.SELECT, FunctionId.BACK)
+    }
+}

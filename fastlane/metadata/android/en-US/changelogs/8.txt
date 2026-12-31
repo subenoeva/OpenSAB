@@ -1,0 +1,6 @@
+- Ride panel on the dash: pause, resume, mark spots, and end & save from the handlebar.
+- Stop active navigation from the Navigation page.
+- Auto-reconnect on brief link drops (up to 60 s) without cutting music or crash watch.
+- Call popups over the native dash, green turn strip, and welcome/farewell screens.
+- Stored keys are never auto-erased, and paired bikes show up in scan.
+- Clearer dash: turn arrow with street name, white menu subtitles, and matched volume icons.

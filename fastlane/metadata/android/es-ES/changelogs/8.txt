@@ -1,0 +1,6 @@
+- Panel de Ruta en el cuadro: pausa, reanuda, marca puntos y finaliza desde la piña.
+- Detén la navegación activa desde la página de Navegación.
+- Reconexión automática en cortes breves (60 s) sin cortar música ni detección de caídas.
+- Popups de llamada en cuadro nativo, franja verde de giro y pantallas de inicio y cierre.
+- Las claves guardadas no se borran solas y las motos emparejadas salen en el escaneo.
+- Cuadro más claro: flecha con calle, subtítulos blancos e iconos de volumen.

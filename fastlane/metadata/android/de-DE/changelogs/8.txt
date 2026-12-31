@@ -1,0 +1,6 @@
+- Fahrten-Panel im Display: pausieren, fortsetzen, Orte markieren und beenden am Lenker.
+- Aktive Navigation auf der Navigationsseite beenden.
+- Wiederverbindung bei kurzen Abbrüchen (60 s) ohne Musik oder Sturzerkennung zu stoppen.
+- Anruf-Popups über nativem Display, grüne Abbiegeleiste, Start- und Abschiedsbildschirm.
+- Sicherheitsschlüssel bleiben erhalten; gekoppelte Motorräder erscheinen im Scan.
+- Klarere Anzeige: Pfeil mit Straßenname, weiße Untertitel, passende Lautstärkesymbole.

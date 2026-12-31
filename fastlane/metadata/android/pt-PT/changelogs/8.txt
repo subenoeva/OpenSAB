@@ -1,0 +1,6 @@
+- Painel de Percurso no painel: pausa, retoma, marca pontos e termina no guiador.
+- Termina a navegação ativa na página de Navegação.
+- Reconexão auto em quebras breves (60 s) sem parar música nem deteção de quedas.
+- Popups de chamada no painel nativo, faixa verde de direção, ecrãs de arranque e fecho.
+- As chaves guardadas não se apagam sozinhas e as motas emparelhadas aparecem na pesquisa.
+- Leitura mais clara: seta com nome da rua, subtítulos a branco e ícones de volume certos.

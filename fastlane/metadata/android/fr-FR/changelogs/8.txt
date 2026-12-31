@@ -1,0 +1,6 @@
+- Panneau Trajet au tableau de bord : pause, reprise, repères et fin au guidon.
+- Arrêtez la navigation active depuis la page Navigation.
+- Reconnexion auto sur courtes coupures (60 s) sans couper musique ni détection de chute.
+- Popups d'appel sur écran natif, bandeau vert de guidage, écrans d'accueil et d'arrêt.
+- Les clés ne sont plus effacées seules et les motos appairées apparaissent au scan.
+- Affichage plus clair : flèche avec rue, sous-titres blancs et icônes de volume cohérentes.

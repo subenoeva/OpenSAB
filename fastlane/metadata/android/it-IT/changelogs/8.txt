@@ -1,0 +1,6 @@
+- Pannello Percorso sul quadro: pausa, riprendi, segna punti e termina dal manubrio.
+- Interrompi la navigazione attiva dalla pagina Navigazione.
+- Riconnessione auto nei brevi cali (60 s) senza fermare musica o rilevamento cadute.
+- Popup chiamata su schermo nativo, fascia verde di svolta, schermate di avvio e chiusura.
+- Le chiavi salvate non si cancellano da sole e le moto abbinate compaiono nella scansione.
+- Quadro più chiaro: freccia con via, sottotitoli bianchi e icone volume allineate.

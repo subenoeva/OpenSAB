@@ -884,6 +884,7 @@
     <string name="cluster_loading">Loading</string>
     <string name="cluster_music_error">App Error</string>
     <string name="cluster_welcome_connecting">Connecting</string>
+    <string name="cluster_call_incoming">Incoming call</string>
     <string name="cluster_header_ride">Ride</string>
     <string name="cluster_ride_recording">Recording</string>
     <string name="cluster_ride_paused">Paused</string>

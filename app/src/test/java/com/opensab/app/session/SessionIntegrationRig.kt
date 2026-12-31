@@ -232,6 +232,17 @@ internal fun TestScope.sessionIntegrationRig(
             positionSource = { kotlinx.coroutines.flow.emptyFlow() },
         ),
         garageExecutionGate = com.opensab.cluster.garage.garageGate(),
+        callPopUp = OrchestratorModule.provideCallPopUpSource(
+            callManager = callManager,
+            telecom = callManager,
+            settingsRepository = FakeSettingsRepository(),
+            inputDispatcher = inputDispatcher,
+            sabModeRetry = sabModeRetry,
+            capabilities = capabilitiesHolder,
+            baseStateManager = baseStateManager,
+            handover = coordinator,
+            copy = englishClusterText,
+        ),
     )
     return SessionIntegrationRig(pipeline, coordinator, participants, backgroundScope.coroutineContext, testScheduler)
 }

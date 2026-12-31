@@ -124,6 +124,7 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.LOADING -> "Loading"
     ClusterToken.MUSIC_ERROR -> "App Error"
     ClusterToken.WELCOME_CONNECTING -> "Connecting"
+    ClusterToken.CALL_INCOMING -> "Incoming call"
 }
 
 

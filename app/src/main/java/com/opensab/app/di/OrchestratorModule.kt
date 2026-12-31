@@ -8,9 +8,11 @@ import com.opensab.app.source.connectivity.AndroidDefaultNetwork
 import com.opensab.app.source.connectivity.ObservedConnectivity
 import com.opensab.cluster.CallParticipant
 import com.opensab.cluster.RideParticipant
+import com.opensab.cluster.call.CallPopUpSource
 import com.opensab.cluster.indicators.ListeningBlink
 import com.opensab.cluster.indicators.NoNetworkIndicator
 import com.opensab.cluster.speech.ListeningMonitor
+import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideController
@@ -462,6 +464,7 @@ object OrchestratorModule {
         garageGeofenceParticipant: com.opensab.cluster.garage.GarageGeofenceParticipant,
         garageExecutionGate: GarageExecutionGate,
         notificationListenerLink: NotificationListenerLink,
+        callPopUp: CallPopUpSource,
     ): List<SessionParticipant> = listOf(
         // Before anything that shows a garage action: without a session the gate takes none.
         garageExecutionGate,
@@ -484,6 +487,7 @@ object OrchestratorModule {
         ),
         StartStopParticipant("navigation", navManager::start, navManager::stop),
         CallParticipant(callManager),
+        StartStopParticipant("call-popup", callPopUp::start, callPopUp::stop),
         StartStopParticipant("weather", weatherSource::start, weatherSource::stop),
         StartStopParticipant("message", messageSource::start, messageSource::stop),
         LocalAiSessionParticipant(messageAiCoordinator, localAiEngine),
@@ -492,6 +496,30 @@ object OrchestratorModule {
         crashDetectionParticipant,
         garageGeofenceParticipant,
         RideParticipant(rideRecorder, RideModule.retentionOf(rideSink, settingsRepository, localBackup::recover))
+    )
+
+    @Provides
+    @Singleton
+    fun provideCallPopUpSource(
+        callManager: CallManager,
+        telecom: TelecomAdapter,
+        settingsRepository: SettingsRepository,
+        inputDispatcher: InputDispatcher,
+        sabModeRetry: SabModeRetry,
+        capabilities: VehicleCapabilitiesHolder,
+        baseStateManager: BaseStateManager,
+        handover: ClusterHandoverCoordinator,
+        copy: ClusterTextResolver,
+    ): CallPopUpSource = CallPopUpSource(
+        activeCall = callManager.activeCall,
+        mode = settingsRepository.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
+        screenHold = inputDispatcher.screenHold,
+        opening = sabModeRetry.windowOpen,
+        capabilities = capabilities.state,
+        band = baseStateManager.popUpBand,
+        telecom = telecom,
+        handover = handover,
+        copy = copy
     )
 
     @Provides

@@ -547,6 +547,17 @@ class SessionHarness(
             positionSource = ridePositions,
         ),
         garageExecutionGate = garageGate,
+        callPopUp = OrchestratorModule.provideCallPopUpSource(
+            callManager = calls,
+            telecom = calls,
+            settingsRepository = settings,
+            inputDispatcher = inputDispatcher,
+            sabModeRetry = sabModeRetry,
+            capabilities = capabilities,
+            baseStateManager = engine,
+            handover = handoverCoordinator,
+            copy = clusterResolver,
+        ),
     )
 
     /**

@@ -172,6 +172,10 @@ enum class ClusterToken(val budget: TextBudget) {
 
     // ── Welcome ─────────────────────────────────────────────────────────────
     /** Under the name of the app, while the cluster is still being asked for its screen. */
-    WELCOME_CONNECTING(TextBudget.LINE)
+    WELCOME_CONNECTING(TextBudget.LINE),
+
+    // ── Popups ──────────────────────────────────────────────────────────────
+    /** In the place of a caller with neither a name nor a number. */
+    CALL_INCOMING(TextBudget.POPUP)
 }
 

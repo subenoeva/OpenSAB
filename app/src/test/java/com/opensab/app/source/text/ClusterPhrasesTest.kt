@@ -43,15 +43,14 @@ class ClusterPhrasesTest {
      * The budget is the codec's, quoted and not copied. If `ProjectionBuffer` ever moves either
      * number, this table follows it instead of lying about it.
      *
-     * Every token is a LINE today because no popup has a text of its own yet; POPUP is here because
-     * its budget is a real constant of the codec, not because a token uses it.
+     * Only what goes in a popup has the budget of one.
      */
     @Test
     fun `every budget quotes the codec instead of repeating it`() {
         assertEquals(ProjectionBuffer.MAX_TEXT_BYTES, TextBudget.LINE.maxBytes)
         assertEquals(ProjectionBuffer.MAX_POPUP_TEXT_BYTES, TextBudget.POPUP.maxBytes)
         assertEquals(
-            emptyList<ClusterToken>(),
+            listOf(ClusterToken.CALL_INCOMING),
             ClusterToken.entries.filter { it.budget != TextBudget.LINE }
         )
     }
@@ -72,8 +71,8 @@ class ClusterPhrasesTest {
 
     /** The catalogue is closed; the count lives here because it was once miscounted in prose. */
     @Test
-    fun `the catalogue is the eighty-four lines and the seventeen captions`() {
-        assertEquals(84, ClusterToken.entries.size)
+    fun `the catalogue is the eighty-five lines and the seventeen captions`() {
+        assertEquals(85, ClusterToken.entries.size)
         assertEquals(17, WmoCaption.entries.size)
     }
 

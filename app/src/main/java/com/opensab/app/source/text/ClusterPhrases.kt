@@ -100,6 +100,7 @@ fun ClusterToken.string(): Int = when (this) {
     ClusterToken.LOADING -> R.string.cluster_loading
     ClusterToken.MUSIC_ERROR -> R.string.cluster_music_error
     ClusterToken.WELCOME_CONNECTING -> R.string.cluster_welcome_connecting
+    ClusterToken.CALL_INCOMING -> R.string.cluster_call_incoming
 }
 
 

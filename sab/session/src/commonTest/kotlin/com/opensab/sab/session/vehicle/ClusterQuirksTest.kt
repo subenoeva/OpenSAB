@@ -6,7 +6,12 @@ import kotlin.test.assertEquals
 class ClusterQuirksTest {
 
     @Test
-    fun noSeriesHasOneYet() {
-        for (series in listOf("0536", "044F", "FFFF")) assertEquals(ClusterQuirks(), ClusterQuirks.of(series), series)
+    fun theCb650rDropsTheBandOnAPress() {
+        assertEquals(ClusterQuirks(repaintPopUpAfterPress = true), ClusterQuirks.of("0536"))
+    }
+
+    @Test
+    fun aSeriesNobodyHasSeenDoItHasNone() {
+        for (series in listOf("044F", "FFFF", "")) assertEquals(ClusterQuirks(), ClusterQuirks.of(series), series)
     }
 }

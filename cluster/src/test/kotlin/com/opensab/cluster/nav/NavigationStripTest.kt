@@ -165,7 +165,7 @@ class NavigationStripTest {
         assertEquals(PopUpFunction.NAVIGATION, function)
         assertEquals(IconId.DA_TURN_RIGHT, strip.icon)
         assertEquals("200 m - Calle Mayor", strip.text)
-        assertEquals(ColorId.GREEN_DARK, strip.background)
+        assertEquals(ColorId.GREEN, strip.background)
         assertEquals("no buttons: it takes no presses", null, strip.left)
     }
 

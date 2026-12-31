@@ -951,8 +951,9 @@ class BaseStateManager(
         val failure = result.exceptionOrNull()
         if (failure is ProjectionSupersededException || failure is ControlPointExclusiveHoldException) {
             // Not a verdict of the cluster, so the mirror is told nothing: the page that took its place, or
-            // this one once the lab lets go, publishes its own.
-            Log.d(failure, "Page %s gave way before the cluster answered", render.page.name)
+            // this one once the lab lets go, publishes its own. Without the exception, which the journal
+            // would count as something to look into.
+            Log.d("Page %s gave way before the cluster answered", render.page.name)
             return
         }
         if (failure != null) Log.w(failure, "Could not project page %s", render.page.name)

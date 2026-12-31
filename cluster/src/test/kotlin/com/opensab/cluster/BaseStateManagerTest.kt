@@ -23,6 +23,8 @@ import com.opensab.domain.speech.MockSpeechSynthesizer
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
+import com.opensab.logging.Log
+import com.opensab.logging.LogSink
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
 import com.opensab.sab.protocol.input.InputSource
@@ -1714,6 +1716,30 @@ class BaseStateManagerTest {
         assertFalse("$deliveries", MirrorDelivery.TimedOut in deliveries)
         assertEquals(MirrorDelivery.Confirmed, deliveries.last())
         engine.stop()
+    }
+
+    /** The journal takes any throwable for something to look into, and this one is a healthy event. */
+    @Test
+    fun `a page that gives way is logged without its exception`() = testScope.runTest {
+        val logged = mutableListOf<Pair<String?, Throwable?>>()
+        val sink = LogSink { _, t, message, _ -> logged += message to t }
+        val projector = SlowProjector()
+        val input = FakeInputDispatcher()
+        val engine = manager(projector)
+        Log.install(sink)
+        try {
+            engine.start(input, backgroundScope)
+            input.enterMode(DashboardMode.SAB_MODE)
+            projector.answers.send(ProjectionSupersededException("out of date"))
+        } finally {
+            engine.stop()
+            Log.uninstall(sink)
+        }
+
+        assertEquals(
+            listOf<Pair<String?, Throwable?>>("Page %s gave way before the cluster answered" to null),
+            logged.filter { "gave way" in it.first.orEmpty() }
+        )
     }
 
     @Test

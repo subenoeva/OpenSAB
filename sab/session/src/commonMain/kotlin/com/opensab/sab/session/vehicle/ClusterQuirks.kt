@@ -7,10 +7,10 @@ data class ClusterQuirks(
 ) {
     companion object {
         /**
-         * Empty, and on purpose. To add a series, the cluster lab has to show on one of those motorcycles that
-         * the band goes away after a press, with nothing written in between.
+         * To add a series, one of those motorcycles has to show that the band goes away after a press, with
+         * nothing written in between. `0536` is the CB650R, seen on the road.
          */
-        private val bySeries = emptyMap<String, ClusterQuirks>()
+        private val bySeries = mapOf("0536" to ClusterQuirks(repaintPopUpAfterPress = true))
 
         fun of(seriesCode: String): ClusterQuirks = bySeries[seriesCode] ?: ClusterQuirks()
     }

@@ -225,7 +225,7 @@ object LiveScreenPresets {
      * The band only paints icons 18 to 85, and every maneuver is in there.
      */
     fun navigationStrip(text: String, maneuverIcon: IconId?): PopUpContent =
-        PopUpContent(text = text, background = ColorId.GREEN_DARK, icon = maneuverIcon ?: IconId.IC_NONE)
+        PopUpContent(text = text, background = ColorId.GREEN, icon = maneuverIcon ?: IconId.IC_NONE)
 
     fun navigationStandby(
         requestId: Int,

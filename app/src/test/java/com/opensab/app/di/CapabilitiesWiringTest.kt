@@ -1,6 +1,7 @@
 package com.opensab.app.di
 
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.projection.PopUpFunction
@@ -155,6 +156,7 @@ class CapabilitiesWiringTest {
                 copy = englishReadyText,
             ),
             clusterLanguage = MutableStateFlow(null),
+            navigationStripMode = MutableStateFlow(NavigationStripMode.ALWAYS),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
                     com.opensab.cluster.garage.garageGate(
@@ -212,6 +214,7 @@ class CapabilitiesWiringTest {
                 copy = englishReadyText,
             ),
             clusterLanguage = MutableStateFlow(null),
+            navigationStripMode = MutableStateFlow(NavigationStripMode.ALWAYS),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
                     com.opensab.cluster.garage.garageGate(

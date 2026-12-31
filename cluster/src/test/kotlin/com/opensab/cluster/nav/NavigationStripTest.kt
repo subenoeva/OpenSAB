@@ -11,6 +11,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.input.DashboardMode
@@ -57,6 +58,7 @@ class NavigationStripTest {
     private val recorder = RecordingScreenProjector()
     private val input = FakeInputDispatcher()
     private val instruction = MutableStateFlow<NavInstruction?>(null)
+    private val mode = MutableStateFlow(NavigationStripMode.ALWAYS)
     private val holder = VehicleCapabilitiesHolder()
     private val interrupts = object : InterruptSource {
         override val interrupting = MutableStateFlow<PageProvider?>(null)
@@ -121,7 +123,8 @@ class NavigationStripTest {
         interruptSource = interrupts,
         pageVoice = null,
         cuePlayer = NoCuePlayer,
-        navInstruction = instruction
+        navInstruction = instruction,
+        navigationStripMode = mode
     )
 
     private fun turn(
@@ -579,6 +582,87 @@ class NavigationStripTest {
         engine.popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
         runCurrent()
         assertEquals(listOf("200 m - Calle Mayor", "Hi", "100 m - Calle Mayor"), texts)
+    }
+
+    private fun TestScope.passSeconds(seconds: Int) {
+        advanceTimeBy(seconds * 1_000L)
+        runCurrent()
+    }
+
+    @Test
+    fun `when needed it goes a minute after the last new turn`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(turn())
+        passSeconds(59)
+        assertEquals(listOf("200 m - Calle Mayor"), texts)
+
+        passSeconds(1)
+        assertEquals(listOf("200 m - Calle Mayor", null), texts)
+    }
+
+    @Test
+    fun `when needed a shorter distance does not start the minute again`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(turn("200 m"))
+        passSeconds(30)
+        guide(turn("150 m"))
+        assertEquals("150 m - Calle Mayor", texts.last())
+
+        passSeconds(30)
+        assertEquals(listOf("200 m - Calle Mayor", "150 m - Calle Mayor", null), texts)
+        guide(turn("100 m"))
+        assertEquals("nor bring it back", 3, texts.size)
+    }
+
+    @Test
+    fun `when needed another street brings it back`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(turn())
+        passSeconds(60)
+        guide(turn(street = "Gran Via"))
+
+        assertEquals(listOf("200 m - Calle Mayor", null, "200 m - Gran Via"), texts)
+    }
+
+    @Test
+    fun `when needed coming back from another page does not start the minute again`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(turn())
+        passSeconds(20)
+        press(FunctionId.NEXT)
+        passSeconds(20)
+        press(FunctionId.BACK)
+        assertEquals(listOf("200 m - Calle Mayor", null, "200 m - Calle Mayor"), texts)
+
+        passSeconds(20)
+        assertEquals(listOf("200 m - Calle Mayor", null, "200 m - Calle Mayor", null), texts)
+    }
+
+    @Test
+    fun `off takes it down and always brings it back`() = runTest {
+        ride()
+        guide(turn())
+        mode.value = NavigationStripMode.OFF
+        runCurrent()
+        guide(turn("100 m"))
+        assertEquals(listOf("200 m - Calle Mayor", null), texts)
+
+        mode.value = NavigationStripMode.ALWAYS
+        runCurrent()
+        assertEquals(listOf("200 m - Calle Mayor", null, "100 m - Calle Mayor"), texts)
+    }
+
+    @Test
+    fun `always never expires`() = runTest {
+        ride()
+        guide(turn())
+        passSeconds(600)
+
+        assertEquals(listOf("200 m - Calle Mayor"), texts)
     }
 
     @Test

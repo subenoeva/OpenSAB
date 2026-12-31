@@ -1,6 +1,7 @@
 package com.opensab.domain.backup
 
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.settings.SabModeWelcome
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -104,6 +105,17 @@ class BackupSettingsTest {
         val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
 
         assertEquals(SabModeWelcome.OFF, merged.settings.sabModeWelcome)
+    }
+
+    @Test
+    fun theChosenNavigationStripTravelsInTheBackup() {
+        val there = Json { encodeDefaults = true }
+            .encodeToJsonElement(AppSettings.serializer(), AppSettings(navigationStripMode = NavigationStripMode.WHEN_NEEDED))
+            .jsonObject
+
+        val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
+
+        assertEquals(NavigationStripMode.WHEN_NEEDED, merged.settings.navigationStripMode)
     }
 
     @Test

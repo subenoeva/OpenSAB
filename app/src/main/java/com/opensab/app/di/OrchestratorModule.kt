@@ -68,6 +68,7 @@ import com.opensab.domain.nav.NavigationNotificationBus
 import com.opensab.domain.nav.OwnRouteGuidance
 import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.HoldDownAction
+import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.SettingsRepository
@@ -124,6 +125,11 @@ annotation class RootMenuEntries
 @Retention(AnnotationRetention.BINARY)
 annotation class HoldDown
 
+/** When the next turn is kept in sight under the other pages. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class NavigationStripSetting
+
 @Module
 @InstallIn(SingletonComponent::class)
 object OrchestratorModule {
@@ -152,6 +158,16 @@ object OrchestratorModule {
     ): StateFlow<HoldDownAction> = settingsRepository.settingsFlow
         .map { it.holdDownAction }
         .stateIn(applicationScope, SharingStarted.Eagerly, HoldDownAction.MUTE)
+
+    @Provides
+    @Singleton
+    @NavigationStripSetting
+    fun provideNavigationStripMode(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<NavigationStripMode> = settingsRepository.settingsFlow
+        .map { it.navigationStripMode }
+        .stateIn(applicationScope, SharingStarted.Eagerly, NavigationStripMode.ALWAYS)
 
     @Provides
     @Singleton
@@ -322,6 +338,7 @@ object OrchestratorModule {
         crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
         @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
+        @NavigationStripSetting navigationStripMode: StateFlow<@JvmSuppressWildcards NavigationStripMode>,
     ): BaseStateManager = BaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -339,6 +356,7 @@ object OrchestratorModule {
         holdDownShortcut = pageFactory.holdDownShortcut,
         language = clusterLanguage,
         navInstruction = navManager.currentInstruction,
+        navigationStripMode = navigationStripMode,
     )
 
     /**

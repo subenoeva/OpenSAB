@@ -211,6 +211,7 @@ class PersistenceFormatCompatibilityTest {
             "sabModeRerequestOnHuMode",
             "projectWithoutSabModeGrant",
             "sabModeWelcome",
+            "navigationStripMode",
             "rides",
             "rides.enabled",
             "rides.gnssMode",

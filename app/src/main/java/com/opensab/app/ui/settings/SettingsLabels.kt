@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
 import com.opensab.app.source.text.speaking
 import com.opensab.domain.settings.ClusterLanguage
+import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.settings.SabModeWelcome
 import com.opensab.domain.settings.TemperatureUnit
 import com.opensab.domain.settings.ThemeMode
@@ -39,6 +40,20 @@ internal fun VoiceVerbosity.localizedDescription(): String = when (this) {
     VoiceVerbosity.NONE -> stringResource(R.string.settings_voice_verbosity_none_desc)
     VoiceVerbosity.STANDARD -> stringResource(R.string.settings_voice_verbosity_standard_desc)
     VoiceVerbosity.ADVANCED -> stringResource(R.string.settings_voice_verbosity_advanced_desc)
+}
+
+@Composable
+internal fun NavigationStripMode.localizedLabel(): String = when (this) {
+    NavigationStripMode.ALWAYS -> stringResource(R.string.settings_nav_strip_always)
+    NavigationStripMode.WHEN_NEEDED -> stringResource(R.string.settings_nav_strip_when_needed)
+    NavigationStripMode.OFF -> stringResource(R.string.settings_nav_strip_off)
+}
+
+@Composable
+internal fun NavigationStripMode.localizedDescription(): String = when (this) {
+    NavigationStripMode.ALWAYS -> stringResource(R.string.settings_nav_strip_always_desc)
+    NavigationStripMode.WHEN_NEEDED -> stringResource(R.string.settings_nav_strip_when_needed_desc)
+    NavigationStripMode.OFF -> stringResource(R.string.settings_nav_strip_off_desc)
 }
 
 @Composable

@@ -20,6 +20,7 @@ import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.logging.Log
@@ -89,6 +90,8 @@ class BaseStateManager(
     private val language: StateFlow<*> = MutableStateFlow(null),
     /** The turn to keep in sight under every other page. See [NavigationStrip]. */
     navInstruction: StateFlow<NavInstruction?> = MutableStateFlow(null),
+    /** Whether the rider wants it there, and for how long. */
+    navigationStripMode: StateFlow<NavigationStripMode> = MutableStateFlow(NavigationStripMode.ALWAYS),
 ) {
 
     val stack = NavigationStack<PageProvider>()
@@ -117,7 +120,7 @@ class BaseStateManager(
     /** The [ShownPopUp.id] of the popup the mirror has, which is not every one that covers the page. */
     private var popUpOnMirror: String? = null
 
-    private val navigationStrip = NavigationStrip(navInstruction, capabilities, popUpBand)
+    private val navigationStrip = NavigationStrip(navInstruction, capabilities, popUpBand, navigationStripMode)
 
     /** The hold the engine is projecting in. It may trail [currentHold], which is the cluster's word. */
     @Volatile

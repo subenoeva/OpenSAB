@@ -131,6 +131,15 @@ class StringResourcesTest {
     }
 
     @Test
+    fun everyLanguageWordsTheNavigationStrip() {
+        assertTranslated(
+            "settings_nav_strip_title",
+            "settings_nav_strip_always", "settings_nav_strip_when_needed", "settings_nav_strip_off",
+            "settings_nav_strip_always_desc", "settings_nav_strip_when_needed_desc", "settings_nav_strip_off_desc"
+        )
+    }
+
+    @Test
     fun everyLanguageWordsTheWelcomeSetting() {
         assertTranslated(
             "settings_welcome_title",

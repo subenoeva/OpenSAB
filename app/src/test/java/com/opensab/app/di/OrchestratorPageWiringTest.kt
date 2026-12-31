@@ -188,6 +188,7 @@ class OrchestratorPageWiringTest {
             crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashController, englishReadyText),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garageController, englishReadyText),
             clusterLanguage = MutableStateFlow(null),
+            navigationStripMode = OrchestratorModule.provideNavigationStripMode(settings, scope),
         )
 
         init {

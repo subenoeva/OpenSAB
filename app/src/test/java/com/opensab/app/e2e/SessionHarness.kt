@@ -467,6 +467,7 @@ class SessionHarness(
         crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
         clusterLanguage = clusterLanguage,
+        navigationStripMode = OrchestratorModule.provideNavigationStripMode(settings, sessionScope),
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)

@@ -157,7 +157,7 @@ internal object BackupSettings {
         "soundCuesEnabled", "soundCueLoudness", "voiceVerbosityChoice", "readMenusAloud", "quickMessagesEnabled",
         "replySentLingerSeconds", "weatherRefreshMinutes", "sabModeWaitSeconds", "ctsClockSync",
         "verboseLoggingChoice", "sessionLogLimitMb", "sessionJournalEnabled", "sabModeRerequestOnHuMode", "projectWithoutSabModeGrant",
-        "sabModeWelcome",
+        "sabModeWelcome", "navigationStripMode",
         "rides.enabled", "rides.gnssMode", "rides.mergeWindowMinutes", "rides.retention", "rides.exportTrimMeters",
         // Personal, but no more than the rides themselves, which go in whole. The screen says so.
         "rides.privateZones",

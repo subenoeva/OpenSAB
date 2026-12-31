@@ -268,6 +268,13 @@
     <string name="settings_category_navigation">Navigazione e GPS (indicazioni stradali)</string>
     <string name="settings_intercept_gps_title">Leggi le notifiche GPS</string>
     <string name="settings_intercept_gps_desc">Porta sul cruscotto le indicazioni di Google Maps, Organic Maps, CoMaps e OsmAnd. Anche di calimoto, verificato solo con notifiche in inglese</string>
+    <string name="settings_nav_strip_title">Prossima svolta nelle altre pagine</string>
+    <string name="settings_nav_strip_always">Sempre</string>
+    <string name="settings_nav_strip_when_needed">Nuove</string>
+    <string name="settings_nav_strip_off">No</string>
+    <string name="settings_nav_strip_always_desc">Mantiene la prossima svolta in basso sul cruscotto durante la guida</string>
+    <string name="settings_nav_strip_when_needed_desc">Mostra ogni nuova svolta per un minuto</string>
+    <string name="settings_nav_strip_off_desc">Mostra le svolte solo nella pagina di navigazione</string>
     <string name="gpx_route_title">Segui un percorso GPX</string>
     <string name="gpx_route_desc">Scegli un file .gpx e il cruscotto mostra la distanza e la direzione del punto successivo, senza altre app. Non indica le svolte, e un\'app di navigazione che sta guidando ha la precedenza.</string>
     <string name="gpx_route_pick">Scegli file</string>

@@ -269,6 +269,13 @@
     <string name="settings_category_navigation">Navegación GPS (Turn-by-Turn)</string>
     <string name="settings_intercept_gps_title">Interceptar notificaciones GPS</string>
     <string name="settings_intercept_gps_desc">Lee las indicaciones giro a giro de Google Maps, Organic Maps, CoMaps y OsmAnd para el cuadro. También de calimoto, comprobado solo con avisos en inglés</string>
+    <string name="settings_nav_strip_title">Próximo giro en otras páginas</string>
+    <string name="settings_nav_strip_always">Siempre</string>
+    <string name="settings_nav_strip_when_needed">Giros nuevos</string>
+    <string name="settings_nav_strip_off">No</string>
+    <string name="settings_nav_strip_always_desc">Mantiene el próximo giro en la parte baja del cuadro durante la guía</string>
+    <string name="settings_nav_strip_when_needed_desc">Muestra cada giro nuevo durante un minuto</string>
+    <string name="settings_nav_strip_off_desc">Muestra los giros solo en la página de navegación</string>
 
     <string name="gpx_route_title">Seguir una ruta GPX</string>
     <string name="gpx_route_desc">Elige un archivo .gpx y el cuadro muestra la distancia y el rumbo al siguiente punto, sin otra app. No indica giros, y si una app de navegación está guiando, tiene prioridad.</string>

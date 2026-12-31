@@ -157,6 +157,9 @@ data class AppSettings(
      */
     val sabModeWelcome: SabModeWelcome = SabModeWelcome.ON_TIMEOUT,
 
+    /** Whether the next turn stays in sight under the other pages of the cluster. */
+    val navigationStripMode: NavigationStripMode = NavigationStripMode.ALWAYS,
+
     /** The ride log: whether each session records the ride, and how. */
     val rides: RideSettings = RideSettings(),
     val ai: AiSettings = AiSettings(),

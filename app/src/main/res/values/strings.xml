@@ -268,6 +268,13 @@
     <string name="settings_category_navigation">Navigation &amp; GPS (Turn-by-Turn)</string>
     <string name="settings_intercept_gps_title">Intercept GPS Notifications</string>
     <string name="settings_intercept_gps_desc">Reads turn-by-turn directions from Google Maps, Organic Maps, CoMaps, and OsmAnd for the cluster. Also from calimoto, checked only with notifications in English</string>
+    <string name="settings_nav_strip_title">Next Turn on Other Pages</string>
+    <string name="settings_nav_strip_always">Always</string>
+    <string name="settings_nav_strip_when_needed">New turns</string>
+    <string name="settings_nav_strip_off">Off</string>
+    <string name="settings_nav_strip_always_desc">Keeps the next turn at the bottom of the cluster during guidance</string>
+    <string name="settings_nav_strip_when_needed_desc">Shows each new turn for one minute</string>
+    <string name="settings_nav_strip_off_desc">Shows turns only on the navigation page</string>
 
     <string name="gpx_route_title">Follow a GPX route</string>
     <string name="gpx_route_desc">Pick a .gpx file and the cluster shows the distance and bearing to its next point, with no other app. It shows no turns, and a navigation app that is guiding takes priority.</string>

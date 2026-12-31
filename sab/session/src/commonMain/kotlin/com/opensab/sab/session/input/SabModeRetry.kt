@@ -11,12 +11,15 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -50,10 +53,13 @@ class SabModeRetry(
     private val spacing: Duration = 1.seconds
 ) {
 
-    private val openWindows = AtomicInt(0)
+    private val openWindows = MutableStateFlow(0)
 
     /** True through the opening request, retries and final fallback, including in-flight writes. */
-    val isWindowOpen: Boolean get() = openWindows.load() > 0
+    val isWindowOpen: Boolean get() = openWindows.value > 0
+
+    /** [isWindowOpen] as it changes, for whoever has to stay quiet until the opening is over. */
+    val windowOpen: Flow<Boolean> = openWindows.map { it > 0 }.distinctUntilChanged()
 
     private enum class Outcome { GRANTED, TIMED_OUT, HU_MODE, SPACED }
 
@@ -76,7 +82,7 @@ class SabModeRetry(
         hasGranted: () -> Boolean = { false },
         assumeGranted: () -> Unit
     ): Job {
-        val _ = openWindows.fetchAndAdd(1)
+        openWindows.update { it + 1 }
         val huModeSeen = Channel<Unit>(Channel.CONFLATED)
         val granted = AtomicBoolean(hasGranted() || mode.value == DashboardMode.SAB_MODE)
         val listener = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -94,7 +100,7 @@ class SabModeRetry(
             request()
         } catch (failure: Throwable) {
             listener.cancel()
-            val _ = openWindows.fetchAndAdd(-1)
+            openWindows.update { it - 1 }
             throw failure
         }
 
@@ -110,7 +116,7 @@ class SabModeRetry(
         }.also { job ->
             job.invokeOnCompletion {
                 listener.cancel()
-                val _ = openWindows.fetchAndAdd(-1)
+                openWindows.update { it - 1 }
             }
         }
     }

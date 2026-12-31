@@ -75,6 +75,10 @@ class DefaultSessionPipeline(
         Log.i("Disconnecting OpenSAB session and stopping all adapters")
     }
 
+    override fun announceInterruption(session: SabSession, outcome: InterruptionOutcome, restoredAs: SabSession?) {
+        announcer?.announceInterruption(session, outcome, restoredAs)
+    }
+
     override suspend fun open(
         session: SabSession,
         transport: GattTransport,

@@ -72,6 +72,22 @@ class SabSession(
     @Volatile
     internal var attemptOrigin: SessionOrigin = origin
 
+    /** Whether it was opened to get back a link that was lost. Set by the controller before it opens. */
+    var isRecovery: Boolean = false
+        internal set
+
+    /**
+     * Whether this session closes with another one to follow, so what the rider would notice waits for
+     * [SessionParticipant.onInterruption]. Set by the controller before it closes.
+     */
+    @Volatile
+    var recoveryExpected: Boolean = false
+        internal set
+
+    /** Whether it got to be published as Connected. [connected] is set earlier, while the pipeline is still at it. */
+    @Volatile
+    internal var established: Boolean = false
+
     @Volatile
     var isClosed: Boolean = false
         private set

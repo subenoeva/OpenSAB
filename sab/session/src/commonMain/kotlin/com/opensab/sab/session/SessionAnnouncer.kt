@@ -6,6 +6,9 @@ import com.opensab.sab.session.vehicle.VehicleRepository
 interface SessionAnnouncer {
     fun announceOpened(session: SabSession)
     fun announceClosing(session: SabSession)
+
+    /** [session] is the one whose link was lost, and [restoredAs] the one that took its place, only when RESTORED. */
+    fun announceInterruption(session: SabSession, outcome: InterruptionOutcome, restoredAs: SabSession?) = Unit
 }
 
 fun interface StoredVehicleProfileResolver {

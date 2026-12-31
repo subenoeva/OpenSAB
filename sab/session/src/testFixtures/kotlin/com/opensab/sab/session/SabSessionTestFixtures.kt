@@ -20,3 +20,13 @@ fun SabSession.markConnectedForTest(state: SabSessionState.Connected) {
 suspend fun SabSession.closeForTest(reason: CloseReason) {
     close(reason)
 }
+
+/** Test-only helper that makes [this] a session opened to recover a lost link, as [SabSessionController] would. */
+fun SabSession.markRecoveryForTest() {
+    isRecovery = true
+}
+
+/** Test-only helper that announces, before closing [this], that another session is expected to follow. */
+fun SabSession.expectRecoveryForTest() {
+    recoveryExpected = true
+}

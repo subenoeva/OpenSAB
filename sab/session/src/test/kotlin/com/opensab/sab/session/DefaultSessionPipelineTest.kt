@@ -41,6 +41,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigInteger
@@ -145,6 +146,12 @@ class DefaultSessionPipelineTest {
 
         override fun announceClosing(session: SabSession) {
             closings += session.id
+        }
+
+        val interruptions = mutableListOf<Triple<SabSession, InterruptionOutcome, SabSession?>>()
+
+        override fun announceInterruption(session: SabSession, outcome: InterruptionOutcome, restoredAs: SabSession?) {
+            interruptions += Triple(session, outcome, restoredAs)
         }
     }
 
@@ -624,6 +631,21 @@ class DefaultSessionPipelineTest {
         pipeline.announceOpened(session)
 
         assertEquals(listOf(1L), announcer.opened)
+    }
+
+    @Test
+    fun anInterruptionReachesTheAnnouncer() = runTest {
+        val announcer = FakeAnnouncer()
+        val (pipeline, _) = pipeline(announcer = announcer)
+        val lost = session()
+        val restored = session()
+
+        pipeline.announceInterruption(lost, InterruptionOutcome.RESTORED, restored)
+
+        val (session, outcome, restoredAs) = announcer.interruptions.single()
+        assertSame(lost, session)
+        assertEquals(InterruptionOutcome.RESTORED, outcome)
+        assertSame(restored, restoredAs)
     }
 
     @Test

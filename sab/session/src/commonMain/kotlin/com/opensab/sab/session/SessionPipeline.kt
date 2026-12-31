@@ -24,4 +24,7 @@ interface SessionPipeline {
 
     /** The rider-facing half of a close: the LINK_DOWN cue and the "Disconnecting OpenSAB session" line. */
     fun announceClosing(session: SabSession)
+
+    /** See [SessionAnnouncer.announceInterruption]. A restored session gets this one instead of [announceOpened]. */
+    fun announceInterruption(session: SabSession, outcome: InterruptionOutcome, restoredAs: SabSession?) = Unit
 }

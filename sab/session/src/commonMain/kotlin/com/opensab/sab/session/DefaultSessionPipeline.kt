@@ -16,9 +16,11 @@ import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.SabModeFallbacks
 import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.SabModeWatchdog
+import com.opensab.sab.session.input.WelcomePolicy
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.ControlPointGateway
 import com.opensab.sab.session.projection.ScreenProjector
+import com.opensab.sab.session.projection.welcomeScreen
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import com.opensab.sab.session.vehicle.VehicleInfoReader
 import kotlinx.coroutines.delay
@@ -55,7 +57,9 @@ class DefaultSessionPipeline(
     private val announcer: SessionAnnouncer?,
     private val storedProfileResolver: StoredVehicleProfileResolver?,
     /** Null closes the session without writing anything to the cluster. */
-    private val farewell: SessionFarewell? = null
+    private val farewell: SessionFarewell? = null,
+    /** The word under the name on the welcome, read as it is written. Null greets no cluster. */
+    private val welcomeText: (() -> String)? = null
 ) : SessionPipeline {
 
     override fun announceOpened(session: SabSession) {
@@ -150,8 +154,15 @@ class DefaultSessionPipeline(
             }
         }
         val fallbacks = sabModeFallbacks()
-        if (fallbacks != SabModeFallbacks()) {
+        // The welcome is on for everybody by default, so it is no sign of a rider who has been trying things.
+        if (fallbacks.copy(welcome = WelcomePolicy.OFF) != SabModeFallbacks()) {
             Log.w("SAB_MODE fallbacks enabled for this session: %s", fallbacks)
+        }
+        Log.i("SAB_MODE welcome for this session: %s", fallbacks.welcome)
+        val welcome: (suspend () -> Unit)? = welcomeText?.let { text ->
+            suspend {
+                val _ = screenProjector.showWelcome(welcomeScreen(requestIdGenerator.nextId(), text())).getOrThrow()
+            }
         }
         val retryJob = sabModeRetry.requestUntilGranted(
             mode = inputDispatcher.currentMode,
@@ -162,13 +173,20 @@ class DefaultSessionPipeline(
             fallbacks = fallbacks,
             request = requestSabMode,
             hasGranted = inputDispatcher::hasGrantedThisSession,
+            welcome = welcome,
             assumeGranted = { inputDispatcher.assumeSabMode() }
         )
         // The scope outlives the close actions, and this would ask for the screen in the middle of them.
         session.onClose("sab-mode-retry") { retryJob.cancel() }
-        val watchdogJob = sabModeWatchdog.start(inputDispatcher.currentMode, scope, inputDispatcher::hasGrantedThisSession) {
+        val hasGranted = inputDispatcher::hasGrantedThisSession
+        val onOverdue = {
             Log.w("SAB_MODE handover timed out, blind projection active")
             onSabModeNotGranted()
+        }
+        val watchdogJob = if (welcome != null && fallbacks.welcome != WelcomePolicy.OFF) {
+            sabModeWatchdog.start(inputDispatcher.currentMode, scope, retryJob, hasGranted, onOverdue)
+        } else {
+            sabModeWatchdog.start(inputDispatcher.currentMode, scope, hasGranted, onOverdue)
         }
         link.watchdogJob.set(watchdogJob)
         session.onClose("watchdog") { link.watchdogJob.getAndSet(null)?.cancel() }

@@ -19,6 +19,7 @@ import com.opensab.sab.session.input.SabModeFallbacks
 import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.ScreenGrant
 import com.opensab.sab.session.input.SabModeWatchdog
+import com.opensab.sab.session.input.WelcomePolicy
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.AsciiFoldingTextSanitizer
 import com.opensab.sab.session.projection.DefaultControlPointGateway
@@ -35,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -171,7 +173,8 @@ class DefaultSessionPipelineTest {
         vehicleReader: VehicleInfoReader = DefaultVehicleInfoReader(),
         clockSyncEnabled: suspend () -> Boolean = { true },
         onSabModeNotGranted: () -> Unit = {},
-        withFarewell: Boolean = false
+        withFarewell: Boolean = false,
+        welcomeText: (() -> String)? = null
     ): Pair<DefaultSessionPipeline, LiveSessionLinkHolder> {
         val keyStore = InMemorySecureKeyStore()
         val sessionManager = DefaultSecuritySessionManager(keyStore)
@@ -212,7 +215,8 @@ class DefaultSessionPipelineTest {
                     bandMayBeUp = { false },
                     onBandCleared = {}
                 )
-            }
+            },
+            welcomeText = welcomeText
         )
         return pip to liveLinkHolder
     }
@@ -864,6 +868,122 @@ class DefaultSessionPipelineTest {
         val connected = pipeline.open(session, transport) { }
 
         assertEquals(connected, session.connected)
+    }
+
+    // --- The welcome ---------------------------------------------------------------------------
+
+    /** Everything written to the cluster's screen, with its bytes and its time, once the assignment is over. */
+    private inner class GreetedCluster(isMute: Boolean = false, scope: TestScope) {
+        val frames = mutableListOf<String>()
+        val commands = mutableListOf<Pair<Int, Long>>()
+        val transport = createPrimedTransport().also { transport ->
+            val answering = transport.onCharacteristicWrite
+            transport.onCharacteristicWrite = { uuid, payload ->
+                val isFrame = uuid == SabGattUuids.CHAR_DATA_COMM_COMMAND
+                if (isFrame) {
+                    frames += payload.joinToString("") { "%02X".format(it) }
+                    commands += payload[0].toInt() to scope.currentTime
+                }
+                if (!isFrame || !isMute) answering?.invoke(uuid, payload)
+            }
+        }
+    }
+
+    private fun greeting(
+        policy: WelcomePolicy,
+        onSabModeNotGranted: () -> Unit = {},
+        welcomeText: (() -> String)? = { "Connecting" }
+    ) = pipeline(
+        sabModeFallbacks = SabModeFallbacks(welcome = policy),
+        sabModeWatchdog = SabModeWatchdog(timeout = 6.seconds),
+        onSabModeNotGranted = onSabModeNotGranted,
+        welcomeText = welcomeText
+    ).first
+
+    @Test
+    fun aQuickGrantLeavesTheOpeningAsItWas() = runTest {
+        suspend fun openingWith(policy: WelcomePolicy, grantAfter: Long): List<String> {
+            val cluster = GreetedCluster(scope = this)
+            greeting(policy).open(session(), cluster.transport) { }
+            advanceTimeBy(grantAfter.milliseconds)
+            cluster.transport.notifyMode(0x09)
+            advanceTimeBy(120.seconds)
+            return cluster.frames
+        }
+        for (grantAfter in listOf(800L, 4_900L)) {
+            val before = openingWith(WelcomePolicy.OFF, grantAfter)
+            assertEquals(before, openingWith(WelcomePolicy.ON_TIMEOUT, grantAfter))
+            assertEquals(1, before.size)
+            assertTrue(before.single().startsWith("0A"))
+        }
+    }
+
+    @Test
+    fun aSilentClusterIsGreetedOnce() = runTest {
+        val cluster = GreetedCluster(scope = this)
+        greeting(WelcomePolicy.ON_TIMEOUT).open(session(), cluster.transport) { }
+        val asked = currentTime
+
+        advanceTimeBy(120.seconds)
+
+        assertEquals(listOf(0x0A to asked, 0x01 to asked + 5_000, 0x0A to asked + 5_000), cluster.commands)
+    }
+
+    @Test
+    fun aMuteClusterDoesNotHoldTheConnectionMoreThanFourSeconds() = runTest {
+        val cluster = GreetedCluster(isMute = true, scope = this)
+
+        greeting(WelcomePolicy.BEFORE_REQUEST).open(session(), cluster.transport) { }
+
+        val (firstCommand, began) = cluster.commands.first()
+        assertEquals(0x01, firstCommand)
+        assertEquals(began + 4_000, currentTime)
+        assertEquals(listOf(0x01 to began, 0x0A to began + 2_000), cluster.commands)
+    }
+
+    @Test
+    fun theVerdictComesAfterTheSecondWindow() = runTest {
+        val verdicts = mutableListOf<Long>()
+        val cluster = GreetedCluster(scope = this)
+        greeting(WelcomePolicy.ON_TIMEOUT, onSabModeNotGranted = { verdicts += currentTime })
+            .open(session(), cluster.transport) { }
+        val asked = currentTime
+
+        advanceTimeBy(120.seconds)
+
+        assertEquals(listOf(asked + 10_000), verdicts)
+    }
+
+    @Test
+    fun withoutAWelcomeTheVerdictKeepsItsTime() = runTest {
+        for ((policy, text) in listOf(WelcomePolicy.OFF to { "Connecting" }, WelcomePolicy.ON_TIMEOUT to null)) {
+            val verdicts = mutableListOf<Long>()
+            greeting(policy, onSabModeNotGranted = { verdicts += currentTime }, welcomeText = text)
+                .open(session(), GreetedCluster(scope = this).transport) { }
+            val asked = currentTime
+            advanceTimeBy(120.seconds)
+            assertEquals("$policy", listOf(asked + 6_000), verdicts)
+        }
+    }
+
+    @Test
+    fun noTextMeansNoWelcome() = runTest {
+        val cluster = GreetedCluster(scope = this)
+        greeting(WelcomePolicy.ON_TIMEOUT, welcomeText = null).open(session(), cluster.transport) { }
+
+        advanceTimeBy(120.seconds)
+
+        assertEquals(listOf(0x0A, 0x0A), cluster.commands.map { it.first })
+    }
+
+    @Test
+    fun theWelcomeIsNotReportedAsAnEnabledFallback() = runTest {
+        recordLog().use { recorded ->
+            greeting(WelcomePolicy.ON_TIMEOUT).open(session(), createPrimedTransport()) { }
+
+            assertTrue(recorded.lines.none { it.startsWith("SAB_MODE fallbacks enabled") })
+            assertTrue("${recorded.lines}", "SAB_MODE welcome for this session: ON_TIMEOUT" in recorded.lines)
+        }
     }
 
     // --- Closing -------------------------------------------------------------------------------

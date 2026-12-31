@@ -32,13 +32,14 @@ class ActiveIndicatorsPublisher(
 ) {
 
     private val activeLock = SessionLock()
-    private val active = mutableSetOf<ActiveIndicator>()
+    private val active = mutableMapOf<ActiveIndicator, MutableSet<IndicatorOwner>>()
+    private val overrides = mutableMapOf<ActiveIndicator, Boolean>()
     private var lastMask: Int = 0
 
     /**
      * The mask the cluster acknowledged last, or `null` when a write failed and what it shows is not
      * known. Only a mask equal to this one is skipped, so a failed write is repaired on the next
-     * publish even when nothing changed in between. Written by [set] under [writeOrder]; [clear]
+     * publish even when nothing changed in between. Written under [writeOrder]; [clear]
      * resets it.
      */
     private var projected: Int? = 0
@@ -67,24 +68,45 @@ class ActiveIndicatorsPublisher(
     val mask: Int
         get() = activeLock.guarded { lastMask }
 
-    /** Turns [indicator] on or off and projects the resulting mask when it actually changed. */
-    suspend fun set(indicator: ActiveIndicator, enabled: Boolean) {
+    /**
+     * Turns [indicator] on or off for [owner] and projects the resulting mask when it actually changed.
+     * It goes out once nobody holds it.
+     */
+    suspend fun set(
+        indicator: ActiveIndicator,
+        enabled: Boolean,
+        owner: IndicatorOwner = IndicatorOwner.PRODUCER
+    ) = change {
+        if (enabled) active.getOrPut(indicator) { mutableSetOf() } += owner else active[indicator]?.remove(owner)
+    }
+
+    /** Forces the bit whatever its owners say; null hands it back to them. */
+    suspend fun override(indicator: ActiveIndicator, visible: Boolean?) = change {
+        if (visible == null) overrides.remove(indicator) else overrides[indicator] = visible
+    }
+
+    /** The one path to a new mask: [edit] runs under [activeLock], and the write follows in the same order. */
+    private suspend fun change(edit: () -> Unit) {
         writeOrder.withLock {
             val mask = activeLock.guarded {
-                if (enabled) active += indicator else active -= indicator
-                val next = ActiveIndicator.maskOf(active)
+                edit()
+                val visible = visible()
+                val next = ActiveIndicator.maskOf(visible)
                 if (next != lastMask) {
                     lastMask = next
-                    _state.value = active.toSet()
+                    _state.value = visible
                 }
                 next.takeIf { it != projected }
             } ?: return@withLock
 
             if (suppressed) return@withLock
-            Log.d("Active indicators changed to 0x%02X (%s)", mask, active)
+            Log.d("Active indicators changed to 0x%02X (%s)", mask, _state.value)
             project(mask)
         }
     }
+
+    private fun visible(): Set<ActiveIndicator> =
+        ActiveIndicator.entries.filterTo(mutableSetOf()) { overrides[it] ?: !active[it].isNullOrEmpty() }
 
     /** Reasserts the current mask in the same write order as indicator changes. */
     suspend fun refresh() = writeOrder.withLock {
@@ -116,6 +138,7 @@ class ActiveIndicatorsPublisher(
         activeLock.guarded {
             suppressed = false
             active.clear()
+            overrides.clear()
             lastMask = 0
             projected = 0
             _state.value = emptySet()

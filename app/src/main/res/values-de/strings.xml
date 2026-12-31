@@ -81,6 +81,7 @@
     <string name="scan_button_start">Motorräder suchen</string>
     <string name="scan_button_stop">Suche beenden</string>
     <string name="scan_saved_motorcycles">Gespeicherte Motorräder (%1$d)</string>
+    <string name="scan_bonded_motorcycles">Bereits mit diesem Telefon gekoppelt</string>
     <string name="scan_nearby_devices">Geräte in der Nähe (%1$d)</string>
     <string name="scan_searching_placeholder">Suche nach Honda-BTU-Cockpits…</string>
     <string name="scan_idle_placeholder">Tippe auf „Motorräder suchen“, um Motorräder in der Nähe zu finden</string>

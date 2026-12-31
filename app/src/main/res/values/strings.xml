@@ -81,6 +81,7 @@
     <string name="scan_button_start">Scan for Motorcycles</string>
     <string name="scan_button_stop">Stop Scanning</string>
     <string name="scan_saved_motorcycles">Saved Motorcycles (%1$d)</string>
+    <string name="scan_bonded_motorcycles">Already paired with this phone</string>
     <string name="scan_nearby_devices">Nearby Devices (%1$d)</string>
     <string name="scan_searching_placeholder">Searching for Honda BTU clusters…</string>
     <string name="scan_idle_placeholder">Tap ‘Scan’ to discover nearby motorcycles</string>

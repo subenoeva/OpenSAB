@@ -82,6 +82,7 @@
     <string name="scan_button_start">Buscar motocicletas</string>
     <string name="scan_button_stop">Detener búsqueda</string>
     <string name="scan_saved_motorcycles">Motos guardadas (%1$d)</string>
+    <string name="scan_bonded_motorcycles">Ya emparejadas en este teléfono</string>
     <string name="scan_nearby_devices">Dispositivos cercanos (%1$d)</string>
     <string name="scan_searching_placeholder">Buscando centralitas Honda BTU…</string>
     <string name="scan_idle_placeholder">Pulsa ‘Buscar’ para descubrir motocicletas cercanas</string>

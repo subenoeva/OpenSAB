@@ -112,6 +112,11 @@ class StringResourcesTest {
     }
 
     @Test
+    fun everyLanguageNamesThePairedMotorcycles() {
+        assertTranslated("scan_bonded_motorcycles")
+    }
+
+    @Test
     fun everyLanguageWordsPairingAgain() {
         assertTranslated("scan_error_not_bonded", "connection_problem_pair_again")
     }

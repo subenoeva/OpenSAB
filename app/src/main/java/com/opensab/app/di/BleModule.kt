@@ -3,7 +3,9 @@ package com.opensab.app.di
 import android.content.Context
 import com.opensab.app.ble.AndroidBleScanner
 import com.opensab.app.ble.AndroidBondController
+import com.opensab.app.ble.AndroidBondedVehicleSource
 import com.opensab.app.ble.AndroidGattTransportFactory
+import com.opensab.app.ble.BondedVehicleSource
 import com.opensab.app.ble.GattTransportFactory
 import com.opensab.app.ble.cts.AndroidCtsServer
 import com.opensab.sab.session.ble.BleScanner
@@ -44,6 +46,12 @@ object BleModule {
     fun provideBleScanner(
         @ApplicationContext context: Context
     ): BleScanner = AndroidBleScanner(context)
+
+    @Provides
+    @Singleton
+    fun provideBondedVehicleSource(
+        @ApplicationContext context: Context
+    ): BondedVehicleSource = AndroidBondedVehicleSource(context)
 
     @Provides
     @Singleton

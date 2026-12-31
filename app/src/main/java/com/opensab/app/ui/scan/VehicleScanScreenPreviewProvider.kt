@@ -11,6 +11,11 @@ class VehicleScanScreenPreviewProvider : PreviewParameterProvider<VehicleScanUiS
             scannedDevices = emptyList(),
             knownVehicles = listOf(PreviewMockData.sampleVehicle1, PreviewMockData.sampleVehicle2)
         ),
+        // Scenario 1b: Paired in Android, never connected from this app
+        VehicleScanUiState(
+            bondedDevices = PreviewMockData.sampleScannedDevices.take(1),
+            blePermissionsGranted = true
+        ),
         // Scenario 2: Actively scanning with discovered devices
         VehicleScanUiState(
             isScanning = true,

@@ -1,6 +1,9 @@
 package com.opensab.app.ui.scan
 
 import androidx.lifecycle.viewModelScope
+import com.opensab.app.ble.BondedDevice
+import com.opensab.app.ble.BondedVehicleSource
+import com.opensab.app.ble.BondedVehicles
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.common.connectionErrorOf
@@ -15,6 +18,7 @@ import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.ble.BleScanner
 import com.opensab.sab.session.ble.ScannedDevice
 import com.opensab.sab.session.vehicle.ClusterDisplay
+import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleProfile
 import com.opensab.sab.session.vehicle.VehicleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,11 +35,16 @@ class VehicleScanViewModel @Inject constructor(
     /** The single door into a session: this screen never opens one itself. */
     private val sessionLauncher: SessionLauncher,
     private val permissionEntries: List<PermissionEntry>,
-    private val permissionStatusReader: PermissionStatusReader
+    private val permissionStatusReader: PermissionStatusReader,
+    private val bondedVehicles: BondedVehicleSource = BondedVehicleSource { emptyList() }
 ) : BaseViewModel<VehicleScanUiState, VehicleScanUiIntent, VehicleScanUiEvent>(VehicleScanUiState()) {
 
     /** The one this screen asked for and is waiting on, or null. */
     private var attempt: SessionAttemptId? = null
+
+    /** What the scan found and what the phone is paired with, before [list] takes out the repeated ones. */
+    private var found = emptyList<ScannedDevice>()
+    private var bonded = emptyList<BondedDevice>()
 
     /**
      * `statusOf` does not suspend, so this runs from `init` before there is a collector and the
@@ -47,6 +56,22 @@ class VehicleScanViewModel @Inject constructor(
             .all { permissionStatusReader.statusOf(it) == PermissionStatus.GRANTED }
 
         updateState { copy(blePermissionsGranted = granted) }
+        bonded = if (granted) bondedVehicles.bonded() else emptyList()
+        list()
+    }
+
+    /** Each motorcycle once: the ones on file, then the paired ones, then the ones found. */
+    private fun list(known: List<KnownVehicle> = currentState.knownVehicles) {
+        fun key(macAddress: String) = macAddress.uppercase()
+        val listed = known.mapTo(mutableSetOf()) { key(it.macAddress) }
+        val paired = BondedVehicles.motorcyclesIn(bonded, listed).filter { listed.add(key(it.macAddress)) }
+        updateState {
+            copy(
+                knownVehicles = known,
+                bondedDevices = paired.map { ScannedDevice(it.name.orEmpty(), it.macAddress, rssi = 0) },
+                scannedDevices = found.filter { key(it.address) !in listed }
+            )
+        }
     }
 
     /**
@@ -84,13 +109,14 @@ class VehicleScanViewModel @Inject constructor(
 
         viewModelScope.launch {
             bleScanner.discoveredDevices.whileSubscribed().collect { devices ->
-                updateState { copy(scannedDevices = devices) }
+                found = devices
+                list()
             }
         }
 
         viewModelScope.launch {
             vehicleRepository.vehiclesFlow.whileSubscribed().collect { vehicles ->
-                updateState { copy(knownVehicles = vehicles) }
+                list(vehicles)
             }
         }
 

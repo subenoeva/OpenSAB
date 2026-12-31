@@ -81,6 +81,7 @@
     <string name="scan_button_start">Procurar motas</string>
     <string name="scan_button_stop">Parar procura</string>
     <string name="scan_saved_motorcycles">Motas guardadas (%1$d)</string>
+    <string name="scan_bonded_motorcycles">Já emparelhadas com este telemóvel</string>
     <string name="scan_nearby_devices">Dispositivos próximos (%1$d)</string>
     <string name="scan_searching_placeholder">À procura de painéis Honda BTU…</string>
     <string name="scan_idle_placeholder">Toca em «Procurar motas» para encontrar motas próximas</string>

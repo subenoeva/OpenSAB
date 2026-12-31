@@ -1,6 +1,8 @@
 package com.opensab.app.ui.scan
 
 import app.cash.turbine.test
+import com.opensab.app.ble.BondedDevice
+import com.opensab.app.ble.BondedVehicleSource
 import com.opensab.app.service.SessionLauncher
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.app.ui.permissions.FakePermissionStatusReader
@@ -218,6 +220,107 @@ class VehicleScanViewModelTest {
 
         assertNull(viewModel.uiState.value.askClusterFor)
         assertTrue(launcher.starts.isEmpty())
+    }
+
+    // endregion
+
+    // region Motorcycles this phone is already paired with
+
+    private val paired = BondedDevice("HONDA BTU 1234", newMac)
+
+    private fun VehicleScanViewModel.listed() = with(uiState.value) {
+        Triple(knownVehicles.map { it.macAddress }, bondedDevices.map { it.address }, scannedDevices.map { it.address })
+    }
+
+    @Test
+    fun aPairedMotorcycleIsOfferedWithoutScanning() = runTest {
+        val scanner = MockBleScanner()
+        val headset = BondedDevice("Helmet headset", "02:00:00:00:00:55")
+        val viewModel = createViewModel(scanner = scanner, bonded = { listOf(headset, paired) })
+
+        val offered = viewModel.uiState.value.bondedDevices.single()
+
+        assertEquals(newMac, offered.address)
+        assertEquals("HONDA BTU 1234", offered.name)
+        assertEquals(0, scanner.startScanCalls)
+    }
+
+    @Test
+    fun aMotorcycleIsNeverListedTwice() = runTest {
+        val scanner = MockBleScanner()
+        val foundMac = "02:00:00:00:00:77"
+        val viewModel = createViewModel(
+            scanner = scanner,
+            vehicleRepository = InMemoryVehicleRepository().apply { saveVehicle(knownVehicle(mac)) },
+            bonded = { listOf(BondedDevice(null, mac.lowercase()), paired) }
+        )
+
+        viewModel.sendIntent(VehicleScanUiIntent.StartScan)
+        for (address in listOf(mac.lowercase(), newMac.lowercase(), foundMac)) {
+            scanner.emitDiscoveredDevice(ScannedDevice("HONDA BTU", address, -60))
+        }
+
+        assertEquals(Triple(listOf(mac), listOf(newMac), listOf(foundMac)), viewModel.listed())
+    }
+
+    @Test
+    fun choosingAPairedOneOnFileConnectsAtOnce() = runTest {
+        val launcher = RecordingSessionLauncher()
+        val viewModel = createViewModel(
+            vehicleRepository = StaleVehiclesFlowRepository(
+                InMemoryVehicleRepository().apply { saveVehicle(knownVehicle(newMac)) }
+            ),
+            launcher = launcher,
+            bonded = { listOf(paired) }
+        )
+
+        viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(viewModel.uiState.value.bondedDevices.single()))
+
+        assertEquals(listOf(newMac to SessionOrigin.SCANNER), launcher.starts)
+        assertNull(viewModel.uiState.value.askClusterFor)
+    }
+
+    /** Being paired in Android says nothing about which cluster the motorcycle has. */
+    @Test
+    fun choosingAPairedOneNeverSeenAsksForItsClusterFirst() = runTest {
+        val launcher = RecordingSessionLauncher()
+        val vehicleRepo = InMemoryVehicleRepository()
+        val viewModel = createViewModel(vehicleRepository = vehicleRepo, launcher = launcher, bonded = { listOf(paired) })
+        val device = viewModel.uiState.value.bondedDevices.single()
+
+        viewModel.sendIntent(VehicleScanUiIntent.ConnectToDevice(device))
+        assertEquals(device, viewModel.uiState.value.askClusterFor)
+        assertTrue(launcher.starts.isEmpty())
+
+        viewModel.sendIntent(VehicleScanUiIntent.AnswerClusterDisplay(ClusterDisplay.SEGMENT))
+        assertEquals(ClusterDisplay.SEGMENT, vehicleRepo.getProfile(newMac)!!.clusterDisplay)
+        assertEquals(listOf(newMac to SessionOrigin.SCANNER), launcher.starts)
+    }
+
+    @Test
+    fun comingBackFromSettingsReadsThemAgain() = runTest {
+        var bonded = listOf(paired)
+        val viewModel = createViewModel(bonded = { bonded })
+        assertEquals(1, viewModel.uiState.value.bondedDevices.size)
+
+        bonded = emptyList()
+        viewModel.sendIntent(VehicleScanUiIntent.RefreshPermissions)
+
+        assertTrue(viewModel.uiState.value.bondedDevices.isEmpty())
+    }
+
+    @Test
+    fun withoutPermissionThereAreNone() = runTest {
+        var reads = 0
+        val viewModel = createViewModel(
+            permissionStatusReader = FakePermissionStatusReader(fallback = PermissionStatus.DENIED),
+            bonded = { reads++; listOf(paired) }
+        )
+
+        viewModel.sendIntent(VehicleScanUiIntent.RefreshPermissions)
+
+        assertTrue(viewModel.uiState.value.bondedDevices.isEmpty())
+        assertEquals(0, reads)
     }
 
     // endregion
@@ -570,7 +673,8 @@ class VehicleScanViewModelTest {
         sabSessions: SabSessions = FakeSabSessions(),
         launcher: SessionLauncher = RecordingSessionLauncher(),
         permissionEntries: List<PermissionEntry> = PermissionCatalog.entriesFor(sdkInt = 36),
-        permissionStatusReader: PermissionStatusReader = grantedBleReader()
+        permissionStatusReader: PermissionStatusReader = grantedBleReader(),
+        bonded: BondedVehicleSource = BondedVehicleSource { emptyList() }
     ) = mainDispatcherRule.register(
         VehicleScanViewModel(
             bleScanner = scanner,
@@ -578,7 +682,8 @@ class VehicleScanViewModelTest {
             sabSessions = sabSessions,
             sessionLauncher = launcher,
             permissionEntries = permissionEntries,
-            permissionStatusReader = permissionStatusReader
+            permissionStatusReader = permissionStatusReader,
+            bondedVehicles = bonded
         )
     ).also { viewModel ->
         backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.uiState.collect {} }

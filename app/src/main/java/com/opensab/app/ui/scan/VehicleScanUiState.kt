@@ -47,8 +47,12 @@ sealed interface ScanError {
 
 data class VehicleScanUiState(
     val isScanning: Boolean = false,
+    /** Found by the scan, without what [knownVehicles] or [bondedDevices] already list. */
     val scannedDevices: List<ScannedDevice> = emptyList(),
     val knownVehicles: List<KnownVehicle> = emptyList(),
+
+    /** Motorcycles this phone is paired with and [knownVehicles] does not list. */
+    val bondedDevices: List<ScannedDevice> = emptyList(),
     val pairingAddress: String? = null,
 
     /** Where the attempt on [pairingAddress] is; null while the phone is still pairing. */

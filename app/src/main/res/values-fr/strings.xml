@@ -81,6 +81,7 @@
     <string name="scan_button_start">Rechercher des motos</string>
     <string name="scan_button_stop">Arrêter la recherche</string>
     <string name="scan_saved_motorcycles">Motos enregistrées (%1$d)</string>
+    <string name="scan_bonded_motorcycles">Déjà associées à ce téléphone</string>
     <string name="scan_nearby_devices">Appareils à proximité (%1$d)</string>
     <string name="scan_searching_placeholder">Recherche de tableaux de bord Honda BTU…</string>
     <string name="scan_idle_placeholder">Touche « Rechercher » pour trouver les motos à proximité</string>

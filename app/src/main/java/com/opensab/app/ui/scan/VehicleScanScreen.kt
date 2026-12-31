@@ -187,6 +187,35 @@ fun VehicleScanScreen(
                     }
                 }
 
+                if (state.bondedDevices.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.scan_bonded_motorcycles),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                    }
+
+                    items(state.bondedDevices) { device ->
+                        DeviceCard(
+                            device = device,
+                            leadingIcon = null,
+                            isPairing = state.isPairing(device.address),
+                            connectionStep = state.connectionStep,
+                            isEnabled = state.canConnect,
+                            onConnect = { onIntent(VehicleScanUiIntent.ConnectToDevice(device)) },
+                            onCancel = { onIntent(VehicleScanUiIntent.CancelConnect) },
+                            showSignal = false
+                        )
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+
                 item {
                     Text(
                         text = stringResource(R.string.scan_nearby_devices, state.scannedDevices.size),

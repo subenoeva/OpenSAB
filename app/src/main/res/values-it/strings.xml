@@ -81,6 +81,7 @@
     <string name="scan_button_start">Cerca moto</string>
     <string name="scan_button_stop">Interrompi ricerca</string>
     <string name="scan_saved_motorcycles">Moto salvate (%1$d)</string>
+    <string name="scan_bonded_motorcycles">Già associate a questo telefono</string>
     <string name="scan_nearby_devices">Dispositivi vicini (%1$d)</string>
     <string name="scan_searching_placeholder">Ricerca di cruscotti Honda BTU…</string>
     <string name="scan_idle_placeholder">Tocca «Cerca moto» per trovare le moto vicine</string>

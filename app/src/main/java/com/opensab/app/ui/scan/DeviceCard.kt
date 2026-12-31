@@ -48,7 +48,9 @@ internal fun DeviceCard(
     isEnabled: Boolean,
     onConnect: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** False for one that is not announcing itself: there is no signal to show. */
+    showSignal: Boolean = true
 ) {
     OpenSabCard(
         modifier = modifier,
@@ -98,8 +100,10 @@ internal fun DeviceCard(
                         // BONDED broadcast for seconds; without this the screen looks frozen.
                         text = if (isPairing) {
                             stringResource(connectionStep?.labelRes() ?: R.string.device_pairing_progress)
-                        } else {
+                        } else if (showSignal) {
                             device.signalLine()
+                        } else {
+                            device.address
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

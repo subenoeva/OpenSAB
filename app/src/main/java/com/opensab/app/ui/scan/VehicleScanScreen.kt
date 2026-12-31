@@ -50,8 +50,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.opensab.app.R
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.common.ConnectionProblemAction
 import com.opensab.app.ui.common.OpenSabShapes
 import com.opensab.app.ui.common.icon
+import com.opensab.app.ui.common.connectionProblemAction
 import com.opensab.app.ui.common.openBluetoothSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +115,7 @@ fun VehicleScanScreen(
                 ErrorBanner(
                     message = error.resolved(),
                     onDismiss = { onIntent(VehicleScanUiIntent.DismissError) },
-                    onOpenBluetoothSettings = if (error == ScanError.ClusterResetRequired) {
+                    onOpenBluetoothSettings = if (connectionProblemAction(error) == ConnectionProblemAction.OpenBluetoothSettings) {
                         { context.openBluetoothSettings() }
                     } else {
                         null

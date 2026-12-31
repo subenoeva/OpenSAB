@@ -93,6 +93,7 @@
     <string name="scan_error_bond_failed">Impossible d\'associer la moto. Vérifie que le contact est mis et qu\'elle est en mode association.</string>
     <string name="scan_error_bond_failed_detail">%1$s. Oublie la moto dans les paramètres Bluetooth et réessaie.</string>
     <string name="scan_error_bond_timeout">L\'association avec la moto n\'a pas abouti. Accepte la demande sur le téléphone et vérifie que le tableau de bord est allumé.</string>
+    <string name="scan_error_not_bonded">Ce téléphone n\'est plus associé à la moto</string>
     <string name="scan_error_transport_unreachable">Moto injoignable. Vérifie que le contact est mis et qu\'elle est à portée.</string>
     <string name="scan_error_cluster_reset_required">La moto est liée à une autre installation. Supprime le téléphone dans le menu Bluetooth du tableau de bord, retire la moto des paramètres Bluetooth d\'Android et refais l\'association.</string>
     <string name="scan_error_security_key_rejected">La moto n\'a pas accepté la clé enregistrée. Coupe et remets le contact, puis réessaie. Si cela se reproduit, supprime le téléphone dans le menu Bluetooth du tableau de bord et refais l\'association.</string>
@@ -102,6 +103,7 @@
     <string name="connection_problem_title">Connexion impossible avec %1$s</string>
     <string name="connection_problem_open_bluetooth">Ouvrir les paramètres Bluetooth</string>
     <string name="connection_problem_retry">Réessayer</string>
+    <string name="connection_problem_pair_again">Associer à nouveau</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Se déconnecter de la moto</string>

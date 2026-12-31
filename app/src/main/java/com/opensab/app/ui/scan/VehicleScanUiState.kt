@@ -21,6 +21,9 @@ sealed interface ScanError {
      */
     data object BondTimedOut : ScanError
 
+    /** The phone has forgotten the motorcycle, and nobody asked it to pair. */
+    data object NotBonded : ScanError
+
     data object TransportUnreachable : ScanError
 
     /** The cluster is paired with an installation whose key this phone does not have. */

@@ -93,6 +93,7 @@
     <string name="scan_error_bond_failed">Could not pair with the motorcycle. Check that it is on and in pairing mode.</string>
     <string name="scan_error_bond_failed_detail">%1$s. Forget the motorcycle in Bluetooth settings and try again.</string>
     <string name="scan_error_bond_timeout">The motorcycle never finished pairing. Accept the pairing request on the phone, and check the cluster is on.</string>
+    <string name="scan_error_not_bonded">This phone is no longer paired with the motorcycle</string>
     <string name="scan_error_transport_unreachable">Could not reach the motorcycle. Check that it is on and within range.</string>
     <string name="scan_error_cluster_reset_required">The motorcycle is linked to another installation. Delete the phone in the cluster\'s Bluetooth menu, remove the motorcycle in Android\'s Bluetooth settings and pair again.</string>
     <string name="scan_error_security_key_rejected">The motorcycle did not accept the saved key. Turn the ignition off and on and try again. If it happens again, delete the phone in the cluster\'s Bluetooth menu and pair again.</string>
@@ -102,6 +103,7 @@
     <string name="connection_problem_title">Could not connect to %1$s</string>
     <string name="connection_problem_open_bluetooth">Open Bluetooth settings</string>
     <string name="connection_problem_retry">Try again</string>
+    <string name="connection_problem_pair_again">Pair again</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Disconnect from Motorcycle</string>

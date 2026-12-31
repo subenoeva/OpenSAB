@@ -75,6 +75,10 @@ internal fun ConnectionProblemCard(
                         label = stringResource(R.string.connection_problem_retry),
                         onClick = { onIntent(ConnectionProblemIntent.RetryConnection(problem.attempt)) }
                     )
+                    ConnectionProblemAction.PairAgain -> ActionButton(
+                        label = stringResource(R.string.connection_problem_pair_again),
+                        onClick = { onIntent(ConnectionProblemIntent.PairAgain(problem.attempt)) }
+                    )
                 }
             }
         }

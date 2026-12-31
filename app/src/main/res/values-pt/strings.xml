@@ -93,6 +93,7 @@
     <string name="scan_error_bond_failed">Não foi possível emparelhar com a mota. Confirma que está ligada e em modo de emparelhamento.</string>
     <string name="scan_error_bond_failed_detail">%1$s. Esquece a mota nas definições de Bluetooth e tenta de novo.</string>
     <string name="scan_error_bond_timeout">O emparelhamento com a mota não chegou ao fim. Aceita o pedido no telemóvel e confirma que o painel está ligado.</string>
+    <string name="scan_error_not_bonded">Este telemóvel já não está emparelhado com a mota</string>
     <string name="scan_error_transport_unreachable">Não foi possível chegar à mota. Confirma que está ligada e ao alcance.</string>
     <string name="scan_error_cluster_reset_required">A mota está ligada a outra instalação. Apaga o telemóvel no menu Bluetooth do painel, remove a mota nas definições de Bluetooth do Android e emparelha de novo.</string>
     <string name="scan_error_security_key_rejected">A mota não aceitou a chave guardada. Desliga e liga a ignição e tenta de novo. Se voltar a acontecer, apaga o telemóvel no menu Bluetooth do painel e emparelha de novo.</string>
@@ -102,6 +103,7 @@
     <string name="connection_problem_title">Não foi possível ligar a %1$s</string>
     <string name="connection_problem_open_bluetooth">Abrir definições de Bluetooth</string>
     <string name="connection_problem_retry">Tentar de novo</string>
+    <string name="connection_problem_pair_again">Emparelhar novamente</string>
 
     <!-- Dashboard Screen -->
     <string name="dashboard_disconnect_button">Desligar da mota</string>

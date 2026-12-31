@@ -13,6 +13,8 @@ fun ScanError.resolve(context: Context): String = when (this) {
 
     ScanError.BondTimedOut -> context.getString(R.string.scan_error_bond_timeout)
 
+    ScanError.NotBonded -> context.getString(R.string.scan_error_not_bonded)
+
     ScanError.TransportUnreachable -> context.getString(R.string.scan_error_transport_unreachable)
 
     ScanError.ClusterResetRequired -> context.getString(R.string.scan_error_cluster_reset_required)

@@ -25,6 +25,16 @@ import kotlin.time.Duration.Companion.seconds
 sealed interface ConnectionProblemAction {
     data object OpenBluetoothSettings : ConnectionProblemAction
     data object Retry : ConnectionProblemAction
+
+    /** A retry the rider asked for, which may pair. */
+    data object PairAgain : ConnectionProblemAction
+}
+
+internal fun connectionProblemAction(error: ScanError): ConnectionProblemAction = when (error) {
+    // Both leave a pairing behind that only the rider can remove, and only there.
+    ScanError.ClusterResetRequired, is ScanError.BondFailed -> ConnectionProblemAction.OpenBluetoothSettings
+    ScanError.NotBonded -> ConnectionProblemAction.PairAgain
+    else -> ConnectionProblemAction.Retry
 }
 
 /** [attempt] is the one that failed or, while [retrying], the one the retry asked for. */
@@ -41,6 +51,7 @@ data class ConnectionProblem(
 sealed interface ConnectionProblemIntent {
     data object OpenBluetoothSettings : ConnectionProblemIntent
     data class RetryConnection(val attempt: SessionAttemptId) : ConnectionProblemIntent
+    data class PairAgain(val attempt: SessionAttemptId) : ConnectionProblemIntent
 
     /** Closes the card. A retry under way goes on. */
     data class Dismiss(val attempt: SessionAttemptId) : ConnectionProblemIntent
@@ -104,6 +115,7 @@ class ConnectionProblemViewModel @Inject constructor(
         when (intent) {
             is ConnectionProblemIntent.OpenBluetoothSettings -> sendEvent(ConnectionProblemEvent.OpenBluetoothSettings)
             is ConnectionProblemIntent.RetryConnection -> retryConnection(intent.attempt)
+            is ConnectionProblemIntent.PairAgain -> retryConnection(intent.attempt)
             is ConnectionProblemIntent.Dismiss -> dismiss(intent.attempt)
         }
     }
@@ -143,10 +155,7 @@ class ConnectionProblemViewModel @Inject constructor(
         return ConnectionProblem(
             vehicleName = vehicleRepository.getVehicle(failure.macAddress)?.displayName ?: defaultVehicleName(""),
             error = error,
-            action = when (error) {
-                ScanError.ClusterResetRequired -> ConnectionProblemAction.OpenBluetoothSettings
-                else -> ConnectionProblemAction.Retry
-            },
+            action = connectionProblemAction(error),
             attempt = failure.attempt
         )
     }

@@ -5,6 +5,7 @@ import com.opensab.sab.session.TransportUnreachableException
 import com.opensab.sab.session.assignment.AssignmentRejectedException
 import com.opensab.sab.session.ble.BondFailedException
 import com.opensab.sab.session.ble.BondTimedOutException
+import com.opensab.sab.session.ble.NotBondedException
 import com.opensab.sab.session.crypto.KeyValidationException
 import com.opensab.sab.session.crypto.NoStoredKeyException
 
@@ -12,6 +13,7 @@ import com.opensab.sab.session.crypto.NoStoredKeyException
 fun connectionErrorOf(cause: Throwable): ScanError = when (cause) {
     is BondTimedOutException -> ScanError.BondTimedOut
     is BondFailedException -> ScanError.BondFailed(detail = cause.message)
+    is NotBondedException -> ScanError.NotBonded
     is TransportUnreachableException -> ScanError.TransportUnreachable
     is NoStoredKeyException -> ScanError.ClusterResetRequired
     is KeyValidationException -> ScanError.SecurityKeyRejected

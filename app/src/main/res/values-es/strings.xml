@@ -94,6 +94,7 @@
     <string name="scan_error_bond_failed">No se ha podido emparejar con la motocicleta. Comprueba que está encendida y en modo de emparejamiento.</string>
     <string name="scan_error_bond_failed_detail">%1$s. Olvida la motocicleta en los ajustes de Bluetooth e inténtalo de nuevo.</string>
     <string name="scan_error_bond_timeout">La motocicleta no ha terminado de emparejarse. Acepta la solicitud de emparejamiento en el teléfono y comprueba que el cuadro está encendido.</string>
+    <string name="scan_error_not_bonded">Este teléfono ya no está emparejado con la moto</string>
     <string name="scan_error_transport_unreachable">No se ha podido establecer conexión con la motocicleta. Comprueba que está encendida y dentro del alcance.</string>
     <string name="scan_error_cluster_reset_required">La moto está vinculada a otra instalación. Borra el teléfono en el menú Bluetooth del cuadro, elimina la moto en los ajustes de Bluetooth de Android y vuelve a emparejar.</string>
     <string name="scan_error_security_key_rejected">La moto no ha aceptado la clave guardada. Apaga y enciende el contacto y vuelve a intentarlo. Si se repite, borra el teléfono en el menú Bluetooth del cuadro y vuelve a emparejar.</string>
@@ -103,6 +104,7 @@
     <string name="connection_problem_title">No se ha podido conectar con %1$s</string>
     <string name="connection_problem_open_bluetooth">Abrir ajustes de Bluetooth</string>
     <string name="connection_problem_retry">Reintentar</string>
+    <string name="connection_problem_pair_again">Volver a emparejar</string>
 
     <!-- Pantalla del Panel de Control (Dashboard) -->
     <string name="dashboard_disconnect_button">Desconectar de la motocicleta</string>

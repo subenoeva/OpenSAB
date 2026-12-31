@@ -111,6 +111,11 @@ class StringResourcesTest {
         assertTranslated("dashboard_step_recovering_link", "dashboard_stop_reconnecting", "notification_reconnecting_text")
     }
 
+    @Test
+    fun everyLanguageWordsPairingAgain() {
+        assertTranslated("scan_error_not_bonded", "connection_problem_pair_again")
+    }
+
     /** The rider of a four-way pad hears where to press, and nobody hears a raw placeholder. */
     @Test
     fun everyHelpNamesTheButtonsOfTheHandlebar() {

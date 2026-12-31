@@ -12,6 +12,7 @@ import com.opensab.sab.session.SessionAttemptId
 import com.opensab.sab.session.SessionFailure
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.TransportUnreachableException
+import com.opensab.sab.session.ble.NotBondedException
 import com.opensab.sab.session.crypto.KeyValidationException
 import com.opensab.sab.session.crypto.NoStoredKeyException
 import com.opensab.sab.session.vehicle.InMemoryVehicleRepository
@@ -297,6 +298,41 @@ class ConnectionProblemViewModelTest {
         viewModel.retry()
 
         assertEquals(1, launcher.starts.size)
+    }
+
+    @Test
+    fun pairingAgainStartsAsTheDashboard() = runTest {
+        sessions.fail(FIRST, cause = NotBondedException(MAC))
+        val viewModel = viewModel()
+        assertEquals(ConnectionProblemAction.PairAgain, viewModel.problem?.action)
+
+        viewModel.sendIntent(ConnectionProblemIntent.PairAgain(FIRST))
+        sessions.accept()
+
+        assertEquals(listOf(MAC to SessionOrigin.DASHBOARD), launcher.starts)
+        assertEquals(true, viewModel.problem?.retrying)
+        assertEquals(launcher.asked, viewModel.problem?.attempt)
+    }
+
+    @Test
+    fun aPairingLostDuringARecoveryOffersToPairAgain() = runTest {
+        val viewModel = viewModel()
+
+        sessions.fail(FIRST, SessionOrigin.SCANNER, NotBondedException(MAC), afterConnected = true)
+
+        assertEquals(ScanError.NotBonded, viewModel.problem?.error)
+        assertEquals(ConnectionProblemAction.PairAgain, viewModel.problem?.action)
+    }
+
+    @Test
+    fun pairingAgainFromAnOldCardDoesNothing() = runTest {
+        sessions.fail(FIRST, cause = NotBondedException(MAC))
+        val viewModel = viewModel()
+
+        viewModel.sendIntent(ConnectionProblemIntent.PairAgain(SECOND))
+
+        assertEquals(emptyList<Pair<String, SessionOrigin>>(), launcher.starts)
+        assertEquals(false, viewModel.problem?.retrying)
     }
 
     private fun connected(attempt: SessionAttemptId) =

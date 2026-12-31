@@ -8,6 +8,7 @@ import com.opensab.app.source.connectivity.AndroidDefaultNetwork
 import com.opensab.app.source.connectivity.ObservedConnectivity
 import com.opensab.cluster.RideParticipant
 import com.opensab.cluster.indicators.NoNetworkIndicator
+import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.ride.RideCommandSink
 import com.opensab.domain.ride.RideController
@@ -260,7 +261,8 @@ object OrchestratorModule {
         settingsRepository: SettingsRepository,
         messageAiCoordinator: MessageAiCoordinator,
         presentation: ClusterPresentation,
-        appOpener: AppOpenerSeam
+        appOpener: AppOpenerSeam,
+        listening: ListeningMonitor
     ): PageProviderFactory = DefaultPageProviderFactory(
         musicManager = musicManager,
         navManager = navManager,
@@ -296,7 +298,13 @@ object OrchestratorModule {
         summaryLookup = messageAiCoordinator,
         onChoosingStateChanged = messageAiCoordinator::setChoosingFrozen,
         bringAppToFront = { appOpener.openApp(BuildConfig.APPLICATION_ID) },
+        listening = listening,
     )
+
+    /** One for the pages that listen and for whoever shows it. */
+    @Provides
+    @Singleton
+    fun provideListeningMonitor(): ListeningMonitor = ListeningMonitor()
 
     @Provides
     @Singleton

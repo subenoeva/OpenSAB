@@ -1,4 +1,5 @@
 package com.opensab.cluster
+import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.garage.GarageMenuPageProvider
 import com.opensab.cluster.garage.garageGate
 import com.opensab.cluster.mirror.MirrorActionToken
@@ -12,6 +13,8 @@ import com.opensab.cluster.ride.RecordingRideController
 import com.opensab.cluster.ride.RideActionsPageProvider
 import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
+import com.opensab.cluster.speech.ListeningMonitor
+import com.opensab.cluster.speech.ListeningTarget
 import com.opensab.cluster.text.englishPresentation
 import com.opensab.cluster.text.englishRideFigures
 import com.opensab.domain.audio.NoAudioFocus
@@ -20,8 +23,10 @@ import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.DefaultCallManager
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.RecordingTelecomAdapter
+import com.opensab.domain.contacts.CallTarget
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
+import com.opensab.domain.contacts.PhoneKind
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.message.MockMessageMenuAccess
@@ -95,6 +100,8 @@ class PageProviderFactoryIdentityTest {
 
     private var timesInFront = 0
 
+    private val listening = ListeningMonitor()
+
     private fun createFactory(
         callMode: Flow<InboundCallMode> = inboundCallMode,
         messageMode: Flow<InboundMessageMode> = inboundMessageMode
@@ -133,6 +140,7 @@ class PageProviderFactoryIdentityTest {
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
         bringAppToFront = { timesInFront++ },
+        listening = listening,
     )
 
     private fun stopNavigationFromTheMenu() {
@@ -161,6 +169,28 @@ class PageProviderFactoryIdentityTest {
 
         assertEquals(1, navManager.stopGuidanceCalls)
         assertEquals(0, timesInFront)
+    }
+
+    @Test
+    fun everyPageThatListensSaysWhatFor() = testScope.runTest {
+        speechRecognizer.listensUntilReleased = true
+        val factory = createFactory()
+        val pages = listOf(
+            factory.createCallDialPage(DialSeed.Voice) to ListeningTarget.PHONE,
+            factory.createMessageContactSelectPage(DialSeed.Voice) to ListeningTarget.MESSAGE,
+            factory.createMessageComposePage(CallTarget("Ana", "600100100", PhoneKind.MOBILE)) to ListeningTarget.MESSAGE,
+            factory.createMessageReplyPage() to ListeningTarget.MESSAGE,
+            factory.createNavVoiceSearchPage() to ListeningTarget.NAVIGATION,
+        )
+        for ((page, target) in pages) {
+            assertNull(listening.target.value)
+            val work = launch { (page as WorkingPage).work() }
+            runCurrent()
+            assertEquals(page.name, target, listening.target.value)
+            work.cancel()
+            runCurrent()
+        }
+        assertEquals(pages.size, speechRecognizer.listenCalls)
     }
 
     @Test

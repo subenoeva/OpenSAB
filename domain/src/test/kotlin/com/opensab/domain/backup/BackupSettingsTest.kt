@@ -1,6 +1,7 @@
 package com.opensab.domain.backup
 
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.SabModeWelcome
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.SerialKind
@@ -90,5 +91,36 @@ class BackupSettingsTest {
         }
         assertEquals(expected, merged.settings)
         assertEquals(0, merged.omitted)
+    }
+
+    private fun restored(here: AppSettings, backup: String) =
+        BackupSettings.merge(here, Json.parseToJsonElement(backup).jsonObject, sensitive = null)
+
+    @Test
+    fun theChosenWelcomeTravelsInTheBackup() {
+        val there = Json { encodeDefaults = true }
+            .encodeToJsonElement(AppSettings.serializer(), AppSettings(sabModeWelcome = SabModeWelcome.OFF)).jsonObject
+
+        val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
+
+        assertEquals(SabModeWelcome.OFF, merged.settings.sabModeWelcome)
+    }
+
+    @Test
+    fun aBackupFromBeforeTheWelcomeLeavesTheDefault() {
+        val merged = restored(AppSettings(), """{"autoConnect":false}""")
+
+        assertEquals(SabModeWelcome.ON_TIMEOUT, merged.settings.sabModeWelcome)
+        assertEquals(false, merged.settings.autoConnect)
+    }
+
+    @Test
+    fun aWelcomeThisVersionDoesNotKnowKeepsTheOneHere() {
+        val here = AppSettings(sabModeWelcome = SabModeWelcome.BEFORE_REQUEST)
+
+        val merged = restored(here, """{"sabModeWelcome":"LATER","autoConnect":false}""")
+
+        assertEquals(SabModeWelcome.BEFORE_REQUEST, merged.settings.sabModeWelcome)
+        assertEquals(false, merged.settings.autoConnect)
     }
 }

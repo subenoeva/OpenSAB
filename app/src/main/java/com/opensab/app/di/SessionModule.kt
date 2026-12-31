@@ -32,10 +32,13 @@ import com.opensab.app.source.session.PrefsSessionMarkerStore
 import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.CueSessionAnnouncer
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.ClusterTextResolver
+import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.HeadsetPresence
 import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.autoconnect.AutoConnectEvaluator
+import com.opensab.domain.settings.SabModeWelcome
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.protocol.projection.RequestIdGenerator
 import com.opensab.sab.session.DefaultSessionPipeline
@@ -60,6 +63,7 @@ import com.opensab.sab.session.input.InputDispatcher
 import com.opensab.sab.session.input.SabModeFallbacks
 import com.opensab.sab.session.input.SabModeRetry
 import com.opensab.sab.session.input.SabModeWatchdog
+import com.opensab.sab.session.input.WelcomePolicy
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.ControlPointGateway
 import com.opensab.sab.session.projection.ScreenProjector
@@ -148,14 +152,19 @@ object SessionModule {
     ): SessionAnnouncer = CueSessionAnnouncer(cuePlayer, headsetPresence, settle = CueSessionAnnouncer.LINK_SETTLE)
 
     /**
-     * The two developer switches as the pipeline takes them. Not a provider: a function the
-     * end-to-end harness calls too, so a test reads the same two fields production reads.
+     * What the rider chose for a cluster that is slow to hand over, as the pipeline takes it. Not a
+     * provider: a function the end-to-end harness calls too, so a test reads what production reads.
      */
     fun sabModeFallbacksFrom(settingsRepository: SettingsRepository): suspend () -> SabModeFallbacks = {
         val settings = settingsRepository.getSettings()
         SabModeFallbacks(
             rerequestOnHuMode = settings.sabModeRerequestOnHuMode,
-            projectWithoutGrant = settings.projectWithoutSabModeGrant
+            projectWithoutGrant = settings.projectWithoutSabModeGrant,
+            welcome = when (settings.sabModeWelcome) {
+                SabModeWelcome.OFF -> WelcomePolicy.OFF
+                SabModeWelcome.ON_TIMEOUT -> WelcomePolicy.ON_TIMEOUT
+                SabModeWelcome.BEFORE_REQUEST -> WelcomePolicy.BEFORE_REQUEST
+            }
         )
     }
 
@@ -199,7 +208,8 @@ object SessionModule {
         storedProfileResolver: StoredVehicleProfileResolver,
         settingsRepository: SettingsRepository,
         projectionMirror: ProjectionMirror,
-        farewell: SessionFarewell
+        farewell: SessionFarewell,
+        clusterText: ClusterTextResolver
     ): SessionPipeline = DefaultSessionPipeline(
         sessionManager = sessionManager,
         vehicleReader = DefaultVehicleInfoReader(),
@@ -219,7 +229,8 @@ object SessionModule {
         liveLinkHolder = liveLinkHolder,
         announcer = announcer,
         storedProfileResolver = storedProfileResolver,
-        farewell = farewell
+        farewell = farewell,
+        welcomeText = { clusterText.resolve(ClusterToken.WELCOME_CONNECTING) }
     )
 
     @Provides

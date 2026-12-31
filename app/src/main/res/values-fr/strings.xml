@@ -860,6 +860,7 @@
     <string name="cluster_listen_open_app">Ouvre OpenSAB (micro)</string>
     <string name="cluster_loading">Chargement</string>
     <string name="cluster_music_error">Erreur de l\'appli</string>
+    <string name="cluster_welcome_connecting">Connexion</string>
     <string name="cluster_header_ride">Trajet</string>
     <string name="cluster_ride_recording">Enregistrement</string>
     <string name="cluster_ride_paused">En pause</string>

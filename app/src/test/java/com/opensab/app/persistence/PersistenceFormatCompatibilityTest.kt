@@ -210,6 +210,7 @@ class PersistenceFormatCompatibilityTest {
             "sabModeWaitSeconds",
             "sabModeRerequestOnHuMode",
             "projectWithoutSabModeGrant",
+            "sabModeWelcome",
             "rides",
             "rides.enabled",
             "rides.gnssMode",

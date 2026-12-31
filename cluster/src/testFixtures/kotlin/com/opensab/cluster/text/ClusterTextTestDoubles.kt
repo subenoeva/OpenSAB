@@ -123,6 +123,7 @@ private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.LISTEN_OPEN_APP -> "Open OpenSAB for mic"
     ClusterToken.LOADING -> "Loading"
     ClusterToken.MUSIC_ERROR -> "App Error"
+    ClusterToken.WELCOME_CONNECTING -> "Connecting"
 }
 
 

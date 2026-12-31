@@ -150,6 +150,13 @@ data class AppSettings(
      * handover by the end of the opening window, frames are written anyway. Read at session open.
      */
     val projectWithoutSabModeGrant: Boolean = false,
+
+    /**
+     * Whether a motorcycle that keeps its screen gets a welcome before it is asked again. On by default
+     * at the timeout only: one that hands its screen over sooner never notices. Read at session open.
+     */
+    val sabModeWelcome: SabModeWelcome = SabModeWelcome.ON_TIMEOUT,
+
     /** The ride log: whether each session records the ride, and how. */
     val rides: RideSettings = RideSettings(),
     val ai: AiSettings = AiSettings(),

@@ -1,6 +1,7 @@
 package com.opensab.app.e2e
 
 import com.opensab.cluster.speech.ListeningMonitor
+import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
 import kotlinx.coroutines.flow.flowOf
@@ -496,7 +497,8 @@ class SessionHarness(
             requestIdGenerator = requestIdGenerator,
             inputDispatcher = inputDispatcher,
             baseStateManager = engine
-        )
+        ),
+        welcomeText = { clusterResolver.resolve(ClusterToken.WELCOME_CONNECTING) }
     )
     val handoverCoordinator: ClusterHandoverCoordinator = DefaultClusterHandoverCoordinator(
         liveLinkHolder = liveSessionLinkHolder,

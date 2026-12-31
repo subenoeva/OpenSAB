@@ -168,6 +168,10 @@ enum class ClusterToken(val budget: TextBudget) {
 
     // ── Music loading & error ───────────────────────────────────────────────
     LOADING(TextBudget.LINE),
-    MUSIC_ERROR(TextBudget.LINE)
+    MUSIC_ERROR(TextBudget.LINE),
+
+    // ── Welcome ─────────────────────────────────────────────────────────────
+    /** Under the name of the app, while the cluster is still being asked for its screen. */
+    WELCOME_CONNECTING(TextBudget.LINE)
 }
 

@@ -2,6 +2,7 @@ package com.opensab.app.e2e
 
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.domain.settings.SabModeWelcome
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.BodyType
 import com.opensab.sab.protocol.projection.CommandId
@@ -22,9 +23,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A cluster that acknowledges REQUEST_SAB_MODE and does not hand the screen over, read off the wire.
  *
- * The first block pins what a session writes with both developer switches off, which is what every
- * rider gets: two requests, five seconds apart, and not one frame before the 0x09. The rest is what
- * each switch adds to that, and nothing else.
+ * All of it with the welcome off, which has its own tests in [WelcomeE2eTest]. The first block pins what
+ * a session writes with both developer switches off too: two requests, five seconds apart, and not one
+ * frame before the 0x09. The rest is what each switch adds to that, and nothing else.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SabModeFallbacksE2eTest {
@@ -36,11 +37,13 @@ class SabModeFallbacksE2eTest {
 
     private suspend fun SessionHarness.choose(
         rerequestOnHuMode: Boolean = false,
-        projectWithoutGrant: Boolean = false
+        projectWithoutGrant: Boolean = false,
+        welcome: SabModeWelcome = SabModeWelcome.OFF
     ) = settings.updateSettings {
         it.copy(
             sabModeRerequestOnHuMode = rerequestOnHuMode,
-            projectWithoutSabModeGrant = projectWithoutGrant
+            projectWithoutSabModeGrant = projectWithoutGrant,
+            sabModeWelcome = welcome
         )
     }
 
@@ -50,6 +53,7 @@ class SabModeFallbacksE2eTest {
     fun `with both switches off a silent cluster gets two requests five seconds apart and no frame`() =
         testScope.runTest {
             val harness = SessionHarness(backgroundScope)
+            harness.choose()
             // The BTU the field logs show: a HU_MODE after every request. Off means it is ignored.
             harness.btu.echoHuModeOnSabModeRequest = true
 
@@ -89,6 +93,7 @@ class SabModeFallbacksE2eTest {
     fun `with both switches off the first frame is the carousel, written once, on the 0x09`() =
         testScope.runTest {
             val harness = SessionHarness(backgroundScope)
+            harness.choose()
             harness.connect().getOrThrow()
             advanceTimeBy(30.seconds)
             runCurrent()
@@ -295,6 +300,7 @@ class SabModeFallbacksE2eTest {
     @Test
     fun `a switch flipped with the session live waits for the next one`() = testScope.runTest {
         val harness = SessionHarness(backgroundScope)
+        harness.choose()
         harness.connect().getOrThrow()
         harness.choose(rerequestOnHuMode = true, projectWithoutGrant = true)
         advanceTimeBy(1.seconds)

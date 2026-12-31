@@ -870,6 +870,7 @@
     <string name="cluster_listen_open_app">Abre OpenSAB (micro)</string>
     <string name="cluster_loading">Cargando</string>
     <string name="cluster_music_error">Error de app</string>
+    <string name="cluster_welcome_connecting">Conectando</string>
     <string name="cluster_header_ride">Ruta</string>
     <string name="cluster_ride_recording">Grabando</string>
     <string name="cluster_ride_paused">En pausa</string>

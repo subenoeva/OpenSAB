@@ -113,7 +113,14 @@ class ClusterLabRunnerE2eTest {
             )
         }
 
+        // Asked a second time, after the welcome, and still waiting for the answer.
         advanceTimeBy(5_001)
+        runCurrent()
+        for (suite in LabExtension.entries.filter { it.isStandalone }) {
+            assertEquals(listOf(PreflightBlocker.SAB_MODE_RETRY_ACTIVE), runner.checkPreflight(suite).blockers)
+        }
+
+        advanceTimeBy(5_000)
         runCurrent()
         for (suite in LabExtension.entries.filter { it.isStandalone }) {
             assertTrue(runner.checkPreflight(suite).ready)
@@ -128,7 +135,7 @@ class ClusterLabRunnerE2eTest {
         val root = tempFolder.newFolder()
         val config = LabRunConfig(extensions = setOf(LabExtension.OPT_HANDOVER_NATIVE_OVERLAY))
         harness.connect().getOrThrow()
-        advanceTimeBy(5_001)
+        advanceTimeBy(10_001)
         btu.echoHuModeOnSabModeRequest = true
         val firstRun = async {
             runner.run(config, root, null, requestHandover = harness.handoverCoordinator::requestClusterHandover)
@@ -160,7 +167,7 @@ class ClusterLabRunnerE2eTest {
 
         btu.echoHuModeOnSabModeRequest = false
         harness.connect().getOrThrow()
-        advanceTimeBy(5_001)
+        advanceTimeBy(10_001)
         val secondRun = async {
             runner.run(config.copy(overlayResume = resume), root, null, requestHandover = {
                 harness.handoverCoordinator.requestClusterHandover().also { btu.grantSabMode() }

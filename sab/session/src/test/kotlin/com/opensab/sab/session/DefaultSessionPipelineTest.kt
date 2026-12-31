@@ -516,17 +516,32 @@ class DefaultSessionPipelineTest {
     private fun ByteArray.isSabModeRequest(): Boolean = size == 2 && this[0] == 0x0A.toByte()
 
     @Test
-    fun `CTS server is started and stopped on close`() = runTest {
+    fun `CTS server runs from before the link until it is released`() = runTest {
         val cts = FakeCtsServer()
         val (pipeline, _) = pipeline(fakeCts = cts)
         val session = session()
         val transport = createPrimedTransport()
 
+        pipeline.prepare(session)
+        assertTrue("CTS must be running before there is a link", cts.isRunning())
         pipeline.open(session, transport) { }
-        assertTrue("CTS must be running after open", cts.isRunning())
 
         session.close(CloseReason.DISCONNECT)
-        assertFalse("CTS must be stopped after close", cts.isRunning())
+        assertTrue("CTS must outlive a session that another may follow", cts.isRunning())
+        pipeline.release()
+        assertEquals(1, cts.startCount)
+        assertEquals(1, cts.stopCount)
+    }
+
+    @Test
+    fun aClockThatIsNotReadyDoesNotStopTheConnection() = runTest {
+        val cts = FakeCtsServer().apply { ready = false }
+        val (pipeline, _) = pipeline(fakeCts = cts)
+
+        pipeline.prepare(session())
+
+        assertEquals(1_000L, testScheduler.currentTime)
+        assertEquals(1, cts.startCount)
     }
 
     @Test
@@ -536,9 +551,10 @@ class DefaultSessionPipelineTest {
         val session = session()
         val transport = createPrimedTransport()
 
+        pipeline.prepare(session)
         pipeline.open(session, transport) { }
 
-        assertFalse("CTS must not run with clock sync off", cts.isRunning())
+        assertEquals("CTS must not run with clock sync off", 0, cts.startCount)
     }
 
     @Test

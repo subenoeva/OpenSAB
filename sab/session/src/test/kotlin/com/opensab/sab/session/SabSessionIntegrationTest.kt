@@ -178,9 +178,10 @@ class SabSessionIntegrationTest {
             }
         }
 
-        // ---- 2. Run the pipeline: MTU -> CTS -> RSA/AES handshake -> vehicle identity ->
+        // ---- 2. Run the pipeline: CTS -> MTU -> RSA/AES handshake -> vehicle identity ->
         //          dynamic assignment -> adapters armed -> proactive REQUEST_SAB_MODE ----
         val steps = mutableListOf<ConnectionStep>()
+        pipeline.prepare(session)
         val connected = pipeline.open(session, transport) { steps += it }
 
         // Handshake: the negotiated AES key is exactly what the phone's own RSA exchange produced,
@@ -273,10 +274,11 @@ class SabSessionIntegrationTest {
 
         // ---- 5. Clean closure tears down every resource the pipeline registered. ----
         session.close(CloseReason.DISCONNECT)
+        pipeline.release()
         runCurrent()
 
         assertTrue("session must be closed", session.isClosed)
-        assertFalse("CTS must be stopped on close", ctsServer.isRunning())
+        assertFalse("CTS must be stopped on release", ctsServer.isRunning())
         assertEquals(
             "DashboardMode must reset to HU_MODE on close",
             DashboardMode.HU_MODE,

@@ -49,7 +49,7 @@ class DefaultSessionPipeline(
     private val sabModeFallbacks: suspend () -> SabModeFallbacks,
     private val activeIndicatorsPublisher: ActiveIndicatorsPublisher?,
     private val ctsServer: CtsServer?,
-    /** Read once per session, at open: a change with the session live applies to the next one. */
+    /** Read once per attempt, before it links: turned off with a session live, the clock stops when that ends. */
     private val clockSyncEnabled: suspend () -> Boolean,
     private val liveLinkHolder: LiveSessionLinkHolder,
     private val announcer: SessionAnnouncer?,
@@ -79,6 +79,17 @@ class DefaultSessionPipeline(
         announcer?.announceInterruption(session, outcome, restoredAs)
     }
 
+    /** The clock server: a cluster that links before it is there finds no clock and does not ask again. */
+    override suspend fun prepare(session: SabSession) {
+        if (ctsServer == null || !clockSyncEnabled()) return
+        ctsServer.start()
+        if (!ctsServer.awaitReady(1.seconds)) Log.w("The clock service is not ready: connecting without it")
+    }
+
+    override fun release() {
+        ctsServer?.stop()
+    }
+
     override suspend fun open(
         session: SabSession,
         transport: GattTransport,
@@ -96,12 +107,6 @@ class DefaultSessionPipeline(
             if (transport.negotiatedMtu < SabGattUuids.TARGET_MTU) {
                 transport.requestMtu(SabGattUuids.TARGET_MTU)
             }
-        }
-
-        // CTS GATT server, for the cluster's clock synchronization
-        if (ctsServer != null && clockSyncEnabled()) {
-            ctsServer.start()
-            session.onClose("cts") { ctsServer.stop() }
         }
 
         report(ConnectionStep.ESTABLISHING_SECURITY)

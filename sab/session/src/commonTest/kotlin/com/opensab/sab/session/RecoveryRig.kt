@@ -62,6 +62,13 @@ internal class RecoveryRig(
     var afterScript: () -> Attempt = { Attempt() }
     private var current = Attempt()
 
+    /** The order of what comes before a session and after the last one, apart from [trace]. */
+    val lifetime = mutableListOf<String>()
+    val stateAtRelease = mutableListOf<SabSessionState>()
+
+    /** What each preparation of the pipeline does, first in first out. */
+    val preparations = ArrayDeque<suspend () -> Unit>()
+
     /** Runs as the last of the pipeline, with the session about to be handed to the participants. */
     var onSession: (SabSession) -> Unit = {}
 
@@ -97,6 +104,7 @@ internal class RecoveryRig(
 
         private suspend fun answer(onLinked: () -> Unit): Result<GattTransport> {
             val attempt = current
+            lifetime += "link"
             try {
                 delay(attempt.link ?: awaitCancellation())
                 attempt.linkFailure?.let { return Result.failure(it) }
@@ -111,6 +119,16 @@ internal class RecoveryRig(
     }
 
     private val pipeline = object : SessionPipeline {
+        override suspend fun prepare(session: SabSession) {
+            lifetime += "prepare"
+            preparations.removeFirstOrNull()?.invoke()
+        }
+
+        override fun release() {
+            lifetime += "release"
+            stateAtRelease += state
+        }
+
         override suspend fun open(
             session: SabSession,
             transport: GattTransport,
@@ -118,6 +136,7 @@ internal class RecoveryRig(
         ): SabSessionState.Connected {
             val attempt = current
             sessions += session
+            lifetime += "open"
             session.onClose("trace") { trace += "close #${session.id}" }
             report(ConnectionStep.ESTABLISHING_SECURITY)
             report(ConnectionStep.RUNNING_ASSIGNMENT)
@@ -145,6 +164,7 @@ internal class RecoveryRig(
         preparationForTest {
             current = script.removeFirstOrNull() ?: afterScript()
             trace += "bond"
+            lifetime += "bond"
             current.bond()
         },
         links, pipeline, participants(trace) + saboteur, test.coroutineContext, null, reconnect,
@@ -162,7 +182,7 @@ internal class RecoveryRig(
         }
     }
 
-    val state get() = controller.state.value
+    val state: SabSessionState get() = controller.state.value
     val session get() = sessions.last()
     val now get() = test.testScheduler.currentTime
     private var startId = 0

@@ -207,6 +207,23 @@ class LinkRecoveryE2eTest {
     }
 
     @Test
+    fun theClockRunsAcrossTwoRecoveries() = runTest {
+        val ride = ride()
+
+        repeat(2) {
+            ride.cut(4.seconds)
+            ride.after(15.seconds)
+        }
+        assertEquals(3L, ride.harness.sessions.activeLink?.sessionId)
+        assertEquals(0, ride.harness.cts.stopCount)
+        ride.harness.disconnect()
+        ride.after(1.seconds)
+
+        assertEquals(1, ride.harness.cts.startCount)
+        assertEquals(1, ride.harness.cts.stopCount)
+    }
+
+    @Test
     fun projectionFailuresNeverCloseTheSession() = runTest {
         for (silent in listOf(true, false)) {
             val ride = ride()

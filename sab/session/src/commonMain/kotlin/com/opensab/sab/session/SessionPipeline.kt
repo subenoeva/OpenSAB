@@ -9,7 +9,16 @@ import com.opensab.sab.session.ble.GattTransport
  */
 interface SessionPipeline {
 
-    /** MTU -> CTS -> security -> identity -> channels -> assignment -> projector -> SAB_MODE. */
+    /**
+     * What has to be there before the motorcycle links, and stay while another session may follow this
+     * one. Called after the bond, for every attempt. Not a reason to fail: whatever it throws is logged.
+     */
+    suspend fun prepare(session: SabSession) = Unit
+
+    /** Undoes [prepare], cancelled halfway or not, once there is no session, retry or recovery left. */
+    fun release() = Unit
+
+    /** MTU -> security -> identity -> channels -> assignment -> projector -> SAB_MODE. */
     suspend fun open(
         session: SabSession,
         transport: GattTransport,

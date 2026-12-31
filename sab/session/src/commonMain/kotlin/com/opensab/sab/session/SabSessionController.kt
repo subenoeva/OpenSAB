@@ -232,6 +232,10 @@ class SabSessionController(
     @Volatile
     private var attemptJob: Job? = null
 
+    /** Whether [SessionPipeline.prepare] was called since the last release. Set by the attempt, cleared by the loop. */
+    @Volatile
+    private var pipelinePrepared = false
+
     /** The one pending retry, or null. Written only by [processCommands]; no session is live while it is set. */
     private var pendingRetry: PendingRetry? = null
 
@@ -288,11 +292,13 @@ class SabSessionController(
                 is Work.LinkLost -> handleLinkLost(work)
                 is Work.LinkPresent -> work.answer.complete(handleLinkPresent(work.macAddress))
             }
+            releasePipeline()
             checkIdle()
         }
         // No callback can enqueue more work after close. Drain resources on this same loop.
         if (cancelPendingRetry(SessionEndCause.SHUTDOWN)) _state.value = SabSessionState.Disconnected
         end(CloseReason.DISCONNECT, SessionEndCause.SHUTDOWN)
+        releasePipeline()
     }
 
     private suspend fun handleCommand(command: SessionCommand) {
@@ -677,6 +683,7 @@ class SabSessionController(
             val allowPairing = session.attemptOrigin != SessionOrigin.RECEIVER && !session.isRecovery
             bonder.prepare(SessionPeerId(session.macAddress), allowPairing).getOrThrow()
             prepared = true
+            preparePipeline(session)
             val opening = if (recovering == null) {
                 links.open(session.macAddress)
             } else {
@@ -721,6 +728,24 @@ class SabSessionController(
         }
     }
 
+    private suspend fun preparePipeline(session: SabSession) {
+        // First: a cancellation halfway leaves something to release too.
+        pipelinePrepared = true
+        try {
+            pipeline.prepare(session)
+        } catch (error: Throwable) {
+            if (error.isCancellationOfTheCaller()) throw error
+            Log.w(error, "The pipeline could not be prepared: connecting all the same")
+        }
+    }
+
+    /** The only place that releases it. On the loop, so no attempt is running when nothing is live. */
+    private fun releasePipeline() {
+        if (!pipelinePrepared || !isIdle()) return
+        pipelinePrepared = false
+        pipeline.release()
+    }
+
     /** Cancels the attempt and waits for it, so that whatever it was about to publish is out. */
     private suspend fun settleAttempt() {
         attemptJob?.cancelAndJoin()
@@ -758,8 +783,10 @@ class SabSessionController(
         _abandoned.tryEmit(attempt)
     }
 
+    private fun isIdle() = liveSession == null && pendingRetry == null && ongoing == null
+
     private fun checkIdle() {
-        if (liveSession == null && pendingRetry == null && ongoing == null && commands.isEmpty) {
+        if (isIdle() && commands.isEmpty) {
             _idle.tryEmit(lastStartId)
         }
     }

@@ -294,7 +294,7 @@ class SharedPipelineTest {
     }
 
     @Test
-    fun optionalClockStopsBeforeTheTransportWhenSetupIsCancelled() = runTest {
+    fun theClockOutlivesTheTransportWhenSetupIsCancelled() = runTest {
         val peer = Peer(true)
         val clock = object : CtsServer {
             override fun start(): Boolean {
@@ -310,7 +310,7 @@ class SharedPipelineTest {
         owner.shutdown()
         owner.shutdown()
         assertEquals(
-            listOf("prepare", "open", "mtu", "clock-start", "session", "identity", "clock-stop", "close"),
+            listOf("prepare", "clock-start", "open", "mtu", "session", "identity", "close", "clock-stop"),
             peer.trace
         )
         assertEquals(0, peer.records)

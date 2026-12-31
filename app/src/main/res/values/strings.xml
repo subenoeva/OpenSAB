@@ -120,6 +120,7 @@
     <string name="dashboard_step_running_assignment">Preparing the handlebar buttons…</string>
     <string name="dashboard_step_starting_adapters">Almost ready…</string>
     <string name="dashboard_step_waiting_to_retry">Connection failed, trying again</string>
+    <string name="dashboard_step_recovering_link">Reconnecting to the motorcycle</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>

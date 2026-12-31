@@ -23,6 +23,7 @@ internal fun ConnectionStep.labelRes(): Int = when (this) {
     ConnectionStep.RUNNING_ASSIGNMENT -> R.string.dashboard_step_running_assignment
     ConnectionStep.STARTING_ADAPTERS -> R.string.dashboard_step_starting_adapters
     ConnectionStep.WAITING_TO_RETRY -> R.string.dashboard_step_waiting_to_retry
+    ConnectionStep.RECOVERING_LINK -> R.string.dashboard_step_recovering_link
 }
 
 /** How the link is doing, in one line. */

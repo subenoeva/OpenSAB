@@ -11,6 +11,8 @@ import com.opensab.domain.speech.SpeechToken
 import com.opensab.domain.weather.WmoCaption
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,6 +103,12 @@ class StringResourcesTest {
         assertTrue("found only ${needed.size} help strings", needed.size >= 50)
         val missing = everyLanguage().flatMap { (dir, strings) -> needed.filter { it !in strings }.map { "$dir/$it" } }
         assertEquals(emptyList<String>(), missing.sorted())
+    }
+
+    /** Read at a glance on the road, while the link comes back. */
+    @Test
+    fun everyLanguageWordsTheRecovery() {
+        assertTranslated("dashboard_step_recovering_link")
     }
 
     /** The rider of a four-way pad hears where to press, and nobody hears a raw placeholder. */
@@ -243,6 +251,19 @@ class StringResourcesTest {
         assertTrue("found only ${en.size} $prefix strings", en.size >= floor)
         assertEquals("only in English", emptyList<String>(), (en - es).sorted())
         assertEquals("only in Spanish", emptyList<String>(), (es - en).sorted())
+    }
+
+    /** Every one of the six languages has its own words for each of [names]. */
+    private fun assertTranslated(vararg names: String) {
+        val languages = everyLanguage()
+        assertEquals(6, languages.size)
+        for (name in names) {
+            val english = languages.getValue("values")[name]
+            for ((dir, strings) in languages) {
+                assertFalse("$dir/$name", strings[name].isNullOrBlank())
+                if (dir != "values") assertNotEquals("$dir/$name", english, strings[name])
+            }
+        }
     }
 
     private fun names(file: File): Set<String> =

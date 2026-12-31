@@ -120,6 +120,7 @@
     <string name="dashboard_step_running_assignment">Lenkertasten werden vorbereitet…</string>
     <string name="dashboard_step_starting_adapters">Fast fertig…</string>
     <string name="dashboard_step_waiting_to_retry">Verbindung fehlgeschlagen, neuer Versuch</string>
+    <string name="dashboard_step_recovering_link">Verbindung zum Motorrad wird wiederhergestellt</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>

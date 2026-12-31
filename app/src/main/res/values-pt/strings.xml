@@ -120,6 +120,7 @@
     <string name="dashboard_step_running_assignment">A preparar os botões do guiador…</string>
     <string name="dashboard_step_starting_adapters">Quase pronto…</string>
     <string name="dashboard_step_waiting_to_retry">A ligação falhou, nova tentativa</string>
+    <string name="dashboard_step_recovering_link">A restabelecer a ligação à mota</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Definições</string>

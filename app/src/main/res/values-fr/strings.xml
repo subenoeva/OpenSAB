@@ -120,6 +120,7 @@
     <string name="dashboard_step_running_assignment">Préparation des commandes au guidon…</string>
     <string name="dashboard_step_starting_adapters">Presque prêt…</string>
     <string name="dashboard_step_waiting_to_retry">Échec de la connexion, nouvel essai</string>
+    <string name="dashboard_step_recovering_link">Reconnexion à la moto</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Réglages</string>

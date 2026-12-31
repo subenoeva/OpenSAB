@@ -121,6 +121,7 @@
     <string name="dashboard_step_running_assignment">Preparando los botones del manillar…</string>
     <string name="dashboard_step_starting_adapters">Casi lista…</string>
     <string name="dashboard_step_waiting_to_retry">La conexión ha fallado, reintentando</string>
+    <string name="dashboard_step_recovering_link">Reconectando con la moto</string>
 
     <!-- Pantalla de Ajustes -->
     <string name="settings_title">Ajustes</string>

@@ -15,6 +15,7 @@ import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.projection.PopUpPriority
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,6 +58,12 @@ class SessionPresentationTest {
     @Test
     fun everyStageOfAConnectionHasItsOwnWords() {
         assertEquals(ConnectionStep.entries.size, ConnectionStep.entries.map { it.labelRes() }.toSet().size)
+    }
+
+    @Test
+    fun gettingTheLinkBackIsNotWordedAsAFailedConnection() {
+        assertEquals(R.string.dashboard_step_recovering_link, ConnectionStep.RECOVERING_LINK.labelRes())
+        assertNotEquals(ConnectionStep.WAITING_TO_RETRY.labelRes(), ConnectionStep.RECOVERING_LINK.labelRes())
     }
 
     @Test

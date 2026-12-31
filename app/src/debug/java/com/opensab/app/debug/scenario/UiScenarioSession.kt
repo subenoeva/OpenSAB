@@ -107,7 +107,7 @@ class UiScenarioSession(
             transport: GattTransport,
             report: (ConnectionStep) -> Unit,
         ): SabSessionState.Connected {
-            for (step in ConnectionStep.entries - ConnectionStep.WAITING_TO_RETRY) {
+            for (step in ConnectionStep.entries - setOf(ConnectionStep.WAITING_TO_RETRY, ConnectionStep.RECOVERING_LINK)) {
                 report(step)
                 gate.receive().getOrThrow()
             }

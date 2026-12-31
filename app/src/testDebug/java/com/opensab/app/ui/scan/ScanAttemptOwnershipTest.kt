@@ -111,7 +111,7 @@ class ScanAttemptOwnershipTest {
 
         cancel(screen)
 
-        advance(screen, stages = 2 + ConnectionStep.entries.size - 1)
+        advance(screen, stages = 2 + ConnectionStep.entries.size - 2)
         assertEquals(OTHER, (screen.state as SabSessionState.Connected).vehicle.macAddress)
     }
 

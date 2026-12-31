@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -49,6 +50,9 @@ class SabConnectionService : Service() {
     /** What postpones the stop after the session is gone. */
     @Inject
     lateinit var emergency: CrashEmergency
+
+    @Inject
+    lateinit var marker: SessionMarkerKeeper
 
     /**
      * Mounted once in [onCreate], not once per `START`: a per-`START` collector of `sessionState`
@@ -103,6 +107,18 @@ class SabConnectionService : Service() {
 
             launch { controller.state.collect(awake::onState) }
             launch { controller.idle.collect(awake::onIdle) }
+            launch { controller.ends.collect(marker::onEnd) }
+            launch {
+                controller.state.collect { state ->
+                    if (state is SabSessionState.Connected) controller.activeLink?.let(marker::onConnected)
+                }
+            }
+            launch {
+                while (true) {
+                    delay(SessionMarkerKeeper.REFRESH)
+                    marker.refresh()
+                }
+            }
 
             stopWhenIdle(controller.idle, emergency, foreground, onHeld = ::showCrashAlertText) { startId ->
                 when (val state = controller.state.value) {
@@ -122,6 +138,8 @@ class SabConnectionService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         grant.clear()
+        // The stop can win over the collector of the last end.
+        controller.ends.replayCache.forEach(marker::onEnd)
         awake.onDestroy()
         serviceScope.cancel()
     }

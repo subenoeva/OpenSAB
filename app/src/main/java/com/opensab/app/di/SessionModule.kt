@@ -16,7 +16,10 @@ import com.opensab.app.service.SabConnectionService
 import com.opensab.app.service.SessionBootstrapActivity
 import com.opensab.app.service.SessionBootstrapper
 import com.opensab.app.service.SessionLauncher
+import com.opensab.app.service.SessionMarkerKeeper
+import com.opensab.app.service.SessionMarkerStore
 import com.opensab.app.service.wantedForegroundServiceType
+import com.opensab.app.source.session.PrefsSessionMarkerStore
 import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.CueSessionAnnouncer
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -242,6 +245,18 @@ object SessionModule {
     @Provides
     @Singleton
     fun provideSabSessions(controller: SabSessionController): SabSessions = controller
+
+    @Provides
+    @Singleton
+    fun provideSessionMarkerStore(
+        @ApplicationContext context: Context
+    ): SessionMarkerStore = PrefsSessionMarkerStore(context)
+
+    /** One per process: it remembers the ends it has seen when the service is created again. */
+    @Provides
+    @Singleton
+    fun provideSessionMarkerKeeper(store: SessionMarkerStore): SessionMarkerKeeper =
+        SessionMarkerKeeper(store, System::currentTimeMillis)
 
     @Provides
     @Singleton

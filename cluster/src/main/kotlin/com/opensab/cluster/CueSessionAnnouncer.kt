@@ -4,6 +4,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.HeadsetPresence
 import com.opensab.logging.Log
+import com.opensab.sab.session.InterruptionOutcome
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SessionAnnouncer
 import kotlinx.coroutines.delay
@@ -26,9 +27,12 @@ import kotlin.time.TimeSource
  * run on `session.scope`, so a session that closes first takes its LINK_UP with it, and its
  * LINK_DOWN too.
  *
+ * A link that is lost and may come back is one link: only [announceInterruption] says whether it went,
+ * and a session that restores it in time inherits its announcement.
+ *
  * **Owner of [announcedSessionId]**: this class. Written from the announcing coroutine on
- * `session.scope` and cleared by [announceClosing], which the session's owner calls before it closes
- * that scope.
+ * `session.scope`. Cleared by [announceClosing], which the session's owner calls before it closes
+ * that scope, and by [announceInterruption], which can also hand it to the session that follows.
  */
 class CueSessionAnnouncer(
     private val cuePlayer: CuePlayer,
@@ -67,17 +71,38 @@ class CueSessionAnnouncer(
 
     @Synchronized
     override fun announceClosing(session: SabSession) {
-        if (pendingId == session.id) {
-            val opening = pending
-            pending = null
-            opening?.cancel()
+        dropPendingOf(session)
+        if (session.connected != null && !session.recoveryExpected) announceGone(session)
+    }
+
+    @Synchronized
+    override fun announceInterruption(session: SabSession, outcome: InterruptionOutcome, restoredAs: SabSession?) {
+        when (outcome) {
+            InterruptionOutcome.RESTORED -> when {
+                restoredAs == null -> Unit
+                announcedSessionId == session.id -> announcedSessionId = restoredAs.id
+                else -> announceOpened(restoredAs)
+            }
+            InterruptionOutcome.GRACE_EXPIRED, InterruptionOutcome.ENDED -> {
+                dropPendingOf(session)
+                announceGone(session)
+            }
         }
-        if (session.connected == null) return
+    }
+
+    private fun dropPendingOf(session: SabSession) {
+        if (pendingId != session.id) return
+        val opening = pending
+        pending = null
+        opening?.cancel()
+    }
+
+    private fun announceGone(session: SabSession) {
         if (announcedSessionId == session.id) {
             announcedSessionId = NO_SESSION
             cuePlayer.play(Cue.LINK_DOWN)
         } else {
-            Log.i("Link cue %s skipped: %s", Cue.LINK_DOWN, "session #${session.id} closed before its LINK_UP")
+            Log.i("Link cue %s skipped: %s", Cue.LINK_DOWN, "session #${session.id} has no LINK_UP to answer")
         }
     }
 

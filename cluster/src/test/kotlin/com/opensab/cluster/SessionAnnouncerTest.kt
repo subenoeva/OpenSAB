@@ -7,14 +7,17 @@ import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.CloseReason
+import com.opensab.sab.session.InterruptionOutcome
 import com.opensab.sab.session.SabSession
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.closeForTest
 import com.opensab.sab.session.SessionOrigin
 import com.opensab.sab.session.crypto.SecuritySession
+import com.opensab.sab.session.expectRecoveryForTest
 import com.opensab.sab.session.markConnectedForTest
 import com.opensab.sab.session.vehicle.KnownVehicle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -215,6 +219,134 @@ class SessionAnnouncerTest {
         announcer.announceClosing(session)
 
         assertTrue(cuePlayer.played.isEmpty())
+    }
+
+    /** One announcer through one interruption: session 1 is lost and session 2 may take its place. */
+    private inner class Cut(private val test: TestScope) {
+        private val cuePlayer = MockCuePlayer()
+        private val announcer = CueSessionAnnouncer(cuePlayer, FakeHeadsetPresence(connected = true), settle = 3.seconds)
+        private val context = test.backgroundScope.coroutineContext
+        private val lost = createSession(context, isConnected = true, id = 1L)
+        private val next = createSession(context, isConnected = true, id = 2L)
+        val played: List<Cue> get() = cuePlayer.played.toList()
+
+        fun after(time: Duration) {
+            test.advanceTimeBy(time)
+            test.runCurrent()
+        }
+
+        fun open() = announcer.announceOpened(lost)
+
+        suspend fun lose() {
+            lost.expectRecoveryForTest()
+            announcer.announceClosing(lost)
+            lost.closeForTest(CloseReason.LINK_LOST)
+            test.runCurrent()
+        }
+
+        fun tell(outcome: InterruptionOutcome) {
+            announcer.announceInterruption(lost, outcome, next.takeIf { outcome == InterruptionOutcome.RESTORED })
+            test.runCurrent()
+        }
+
+        fun closeRestored() = announcer.announceClosing(next)
+    }
+
+    @Test
+    fun aShortCutIsSilentAndTheFinalCloseStillSounds() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(10.seconds)
+        cut.lose()
+        cut.after(4.seconds)
+        cut.tell(InterruptionOutcome.RESTORED)
+        cut.after(10.seconds)
+        assertEquals(listOf(Cue.LINK_UP), cut.played)
+
+        cut.closeRestored()
+
+        assertEquals(listOf(Cue.LINK_UP, Cue.LINK_DOWN), cut.played)
+    }
+
+    @Test
+    fun losingTheLinkCancelsAPendingLinkUp() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(2.seconds)
+        cut.lose()
+        cut.after(20.seconds)
+
+        assertEquals(emptyList<Cue>(), cut.played)
+    }
+
+    @Test
+    fun aLinkLostBeforeSettlingNeverSounds() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(2.seconds)
+        cut.lose()
+        cut.after(10.seconds)
+        cut.tell(InterruptionOutcome.GRACE_EXPIRED)
+        cut.after(50.seconds)
+        cut.tell(InterruptionOutcome.ENDED)
+
+        assertEquals(emptyList<Cue>(), cut.played)
+    }
+
+    @Test
+    fun aLongCutSoundsDownOnceAndUpAgain() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(10.seconds)
+        cut.lose()
+        cut.after(10.seconds)
+        cut.tell(InterruptionOutcome.GRACE_EXPIRED)
+        assertEquals(listOf(Cue.LINK_UP, Cue.LINK_DOWN), cut.played)
+        cut.after(5.seconds)
+        cut.tell(InterruptionOutcome.RESTORED)
+        cut.after(3.seconds)
+
+        assertEquals(listOf(Cue.LINK_UP, Cue.LINK_DOWN, Cue.LINK_UP), cut.played)
+    }
+
+    @Test
+    fun aRecoveryThatEndsSoundsDownOnlyOnce() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(10.seconds)
+        cut.lose()
+        cut.after(10.seconds)
+        cut.tell(InterruptionOutcome.GRACE_EXPIRED)
+        cut.after(50.seconds)
+        cut.tell(InterruptionOutcome.ENDED)
+
+        assertEquals(listOf(Cue.LINK_UP, Cue.LINK_DOWN), cut.played)
+    }
+
+    @Test
+    fun anEndWithinTheGraceSoundsDown() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(10.seconds)
+        cut.lose()
+        cut.after(5.seconds)
+        cut.tell(InterruptionOutcome.ENDED)
+
+        assertEquals(listOf(Cue.LINK_UP, Cue.LINK_DOWN), cut.played)
+    }
+
+    @Test
+    fun aRecoveredLinkThatNeverSettledWaitsLikeANewOne() = runTest {
+        val cut = Cut(this)
+        cut.open()
+        cut.after(2.seconds)
+        cut.lose()
+        cut.tell(InterruptionOutcome.RESTORED)
+        cut.after(2_999.milliseconds)
+        assertEquals(emptyList<Cue>(), cut.played)
+        cut.after(1.milliseconds)
+
+        assertEquals(listOf(Cue.LINK_UP), cut.played)
     }
 
     // storedProfileResolver() (the shared StoredVehicleProfileResolver over a VehicleRepository)

@@ -170,6 +170,7 @@
     <string name="settings_ai_rides_desc">Automatically generates a local title and summary when a ride ends without using GPS coordinates</string>
     <string name="settings_ai_import_ok">Local model imported</string>
     <string name="settings_ai_import_failed">Could not import model file</string>
+    <string name="settings_ai_change_not_saved">Could not save the change. The model in use is still the same.</string>
     <string name="rides_ai_suggest_button">Generate summary</string>
     <string name="rides_ai_setup_button">Set up local AI</string>
     <string name="rides_ai_suggest_loading">Generating summary…</string>

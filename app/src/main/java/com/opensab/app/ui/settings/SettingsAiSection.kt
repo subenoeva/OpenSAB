@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.source.ai.AiModelTestStatus
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.app.source.ai.ModelSlot
 import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.ai.AiModelCatalog
 import com.opensab.domain.ai.AiModelState
@@ -58,8 +59,9 @@ internal fun LocalAiSection(
     val hardware = state.aiDeviceHardware
     val downloadState = state.aiDownloadState
     val assist = state.aiLatestModel
-    val installedName = state.aiInstalledDisplayName ?: assist.displayName
-    val installedSize = state.aiInstalledSizeBytes ?: assist.sizeBytes
+    val inUse = state.aiModels.inUse
+    val installedName = inUse?.displayName ?: assist.displayName
+    val installedSize = inUse?.sizeBytes ?: assist.sizeBytes
 
     val hasModel = modelState is AiModelState.Installed ||
         modelState is AiModelState.Ready ||
@@ -72,8 +74,8 @@ internal fun LocalAiSection(
     val updateAvailable = hasModel &&
         !isDownloading &&
         isCompatible &&
-        state.aiInstalledCatalogId != null &&
-        state.aiInstalledCatalogId != assist.id
+        inUse?.catalogId != null &&
+        inUse.catalogId != assist.id
     val canToggleFeatures = hasModel && modelState !is AiModelState.UnsupportedDevice && ai.enabled
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -372,7 +374,9 @@ internal fun LocalAiSection(
                 Button(
                     onClick = {
                         showDeleteConfirm = false
-                        onIntent(SettingsUiIntent.DeleteAiModel)
+                        val slot = state.aiModels.active ?: ModelSlot.OFFICIAL
+                        val installId = state.aiModels.approved?.installId?.takeIf { slot == ModelSlot.IMPORTED }
+                        onIntent(SettingsUiIntent.DeleteAiModel(slot, installId))
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) {

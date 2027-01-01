@@ -170,6 +170,7 @@
     <string name="settings_ai_rides_desc">No fim de cada viagem cria localmente um título e um resumo, sem usar coordenadas GPS</string>
     <string name="settings_ai_import_ok">Modelo local importado</string>
     <string name="settings_ai_import_failed">Não foi possível importar o ficheiro do modelo</string>
+    <string name="settings_ai_change_not_saved">Não foi possível guardar a alteração. O modelo em uso continua a ser o mesmo.</string>
     <string name="rides_ai_suggest_button">Criar resumo</string>
     <string name="rides_ai_setup_button">Configurar a IA local</string>
     <string name="rides_ai_suggest_loading">A criar o resumo…</string>

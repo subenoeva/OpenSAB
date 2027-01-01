@@ -30,7 +30,14 @@ data class LocalModels(
     val candidate: ImportedModel? = null,
     val active: ModelSlot? = null,
     val generation: Long = 0L,
-)
+) {
+    val inUse: ActiveModelDescriptor?
+        get() = when (active) {
+            ModelSlot.OFFICIAL -> official
+            ModelSlot.IMPORTED -> approved?.descriptor
+            null -> null
+        }
+}
 
 /** One import: a folder of its own, whose name is the identity of the model in it. */
 class ModelInstall(val installId: String, val store: LocalModelStore)
@@ -219,13 +226,6 @@ class LocalModelLibrary(
             ?: AiModelState.NotInstalled
         return resolved
     }
-
-    private val LocalModels.inUse: ActiveModelDescriptor?
-        get() = when (active) {
-            ModelSlot.OFFICIAL -> official
-            ModelSlot.IMPORTED -> approved?.descriptor
-            null -> null
-        }
 
     private fun importedLocked(installId: String): ImportedModel? {
         if (!installFolder(installId).isDirectory) return null

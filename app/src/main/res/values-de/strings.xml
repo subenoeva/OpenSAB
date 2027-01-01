@@ -170,6 +170,7 @@
     <string name="settings_ai_rides_desc">Erstellt nach jeder Fahrt lokal einen Titel und eine Zusammenfassung, ohne GPS-Koordinaten zu verwenden</string>
     <string name="settings_ai_import_ok">Lokales Modell importiert</string>
     <string name="settings_ai_import_failed">Modelldatei konnte nicht importiert werden</string>
+    <string name="settings_ai_change_not_saved">Die Änderung konnte nicht gespeichert werden. Es wird weiter dasselbe Modell verwendet.</string>
     <string name="rides_ai_suggest_button">Zusammenfassung erstellen</string>
     <string name="rides_ai_setup_button">Lokale KI einrichten</string>
     <string name="rides_ai_suggest_loading">Zusammenfassung wird erstellt…</string>

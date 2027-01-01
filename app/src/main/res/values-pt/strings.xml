@@ -146,7 +146,6 @@
     <string name="settings_ai_model_none_desc">Ao ativar a IA local, o OpenSAB Assist 0.5B v1 (Apache 2.0) é transferido automaticamente para este telemóvel. Nada sai do teu dispositivo.</string>
     <string name="settings_ai_enable_and_download">Ativar e transferir (%1$s)</string>
     <string name="settings_ai_update_available">Atualizar para %1$s (%2$s)</string>
-    <string name="settings_ai_model_installed_desc">%1$s · %2$s guardados localmente</string>
     <string name="settings_ai_model_loading_desc">A carregar o modelo para a memória…</string>
     <string name="settings_ai_model_unsupported_desc">A arquitetura deste dispositivo não suporta a IA local</string>
     <string name="settings_ai_model_error_desc">Não foi possível carregar o modelo instalado</string>
@@ -159,6 +158,14 @@
     <string name="settings_ai_import_button">Importar modelo (.litertlm / .task)</string>
     <string name="settings_ai_importing">A importar o modelo…</string>
     <string name="settings_ai_delete_button">Remover modelo</string>
+    <string name="settings_ai_slot_official">Modelo oficial · %1$s</string>
+    <string name="settings_ai_slot_imported">Modelo importado · %1$s</string>
+    <string name="settings_ai_in_use">Em uso</string>
+    <string name="settings_ai_pending">Por testar</string>
+    <string name="settings_ai_use_button">Usar</string>
+    <string name="settings_ai_delete_named">Remover %1$s</string>
+    <string name="settings_ai_delete_keeps_other">O ficheiro é eliminado deste telemóvel. O OpenSAB vai usar %1$s.</string>
+    <string name="settings_ai_delete_unused">O ficheiro é eliminado deste telemóvel. Neste momento não está em uso.</string>
     <string name="settings_ai_features_section">Funcionalidades da IA local</string>
     <string name="settings_ai_enable_title">Ativar a IA local</string>
     <string name="settings_ai_enable_desc">Funciona só neste dispositivo e liberta a RAM quando termina a ligação à mota</string>

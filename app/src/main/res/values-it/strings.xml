@@ -146,7 +146,6 @@
     <string name="settings_ai_model_none_desc">Attivando l\'IA locale, OpenSAB Assist 0.5B v1 (Apache 2.0) viene scaricato automaticamente su questo telefono. Nulla esce mai dal tuo dispositivo.</string>
     <string name="settings_ai_enable_and_download">Attiva e scarica (%1$s)</string>
     <string name="settings_ai_update_available">Aggiorna a %1$s (%2$s)</string>
-    <string name="settings_ai_model_installed_desc">%1$s · %2$s salvati in locale</string>
     <string name="settings_ai_model_loading_desc">Caricamento del modello in memoria…</string>
     <string name="settings_ai_model_unsupported_desc">L\'architettura di questo dispositivo non supporta l\'IA locale</string>
     <string name="settings_ai_model_error_desc">Impossibile caricare il modello installato</string>
@@ -159,6 +158,14 @@
     <string name="settings_ai_import_button">Importa modello (.litertlm / .task)</string>
     <string name="settings_ai_importing">Importazione del modello…</string>
     <string name="settings_ai_delete_button">Rimuovi modello</string>
+    <string name="settings_ai_slot_official">Modello ufficiale · %1$s</string>
+    <string name="settings_ai_slot_imported">Modello importato · %1$s</string>
+    <string name="settings_ai_in_use">In uso</string>
+    <string name="settings_ai_pending">Ancora da provare</string>
+    <string name="settings_ai_use_button">Usa</string>
+    <string name="settings_ai_delete_named">Rimuovi %1$s</string>
+    <string name="settings_ai_delete_keeps_other">Il file viene eliminato da questo telefono. OpenSAB userà %1$s.</string>
+    <string name="settings_ai_delete_unused">Il file viene eliminato da questo telefono. In questo momento non è in uso.</string>
     <string name="settings_ai_features_section">Funzioni dell\'IA locale</string>
     <string name="settings_ai_enable_title">Attiva l\'IA locale</string>
     <string name="settings_ai_enable_desc">Funziona solo su questo dispositivo e libera la RAM quando la moto si disconnette</string>

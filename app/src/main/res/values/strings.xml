@@ -146,7 +146,6 @@
     <string name="settings_ai_model_none_desc">Enabling local AI automatically downloads OpenSAB Assist 0.5B v1 (Apache 2.0) to this phone. Nothing ever leaves your device.</string>
     <string name="settings_ai_enable_and_download">Enable and download (%1$s)</string>
     <string name="settings_ai_update_available">Update to %1$s (%2$s)</string>
-    <string name="settings_ai_model_installed_desc">%1$s · %2$s stored locally</string>
     <string name="settings_ai_model_loading_desc">Loading model into memory…</string>
     <string name="settings_ai_model_unsupported_desc">This device ABI does not support the local AI runtime</string>
     <string name="settings_ai_model_error_desc">Could not load the installed model</string>
@@ -159,6 +158,14 @@
     <string name="settings_ai_import_button">Import model (.litertlm / .task)</string>
     <string name="settings_ai_importing">Importing model…</string>
     <string name="settings_ai_delete_button">Remove model</string>
+    <string name="settings_ai_slot_official">Official model · %1$s</string>
+    <string name="settings_ai_slot_imported">Imported model · %1$s</string>
+    <string name="settings_ai_in_use">In use</string>
+    <string name="settings_ai_pending">Not tested yet</string>
+    <string name="settings_ai_use_button">Use</string>
+    <string name="settings_ai_delete_named">Remove %1$s</string>
+    <string name="settings_ai_delete_keeps_other">The file is deleted from this phone. OpenSAB will use %1$s.</string>
+    <string name="settings_ai_delete_unused">The file is deleted from this phone. It is not in use right now.</string>
     <string name="settings_ai_features_section">Local AI features</string>
     <string name="settings_ai_enable_title">Enable local AI</string>
     <string name="settings_ai_enable_desc">Runs only on this device and unloads from RAM when the bike disconnects</string>

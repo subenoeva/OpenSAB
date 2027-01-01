@@ -146,7 +146,6 @@
     <string name="settings_ai_model_none_desc">Beim Aktivieren der lokalen KI wird OpenSAB Assist 0.5B v1 (Apache 2.0) automatisch auf dieses Handy geladen. Nichts verlässt jemals dein Gerät.</string>
     <string name="settings_ai_enable_and_download">Aktivieren und herunterladen (%1$s)</string>
     <string name="settings_ai_update_available">Auf %1$s aktualisieren (%2$s)</string>
-    <string name="settings_ai_model_installed_desc">%1$s · %2$s lokal gespeichert</string>
     <string name="settings_ai_model_loading_desc">Modell wird in den Speicher geladen…</string>
     <string name="settings_ai_model_unsupported_desc">Die Architektur dieses Geräts unterstützt die lokale KI nicht</string>
     <string name="settings_ai_model_error_desc">Das installierte Modell konnte nicht geladen werden</string>
@@ -159,6 +158,14 @@
     <string name="settings_ai_import_button">Modell importieren (.litertlm / .task)</string>
     <string name="settings_ai_importing">Modell wird importiert…</string>
     <string name="settings_ai_delete_button">Modell entfernen</string>
+    <string name="settings_ai_slot_official">Offizielles Modell · %1$s</string>
+    <string name="settings_ai_slot_imported">Importiertes Modell · %1$s</string>
+    <string name="settings_ai_in_use">In Verwendung</string>
+    <string name="settings_ai_pending">Noch nicht getestet</string>
+    <string name="settings_ai_use_button">Verwenden</string>
+    <string name="settings_ai_delete_named">%1$s entfernen</string>
+    <string name="settings_ai_delete_keeps_other">Die Datei wird von diesem Handy gelöscht. OpenSAB verwendet dann %1$s.</string>
+    <string name="settings_ai_delete_unused">Die Datei wird von diesem Handy gelöscht. Sie wird gerade nicht verwendet.</string>
     <string name="settings_ai_features_section">Funktionen der lokalen KI</string>
     <string name="settings_ai_enable_title">Lokale KI aktivieren</string>
     <string name="settings_ai_enable_desc">Läuft nur auf diesem Gerät und gibt den RAM frei, wenn sich das Motorrad trennt</string>

@@ -22,7 +22,29 @@ class RideSettingsTest {
             assertEquals(0, exportTrimMeters)
             assertEquals(emptyList<PrivateZone>(), privateZones)
             assertTrue(streetMap)
+            assertEquals(RideMinimumDistance.OFF, minimumDistance)
+            assertEquals(0.0, minimumMeters, 0.0)
         }
+    }
+
+    @Test
+    fun theMinimumIsARoundFigureInTheRidersUnit() {
+        fun figures(unit: RideDistanceUnit) = RideMinimumDistance.entries.map { it.inUnit(unit) }
+        assertEquals(listOf(0, 5, 10, 20), figures(RideDistanceUnit.KILOMETERS))
+        assertEquals(listOf(0, 3, 6, 12), figures(RideDistanceUnit.MILES))
+        assertEquals(5_000.0, RideMinimumDistance.SHORT.meters(RideDistanceUnit.KILOMETERS), 0.0)
+        assertEquals(4_828.032, RideMinimumDistance.SHORT.meters(RideDistanceUnit.MILES), 0.001)
+        assertEquals(19_312.128, RideMinimumDistance.LONG.meters(RideDistanceUnit.MILES), 0.001)
+    }
+
+    @Test
+    fun changingTheUnitKeepsTheStep() {
+        val metric = RideSettings(minimumDistance = RideMinimumDistance.MEDIUM)
+        assertEquals(10_000.0, metric.minimumMeters, 0.0)
+
+        val imperial = metric.copy(distanceUnit = RideDistanceUnit.MILES)
+        assertEquals(RideMinimumDistance.MEDIUM, imperial.minimumDistance)
+        assertEquals(9_656.064, imperial.minimumMeters, 0.001)
     }
 
     @Test

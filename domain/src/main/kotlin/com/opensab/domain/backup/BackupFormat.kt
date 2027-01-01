@@ -161,7 +161,7 @@ internal object BackupSettings {
         "rides.enabled", "rides.gnssMode", "rides.mergeWindowMinutes", "rides.retention", "rides.exportTrimMeters",
         // Personal, but no more than the rides themselves, which go in whole. The screen says so.
         "rides.privateZones",
-        "rides.distanceUnit", "rides.notifyOnSave", "rides.streetMap", "rides.mapLayer",
+        "rides.distanceUnit", "rides.notifyOnSave", "rides.streetMap", "rides.mapLayer", "rides.minimumDistance",
         "ai.enabled", "ai.summarizeLongMessages", "ai.contextualQuickReplies", "ai.rideSummaries",
         "safety.enabled", "safety.countdownSeconds", "safety.sensitivity",
         "autoCheckUpdates",

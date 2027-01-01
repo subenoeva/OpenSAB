@@ -11,6 +11,7 @@ import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.MuteAction
+import com.opensab.domain.settings.RideMinimumDistance
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.SettingsRepository
@@ -148,6 +149,22 @@ class DataStoreSettingsRepositoryTest {
         assertFalse(settings.autoConnect)
         assertFalse(settings.rides.streetMap)
         assertEquals(com.opensab.domain.settings.RideMapLayer.STREETS, settings.rides.mapLayer)
+    }
+
+    @Test
+    fun `a minimum this version does not know reads as off and keeps the rest`() = runBlocking {
+        val store = FakePreferencesDataStore()
+        store.updateData { preferences ->
+            preferences.toMutablePreferences().apply {
+                set(stringPreferencesKey("app_settings_v1"), """{"autoConnect":false,"rides":{"minimumDistance":"HUGE","mergeWindowMinutes":30}}""")
+            }
+        }
+
+        val settings = DataStoreSettingsRepository(store).getSettings()
+
+        assertEquals(RideMinimumDistance.OFF, settings.rides.minimumDistance)
+        assertEquals(30, settings.rides.mergeWindowMinutes)
+        assertFalse(settings.autoConnect)
     }
 
     @Test

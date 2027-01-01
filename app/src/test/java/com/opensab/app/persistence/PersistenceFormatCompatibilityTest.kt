@@ -235,6 +235,7 @@ class PersistenceFormatCompatibilityTest {
             "rides.notifyOnSave",
             "rides.streetMap",
             "rides.mapLayer",
+            "rides.minimumDistance",
             "autoPauseMusicOnDisconnect",
             "ai",
             "ai.enabled",

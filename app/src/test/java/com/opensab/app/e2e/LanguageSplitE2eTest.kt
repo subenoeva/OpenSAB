@@ -3,6 +3,10 @@ package com.opensab.app.e2e
 import com.opensab.app.di.WeatherModule
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.domain.nav.route.GpxReadResult
+import com.opensab.domain.nav.route.RouteTextResolver
+import com.opensab.domain.nav.route.RouteWord
+import com.opensab.domain.ride.Fix
 import com.opensab.domain.weather.GeoPosition
 import com.opensab.domain.weather.HttpGetClient
 import com.opensab.domain.weather.LocationSource
@@ -10,6 +14,7 @@ import com.opensab.domain.weather.WeatherCache
 import com.opensab.domain.weather.WeatherInfo
 import com.opensab.domain.weather.WeatherSource
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.projection.CommandId
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -158,5 +163,80 @@ class LanguageSplitE2eTest {
         harness.btu.press(FunctionId.NEXT)
         runCurrent()
         assertEquals(Locale.GERMAN, harness.spoken.utterances.last().locale)
+    }
+
+    private val gpx = "<gpx><trk><trkseg>" +
+        (0..40).joinToString("") { "<trkpt lat=\"${42.5 + it * 0.001}\" lon=\"-8.8\"/>" } + "</trkseg></trk></gpx>"
+
+    private val SessionHarness.strips get() = btu.frames.filter { it.commandId == CommandId.POP_UP.value }
+
+    private suspend fun TestScope.press(harness: SessionHarness, vararg keys: FunctionId) = keys.forEach {
+        harness.btu.press(it)
+        runCurrent()
+    }
+
+    private suspend fun TestScope.rideWithRoute(harness: SessionHarness) {
+        assertTrue(harness.routeNavigator.load(gpx.byteInputStream()) is GpxReadResult.Success)
+        ride(harness)
+    }
+
+    @Test
+    fun `another voice writes nothing while the route looks for the GPS`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        rideWithRoute(harness)
+        press(harness, FunctionId.NEXT, FunctionId.SELECT)
+        assertEquals("NavigationPage", harness.engine.stack.peek()?.name)
+        val bases = harness.bases
+        val strips = harness.strips.size
+
+        harness.settings.updateSettings { it.copy(voiceLanguageTag = "de") }
+        runCurrent()
+        assertEquals(bases, harness.bases)
+        assertEquals(strips, harness.strips.size)
+
+        press(harness, FunctionId.SELECT)
+        assertEquals("NAV_MANEUVER[SEARCHING_GPS]" to Locale.GERMAN, harness.spoken.utterances.last().let { it.text to it.locale })
+    }
+
+    @Test
+    fun `another voice leaves the strip alone`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        rideWithRoute(harness)
+        harness.ridePositions.emit(Fix(1_000L, 42.5, -8.8, horizontalAccuracyMeters = 4.0))
+        runCurrent()
+        val strips = harness.strips.size
+        assertTrue(harness.strips.last().payload.containsAscii("km - NORTH"))
+
+        harness.settings.updateSettings { it.copy(voiceLanguageTag = "de") }
+        runCurrent()
+
+        assertEquals(strips, harness.strips.size)
+    }
+
+    @Test
+    fun `the page, the menu and the strip change language without another position`() = runTest {
+        lateinit var harness: SessionHarness
+        harness = SessionHarness(
+            backgroundScope,
+            routeWords = object : RouteTextResolver {
+                override val locale = Locale.ENGLISH
+                override fun resolve(word: RouteWord) = if (harness.clusterLanguage.value == "it") "Ricerca" else "Searching"
+            },
+        )
+        rideWithRoute(harness)
+        press(harness, FunctionId.NEXT, FunctionId.SELECT)
+        assertTrue(harness.paints("Searching"))
+
+        harness.settings.updateSettings { it.copy(clusterLanguageTag = "it") }
+        runCurrent()
+        assertTrue("the page", harness.paints("Ricerca"))
+
+        press(harness, FunctionId.BACK)
+        for ((language, words) in listOf("it" to "Ricerca", null to "Searching")) {
+            harness.settings.updateSettings { it.copy(clusterLanguageTag = language) }
+            runCurrent()
+            assertTrue("the menu, $words", harness.paints(words))
+            assertTrue("the strip, $words", harness.strips.last().payload.containsAscii(words))
+        }
     }
 }

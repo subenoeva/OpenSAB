@@ -6,12 +6,9 @@ import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.domain.nav.route.GpxReadResult
 import com.opensab.domain.nav.route.GpxRoute
 import com.opensab.domain.nav.route.GpxRouteReader
-import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.nav.route.RouteNavigator
 import com.opensab.domain.nav.route.RoutePhase
 import com.opensab.domain.nav.route.RouteStore
-import com.opensab.domain.nav.route.RouteTextResolver
-import com.opensab.domain.nav.route.RouteWord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -23,7 +20,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.FileNotFoundException
 import java.io.InputStream
-import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -39,10 +35,6 @@ class GpxRouteViewModelTest {
     }
     private val navigator = RouteNavigator(
         store, { emptyFlow() }, MutableStateFlow(true), MutableStateFlow(true),
-        RouteInstructionWriter(object : RouteTextResolver {
-            override val locale = Locale.ENGLISH
-            override fun resolve(word: RouteWord) = word.name
-        }),
         Dispatchers.Unconfined,
     )
     private var content: () -> InputStream = { throw FileNotFoundException() }

@@ -39,11 +39,14 @@ val englishRideFigures = object : RideFigures {
     override fun clock(millis: Long): String = "%d:%02d".format(Locale.ROOT, millis / 3_600_000, millis / 60_000 % 60)
 }
 
-/** The own route as an English cluster writes it, with the name of each word. */
-val englishRouteWriter = RouteInstructionWriter(object : RouteTextResolver {
+/** The name of each word of the own route, with the figures of an English cluster. */
+val englishRouteWords = object : RouteTextResolver {
     override val locale: Locale = Locale.ENGLISH
     override fun resolve(word: RouteWord): String = word.name
-})
+}
+
+/** The own route as that cluster writes it. */
+val englishRouteWriter = RouteInstructionWriter(englishRouteWords)
 
 /** Bundles the stand-ins into a single presentation double for JVM tests. */
 val englishPresentation = ClusterPresentation(englishClusterText, englishWeatherCaptions, englishRouteWriter)

@@ -5,6 +5,7 @@ import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.app.source.text.PhoneCountry
 import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.englishRouteWords
 import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
@@ -26,7 +27,6 @@ import com.opensab.domain.nav.route.FileRouteStore
 import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.nav.route.RouteNavigator
 import com.opensab.domain.nav.route.RouteTextResolver
-import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.ride.DeviceConditions
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.store.FileRideStore
@@ -186,6 +186,8 @@ class SessionHarness(
     phoneLocales: List<Locale> = listOf(Locale.ENGLISH),
     /** A forecast that asks for real, for a test about the asking. [weather] answers in the rest. */
     weatherSource: ((SettingsRepository, PhoneCountry) -> WeatherSource)? = null,
+    /** What the cluster writes its own route with. */
+    routeWords: RouteTextResolver = englishRouteWords,
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -324,10 +326,6 @@ class SessionHarness(
         positions = ridePositions,
         locationGranted = rideLocationGranted,
         gnssAvailable = MutableStateFlow(true),
-        writer = RouteInstructionWriter(object : RouteTextResolver {
-            override val locale: Locale = Locale.ENGLISH
-            override fun resolve(word: RouteWord): String = word.name
-        }),
         io = Dispatchers.Unconfined,
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
@@ -428,7 +426,7 @@ class SessionHarness(
         private set
 
     /** One for [pageFactory] and for [engine], as in the app: the pages and the strip write alike. */
-    private val presentation = ClusterPresentation(clusterResolver, captionResolver, englishRouteWriter)
+    private val presentation = ClusterPresentation(clusterResolver, captionResolver, RouteInstructionWriter(routeWords))
 
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
         musicManager = music,

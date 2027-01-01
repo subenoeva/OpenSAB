@@ -10,6 +10,7 @@ import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.RideFigures
 import com.opensab.cluster.text.WeatherCaptionResolver
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.settings.resolveClusterLanguage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** The rider's choice of language for the cluster, as stored: null follows the app. */
+/** The rider's choice of language for the cluster, one it has words for: null follows the app. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ClusterLanguageSetting
@@ -47,7 +48,7 @@ object TextModule {
         settingsRepository: SettingsRepository,
         applicationScope: CoroutineScope,
     ): StateFlow<String?> = settingsRepository.settingsFlow
-        .map { it.clusterLanguageTag }
+        .map(::resolveClusterLanguage)
         .stateIn(applicationScope, SharingStarted.Eagerly, null)
 
     @Provides

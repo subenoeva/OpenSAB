@@ -5,6 +5,7 @@ import com.opensab.app.source.text.AppLanguageState
 import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
+import com.opensab.domain.settings.resolveQuickReplies
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,5 +58,32 @@ class LanguageWiringTest {
     @Test
     fun aPhoneWithNoLocalesDoesNotBreak() {
         assertEquals("", AppLanguageState(false, null, emptyList(), Locale.ENGLISH).effective)
+    }
+
+    @Test
+    fun theRepliesOfTheAppAreReadAgainWithoutSavingAnySetting() = runTest {
+        val settings = FakeSettingsRepository()
+        val app = FakeAppLanguage()
+        readAgainWithTheApp(settings.settingsFlow, app.state) {
+            resolveQuickReplies(it.quickReplies, listOf(app.state.value.effective))
+        }.test {
+            assertEquals(listOf("en"), awaitItem())
+            app.choose("es")
+            assertEquals(listOf("es"), awaitItem())
+        }
+        assertEquals(0, settings.updateCount)
+    }
+
+    @Test
+    fun theRepliesTheRiderWroteAreNeverTranslated() = runTest {
+        val app = FakeAppLanguage()
+        readAgainWithTheApp(FakeSettingsRepository(AppSettings(quickReplies = listOf("Voy"))).settingsFlow, app.state) {
+            resolveQuickReplies(it.quickReplies, listOf(app.state.value.effective))
+        }.test {
+            assertEquals(listOf("Voy"), awaitItem())
+            app.choose("de")
+            runCurrent()
+            expectNoEvents()
+        }
     }
 }

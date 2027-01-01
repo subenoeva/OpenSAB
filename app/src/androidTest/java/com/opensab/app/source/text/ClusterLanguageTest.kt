@@ -26,6 +26,7 @@ import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -134,8 +135,8 @@ class ClusterLanguageTest {
         val scope = CoroutineScope(Dispatchers.Default)
         try {
             val settings = Settings()
-            val replies = MessageModule.provideQuickReplies(cluster, settings, scope)
-            val messages = MessageModule.provideQuickMessages(cluster, settings, scope)
+            val replies = MessageModule.provideQuickReplies(cluster, settings, AndroidAppLanguage(app), scope)
+            val messages = MessageModule.provideQuickMessages(cluster, settings, AndroidAppLanguage(app), scope)
             val italian = app.speaking(Locale.ITALIAN).resources
             assertEquals(app.resources.getStringArray(R.array.default_quick_replies).toList(), replies.value)
 
@@ -146,6 +147,38 @@ class ClusterLanguageTest {
             }
             settings.updateSettings { it.copy(quickReplies = listOf("On my way")) }
             withTimeout(5_000) { replies.first { it == listOf("On my way") } }
+        } finally {
+            scope.cancel()
+        }
+        Unit
+    }
+
+    @Test
+    fun theRepliesItOffersFollowTheAppWhileTheClusterDoes() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val settings = Settings().apply { updateSettings { it.copy(quickMessagesEnabled = true) } }
+            val appLanguage = AndroidAppLanguage(app)
+            val replies = MessageModule.provideQuickReplies(cluster, settings, appLanguage, scope)
+            val messages = MessageModule.provideQuickMessages(cluster, settings, appLanguage, scope)
+            val spanish = app.speaking(Locale.forLanguageTag("es")).resources
+            val italian = app.speaking(Locale.ITALIAN).resources
+
+            appIn("es", spanish.getString(R.string.cluster_header_weather))
+            appLanguage.refresh()
+            withTimeout(5_000) {
+                replies.first { it == spanish.getStringArray(R.array.default_quick_replies).toList() }
+                messages.first { it == spanish.getStringArray(R.array.default_quick_messages).toList() }
+            }
+
+            settings.updateSettings { it.copy(clusterLanguageTag = "it") }
+            val inItalian = italian.getStringArray(R.array.default_quick_replies).toList()
+            withTimeout(5_000) { replies.first { it == inItalian } }
+            appIn("en", "Weather")
+            appLanguage.refresh()
+            delay(200)
+            assertEquals(inItalian, replies.value)
+            assertEquals(italian.getStringArray(R.array.default_quick_messages).toList(), messages.value)
         } finally {
             scope.cancel()
         }

@@ -359,10 +359,8 @@ class BaseStateManager(
 
         // Apart from the redraws of the page, which knows nothing of languages and must miss none of its own.
         languageJob = scope.launch {
-            redrawOn(language).collect {
-                pageVoice?.pageChanged()
-                invalidate()
-            }
+            // Not a change of the page: the help being said is still true, and ends in its language.
+            redrawOn(language).collect { invalidate() }
         }
 
         handoverHintOwed = true

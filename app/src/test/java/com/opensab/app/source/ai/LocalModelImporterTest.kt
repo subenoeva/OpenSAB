@@ -3,12 +3,20 @@ package com.opensab.app.source.ai
 import com.opensab.domain.ai.AiLimits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -17,6 +25,10 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class LocalModelImporterTest {
 
@@ -240,6 +252,189 @@ class LocalModelImporterTest {
         assertEquals("a".repeat(80), cleanModelName("a".repeat(200), "model.task"))
         assertEquals("model.task", cleanModelName(null, "model.task"))
         assertEquals("model.task", cleanModelName("  ", "model.task"))
+    }
+
+    private fun CountDownLatch.reached() = assertTrue("nothing got there in 5 s", await(5, TimeUnit.SECONDS))
+
+    private fun assertNothingLeft() {
+        for (each in listOf(library, reopen())) assertNull(each.models.value.candidate)
+        assertEquals(emptySet<String>(), installFolders)
+    }
+
+    /** Somebody else's coroutine, started once the test has it at hand to cancel it. */
+    private fun leavable(importer: LocalModelImporter, dispatcher: CoroutineDispatcher = Dispatchers.Default): Job =
+        CoroutineScope(dispatcher).launch(start = CoroutineStart.LAZY) { importer.importDocument("content://picked") }
+
+    private fun Job.finishes() = runBlocking { withTimeout(5_000) { join() } }
+
+    private fun onOneThread(block: (CoroutineDispatcher) -> Unit) {
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use(block)
+    }
+
+    /** Its second read waits until the stream is closed, and fails then. */
+    private class Blocked {
+        val reading = CountDownLatch(1)
+        val closedOn = AtomicReference<Thread?>()
+        private val closed = CountDownLatch(1)
+        val source = Source(
+            liteRtLmBytes(200),
+            onRead = { served ->
+                if (served > 0) {
+                    reading.countDown()
+                    closed.await(10, TimeUnit.SECONDS)
+                    throw IOException("closed")
+                }
+            },
+            onClose = {
+                closedOn.compareAndSet(null, Thread.currentThread())
+                closed.countDown()
+            },
+        )
+    }
+
+    @Test
+    fun cancellingInTheReadThatEndsTheFileLeavesNothing() {
+        var won: Boolean? = null
+        lateinit var importer: LocalModelImporter
+        val source = Source(liteRtLmBytes(), onEnd = { won = importer.cancel() })
+        importer = importerOf({ ModelDocument("a.litertlm", 64L, source) })
+
+        assertEquals(ModelImportOutcome.Cancelled, import(importer))
+
+        assertEquals(true, won)
+        assertNothingLeft()
+    }
+
+    @Test
+    fun cancellingJustBeforeTheCommitLeavesNothing() {
+        val won = mutableListOf<Boolean>()
+        lateinit var importer: LocalModelImporter
+        val source = Source(liteRtLmBytes(), onClose = { won += importer.cancel() })
+        importer = importerOf({ ModelDocument("a.litertlm", 64L, source) })
+
+        assertEquals(ModelImportOutcome.Cancelled, import(importer))
+
+        assertTrue("$won", true in won)
+        assertNothingLeft()
+    }
+
+    @Test
+    fun cancellingJustAfterTheCommitIsTooLate() {
+        var won: Boolean? = null
+        val importer = importerOf({ ModelDocument("a.litertlm", 64L, Source(liteRtLmBytes())) })
+        move = { from, to ->
+            won = importer.cancel()
+            from.renameTo(to)
+        }
+
+        val outcome = import(importer) as ModelImportOutcome.Imported
+
+        assertEquals(false, won)
+        assertEquals(outcome.installId, library.models.value.candidate?.installId)
+    }
+
+    @Test
+    fun cancellingFreesAReadThatIsBlocked() = runBlocking {
+        val blocked = Blocked()
+        val importer = importerOf({ ModelDocument("a.litertlm", 200L, blocked.source) })
+        val outcome = async(Dispatchers.Default) { importer.importDocument("content://picked") }
+        blocked.reading.reached()
+
+        assertTrue(importer.cancel())
+
+        assertEquals(ModelImportOutcome.Cancelled, withTimeout(5_000) { outcome.await() })
+        assertNothingLeft()
+    }
+
+    @Test
+    fun leavingTheScreenCancelsTheCopy() {
+        val blocked = Blocked()
+        val job = leavable(importerOf({ ModelDocument("a.litertlm", 200L, blocked.source) }))
+        job.start()
+        blocked.reading.reached()
+
+        job.cancel()
+        job.finishes()
+
+        assertTrue(job.isCancelled)
+        assertNothingLeft()
+    }
+
+    @Test
+    fun leavingTheScreenAfterTheCommitKeepsTheCandidate() {
+        val job = leavable(importerOf({ ModelDocument("a.litertlm", 64L, Source(liteRtLmBytes())) }))
+        move = { from, to ->
+            job.cancel()
+            from.renameTo(to)
+        }
+
+        job.start()
+        job.finishes()
+
+        assertTrue(job.isCancelled)
+        for (each in listOf(library, reopen())) assertNotNull(each.models.value.candidate)
+    }
+
+    @Test
+    fun leavingInTheLastReadOnASingleThreadLeavesNothing() = onOneThread { single ->
+        library = reopen(single)
+        lateinit var job: Job
+        val source = Source(liteRtLmBytes(), onEnd = { job.cancel() })
+        job = leavable(importerOf({ ModelDocument("a.litertlm", 64L, source) }, single), single)
+
+        job.start()
+        job.finishes()
+
+        assertTrue(job.isCancelled)
+        assertNothingLeft()
+    }
+
+    @Test
+    fun leavingWhileAReadHoldsTheOnlyThreadStillClosesIt() = onOneThread { single ->
+        library = reopen(single)
+        val blocked = Blocked()
+        val job = leavable(importerOf({ ModelDocument("a.litertlm", 200L, blocked.source) }, single), single)
+        job.start()
+        blocked.reading.reached()
+
+        job.cancel()
+
+        assertSame(Thread.currentThread(), blocked.closedOn.get())
+        job.finishes()
+        assertTrue(job.isCancelled)
+        assertNothingLeft()
+    }
+
+    @Test
+    fun aCopyThatStartsCancelledNeverReads() = runBlocking {
+        val opening = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val source = Source(liteRtLmBytes(), onClose = { closed.countDown() })
+        val importer = importerOf({
+            opening.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            ModelDocument("a.litertlm", 64L, source)
+        })
+        val outcome = async(Dispatchers.Default) { importer.importDocument("content://picked") }
+        opening.reached()
+
+        assertTrue(importer.cancel())
+        release.countDown()
+
+        assertEquals(ModelImportOutcome.Cancelled, withTimeout(5_000) { outcome.await() })
+        closed.reached()
+        assertEquals(0, source.served)
+        assertNothingLeft()
+    }
+
+    @Test
+    fun cancellingWithNothingRunningDoesNothing() {
+        val importer = importerOf({ ModelDocument("a.litertlm", 64L, Source(liteRtLmBytes())) })
+
+        assertFalse(importer.cancel())
+        assertTrue(import(importer) is ModelImportOutcome.Imported)
+        assertFalse(importer.cancel())
     }
 
     private companion object {

@@ -7,12 +7,18 @@ import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicReference
 
 /** [name] and [sizeBytes] are what its provider says, which may be nothing or not true. */
 class ModelDocument(val name: String?, val sizeBytes: Long?, val stream: InputStream)
@@ -59,10 +65,34 @@ class LocalModelImporter(
     private val _state = MutableStateFlow<ModelImportState>(ModelImportState.Idle)
     val state: StateFlow<ModelImportState> = _state.asStateFlow()
 
-    suspend fun importDocument(document: String): ModelImportOutcome =
-        withContext(ioDispatcher) { copyAndRegister(document) }
+    private val current = AtomicReference<Run?>()
 
-    private suspend fun copyAndRegister(document: String): ModelImportOutcome {
+    /** True if it was in time. False with nothing to cancel, or once the copy is being installed. */
+    fun cancel(): Boolean = current.get()?.cancel() ?: false
+
+    /**
+     * Cancelling the caller cancels the copy on the spot, like [cancel], and until the copy is
+     * installed nothing of it is left. From then on it is registered, even for a caller who has gone.
+     */
+    suspend fun importDocument(document: String): ModelImportOutcome {
+        val run = Run()
+        val caller = currentCoroutineContext().job
+        // A child without a body: cancelling the caller completes it at once, on the cancelling thread,
+        // so the blocked read is freed even if it holds the only thread there is.
+        val leaving = Job(caller)
+        leaving.invokeOnCompletion { cause -> if (cause != null) run.cancel() }
+        current.set(run)
+        val outcome = try {
+            withContext(NonCancellable + ioDispatcher) { copyAndRegister(document, run, caller) }
+        } finally {
+            current.set(null)
+            leaving.complete()
+        }
+        caller.ensureActive()
+        return outcome
+    }
+
+    private suspend fun copyAndRegister(document: String, run: Run, caller: Job): ModelImportOutcome {
         val startNs = System.nanoTime()
         var install: ModelInstall? = null
         var copied = 0L
@@ -70,8 +100,10 @@ class LocalModelImporter(
         // Opening can take long on a cloud provider, so it already counts as copying.
         _state.value = ModelImportState.Copying(0L, null)
         val outcome = try {
+            run.ensureCopying()
             val source = open(document)
             closing(source.stream) {
+                run.attach(source.stream)
                 val declared = source.sizeBytes?.takeIf { it > 0L }
                 val limit = maxModelBytes()
                 if (declared != null && declared > limit) refuse(ModelImportProblem.TOO_LARGE)
@@ -83,17 +115,24 @@ class LocalModelImporter(
                 val created = library.createInstall().also { install = it }
                 created.store.importFrom(
                     displayName = cleanModelName(source.name, internalName),
+                    beforePromote = {
+                        caller.ensureActive()
+                        run.commit()
+                        // It cannot be cancelled any more, and the screen stops offering it.
+                        _state.value = ModelImportState.Idle
+                    },
                 ) {
-                    CheckedStream(header, source.stream, declared, limit) { copied = it }
-                }.getOrThrow()
+                    CheckedStream(run, header, source.stream, declared, limit) { copied = it }
+                }.onFailure { throw it }
                 if (!library.register(created.installId)) refuse(ModelImportProblem.UNREADABLE)
                 registered = true
                 ModelImportOutcome.Imported(created.installId)
             }
-        } catch (e: CancellationException) {
-            throw e
+        } catch (_: CancellationException) {
+            ModelImportOutcome.Cancelled
         } catch (e: Exception) {
-            ModelImportOutcome.Failed(problemOf(e))
+            // Closing the stream under a read makes it fail, and that is not the provider's fault.
+            if (run.isCancelled) ModelImportOutcome.Cancelled else ModelImportOutcome.Failed(problemOf(e))
         } finally {
             if (!registered) install?.let { library.discard(it.installId) }
             _state.value = ModelImportState.Idle
@@ -167,8 +206,40 @@ class LocalModelImporter(
         closeQuietly(stream)
     }
 
+    private enum class Phase { COPYING, CANCELLED, COMMITTING }
+
+    /** One import. Either it is cancelled or it is committed: the first to ask wins. */
+    private class Run {
+        private val phase = AtomicReference(Phase.COPYING)
+        private val stream = AtomicReference<InputStream?>()
+
+        val isCancelled: Boolean get() = phase.get() == Phase.CANCELLED
+
+        fun cancel(): Boolean {
+            if (!phase.compareAndSet(Phase.COPYING, Phase.CANCELLED)) return false
+            stream.get()?.let(::closeQuietly)
+            return true
+        }
+
+        fun commit() {
+            if (!phase.compareAndSet(Phase.COPYING, Phase.COMMITTING)) throw CancellationException("Import cancelled")
+        }
+
+        fun ensureCopying() {
+            if (isCancelled) throw CancellationException("Import cancelled")
+        }
+
+        /** Whichever comes last, this or [cancel], sees the other and closes [opened]. */
+        fun attach(opened: InputStream) {
+            stream.set(opened)
+            if (isCancelled) closeQuietly(opened)
+            ensureCopying()
+        }
+    }
+
     /** The whole document, [header] included, with every check that has to happen as it goes by. */
     private inner class CheckedStream(
+        private val run: Run,
         private val header: ByteArray,
         private val source: InputStream,
         private val declaredBytes: Long?,
@@ -191,6 +262,7 @@ class LocalModelImporter(
             } else {
                 reading { source.read(b, off, len) }
             }
+            run.ensureCopying()
             if (read == -1) {
                 if (declaredBytes != null && passed < declaredBytes) refuse(ModelImportProblem.INCOMPLETE)
                 return -1

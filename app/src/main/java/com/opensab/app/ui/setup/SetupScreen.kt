@@ -76,6 +76,7 @@ import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
 import com.opensab.domain.settings.VoiceVerbosity
+import com.opensab.domain.settings.resolveVoiceLanguage
 
 @Composable
 internal fun SetupScreen(state: SetupState, players: List<MediaAppInfo>, onIntent: (SetupUiIntent) -> Unit) {
@@ -225,7 +226,7 @@ private fun ColumnScope.StepContent(
         SetupStep.CALLS -> CallsChoice(state.draft, onIntent, onInterruption)
         SetupStep.CRASH -> CrashChoice(state, onIntent)
     }
-    scene?.spoken?.let { SpokenLine(it, state.draft.voiceVerbosity, state.saved.clusterLanguageTag) }
+    scene?.spoken?.let { SpokenLine(it, state.draft.voiceVerbosity, resolveVoiceLanguage(state.saved)) }
     if (step == SetupStep.PHONE && !state.isVoiceChosen && RidingProfilePolicy.keepsSilence(state.saved, state.draft.ridingProfile)) {
         Text(stringResource(R.string.setup_voice_kept), style = MaterialTheme.typography.bodyMedium)
     }

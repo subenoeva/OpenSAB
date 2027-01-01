@@ -4,6 +4,7 @@ import com.opensab.domain.message.MessageNotification
 import com.opensab.domain.message.MessageNotificationEvent
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ActiveIndicator
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -11,7 +12,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,7 +91,7 @@ class MessageE2eTest {
         val read = harness.spoken.utterances.drop(askedBeforePlay)
         assertEquals("the body is read once and only once", 1, read.size)
         assertTrue("and it is the body", read.single().text.contains("Are you far"))
-        assertNull("a latin body keeps the rider's voice", read.single().locale)
+        assertEquals("a latin body keeps the rider's voice", Locale.ENGLISH, read.single().locale)
     }
 
     /** `@Select Play`: the answer to the question is the reading, on the same claim. */

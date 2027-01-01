@@ -1,5 +1,6 @@
 package com.opensab.app.e2e
 
+import com.opensab.app.source.speech.voiceLocale
 import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.app.source.text.PhoneCountry
 import com.opensab.cluster.speech.ListeningMonitor
@@ -7,6 +8,7 @@ import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.weather.WeatherSource
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.app.ui.backup.idleLocalBackup
@@ -226,19 +228,31 @@ class SessionHarness(
      *
      * Deliberately not the English strings: copying `values/strings.xml` into a test double would
      * assert the translation and drift from it, while this pins the thing the row can actually get
-     * wrong — which phrase, with which arguments, in which order.
+     * wrong — which phrase, with which arguments, in which order. Its language is the real one.
      */
-    val speechResolver = SpeechTextResolver { request ->
-        if (request.token == SpeechToken.HELP_ONLY) return@SpeechTextResolver ""
-        val args = request.args.joinToString(", ") { arg ->
-            when (arg) {
-                is SpeechArg.Text -> arg.value
-                is SpeechArg.Digits -> arg.value
-                is SpeechArg.Quantity -> "${arg.count} ${arg.token}"
-                is SpeechArg.Word -> arg.token.name
+    val speechResolver = object : SpeechTextResolver {
+        override fun resolve(request: SpeechRequest): String = named(request)
+
+        override fun now(): SpeechTextResolver {
+            val spokenNow = voiceLocale(settings.settingsFlow.value, appLanguage.state.value)
+            return object : SpeechTextResolver {
+                override val locale: Locale = spokenNow
+                override fun resolve(request: SpeechRequest): String = named(request)
             }
         }
-        "${request.token}[$args]"
+
+        private fun named(request: SpeechRequest): String {
+            if (request.token == SpeechToken.HELP_ONLY) return ""
+            val args = request.args.joinToString(", ") { arg ->
+                when (arg) {
+                    is SpeechArg.Text -> arg.value
+                    is SpeechArg.Digits -> arg.value
+                    is SpeechArg.Quantity -> "${arg.count} ${arg.token}"
+                    is SpeechArg.Word -> arg.token.name
+                }
+            }
+            return "${request.token}[$args]"
+        }
     }
 
     /*

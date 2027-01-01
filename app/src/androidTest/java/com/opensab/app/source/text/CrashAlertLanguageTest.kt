@@ -9,9 +9,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.opensab.app.OpenSabApplication
+import com.opensab.app.di.ReceiverEntryPoint
+import com.opensab.app.source.speech.crashAlertText
+import com.opensab.cluster.safety.CrashPhrase
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import dagger.hilt.android.EntryPointAccessors
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -55,6 +61,30 @@ class CrashAlertLanguageTest {
         for ((language, text) in listOf("es" to "¿Cancelar?", "de" to "Abbrechen?", "en" to "Cancel?")) {
             locales.applicationLocales = LocaleList.forLanguageTags(language)
             assertEquals(language, text, words.waitFor(text))
+        }
+    }
+
+    /** A language chosen for the motorcycle may have no voice here, and that cannot leave the alert mute. */
+    @Test
+    fun theAlertIgnoresTheLanguagesOfTheClusterAndTheVoice() = runBlocking {
+        val settings = EntryPointAccessors.fromApplication(context, ReceiverEntryPoint::class.java).settingsRepository()
+        val saved = settings.getSettings()
+        try {
+            settings.updateSettings { it.copy(clusterLanguageTag = "it", voiceLanguageTag = "de") }
+            val spanish = context.speaking(Locale.forLanguageTag("es"))
+            val phrases = listOf(
+                CrashPhrase.Started(handlebarHeard = true, isSimulation = false), CrashPhrase.SecondsLeft(10),
+                CrashPhrase.Cancelled, CrashPhrase.Sent, CrashPhrase.NotSent,
+            )
+            locales.applicationLocales = LocaleList.forLanguageTags("es")
+            val deadline = SystemClock.uptimeMillis() + 5_000
+            while (context.resources.configuration.locales[0].language != "es" && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
+
+            for (phrase in phrases) assertEquals(spanish.crashAlertText(phrase), context.crashAlertText(phrase))
+        } finally {
+            settings.updateSettings {
+                it.copy(clusterLanguageTag = saved.clusterLanguageTag, voiceLanguageTag = saved.voiceLanguageTag)
+            }
         }
     }
 

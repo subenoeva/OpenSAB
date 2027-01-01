@@ -2,35 +2,40 @@ package com.opensab.app.source.speech
 
 import android.content.Context
 import android.content.res.Resources
-import com.opensab.app.source.text.ClusterContext
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechTextResolver
 import com.opensab.sab.session.vehicle.VehicleCapabilities
+import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * [SpeechTextResolver] over `Context.getString`, in the language of the cluster and worded for the
- * cluster and the handlebar of the live capabilities.
+ * [SpeechTextResolver] over `Context.getString`, in the language chosen for the voice and worded for
+ * the cluster and the handlebar of the live capabilities.
  *
  * The capabilities are read at the moment of speaking rather than captured once: the motorcycle is
  * identified well after the graph is built, so a snapshot would keep saying every phrase the way
  * the not-yet-known vehicle would say it.
  */
 class ResourceSpeechTextResolver(
-    private val clusterContext: ClusterContext,
+    private val language: StateFlow<SpokenLanguage>,
     private val capabilities: StateFlow<VehicleCapabilities>
 ) : SpeechTextResolver {
+
+    override val locale: Locale get() = language.value.locale
+
+    override fun now(): SpeechTextResolver = ResourceSpeechTextResolver(MutableStateFlow(language.value), capabilities)
 
     override fun resolve(request: SpeechRequest): String {
         val wording = request.token.phrases().forCluster(capabilities.value.segmentDisplay)
         if (wording == Resources.ID_NULL) return ""
-        val context = clusterContext.current()
+        val context = language.value.context
         return context.getString(wording, *request.args.map { it.say(context) }.toTypedArray())
     }
 
     override fun help(request: SpeechRequest): String? {
-        val context = clusterContext.current()
+        val context = language.value.context
         val names = HandlebarNames.of(capabilities.value.fourWayPad).inOrder.map(context::getString)
         return request.helpString()?.let { context.getString(it, *names.toTypedArray()) }
     }

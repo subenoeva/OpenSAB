@@ -125,4 +125,38 @@ class LanguageSplitE2eTest {
             Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun `the cluster is read in one language and heard in another`() = runTest {
+        lateinit var harness: SessionHarness
+        harness = SessionHarness(
+            backgroundScope,
+            clusterResolver = ClusterTextResolver { token ->
+                if (token == ClusterToken.HEADER_NAVIGATION && harness.clusterLanguage.value == "it") "Navigazione" else token.name
+            },
+        )
+        harness.settings.set { it.copy(clusterLanguageTag = "it", voiceLanguageTag = "en") }
+        ride(harness)
+
+        harness.btu.press(FunctionId.NEXT)
+        runCurrent()
+
+        assertTrue(harness.paints("Navigazione"))
+        assertEquals(Locale.ENGLISH, harness.spoken.utterances.last().locale)
+    }
+
+    @Test
+    fun `another voice writes nothing on the cluster`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        ride(harness)
+        val before = harness.bases
+
+        harness.settings.updateSettings { it.copy(voiceLanguageTag = "de") }
+        runCurrent()
+        assertEquals(before, harness.bases)
+
+        harness.btu.press(FunctionId.NEXT)
+        runCurrent()
+        assertEquals(Locale.GERMAN, harness.spoken.utterances.last().locale)
+    }
 }

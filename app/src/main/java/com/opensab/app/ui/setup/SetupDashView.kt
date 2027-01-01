@@ -254,7 +254,7 @@ internal fun CaptionLine(scene: DashScene) {
     }
 }
 
-/** What is heard in the helmet with that page, in the words the voice uses, which speaks the language of the motorcycle. */
+/** What is heard in the helmet with that page, in the words the voice uses. [languageTag] is the language it speaks, or null for the one of the app. */
 @Composable
 internal fun SpokenLine(request: SpeechRequest, verbosity: VoiceVerbosity, languageTag: String?) {
     val cluster = rememberClusterContext(languageTag)

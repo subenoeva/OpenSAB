@@ -10,8 +10,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.opensab.app.R
 import com.opensab.app.di.MessageModule
+import com.opensab.app.di.SpeechModule
 import com.opensab.app.source.nav.ResourceRouteTextResolver
+import com.opensab.app.source.speech.HandlebarNames
 import com.opensab.app.source.speech.ResourceSpeechTextResolver
+import com.opensab.app.source.speech.SpokenLanguage
+import com.opensab.app.source.speech.helpString
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.settings.AppSettings
@@ -112,7 +116,8 @@ class ClusterLanguageTest {
     fun everythingThatReachesTheClusterIsInItsLanguage() {
         val italian = app.speaking(Locale.ITALIAN)
         val route = ResourceRouteTextResolver(cluster)
-        val speech = ResourceSpeechTextResolver(cluster, VehicleCapabilitiesHolder().state)
+        val spoken = MutableStateFlow(SpokenLanguage(Locale.ENGLISH, app.speaking(Locale.ENGLISH)))
+        val speech = ResourceSpeechTextResolver(spoken, VehicleCapabilitiesHolder().state)
         val forecast = SpeechRequest(
             SpeechToken.WEATHER_FORECAST_LINE,
             SpeechArg.Quantity(SpeechQuantity.HOURS, 3), SpeechArg.Text("x"), SpeechArg.Quantity(SpeechQuantity.DEGREES, 21),
@@ -120,6 +125,7 @@ class ClusterLanguageTest {
         val inEnglish = speech.resolve(forecast)
 
         language.value = "it"
+        spoken.value = SpokenLanguage(Locale.ITALIAN, italian)
 
         assertEquals(italian.getString(R.string.cluster_weather_rain), text.resolve(WmoCaption.RAIN))
         assertEquals(italian.getString(R.string.gpx_route_off), route.resolve(RouteWord.OFF_ROUTE))
@@ -127,7 +133,40 @@ class ClusterLanguageTest {
         val inItalian = speech.resolve(forecast)
         assertEquals("$inEnglish / $inItalian", true, "3 ore" in inItalian && "3 hours" in inEnglish)
         val phone = SpeechRequest(SpeechToken.ROOT_CALL)
-        assertEquals(ResourceSpeechTextResolver(ClusterContext(italian, language), VehicleCapabilitiesHolder().state).help(phone), speech.help(phone))
+        val names = HandlebarNames.of(VehicleCapabilitiesHolder().state.value.fourWayPad).inOrder.map(italian::getString)
+        assertEquals(italian.getString(phone.helpString()!!, *names.toTypedArray()), speech.help(phone))
+    }
+
+    @Test
+    fun theClusterAndTheVoiceSpeakTwoLanguagesAtOnce() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val settings = Settings()
+            val voice = SpeechModule.provideVoiceLanguage(app, settings, AndroidAppLanguage(app), scope)
+            val speech = ResourceSpeechTextResolver(voice, VehicleCapabilitiesHolder().state)
+            val forecast = SpeechRequest(
+                SpeechToken.WEATHER_FORECAST_LINE,
+                SpeechArg.Quantity(SpeechQuantity.HOURS, 3), SpeechArg.Text("x"), SpeechArg.Quantity(SpeechQuantity.DEGREES, 21),
+            )
+            val before = speech.now()
+            val wordsBefore = before.resolve(forecast)
+            val localeBefore = before.locale
+
+            language.value = "it"
+            settings.updateSettings { it.copy(clusterLanguageTag = "it", voiceLanguageTag = "de") }
+            withTimeout(5_000) { voice.first { it.locale.language == "de" } }
+
+            assertEquals(app.speaking(Locale.ITALIAN).getString(R.string.cluster_weather_rain), text.resolve(WmoCaption.RAIN))
+            val now = speech.now()
+            assertEquals("de", now.locale?.language)
+            assertEquals(now.resolve(forecast), true, "3 Stunden" in now.resolve(forecast))
+            assertEquals(wordsBefore, before.resolve(forecast))
+            assertEquals(localeBefore, before.locale)
+            assertEquals("en", localeBefore?.language)
+        } finally {
+            scope.cancel()
+        }
+        Unit
     }
 
     @Test

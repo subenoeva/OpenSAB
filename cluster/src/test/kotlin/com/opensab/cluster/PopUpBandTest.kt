@@ -915,6 +915,48 @@ class PopUpBandTest {
         assertEquals(next.text, texts.last())
     }
 
+    /** Two messages in a row read the same when only the sender is shown. */
+    @Test
+    fun aPressDoesNotTakeTheNextMessageWithTheSameText() {
+        for (isInFlight in listOf(false, true)) runTest {
+            val case = "in flight: $isInFlight"
+            band.stop()
+            band.onCleared(MAC)
+            recorder.shownPopUps.clear()
+            startDropping()
+            if (isInFlight) hold()
+            show(MESSAGE_PREVIEW, ana)
+            band.onPress(press(FunctionId.NEXT))
+            band.show(MESSAGE_PREVIEW, ana)
+            if (isInFlight) answer(ProjectionSupersededException("out of date"))
+            runCurrent()
+            assertEquals("$case, the same text would be ignored", listOf("Ana", "Ana "), texts)
+            assertEquals(case, ShownStrip(MESSAGE_PREVIEW, ana), host.strips.last())
+            after(30_000)
+            assertEquals(case, 2, texts.size)
+
+            band.onPress(press(FunctionId.NEXT))
+            band.show(MESSAGE_PREVIEW, ana)
+            runCurrent()
+            assertEquals(case, listOf("Ana", "Ana ", "Ana"), texts)
+            pressed()
+            assertNull("$case, a press of its own takes it", texts.last())
+        }
+    }
+
+    @Test
+    fun theNextMessageWithTheSameTextIsRetriedAsItWasWritten() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, ana)
+        band.onPress(press(FunctionId.NEXT))
+        band.show(MESSAGE_PREVIEW, ana)
+        hold()
+        runCurrent()
+        answer(IllegalStateException("not sent"))
+        after(1_000)
+        assertEquals(listOf("Ana", "Ana ", "Ana "), texts)
+    }
+
     /** It was written after the press, so the press did not drop it. */
     @Test
     fun aCallThatComesInBeforeTheStripGoesIsNotPaintedAgain() = runTest {
@@ -1176,6 +1218,56 @@ class PopUpBandTest {
         show(RIDE_SUMMARY, third)
         answer(ProjectionSupersededException("out of date"))
         assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride), ShownStrip(RIDE_SUMMARY, third)), host.strips)
+    }
+
+    @Test
+    fun aStripThatNeverLeftTheClusterIsConfirmedAgain() {
+        val changes = listOf<Triple<String, ShownStrip, () -> Unit>>(
+            Triple("covered for a moment", ShownStrip(RIDE_SUMMARY, ride)) {
+                band.show(MESSAGE_PREVIEW, message)
+                band.withdraw(MESSAGE_PREVIEW)
+            },
+            Triple("the same ride again", ShownStrip(RIDE_SUMMARY, ride)) {
+                band.withdraw(RIDE_SUMMARY)
+                band.show(RIDE_SUMMARY, ride)
+            },
+            Triple("the same turn again", ShownStrip(NAVIGATION, turn)) {
+                band.withdraw(NAVIGATION)
+                band.show(NAVIGATION, turn)
+            }
+        )
+        for ((name, strip, change) in changes) runTest {
+            band.stop()
+            band.onCleared(MAC)
+            recorder.shownPopUps.clear()
+            host.strips.clear()
+            start()
+            show(strip.function, strip.content)
+            change()
+            runCurrent()
+            assertEquals(name, listOf(strip, null, strip), host.strips)
+            assertEquals("$name, and is not written again", listOf(strip.content.text), texts)
+        }
+    }
+
+    @Test
+    fun aStripFromAnotherHoldIsNotConfirmedAgain() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        band.show(MESSAGE_PREVIEW, message)
+        band.withdraw(MESSAGE_PREVIEW)
+        host.hold = null
+        runCurrent()
+        assertNull("no screen to be seen on", host.strips.last())
+        assertEquals(listOf(ride.text), texts)
+
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED, losses = 1)
+        hold()
+        withdraw(NAVIGATION)
+        assertNull("the old Receipt does not count", host.strips.last())
+        assertEquals(listOf(ride.text, ride.text), texts)
+        answer()
+        assertEquals(ShownStrip(RIDE_SUMMARY, ride), host.strips.last())
     }
 
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(

@@ -94,12 +94,20 @@ class DefaultPopUpBand(
 
     /** Told apart by instance: showing the same again after withdrawing it is another appearance. */
     private class Slot(val function: PopUpFunction, val content: PopUpContent, val onPress: PopUpPress?) {
+
+        /** A press took it: the cluster may have dropped it, and showing the same again is another one. */
+        @Volatile
+        var isDismissed = false
+
         fun isSame(function: PopUpFunction, content: PopUpContent, onPress: PopUpPress?): Boolean =
             this.function == function && this.content == content && this.onPress === onPress
     }
 
     /** The cluster took [slot], and the first moment it was known to. */
     private class Confirmed(val slot: Slot, val since: Long)
+
+    /** The cluster accepted [slot], which only says something of an idle strip while the [hold] is the same. */
+    private class Shown(val slot: Slot, val hold: ScreenHold?)
 
     /** What is being written. A removal is one with no [slot]. Only an idle strip has a [hold]. */
     private class InFlight(val slot: Slot?, val hold: ScreenHold? = null)
@@ -146,7 +154,11 @@ class DefaultPopUpBand(
 
     /** What the cluster accepted last, or null if that is nothing or not known. */
     @Volatile
-    private var shown: Slot? = null
+    private var shown: Shown? = null
+
+    /** The last popup written, accepted or not, until the cluster confirms that it has none. */
+    @Volatile
+    private var sent: Slot? = null
     private var coveringSlot: Slot? = null
     private var appearances = 0L
     private val lit = mutableSetOf<PopUpFunction>()
@@ -192,7 +204,7 @@ class DefaultPopUpBand(
 
     override fun show(function: PopUpFunction, content: PopUpContent, onPress: PopUpPress?) {
         val isNew = synchronized(lock) {
-            if (slots[function]?.isSame(function, content, onPress) == true) return
+            if (slots[function]?.let { !it.isDismissed && it.isSame(function, content, onPress) } == true) return
             change { slots[function] = Slot(function, content, onPress) }
             // By content and not by the mere change, because the writer may have picked the new one already.
             val current = inFlight
@@ -249,6 +261,7 @@ class DefaultPopUpBand(
 
     private fun forget() {
         shown = null
+        sent = null
         confirmed = null
         epoch++
     }
@@ -302,7 +315,8 @@ class DefaultPopUpBand(
 
     /** With nobody to offer presses to, what it says is all there is to a popup. */
     private fun Slot.isAlready(other: Slot?): Boolean =
-        this === other || (onPress == null && other?.isSame(function, content, onPress = null) == true)
+        this === other ||
+            (onPress == null && other != null && !other.isDismissed && other.isSame(function, content, onPress = null))
 
     /**
      * Whether the popup on the cluster takes [press]. Only one that the cluster had confirmed before it was
@@ -336,8 +350,12 @@ class DefaultPopUpBand(
             if (slot.function.repaintsAfterPress) {
                 waitToRepaint(slot)
             } else {
+                val scope = scope ?: return
+                slot.isDismissed = true
+                // What the cluster has may be an earlier one that says the same.
+                sent?.takeIf { it.function == slot.function }?.isDismissed = true
                 // Not here: whoever received the press still has to offer it to the others.
-                val _ = scope?.launch { dismiss(slot) }
+                val _ = scope.launch { dismiss(slot) }
             }
         }
     }
@@ -376,8 +394,9 @@ class DefaultPopUpBand(
         }
         // The cluster ignores the text it already has.
         val pads = padded !== slot
-        val content = if (pads) slot.content.copy(text = withTrailingSpace(slot.content.text)) else slot.content
+        val content = if (pads) slot.content.padded() else slot.content
         shown = null
+        sent = slot
         inFlight(sending) { screenProjector.showPopUp(slot.function, content) }
             .onSuccess {
                 onAccepted(slot, sending.hold, writtenIn)
@@ -387,6 +406,18 @@ class DefaultPopUpBand(
                 Log.w(it, "Could not paint the %s popup again", slot.function)
                 onFailed(slot, it)
             }
+    }
+
+    private fun PopUpContent.padded(): PopUpContent = copy(text = withTrailingSpace(text))
+
+    /**
+     * Whether [next] needs the space to be taken for another one: a press dropped one with its text, which the
+     * cluster ignores if it comes again. Trying again repeats what was written the first time.
+     */
+    private fun needsPadding(next: Slot): Boolean {
+        val last = sent ?: return false
+        if (last === next) return padded === next
+        return last.isDismissed && last.content == next.content && padded !== last
     }
 
     /** Whether the cluster of the motorcycle at [address] may still have something up. */
@@ -414,10 +445,15 @@ class DefaultPopUpBand(
         val vehicle = capabilities.vehicleAddress
         val writtenIn: Int
         val next: Slot?
+        val isThere: Boolean
         synchronized(lock) {
             writtenIn = epoch
             next = visible()
-            if (next != null && next.isAlready(shown) && (next.onPress == null || confirmed?.slot === next)) return true
+            isThere = next != null && isConfirmed(next)
+        }
+        if (isThere) {
+            tellHost()
+            return true
         }
         if (next == null) {
             if (vehicle !in mayBeUpOn.value || !capabilities.state.value.supportsModals) {
@@ -426,7 +462,10 @@ class DefaultPopUpBand(
             }
             shown = null
             val result = inFlight(InFlight(slot = null)) { screenProjector.clearPopUp() }
-                .onSuccess { mayBeUpOn.update { it - vehicle } }
+                .onSuccess {
+                    sent = null
+                    mayBeUpOn.update { it - vehicle }
+                }
                 .onFailure { Log.w(it, "Could not clear the band under the page") }
             val isSettled = result.isSettled()
             // The page is the rider's again, even if the cluster never said so.
@@ -444,11 +483,12 @@ class DefaultPopUpBand(
         mayBeUpOn.update { it + vehicle }
         // Sent before it is confirmed: if the Receipt never comes, either of the two may be up.
         shown = null
-        val result = inFlight(sending) { screenProjector.showPopUp(next.function, next.content) }
-            .onSuccess {
-                onAccepted(next, sending.hold, writtenIn)
-                padded = null
-            }
+        val pads = needsPadding(next)
+        padded = next.takeIf { pads }
+        sent = next
+        val content = if (pads) next.content.padded() else next.content
+        val result = inFlight(sending) { screenProjector.showPopUp(next.function, content) }
+            .onSuccess { onAccepted(next, sending.hold, writtenIn) }
             .onFailure {
                 Log.w(it, "Could not project the %s popup", next.function)
                 onFailed(next, it)
@@ -456,6 +496,19 @@ class DefaultPopUpBand(
         val isSettled = result.isSettled()
         if (!next.function.coversPage && (isSettled || isLast)) uncover()
         return isSettled
+    }
+
+    /**
+     * Under [lock], and with [next] visible. Whether the cluster has it, and so there is nothing to write. One
+     * that lost its confirmation without leaving the cluster gets it back, if its Receipt still counts.
+     */
+    private fun isConfirmed(next: Slot): Boolean {
+        if (confirmed?.slot === next) return next.isAlready(shown?.slot)
+        val last = shown ?: return false
+        if (next.onPress != null || !next.isAlready(last.slot)) return false
+        if (next.function in PopUpFunction.IDLE_STRIPS && host.idleHold() != last.hold) return false
+        confirmed = Confirmed(next, nanoTime())
+        return true
     }
 
     /**
@@ -481,7 +534,7 @@ class DefaultPopUpBand(
         synchronized(lock) {
             if (writtenIn != epoch) return
             if (slot.function in PopUpFunction.IDLE_STRIPS && (visible() !== slot || host.idleHold() != hold)) return
-            shown = slot
+            shown = Shown(slot, hold)
             if (visible() === slot && confirmed?.slot !== slot) confirmed = Confirmed(slot, nanoTime())
         }
         tellHost()

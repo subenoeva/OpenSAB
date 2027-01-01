@@ -122,9 +122,16 @@ class LocalModelStore(
         _state.value = readCurrentState()
     }
 
+    /**
+     * Copies the stream of [openInput] and makes it the active model.
+     *
+     * [beforePromote] runs once the copy is complete and before anything is renamed, so throwing
+     * from it, like cancelling the caller up to that point, leaves the working model untouched.
+     */
     suspend fun importFrom(
         displayName: String,
         expectedSizeBytes: Long? = null,
+        beforePromote: () -> Unit = {},
         openInput: () -> InputStream?,
     ): Result<File> = withContext(ioDispatcher) {
         storeMutex.withLock {
@@ -150,6 +157,8 @@ class LocalModelStore(
                         }
                     }
                 }
+                currentCoroutineContext().ensureActive()
+                beforePromote()
                 val inferredCatalogId = displayName
                     .takeIf { it.contains("opensab-assist", ignoreCase = true) }
                     ?.let { "opensab-assist-saf" }

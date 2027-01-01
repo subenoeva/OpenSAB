@@ -216,6 +216,8 @@ class BaseStateManager(
         val subjects: Map<FunctionId, Any>,
         val seenAs: Map<FunctionId, Any>,
         val token: Long,
+        /** The ones it was drawn in, which may not be the current ones once its Receipt comes. */
+        val mount: Any,
         val hold: ScreenHold
     )
 
@@ -940,13 +942,13 @@ class BaseStateManager(
         val twin = mirrorOf(page)
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         val call = (page as? CallPageProvider)?.drawnCall
-        callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
+        callsDrawn.show(call, since = System.nanoTime(), renderToken = token, mount, hold)
         if (frame == null) {
             projectionMirror.publishDelivery(token, MirrorDelivery.IndicatorsOnly)
         } else {
             // The page being written, if any, is not worth asking for its Receipt again.
             if (writerJob?.isActive == true) screenProjector.supersedeBaseScreen()
-            nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, hold)
+            nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, mount, hold)
             if (writerJob?.isActive != true) {
                 writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                     while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -976,7 +978,7 @@ class BaseStateManager(
         }
         if (failure != null) Log.w(failure, "Could not project page %s", render.page.name)
         if (result.isSuccess && render.hold == currentHold?.value) {
-            callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token)
+            callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token, render.mount, render.hold)
         }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()

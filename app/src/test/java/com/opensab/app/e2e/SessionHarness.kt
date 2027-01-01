@@ -1,5 +1,6 @@
 package com.opensab.app.e2e
 
+import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.call.CallNotificationBus
@@ -175,6 +176,8 @@ class SessionHarness(
     accelerometer: AccelerometerSource = AccelerometerSource { emptyFlow() },
     /** `callBusWithShade()` for a test that answers: with no shade to read, nothing is ever answered. */
     val callBus: CallNotificationBus = NotificationModule.provideCallNotificationBus(),
+    /** The languages of the phone, in its order. */
+    phoneLocales: List<Locale> = listOf(Locale.ENGLISH),
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -258,6 +261,9 @@ class SessionHarness(
     val indicators: ActiveIndicatorsPublisher =
         OrchestratorModule.provideActiveIndicatorsPublisher(screenProjector)
     val mirror: ProjectionMirror = OrchestratorModule.provideProjectionMirror()
+
+    /** The language of the app, which Android keeps and no setting does. */
+    val appLanguage = FakeAppLanguage(phoneLocales)
 
     /** The rider's preferences, so a test can turn call interception off. */
     val settings = FakeSettingsRepository()
@@ -466,7 +472,7 @@ class SessionHarness(
         navManager = nav,
         crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
-        clusterLanguage = clusterLanguage,
+        redrawLanguage = TextModule.provideClusterRedrawLanguage(clusterLanguage, appLanguage, sessionScope),
         navigationStripMode = OrchestratorModule.provideNavigationStripMode(settings, sessionScope),
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()

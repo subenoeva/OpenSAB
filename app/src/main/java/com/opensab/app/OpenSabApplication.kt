@@ -4,6 +4,7 @@ import com.opensab.app.source.ai.MemoryPressureObserver
 import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertNotifier
+import com.opensab.app.source.text.AppLanguage
 import com.opensab.app.source.update.AppUpdateNotifier
 import com.opensab.cluster.safety.CrashAlertVoice
 import com.opensab.cluster.text.ReadyClusterText
@@ -92,6 +93,9 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var crashAlertNotifier: Lazy<CrashAlertNotifier>
 
+    @Inject
+    lateinit var appLanguage: Lazy<AppLanguage>
+
     /** Lazy: resolving it reads the words, and one that is missing logs. */
     @Inject
     lateinit var readyClusterText: Lazy<ReadyClusterText>
@@ -165,6 +169,7 @@ class OpenSabApplication : Application() {
     /** Where a change of language arrives, of the phone or of the app alone, with or without a screen open. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        appLanguage.get().refresh()
         readyClusterText.get().refresh()
     }
 }

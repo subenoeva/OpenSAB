@@ -341,7 +341,7 @@ object OrchestratorModule {
         navManager: NavigationManager,
         crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
-        @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
+        @ClusterRedrawLanguage redrawLanguage: StateFlow<@JvmSuppressWildcards String>,
         @NavigationStripSetting navigationStripMode: StateFlow<@JvmSuppressWildcards NavigationStripMode>,
     ): BaseStateManager = BaseStateManager(
         screenProjector = screenProjector,
@@ -358,7 +358,7 @@ object OrchestratorModule {
         pageVoice = pageVoice,
         cuePlayer = cuePlayer,
         holdDownShortcut = pageFactory.holdDownShortcut,
-        language = clusterLanguage,
+        language = redrawLanguage,
         navInstruction = navManager.currentInstruction,
         navigationStripMode = navigationStripMode,
     )

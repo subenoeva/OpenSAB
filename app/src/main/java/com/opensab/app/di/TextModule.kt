@@ -1,6 +1,8 @@
 package com.opensab.app.di
 
 import android.content.Context
+import com.opensab.app.source.text.AndroidAppLanguage
+import com.opensab.app.source.text.AppLanguage
 import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.source.text.ResourceClusterTextResolver
 import com.opensab.app.source.text.ResourceRideFigures
@@ -19,6 +21,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,6 +32,11 @@ import javax.inject.Singleton
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ClusterLanguageSetting
+
+/** What the cluster is written in right now, region included: a new value is a page to draw again. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ClusterRedrawLanguage
 
 /**
  * The words the cluster paints.
@@ -50,6 +58,21 @@ object TextModule {
     ): StateFlow<String?> = settingsRepository.settingsFlow
         .map(::resolveClusterLanguage)
         .stateIn(applicationScope, SharingStarted.Eagerly, null)
+
+    @Provides
+    @Singleton
+    fun provideAppLanguage(@ApplicationContext context: Context): AppLanguage = AndroidAppLanguage(context)
+
+    /** The app counts only while the cluster follows it: otherwise nothing is written to the link. */
+    @Provides
+    @Singleton
+    @ClusterRedrawLanguage
+    fun provideClusterRedrawLanguage(
+        @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
+        appLanguage: AppLanguage,
+        applicationScope: CoroutineScope,
+    ): StateFlow<String> = combine(clusterLanguage, appLanguage.state) { chosen, app -> chosen ?: app.effective }
+        .stateIn(applicationScope, SharingStarted.Eagerly, clusterLanguage.value ?: appLanguage.state.value.effective)
 
     @Provides
     @Singleton

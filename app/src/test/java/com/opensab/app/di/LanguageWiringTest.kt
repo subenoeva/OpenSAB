@@ -1,8 +1,13 @@
 package com.opensab.app.di
 
+import app.cash.turbine.test
+import com.opensab.app.source.text.AppLanguageState
+import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -21,5 +26,36 @@ class LanguageWiringTest {
 
         assertNull(unknown.value)
         assertEquals("it", italian.value)
+    }
+
+    @Test
+    fun theClusterIsDrawnAgainWithTheAppOnlyWhileItFollowsIt() = runTest {
+        val cluster = MutableStateFlow<String?>(null)
+        val app = FakeAppLanguage()
+        TextModule.provideClusterRedrawLanguage(cluster, app, backgroundScope).test {
+            assertEquals("en", awaitItem())
+            app.choose("es")
+            assertEquals("es", awaitItem())
+            cluster.value = "it"
+            assertEquals("it", awaitItem())
+            app.choose("de")
+            runCurrent()
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun theRegionOfTheAppCounts() = runTest {
+        val app = FakeAppLanguage(phone = listOf(Locale.forLanguageTag("es-ES")))
+        TextModule.provideClusterRedrawLanguage(MutableStateFlow(null), app, backgroundScope).test {
+            assertEquals("es-ES", awaitItem())
+            app.choose("es-MX")
+            assertEquals("es-MX", awaitItem())
+        }
+    }
+
+    @Test
+    fun aPhoneWithNoLocalesDoesNotBreak() {
+        assertEquals("", AppLanguageState(false, null, emptyList(), Locale.ENGLISH).effective)
     }
 }

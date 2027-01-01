@@ -155,7 +155,7 @@ class CapabilitiesWiringTest {
                 ),
                 copy = englishReadyText,
             ),
-            clusterLanguage = MutableStateFlow(null),
+            redrawLanguage = MutableStateFlow("en"),
             navigationStripMode = MutableStateFlow(NavigationStripMode.ALWAYS),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(
@@ -213,7 +213,7 @@ class CapabilitiesWiringTest {
                 ),
                 copy = englishReadyText,
             ),
-            clusterLanguage = MutableStateFlow(null),
+            redrawLanguage = MutableStateFlow("en"),
             navigationStripMode = MutableStateFlow(NavigationStripMode.ALWAYS),
             garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(
                 com.opensab.cluster.garage.GaragePromptController(

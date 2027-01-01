@@ -250,6 +250,8 @@ class SessionHarness(
                     is SpeechArg.Digits -> arg.value
                     is SpeechArg.Quantity -> "${arg.count} ${arg.token}"
                     is SpeechArg.Word -> arg.token.name
+                    is SpeechArg.RouteHeadline -> englishRouteWriter.headline(arg.value)
+                    is SpeechArg.RouteDetail -> englishRouteWriter.detail(arg.parts)
                 }
             }
             return "${request.token}[$args]"

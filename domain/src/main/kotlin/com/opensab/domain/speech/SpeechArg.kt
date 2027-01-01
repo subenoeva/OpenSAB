@@ -1,5 +1,7 @@
 package com.opensab.domain.speech
 
+import com.opensab.domain.nav.route.RoutePart
+
 /**
  * One argument of a phrase, before it has a language.
  *
@@ -25,6 +27,12 @@ sealed interface SpeechArg {
 
     /** A word this app owns and translates, like the sky the rider is riding under. */
     data class Word(val token: SpeechWord) : SpeechArg
+
+    /** The top line of the own route, a word or a distance, said in the language of the voice. */
+    data class RouteHeadline(val value: com.opensab.domain.nav.route.RouteHeadline) : SpeechArg
+
+    /** The line below it: where to, with the name of a point as the rider wrote it. */
+    data class RouteDetail(val parts: List<RoutePart>) : SpeechArg
 }
 
 /**

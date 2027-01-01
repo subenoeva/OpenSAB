@@ -66,6 +66,8 @@ class RidePageVoiceTest {
 
         private fun word(arg: SpeechArg): String = when (arg) {
             is SpeechArg.Word -> arg.token.name
+            is SpeechArg.RouteHeadline -> englishRouteWriter.headline(arg.value)
+            is SpeechArg.RouteDetail -> englishRouteWriter.detail(arg.parts)
             is SpeechArg.Quantity -> "${arg.count} ${arg.token}"
             is SpeechArg.Text -> arg.value
             is SpeechArg.Digits -> arg.value

@@ -288,11 +288,16 @@ class NavigationPageProvider(
         return NavigationAction.Invalidate
     }
 
-    /** Distance, turn, street; each its own phrase, so a missing one is skipped cleanly. */
+    /**
+     * Distance, turn, street; each its own phrase, so a missing one is skipped cleanly. The own route
+     * goes as data and never as it was painted: the voice may speak another language.
+     */
     private fun NavInstruction.maneuverScript(): List<SpeechRequest> = listOfNotNull(
-        distanceFormatted.ifEmpty { title }.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) },
+        route?.let { SpeechArg.RouteHeadline(it.headline) }
+            ?: distanceFormatted.ifEmpty { title }.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) },
         maneuver.spoken()?.let { SpeechArg.Word(it) },
-        streetName.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) }
+        route?.detail?.takeIf { it.isNotEmpty() }?.let { SpeechArg.RouteDetail(it) }
+            ?: streetName.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) }
     ).map { SpeechRequest(SpeechToken.NAV_MANEUVER, it) }
 
     /** New figures reuse the word of their family: no new phrase for the rider to learn. */

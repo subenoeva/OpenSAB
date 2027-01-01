@@ -17,6 +17,10 @@ import com.opensab.app.source.speech.ResourceSpeechTextResolver
 import com.opensab.app.source.speech.SpokenLanguage
 import com.opensab.app.source.speech.helpString
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.domain.nav.route.OwnRoute
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RouteStatus
 import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.ClusterLanguage
@@ -167,6 +171,24 @@ class ClusterLanguageTest {
             scope.cancel()
         }
         Unit
+    }
+
+    @Test
+    fun theRouteIsPaintedInOneLanguageAndSaidInAnother() {
+        val german = app.speaking(Locale.GERMAN)
+        val speech = ResourceSpeechTextResolver(MutableStateFlow(SpokenLanguage(Locale.GERMAN, german)), VehicleCapabilitiesHolder().state)
+        val writer = RouteInstructionWriter(ResourceRouteTextResolver(cluster::current))
+        fun said(arg: SpeechArg) = speech.now().resolve(SpeechRequest(SpeechToken.NAV_MANEUVER, arg))
+        language.value = "it"
+
+        val searching = OwnRoute.searching()
+        assertEquals(app.speaking(Locale.ITALIAN).getString(R.string.gpx_route_searching), writer.write(searching).title)
+        assertEquals(german.getString(R.string.gpx_route_searching), said(SpeechArg.RouteHeadline(searching.route!!.headline)))
+
+        val cue = OwnRoute.guiding(RouteGuidance(RouteStatus.ON_ROUTE, 1_300.0, 0.0, pointName = "Café 100%")).route!!
+        assertEquals("1,3 km", said(SpeechArg.RouteHeadline(cue.headline)))
+        val detail = said(SpeechArg.RouteDetail(cue.detail))
+        assertEquals(detail, true, "Café 100%" in detail)
     }
 
     @Test

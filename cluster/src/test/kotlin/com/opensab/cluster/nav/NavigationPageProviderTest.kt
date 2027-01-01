@@ -13,7 +13,12 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
 import com.opensab.domain.nav.route.OwnRoute
+import com.opensab.domain.nav.route.RouteDistance
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteHeadline
 import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RoutePart
+import com.opensab.domain.nav.route.RouteStatus
 import com.opensab.domain.nav.route.RouteTextResolver
 import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.speech.SpeechArg
@@ -388,5 +393,40 @@ class NavigationPageProviderTest {
             assertEquals(expected, (provider.mirror().content as MirrorContent.Navigation).instruction)
             words.isItalian = true
         }
+    }
+
+    /** Null when nothing was said, instead of waiting for it for ever. */
+    private suspend fun repeatedOf(instruction: NavInstruction): List<SpeechRequest>? {
+        val provider = NavigationPageProvider(
+            MutableStateFlow(instruction), englishClusterText, null, null, navigationStop = null, routeWriter = englishRouteWriter
+        )
+        provider.onInput(FunctionId.SELECT)
+        return withTimeoutOrNull(1.seconds) { provider.repeated() }
+    }
+
+    private fun headline(word: RouteWord) = maneuverPart(SpeechArg.RouteHeadline(RouteHeadline.Word(word)))
+
+    @Test
+    fun `searching for the GPS is one phrase`() = runTest {
+        assertEquals(listOf(headline(RouteWord.SEARCHING_GPS)), repeatedOf(OwnRoute.searching()))
+    }
+
+    @Test
+    fun `arriving is the word and the destination`() = runTest {
+        assertEquals(
+            listOf(headline(RouteWord.ARRIVED), maneuverPart(SpeechArg.Word(SpeechWord.NAV_DESTINATION))),
+            repeatedOf(OwnRoute.guiding(RouteGuidance(RouteStatus.ARRIVED, 3.0, 0.0)))
+        )
+    }
+
+    @Test
+    fun `the own route says how far and then where`() = runTest {
+        assertEquals(
+            listOf(
+                maneuverPart(SpeechArg.RouteHeadline(RouteHeadline.Distance(RouteDistance.of(120.0)))),
+                maneuverPart(SpeechArg.RouteDetail(listOf(RoutePart.Word(RouteWord.NORTH))))
+            ),
+            repeatedOf(OwnRoute.guiding(RouteGuidance(RouteStatus.ON_ROUTE, 121.0, 1.0)))
+        )
     }
 }

@@ -2,6 +2,8 @@ package com.opensab.app.source.speech
 
 import android.content.Context
 import android.content.res.Resources
+import com.opensab.app.source.nav.ResourceRouteTextResolver
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechTextResolver
@@ -46,7 +48,12 @@ class ResourceSpeechTextResolver(
         is SpeechArg.Digits -> formatDigits(value)
         is SpeechArg.Quantity -> context.resources.getQuantityString(token.plural(), count, count)
         is SpeechArg.Word -> context.getString(token.string())
+        is SpeechArg.RouteHeadline -> context.routeWriter().headline(value)
+        is SpeechArg.RouteDetail -> context.routeWriter().detail(parts)
     }
+
+    /** Over the context of this phrase, and not the one of the cluster. */
+    private fun Context.routeWriter() = RouteInstructionWriter(ResourceRouteTextResolver { this })
 
     companion object {
         fun formatDigits(value: String): String {

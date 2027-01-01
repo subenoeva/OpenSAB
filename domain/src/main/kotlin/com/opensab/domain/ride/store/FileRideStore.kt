@@ -128,9 +128,13 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
  * <root>/merge-barrier.json   what ended by then is never continued
  * <root>/<rideId>/ride.json
  * <root>/<rideId>/<segmentId>/track.bin | events.ndjson | segment.json
+ * <root>/.trials/<rideId>/...   a ride on trial: like any other, but not in the log yet
  * <root>/.import-<id>/rides/<rideId>/...   rides staged by an import, not in the log yet
  * <root>/.import-<id>/committed            the import took effect: what is still staged moves to the log as soon as its place is free
  * ```
+ *
+ * A ride on trial is hidden by where it is, not by anything it says: 1.4.0, which knows nothing of
+ * trials, never shows it either. Keeping it is moving its folder to the log ([keep]).
  *
  * Nothing that removes or rearranges rides starts before the distance of their segments is in
  * `mileage.ndjson` ([secureMileage]). If it cannot be written the rides stay and [refused] says so.
@@ -159,6 +163,9 @@ class FileRideStore(
         var fixCount = 0
         var lastFix: Fix? = null
     }
+
+    /** Rides recorded with the filter on that nobody has found worth keeping yet. */
+    private val trials = root.resolve(TRIALS)
 
     private val work = Channel<Work>(Channel.UNLIMITED)
     private val openSegments = mutableMapOf<String, OpenSegment>()
@@ -200,6 +207,7 @@ class FileRideStore(
             guarded("import recovery") { recoverImports() }
             guarded("recovery") { recover() }
             guarded("upgrade") { upgradeSummaries() }
+            trialDirs().forEach { guarded("keeping ${it.name}") { keep(it.name) } }
             guarded("start") { refreshList() }
             for (item in work) handle(item)
         }
@@ -226,7 +234,7 @@ class FileRideStore(
         when (item) {
             is Work.Command -> guarded(item.command::class.simpleName.orEmpty()) { execute(item.command) }
             is Work.Flush -> item.done.complete(Unit)
-            is Work.Load -> item.reply.complete(guarded("load") { readRide(item.rideId) })
+            is Work.Load -> item.reply.complete(guarded("load") { if (isOnTrial(item.rideId)) null else readRide(item.rideId) })
             is Work.KnownIds -> item.reply.complete(guarded("known ids") { knownIds() }.orEmpty())
             is Work.Commit -> commitNow(item)
             is Work.Discard -> guarded("discard") { drop(root.resolve(item.staged.folder)) }
@@ -463,12 +471,31 @@ class FileRideStore(
         }
     }
 
-    /** The rides in the log; not those an import holds. */
-    private fun rideDirs(): List<File> =
-        root.listFiles().orEmpty().filter { it.isDirectory && it.name != MILEAGE && it.name != BARRIER && !it.name.startsWith(IMPORT_PREFIX) }
+    /** The rides in the log; not those on trial nor those an import holds. */
+    private fun rideDirs(): List<File> = root.listFiles().orEmpty().filter {
+        it.isDirectory && it.name != MILEAGE && it.name != BARRIER && it.name != TRIALS && !it.name.startsWith(IMPORT_PREFIX)
+    }
 
-    private fun previousSegment(): PreviousSegment? = rideDirs()
-        .mapNotNull { readDocument(it.name) }
+    private fun trialDirs(): List<File> = trials.listFiles().orEmpty().filter { it.isDirectory && !it.name.endsWith(GONE) }
+
+    /** Where a ride is, in the log or on trial. One that is nowhere yet goes to the log. */
+    private fun rideDir(rideId: String): File = trials.resolve(rideId).takeIf { it.isDirectory } ?: root.resolve(rideId)
+
+    private fun isOnTrial(rideId: String): Boolean = trials.resolve(rideId).isDirectory
+
+    /** Moves a ride on trial to the log, for good. Throws if it cannot; it is then still whole, and hidden. */
+    private fun keep(rideId: String) {
+        val ride = trials.resolve(rideId)
+        Files.deleteIfExists(ride.resolve(TRIAL).toPath())
+        val target = root.resolve(rideId)
+        // `delete` refuses a folder that holds anything.
+        if (target.exists() && !(target.isDirectory && target.delete())) throw IOException("The place of ride $rideId is taken")
+        Files.move(ride.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        refreshList()
+    }
+
+    private fun previousSegment(): PreviousSegment? = (rideDirs() + trialDirs())
+        .mapNotNull(::readDocument)
         .flatMap { ride ->
             ride.segmentIds.mapNotNull { segmentId ->
                 val segment = readSegment(ride.id, segmentId) ?: return@mapNotNull null
@@ -518,6 +545,8 @@ class FileRideStore(
 
     private fun attach(segment: OpenSegment, newRide: Boolean, rideId: String) {
         segment.rideId = rideId
+        // From here on [rideDir] finds it there.
+        if (newRide && segment.open.onTrial) trials.resolve(rideId).mkdirs()
         val dir = segmentDir(segment).apply { mkdirs() }
         dir.resolve(TRACK).writeBytes(TrackCodec.header(segment.open.startMillis))
         val ride = if (newRide) {
@@ -566,6 +595,7 @@ class FileRideStore(
             )
         )
         val summary = recompute(rideId)
+        if (isOnTrial(rideId)) keep(rideId)
         readDocument(rideId)?.let { _saved.tryEmit(it) }
         Log.i(
             "Ride segment %s closed (%s): %d fixes, %.1f km in the ride",
@@ -582,14 +612,14 @@ class FileRideStore(
      * before the queue, so before any new segment opens.
      */
     private fun recover() {
-        rideDirs().forEach { rideDir ->
+        (rideDirs() + trialDirs()).forEach { rideDir ->
             // One ride that cannot be recovered never stops the recovery of the others.
             guarded("recovery of ${rideDir.name}") { recoverRide(rideDir) }
         }
     }
 
     private fun recoverRide(rideDir: File) {
-        val ride = readDocument(rideDir.name) ?: return
+        val ride = readDocument(rideDir) ?: return
         var changed = false
         for (segmentId in ride.segmentIds) {
             val dir = rideDir.resolve(segmentId)
@@ -667,7 +697,7 @@ class FileRideStore(
     private fun remove(rideId: String) {
         secureMileage(rideId)
         detachRecording(rideId)
-        if (!root.resolve(rideId).deleteRecursively()) throw IOException("Ride $rideId could not be deleted whole")
+        if (!rideDir(rideId).deleteRecursively()) throw IOException("Ride $rideId could not be deleted whole")
     }
 
     /**
@@ -676,7 +706,7 @@ class FileRideStore(
      * segment still recording is left out, because it outlives any edit.
      */
     private fun secureMileage(rideId: String) {
-        val file = root.resolve(rideId).resolve(RIDE).takeIf { it.exists() } ?: return
+        val file = rideDir(rideId).resolve(RIDE).takeIf { it.exists() } ?: return
         val text = file.readText()
         val ride = try {
             RideJson.decodeRide(text)
@@ -693,7 +723,7 @@ class FileRideStore(
     }
 
     private fun deleteAll() {
-        rideDirs().forEach { delete(it.name) }
+        (rideDirs() + trialDirs()).forEach { delete(it.name) }
         // The rides that wait are the rider's too, or they would turn up at a later start.
         committedImports().flatMap(::stagedRides).forEach { ride ->
             refusable(RideRefusal.DELETE) {
@@ -725,7 +755,7 @@ class FileRideStore(
             writeDocument(ride)
             ride.segmentIds.forEach { moveSegment(it, from, to = ride.id) }
         } catch (failure: IOException) {
-            val dir = root.resolve(ride.id)
+            val dir = rideDir(ride.id)
             if (ride.segmentIds.none { dir.resolve(it).resolve(TRACK).exists() }) dir.deleteRecursively()
             throw failure
         }
@@ -738,7 +768,7 @@ class FileRideStore(
      * And if it is still recording, it changes where its next fixes go.
      */
     private fun moveSegment(segmentId: String, from: String, to: String) {
-        Files.move(root.resolve(from).resolve(segmentId).toPath(), root.resolve(to).resolve(segmentId).toPath())
+        Files.move(rideDir(from).resolve(segmentId).toPath(), rideDir(to).resolve(segmentId).toPath())
         openSegments[segmentId]?.takeIf { it.rideId == from }?.rideId = to
     }
 
@@ -761,14 +791,14 @@ class FileRideStore(
 
     /** From every track in the ride's folder, listed or not; null if none says. */
     private fun lastRiddenMillis(rideId: String): Long? =
-        root.resolve(rideId).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { dir ->
+        rideDir(rideId).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { dir ->
             readTrack(rideId, dir.name)?.fixes?.lastOrNull()?.timeMillis ?: readSegment(rideId, dir.name)?.endMillis
         }.maxOrNull()
 
     /** A summary written by an older summarizer is rebuilt from the track, which never changes. */
     private fun upgradeSummaries() {
-        rideDirs()
-            .mapNotNull { readDocument(it.name) }
+        (rideDirs() + trialDirs())
+            .mapNotNull(::readDocument)
             .filter { ride ->
                 // A ride whose summary never got written (death between closing a segment and
                 // summarising) is as stale as one from an older summarizer.
@@ -812,7 +842,7 @@ class FileRideStore(
                 .map { it.first }
             writeDocument(previous.copy(summary = null, segmentIds = joined, mileage = previous.mileageBySegment() + ride.mileageBySegment()))
             ride.segmentIds.forEach { moveSegment(it, from = rideId, to = previousId) }
-            root.resolve(rideId).deleteRecursively()
+            rideDir(rideId).deleteRecursively()
         }
         recompute(previousId)
         // What a join that stopped half way left behind is still a ride.
@@ -822,7 +852,7 @@ class FileRideStore(
     /** The ride with the segments that are really in it: a move cut half way leaves one listed in both. */
     private fun held(rideId: String): RideDocument {
         val ride = readDocument(rideId) ?: throw IOException("Ride $rideId cannot be read")
-        return ride.copy(segmentIds = ride.segmentIds.filter { root.resolve(rideId).resolve(it).exists() })
+        return ride.copy(segmentIds = ride.segmentIds.filter { rideDir(rideId).resolve(it).exists() })
     }
 
     private fun split(rideId: String, segmentId: String) {
@@ -850,11 +880,11 @@ class FileRideStore(
     }
 
     private fun dropSegment(rideId: String, segmentId: String) {
-        root.resolve(rideId).resolve(segmentId).deleteRecursively()
+        rideDir(rideId).resolve(segmentId).deleteRecursively()
         val ride = readDocument(rideId) ?: return
         val remaining = ride.segmentIds - segmentId
         if (remaining.isEmpty()) {
-            root.resolve(rideId).deleteRecursively()
+            rideDir(rideId).deleteRecursively()
             refreshList()
         } else {
             writeDocument(ride.copy(segmentIds = remaining))
@@ -924,7 +954,7 @@ class FileRideStore(
 
     /** Null when there is none this version can read; throws when the disk does not answer. */
     private fun readTrack(rideId: String, segmentId: String): Track? = try {
-        root.resolve(rideId).resolve(segmentId).resolve(TRACK).takeIf { it.exists() }?.let { TrackCodec.decode(it.readBytes()) }
+        rideDir(rideId).resolve(segmentId).resolve(TRACK).takeIf { it.exists() }?.let { TrackCodec.decode(it.readBytes()) }
     } catch (_: UnsupportedTrackVersionException) {
         null
     } catch (_: InvalidTrackException) {
@@ -934,7 +964,7 @@ class FileRideStore(
     private fun readRide(rideId: String): LoadedRide? {
         val document = readDocument(rideId) ?: return null
         val segments = document.segmentIds.map { segmentId ->
-            val dir = root.resolve(rideId).resolve(segmentId)
+            val dir = rideDir(rideId).resolve(segmentId)
             val track = readTrack(rideId, segmentId)
             val readable = track != null || !dir.resolve(TRACK).exists()
             val events = dir.resolve(EVENTS).takeIf { it.exists() }?.let { RideEventCodec.decodeLines(it.readText()).events }
@@ -946,12 +976,12 @@ class FileRideStore(
 
     private fun refreshList() {
         _rides.value = rideDirs()
-            .mapNotNull { readDocument(it.name) }
+            .mapNotNull(::readDocument)
             .sortedByDescending { it.summary?.startMillis ?: Long.MIN_VALUE }
     }
 
     /** Null for a missing or unreadable file: one bad ride never stops the list, the merge or a new ride. */
-    private fun readDocument(rideId: String): RideDocument? = readDocument(root.resolve(rideId))
+    private fun readDocument(rideId: String): RideDocument? = readDocument(rideDir(rideId))
 
     private fun readDocument(rideDir: File): RideDocument? =
         rideDir.resolve(RIDE).takeIf { it.exists() }?.let { file ->
@@ -959,12 +989,12 @@ class FileRideStore(
         }
 
     private fun readSegment(rideId: String, segmentId: String): SegmentDocument? =
-        root.resolve(rideId).resolve(segmentId).resolve(SEGMENT).takeIf { it.exists() }?.let { file ->
+        rideDir(rideId).resolve(segmentId).resolve(SEGMENT).takeIf { it.exists() }?.let { file ->
             guarded("reading ${file.path}") { RideJson.decodeSegment(file.readText()) }
         }
 
     private fun writeDocument(document: RideDocument) {
-        writeAtomically(root.resolve(document.id).resolve(RIDE), RideJson.encodeRide(document))
+        writeAtomically(rideDir(document.id).resolve(RIDE), RideJson.encodeRide(document))
     }
 
     private fun appendEvents(dir: File, events: List<RideEvent>) {
@@ -973,7 +1003,7 @@ class FileRideStore(
     }
 
     private fun segmentDir(segment: OpenSegment): File =
-        root.resolve(checkNotNull(segment.rideId)).resolve(segment.open.segmentId)
+        rideDir(checkNotNull(segment.rideId)).resolve(segment.open.segmentId)
 
     private fun writeAtomically(file: File, text: String) {
         file.parentFile.mkdirs()
@@ -1009,6 +1039,11 @@ class FileRideStore(
         private const val TRACK = "track.bin"
         private const val EVENTS = "events.ndjson"
         private const val SEGMENT = "segment.json"
+        private const val TRIALS = ".trials"
+        private const val TRIAL = "trial.json"
+
+        /** What a discarded ride ends in until it is deleted whole. No ride id can hold a dot. */
+        private const val GONE = ".gone"
         private const val IMPORT_PREFIX = ".import-"
         /** Rides wait one level down, so no ride id can be taken for [COMMITTED]. */
         const val STAGED = "rides"

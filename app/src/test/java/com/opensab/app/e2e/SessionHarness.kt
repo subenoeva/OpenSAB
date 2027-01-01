@@ -59,6 +59,7 @@ import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.NoPhoneCalls
+import com.opensab.domain.call.PhoneCalls
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.message.MessageSource
@@ -177,6 +178,8 @@ class SessionHarness(
     val callBus: CallNotificationBus = NotificationModule.provideCallNotificationBus(),
     /** Zero, because presses are dated by the real clock and not by the virtual one of the test. */
     hangUpGuard: Duration = Duration.ZERO,
+    /** What the system says of its own calls: nothing, unless the test is about them. */
+    phone: PhoneCalls = NoPhoneCalls,
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -302,7 +305,7 @@ class SessionHarness(
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
     val calls =
-        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, NoPhoneCalls, applicationScope = sessionScope)
+        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, phone, applicationScope = sessionScope)
 
     // --- The ride log --------------------------------------------------------------------------
 

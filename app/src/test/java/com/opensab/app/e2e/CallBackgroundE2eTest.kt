@@ -6,12 +6,23 @@ import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.safety.CrashAlertState
 import com.opensab.domain.call.CallCommands
 import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.LineState
+import com.opensab.domain.call.NoPhoneCalls
+import com.opensab.domain.call.PhoneCalls
+import com.opensab.domain.call.PhoneLines
 import com.opensab.domain.call.callBusWithShade
+import com.opensab.domain.message.MessageNotification
+import com.opensab.domain.message.MessageNotificationEvent
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.protocol.ble.SabGattUuids
 import com.opensab.sab.protocol.projection.ActiveIndicator
 import com.opensab.sab.protocol.projection.BodyType
+import com.opensab.sab.protocol.projection.CommandId
+import com.opensab.sab.protocol.projection.ReceiptStatus
 import com.opensab.sab.session.LinkRecoveryPolicy
+import com.opensab.sab.session.SabSessionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -21,6 +32,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** A call the rider sends away to use the rest of the menu, from the phone to the wire and back, on the real graph. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,7 +47,23 @@ class CallBackgroundE2eTest {
         override fun hasSameHandlesAs(other: CallCommands): Boolean = other is Orders && call == other.call
     }
 
-    private class Ride(private val test: TestScope, private val capability: Int) {
+    /** One SIM, doing what the test says and nothing it is told. */
+    private class OneLine : PhoneCalls {
+        override val lines = MutableStateFlow(linesOf(LineState.IDLE))
+        override val mayAct = true
+        override fun mayActOnCallsOf(packageName: String) = true
+        override fun answerRingingCall() = true
+        override fun endCall() = true
+        override fun linesNow() = lines.value
+
+        fun goes(state: LineState) {
+            lines.value = linesOf(state)
+        }
+
+        private fun linesOf(state: LineState) = PhoneLines(state, mapOf(1 to state))
+    }
+
+    private class Ride(private val test: TestScope, private val capability: Int, phone: PhoneCalls = NoPhoneCalls) {
         private fun motorcycle() = BtuSimulator(profile = BtuProfile(displayCapability = byteArrayOf(capability.toByte())))
 
         val harness = SessionHarness(
@@ -42,7 +71,8 @@ class CallBackgroundE2eTest {
             btu = motorcycle(),
             callBus = callBusWithShade(),
             crashClockMillis = { test.testScheduler.currentTime },
-            recovery = LinkRecoveryPolicy.ANDROID
+            recovery = LinkRecoveryPolicy.ANDROID,
+            phone = phone
         ).also { it.nextBtu = ::motorcycle }
 
         /** What the phone was told to do, whichever call it was about. It does none of it. */
@@ -60,15 +90,20 @@ class CallBackgroundE2eTest {
                     (it.payload.containsAscii("In Call") || it.payload.containsAscii("Ringing"))
             }
 
+        val popUps get() = btu.frames.filter { it.commandId == CommandId.POP_UP.value }
+
         /** By the last thing the status bar was told. */
         val isPhoneLit get() = btu.indicatorMasks.last() and ActiveIndicator.PHONE.bit != 0
 
         suspend fun granted() = apply {
+            connected()
+            assertEquals(ROOT, top)
+        }
+
+        suspend fun connected() {
             harness.connect().getOrThrow()
             test.runCurrent()
-            btu.grantSabMode()
-            test.runCurrent()
-            assertEquals(ROOT, top)
+            hasTheScreen()
         }
 
         /** [name] is what the notice says, and [call] whose buttons it has. */
@@ -122,6 +157,20 @@ class CallBackgroundE2eTest {
         fun after(time: Duration) {
             test.advanceTimeBy(time)
             test.runCurrent()
+        }
+
+        fun holdPopUpReceipts() {
+            btu.silentCommands = setOf(CommandId.POP_UP.value)
+        }
+
+        /** Answers the popup that is waiting, and leaves it for the rest to run. */
+        suspend fun answerHeldPopUp() {
+            btu.silentCommands = emptySet()
+            btu.transport.emitNotification(
+                SabGattUuids.SERVICE_DATA_COMM,
+                SabGattUuids.CHAR_DATA_COMM_CONTROL_POINT,
+                byteArrayOf(CommandId.POP_UP.value.toByte(), popUps.last().requestId.toByte(), ReceiptStatus.SUCCESS.code.toByte())
+            )
         }
 
         suspend fun cut(length: Duration) {
@@ -250,8 +299,172 @@ class CallBackgroundE2eTest {
         assertEquals(ROOT, ride.top)
     }
 
+    @Test
+    fun aCutDoesNotBringTheCallBack() = runTest {
+        val ride = Ride(this, 0x07).granted()
+        ride.talk("Ana")
+        ride.press(FunctionId.BACK)
+        val ana = ride.call?.id
+        val before = ride.btu
+
+        ride.cut(4.seconds)
+        ride.after(5.seconds)
+        ride.hasTheScreen()
+
+        assertTrue("another link", before !== ride.btu)
+        assertEquals(ROOT, ride.top)
+        assertEquals(0, ride.callPages)
+        assertTrue(ride.isPhoneLit)
+        assertEquals(ana, ride.call?.id)
+    }
+
+    /** Another session knows nothing of the calls of the one before, which have another id by then. */
+    @Test
+    fun aNewSessionShowsTheCallOnce() = runTest {
+        val ride = Ride(this, 0x07).granted()
+        ride.talk("Ana")
+        ride.press(FunctionId.BACK)
+        val ana = ride.call?.id
+
+        ride.harness.dropLink()
+        ride.after(61.seconds)
+        assertEquals(SabSessionState.Disconnected, ride.harness.sessions.state.value)
+        ride.harness.comeBack()
+        ride.connected()
+        assertEquals(CALL, ride.top)
+        assertNotEquals(ana, ride.call?.id)
+
+        ride.press(FunctionId.BACK)
+        assertEquals(ROOT, ride.top)
+        ride.talk("Ana and Leo", key = "Ana", call = "Ana")
+        assertEquals(ROOT, ride.top)
+    }
+
+    @Test
+    fun aSecondCallInHuModeIsAnsweredAndShown() = runTest {
+        val ride = Ride(this, 0x07).granted()
+        ride.talk("Ana")
+        ride.press(FunctionId.BACK)
+        ride.inHuMode()
+
+        ride.ring("Luis")
+        assertTrue(ride.popUps.last().payload.containsAscii("Luis"))
+        ride.press(FunctionId.SELECT)
+        assertEquals(listOf("answer Luis"), ride.orders)
+        ride.talk("Luis")
+        ride.hasTheScreen()
+
+        assertEquals(CALL, ride.top)
+        assertTrue(ride.lastPage.containsAscii("Luis"))
+    }
+
+    /**
+     * The system says how many lines are busy and not who is on them, so whoever is left is another call as
+     * far as anyone can tell: it is shown, and sent away again with one more press.
+     */
+    @Test
+    fun onTheSameLineWhoeverIsLeftIsShownOnceMore() = runTest {
+        val phone = OneLine()
+        val ride = Ride(this, 0x07, phone).granted()
+        val seen = mutableListOf<Long?>()
+        suspend fun lineGoes(state: LineState) {
+            phone.goes(state)
+            ride.after(1_001.milliseconds)
+            assertEquals("$state", CALL, ride.top)
+            seen += ride.call?.id
+        }
+
+        lineGoes(LineState.UP)
+        ride.press(FunctionId.BACK)
+        assertEquals(ROOT, ride.top)
+        lineGoes(LineState.RINGING)
+        lineGoes(LineState.UP)
+        assertEquals("$seen", 3, seen.filterNotNull().distinct().size)
+
+        ride.press(FunctionId.BACK)
+        assertEquals(ROOT, ride.top)
+        ride.after(5.seconds)
+        assertEquals(ROOT, ride.top)
+    }
+
+    @Test
+    fun aMessageWaitingBehindTheCallComesUpOnceItIsSentAway() = runTest {
+        val ride = Ride(this, 0x07).granted()
+        ride.talk("Ana")
+        ride.harness.messageBus.post(MESSAGE)
+        runCurrent()
+        assertEquals(CALL, ride.top)
+
+        ride.press(FunctionId.BACK)
+        assertEquals("MessagePromptPage", ride.top)
+
+        ride.press(FunctionId.BACK)
+        assertEquals(ROOT, ride.top)
+        assertEquals("Marta", ride.harness.message.currentMessage.value?.sender)
+        assertEquals(emptyList<String>(), ride.orders)
+    }
+
+    @Test
+    fun withoutPagesOnlySelectEndsTheCall() {
+        for (capability in listOf(0x01, 0x03)) runTest {
+            val ride = Ride(this, capability).granted()
+            ride.talk("Ana")
+            ride.press(FunctionId.BACK, FunctionId.MENU)
+            assertEquals("$capability", CALL, ride.top)
+
+            ride.touch(FunctionId.BACK)
+            assertEquals("$capability", ROOT, ride.top)
+            ride.press(FunctionId.NEXT, FunctionId.SELECT)
+            assertEquals("$capability", NAVIGATION, ride.top)
+            assertEquals("$capability", emptyList<String>(), ride.orders)
+
+            ride.press(FunctionId.MENU)
+            ride.open(RootMenuItem.CALL)
+            ride.press(FunctionId.SELECT)
+            assertEquals("$capability", listOf("disconnect Ana"), ride.orders)
+            assertEquals("$capability", 0, ride.btu.baseFrames().size)
+        }
+    }
+
+    /** Ana's popup is on its way out, and the call that took its place has been sent away from the phone. */
+    @Test
+    fun aCallSentAwayIsNotHungUpBehindThePopUp() = runTest {
+        val ride = Ride(this, 0x03).granted()
+        ride.ring("Ana")
+        ride.holdPopUpReceipts()
+        ride.end("Ana")
+        ride.talk("Leo")
+        ride.touch(FunctionId.BACK)
+        ride.press(FunctionId.NEXT)
+
+        ride.press(FunctionId.SELECT)
+        assertEquals("kept for the popup", ROOT, ride.top)
+        assertEquals(emptyList<String>(), ride.orders)
+
+        ride.answerHeldPopUp()
+        runCurrent()
+        ride.press(FunctionId.SELECT)
+        assertEquals(NAVIGATION, ride.top)
+        assertEquals(emptyList<String>(), ride.orders)
+    }
+
     private companion object {
         const val ROOT = "RootMenu"
         const val CALL = "CallPage"
+        const val NAVIGATION = "NavMenu"
+
+        val MESSAGE = MessageNotificationEvent.Posted(
+            MessageNotification(
+                packageName = "com.whatsapp",
+                key = "0|com.whatsapp|1|null|10123",
+                title = "Marta",
+                text = "Where are you",
+                conversationTitle = null,
+                isGroupConversation = false,
+                isGroupSummary = false,
+                isOngoing = false,
+                postTimeMillis = 1_700_000_000_000L
+            )
+        )
     }
 }

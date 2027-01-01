@@ -1,6 +1,7 @@
 package com.opensab.app.ui.settings
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -14,22 +15,27 @@ import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
 import com.opensab.app.source.text.speaking
@@ -40,6 +46,7 @@ import com.opensab.app.ui.settings.search.SettingsPlace
 import com.opensab.app.ui.settings.search.SettingsSearchEntry
 import com.opensab.app.ui.settings.search.searchableSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -68,32 +75,59 @@ class SettingsSearchTest {
     private fun result(entry: SettingsSearchEntry, language: String = "es", subtitle: String? = null) =
         searchResult(entry, state.knownVehicles.size, language, subtitle)
 
-    private fun show(initialSubScreen: SettingsSubScreen? = null, onExitSubScreen: (() -> Unit)? = null) =
-        composeTestRule.setContent {
-            DeviceConfigurationOverride(
-                DeviceConfigurationOverride.ForcedSize(DpSize(411.dp, 6000.dp)) then
-                    DeviceConfigurationOverride.Locales(LocaleList("es"))
-            ) {
-                OpenSABTheme {
-                    key(visit) {
-                        SettingsScreen(
-                            state = state,
-                            onIntent = { if (it != SettingsUiIntent.RefreshPermissions) asked += it.toString() },
-                            initialSubScreen = initialSubScreen,
-                            onExitSubScreen = onExitSubScreen,
-                            onOpenUpdates = { asked += "updates" },
-                            onOpenBackup = { asked += "backup" },
-                            onOpenSetup = openSetup,
-                            gpxRoute = { GpxRouteSection(GpxRouteUiState(), PreciseLocationNeed.NONE, {}, {}, {}) },
-                        )
-                    }
+    private var language by mutableStateOf("es")
+    private var height by mutableStateOf(6000.dp)
+
+    @Composable
+    private fun Screen(initialSubScreen: SettingsSubScreen? = null, onExitSubScreen: (() -> Unit)? = null) {
+        DeviceConfigurationOverride(
+            DeviceConfigurationOverride.ForcedSize(DpSize(411.dp, height)) then
+                DeviceConfigurationOverride.Locales(LocaleList(language))
+        ) {
+            OpenSABTheme {
+                key(visit) {
+                    SettingsScreen(
+                        state = state,
+                        onIntent = { if (it != SettingsUiIntent.RefreshPermissions) asked += it.toString() },
+                        initialSubScreen = initialSubScreen,
+                        onExitSubScreen = onExitSubScreen,
+                        onOpenUpdates = { asked += "updates" },
+                        onOpenBackup = { asked += "backup" },
+                        onOpenSetup = openSetup,
+                        gpxRoute = { GpxRouteSection(GpxRouteUiState(), PreciseLocationNeed.NONE, {}, {}, {}) },
+                    )
                 }
             }
         }
+    }
+
+    private fun show(initialSubScreen: SettingsSubScreen? = null, onExitSubScreen: (() -> Unit)? = null) =
+        composeTestRule.setContent { Screen(initialSubScreen, onExitSubScreen) }
 
     private fun search(query: String) {
         composeTestRule.onNode(field).performTextReplacement(query)
         composeTestRule.waitForIdle()
+    }
+
+    private fun goBack() {
+        Espresso.closeSoftKeyboard()
+        Espresso.pressBackUnconditionally()
+        composeTestRule.waitForIdle()
+    }
+
+    /** Far down the results of a letter that most settings have, on a screen the size of a phone. */
+    private fun searchFarDown() {
+        search("a")
+        Espresso.closeSoftKeyboard()
+        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(result(SettingsSearchEntry.RESET_ALL))
+        assertStillFarDown()
+    }
+
+    private fun assertStillFarDown() {
+        composeTestRule.waitForIdle()
+        assertEquals("a", typed())
+        composeTestRule.onNode(result(SettingsSearchEntry.RESET_ALL)).assertIsDisplayed()
+        assertFalse("It went back to the first one", isShown(result(SettingsSearchEntry.PAGE_AUDIO)))
     }
 
     private fun typed() = composeTestRule.onNode(field).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
@@ -278,6 +312,82 @@ class SettingsSearchTest {
         composeTestRule.runOnIdle { state = state.copy(journal = null) }
         composeTestRule.waitForIdle()
         assertEquals(titles(SettingsSearchEntry.RIDE_MERGE, SettingsSearchEntry.PAGE_ADVANCED), rows())
+    }
+
+    @Test
+    fun backFromAPageLeadsToTheResultsAndThenToTheIndex() {
+        height = 700.dp
+        show()
+        searchFarDown()
+        composeTestRule.onNode(result(SettingsSearchEntry.RESET_ALL)).performClick()
+        composeTestRule.onNode(field).assertDoesNotExist()
+
+        goBack()
+        assertStillFarDown()
+
+        goBack()
+        assertEquals("", typed())
+        composeTestRule.onNode(hasText(text(R.string.settings_hub_group_bike))).assertExists()
+    }
+
+    @Test
+    fun theArrowOfAPageLeadsToTheResultsToo() {
+        height = 700.dp
+        show()
+        searchFarDown()
+        composeTestRule.onNode(result(SettingsSearchEntry.RESET_ALL)).performClick()
+        composeTestRule.onNode(hasContentDescription(text(R.string.settings_hub_back))).performClick()
+        assertStillFarDown()
+    }
+
+    @Test
+    fun theSearchOutlivesTheActivity() {
+        height = 700.dp
+        val restoration = StateRestorationTester(composeTestRule)
+        restoration.setContent { Screen() }
+        searchFarDown()
+
+        restoration.emulateSavedInstanceStateRestore()
+        assertStillFarDown()
+    }
+
+    /** Android makes the activity again to change its language. */
+    @Test
+    fun aNewLanguageKeepsWhatWasTyped() {
+        val restoration = StateRestorationTester(composeTestRule)
+        restoration.setContent { Screen() }
+        search("menu")
+
+        composeTestRule.runOnIdle { language = "de" }
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals("menu", typed())
+        composeTestRule.onNode(result(SettingsSearchEntry.MUSIC_AUTO_RETURN, "de")).assertExists()
+    }
+
+    @Test
+    fun theResultsFollowTheLanguageWithTheSearchWritten() {
+        fun speak(tag: String) {
+            composeTestRule.runOnIdle { language = tag }
+            composeTestRule.waitForIdle()
+        }
+        show()
+        search("musica")
+        composeTestRule.onNode(result(SettingsSearchEntry.FAVORITE_PLAYER)).assertExists()
+
+        search("menu")
+        composeTestRule.onNode(result(SettingsSearchEntry.MUSIC_AUTO_RETURN)).assertExists()
+        speak("de")
+        assertEquals("menu", typed())
+        composeTestRule.onNode(result(SettingsSearchEntry.MUSIC_AUTO_RETURN, "de")).assertExists()
+        composeTestRule.onNode(result(SettingsSearchEntry.MUSIC_AUTO_RETURN)).assertDoesNotExist()
+
+        speak("es")
+        search("idioma")
+        composeTestRule.onNode(result(SettingsSearchEntry.CLUSTER_LANGUAGE)).assertExists()
+        speak("de")
+        composeTestRule.onNode(hasText(text(R.string.settings_search_empty, "de"))).assertExists()
+        speak("es")
+        composeTestRule.onNode(result(SettingsSearchEntry.CLUSTER_LANGUAGE)).assertExists()
     }
 }
 

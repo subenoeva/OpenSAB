@@ -111,7 +111,7 @@ fun SettingsScreen(
     val settings = state.settings
     var activeSubScreen by rememberSaveable { mutableStateOf(initialSubScreen) }
     // Out here with the page, because the index and the results leave the composition while one is open.
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val resultsList = rememberLazyListState()
     var vehicleToDelete by remember { mutableStateOf<KnownVehicle?>(null) }
     var vehicleToEdit by remember { mutableStateOf<KnownVehicle?>(null) }
@@ -137,6 +137,8 @@ fun SettingsScreen(
     BackHandler(enabled = activeSubScreen != null) {
         exitSubScreen()
     }
+
+    BackHandler(enabled = activeSubScreen == null && query.isNotEmpty()) { query = "" }
 
     val resources = LocalResources.current
     val searchable = remember(resources, LocalConfiguration.current, state.knownVehicles.size) {

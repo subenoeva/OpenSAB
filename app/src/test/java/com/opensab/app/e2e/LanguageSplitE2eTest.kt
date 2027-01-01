@@ -3,10 +3,14 @@ package com.opensab.app.e2e
 import com.opensab.app.di.WeatherModule
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.domain.message.MessageNotification
+import com.opensab.domain.message.MessageNotificationEvent
+import com.opensab.domain.message.MessageReplyCommands
 import com.opensab.domain.nav.route.GpxReadResult
 import com.opensab.domain.nav.route.RouteTextResolver
 import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.ride.Fix
+import com.opensab.domain.ride.LiveRideStatus
 import com.opensab.domain.weather.GeoPosition
 import com.opensab.domain.weather.HttpGetClient
 import com.opensab.domain.weather.LocationSource
@@ -21,6 +25,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -238,5 +243,109 @@ class LanguageSplitE2eTest {
             assertTrue("the menu, $words", harness.paints(words))
             assertTrue("the strip, $words", harness.strips.last().payload.containsAscii(words))
         }
+    }
+
+    @Test
+    fun `each language moves only what follows it`() = runTest {
+        lateinit var harness: SessionHarness
+        // The same frame is not written twice, so the words have to say which language they are in.
+        harness = SessionHarness(
+            backgroundScope,
+            clusterResolver = ClusterTextResolver { "${harness.clusterLanguage.value ?: harness.appLanguage.state.value.effective} ${it.name}" },
+        )
+        ride(harness)
+
+        /** How many frames [change] writes, and the voice of the phrase after it. */
+        suspend fun after(change: suspend () -> Unit): Pair<Int, String?> {
+            val before = harness.bases
+            change()
+            runCurrent()
+            val written = harness.bases - before
+            press(harness, FunctionId.NEXT)
+            return written to harness.spoken.utterances.last().locale?.toLanguageTag()
+        }
+        suspend fun cluster(tag: String?) = harness.settings.updateSettings { it.copy(clusterLanguageTag = tag) }
+        suspend fun voice(tag: String?) = harness.settings.updateSettings { it.copy(voiceLanguageTag = tag) }
+
+        assertEquals("the app, followed by all", 1 to "es", after { harness.appLanguage.choose("es") })
+        cluster("pt")
+        runCurrent()
+        assertEquals("the app, followed by none", 0 to "pt", after { harness.appLanguage.choose("de") })
+        assertEquals("the cluster, followed by the voice", 1 to "it", after { cluster("it") })
+        voice("en")
+        runCurrent()
+        assertEquals("the cluster alone", 1 to "en", after { cluster("pt") })
+        assertEquals("the voice", 0 to "fr", after { voice("fr") })
+    }
+
+    @Test
+    fun `changing the three keeps the session and the ride`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        ride(harness)
+        repeat(10) { harness.ridePositions.emit(Fix(1_000L * (it + 1), 42.5 + it * 0.0001, -8.8, speedMps = 11.0, horizontalAccuracyMeters = 4.0)) }
+        runCurrent()
+        val segment = harness.rideRecorder.live.value?.segmentId
+        assertNotNull(segment)
+        assertEquals(LiveRideStatus.RECORDING, harness.rideRecorder.live.value?.status)
+
+        harness.appLanguage.choose("es")
+        runCurrent()
+        harness.settings.updateSettings { it.copy(clusterLanguageTag = "it") }
+        runCurrent()
+        harness.settings.updateSettings { it.copy(voiceLanguageTag = "de") }
+        runCurrent()
+
+        assertEquals(segment, harness.rideRecorder.live.value?.segmentId)
+        assertEquals(LiveRideStatus.RECORDING, harness.rideRecorder.live.value?.status)
+        val before = harness.bases
+        press(harness, FunctionId.NEXT)
+        assertEquals("the motorcycle still answers", before + 1, harness.bases)
+        assertEquals("over the same link", 1, harness.transportFactory.connectedAddresses.size)
+    }
+
+    @Test
+    fun `a list of replies open keeps its words until it is closed`() = runTest {
+        lateinit var harness: SessionHarness
+        harness = SessionHarness(
+            backgroundScope,
+            clusterResolver = ClusterTextResolver { token ->
+                if (token != ClusterToken.HEADER_MESSAGES) token.name
+                else if (harness.clusterLanguage.value == "it") "Messaggi" else "Messages"
+            },
+        )
+        harness.recognizer.listensUntilReleased = true
+        val sent = mutableListOf<String>()
+        ride(harness)
+        harness.messageBus.post(
+            MessageNotificationEvent.Posted(
+                notification = MessageNotification(
+                    packageName = "com.whatsapp",
+                    key = "0|com.whatsapp|1|null|10123",
+                    title = "Elena",
+                    text = "Are you far",
+                    conversationTitle = null,
+                    isGroupConversation = false,
+                    isGroupSummary = false,
+                    isOngoing = false,
+                    postTimeMillis = 1_700_000_000_000L
+                ),
+                reply = object : MessageReplyCommands {
+                    override suspend fun reply(text: String) = sent.add(text)
+                }
+            )
+        )
+        runCurrent()
+        // Yes to the question, then to answering, and then the list instead of the microphone.
+        press(harness, FunctionId.SELECT, FunctionId.SELECT, FunctionId.SELECT)
+        assertTrue(harness.paints("Messages") && harness.paints("On my way"))
+
+        harness.settings.updateSettings { it.copy(clusterLanguageTag = "it") }
+        harness.quickReplies.value = listOf("Arrivo", "Non posso parlare")
+        runCurrent()
+        assertTrue("the header", harness.paints("Messaggi"))
+        assertTrue("the entry", harness.paints("On my way"))
+
+        press(harness, FunctionId.SELECT)
+        assertEquals(listOf("On my way"), sent)
     }
 }

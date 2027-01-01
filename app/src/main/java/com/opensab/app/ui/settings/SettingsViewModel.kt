@@ -9,6 +9,7 @@ import com.opensab.app.source.ai.LocalModelDownloader
 import com.opensab.app.source.ai.LocalModelStore
 import com.opensab.app.source.music.FavoriteMediaRepository
 import com.opensab.app.source.music.MediaAppScanner
+import com.opensab.app.source.text.AppLanguage
 import com.opensab.app.source.text.PhoneCountry
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.base.BaseViewModel
@@ -82,6 +83,7 @@ class SettingsViewModel @Inject constructor(
     private val appUpdateController: AppUpdateController,
     private val sosContactEditor: SosContactEditor,
     phoneCountry: PhoneCountry,
+    private val appLanguage: AppLanguage,
 ) : BaseViewModel<SettingsUiState, SettingsUiIntent, SettingsUiEvent>(
     SettingsUiState(
         appUpdateState = appUpdateController.state.value,
@@ -100,6 +102,10 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+
+        viewModelScope.launch {
+            appLanguage.state.whileSubscribed().collect { language -> updateState { copy(appLanguage = language) } }
         }
 
         viewModelScope.launch {
@@ -226,7 +232,9 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiIntent.ColdStartPickerBack -> coldStartPickerBack()
             is SettingsUiIntent.PinColdStartMedia -> pinColdStartMedia(intent.mediaId, intent.label)
             is SettingsUiIntent.CloseColdStartPicker -> closeColdStartPicker()
+            is SettingsUiIntent.SetAppLanguage -> appLanguage.choose(intent.tag)
             is SettingsUiIntent.RefreshPermissions -> {
+                appLanguage.refresh()
                 refreshPermissions()
                 updateState { copy(aiDeviceHardware = deviceAiHardwareReader.read()) }
                 refreshLatestAiModel()

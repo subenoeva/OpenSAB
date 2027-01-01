@@ -18,7 +18,17 @@ class FakeAppLanguage(
         current.value = stateOf(tag)
     }
 
-    override fun refresh() = Unit
+    private var outside: AppLanguageState? = null
+
+    /** Chosen in the settings of Android, which the app only learns when it looks. */
+    fun changedOutside(tag: String?) {
+        outside = stateOf(tag)
+    }
+
+    override fun refresh() {
+        outside?.let { current.value = it }
+        outside = null
+    }
 
     private fun stateOf(tag: String?): AppLanguageState {
         val locales = listOfNotNull(tag?.let(Locale::forLanguageTag)) + phone

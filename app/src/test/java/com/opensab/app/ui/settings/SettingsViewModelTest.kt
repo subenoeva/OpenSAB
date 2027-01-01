@@ -5,6 +5,8 @@ import com.opensab.app.R
 import com.opensab.app.logging.JournalUsageSource
 import com.opensab.app.source.music.FakeMediaAppScanner
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
+import com.opensab.app.source.text.AppLanguage
+import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.app.source.text.PhoneCountry
 import com.opensab.app.ui.HeldSettings
 import com.opensab.app.ui.MainDispatcherRule
@@ -805,6 +807,7 @@ class SettingsViewModelTest {
             store = com.opensab.domain.update.FakeAppUpdateStore(),
         ),
         phoneCountry: PhoneCountry = PhoneCountry { emptyList() },
+        appLanguage: AppLanguage = FakeAppLanguage(),
     ): SettingsViewModel {
         val reader = FakeJournalReader(usage)
         backgroundScope.launch(mainDispatcherRule.testDispatcher) {
@@ -837,6 +840,7 @@ class SettingsViewModelTest {
                 appUpdateController = appUpdateController,
                 sosContactEditor = SosContactEditor(settingsRepository, backgroundScope),
                 phoneCountry = phoneCountry,
+                appLanguage = appLanguage,
             )
         ).also { viewModel ->
             backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.uiState.collect {} }
@@ -1741,5 +1745,47 @@ class SettingsViewModelTest {
         runCurrent()
 
         assertEquals("US", viewModel.uiState.value.phoneCountry)
+    }
+
+    @Test
+    fun theLanguageOfTheAppGoesToAndroidAndNotToTheSettings() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = createViewModel(settingsRepository = repository, appLanguage = FakeAppLanguage())
+
+        for (tag in listOf("it", null)) {
+            viewModel.sendIntent(SettingsUiIntent.SetAppLanguage(tag))
+            runCurrent()
+            assertEquals(tag, viewModel.uiState.value.appLanguage.chosen)
+        }
+        assertEquals(0, repository.updateCount)
+    }
+
+    @Test
+    fun aLanguageChosenInAndroidShowsOnTheWayBack() = runTest {
+        val appLanguage = FakeAppLanguage()
+        val viewModel = createViewModel(appLanguage = appLanguage)
+        appLanguage.changedOutside("pt-BR")
+        runCurrent()
+        assertNull(viewModel.uiState.value.appLanguage.chosen)
+
+        viewModel.sendIntent(SettingsUiIntent.RefreshPermissions)
+        runCurrent()
+
+        assertEquals("pt-BR", viewModel.uiState.value.appLanguage.chosen)
+    }
+
+    /** Android keeps it, and the rider may have chosen it there. */
+    @Test
+    fun restoringTheDefaultsLeavesTheLanguageOfTheAppAlone() = runTest {
+        val repository = FakeSettingsRepository(AppSettings(clusterLanguageTag = "pt", voiceLanguageTag = "de"))
+        val appLanguage = FakeAppLanguage().apply { choose("it") }
+        val viewModel = createViewModel(settingsRepository = repository, appLanguage = appLanguage)
+
+        viewModel.sendIntent(SettingsUiIntent.ResetSettingsToDefaults)
+        runCurrent()
+
+        val settings = viewModel.uiState.value.settings
+        assertEquals(listOf(null, null), listOf(settings.clusterLanguageTag, settings.voiceLanguageTag))
+        assertEquals("it", viewModel.uiState.value.appLanguage.chosen)
     }
 }

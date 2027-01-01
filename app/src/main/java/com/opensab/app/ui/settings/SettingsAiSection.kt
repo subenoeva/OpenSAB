@@ -1,8 +1,10 @@
 package com.opensab.app.ui.settings
 
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,7 +43,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
+import com.opensab.app.source.ai.AiModelTestStatus
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.app.source.ai.ModelImportState
+import com.opensab.app.source.ai.ModelSlot
 import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.ai.AiModelCatalog
 import com.opensab.domain.ai.AiModelState
@@ -50,6 +56,7 @@ import com.opensab.domain.ai.HardwareAiTier
 internal fun LocalAiSection(
     state: SettingsUiState,
     onIntent: (SettingsUiIntent) -> Unit,
+    onPickModel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val ai = state.settings.ai
@@ -57,35 +64,30 @@ internal fun LocalAiSection(
     val hardware = state.aiDeviceHardware
     val downloadState = state.aiDownloadState
     val assist = state.aiLatestModel
-    val installedName = state.aiInstalledDisplayName ?: assist.displayName
-    val installedSize = state.aiInstalledSizeBytes ?: assist.sizeBytes
-
-    val hasModel = modelState is AiModelState.Installed ||
-        modelState is AiModelState.Ready ||
-        modelState is AiModelState.Loading ||
-        modelState is AiModelState.LowMemory ||
-        modelState is AiModelState.Error
+    val inUse = state.aiModels.inUse
+    val rows = aiModelRows(state)
     val isDownloading = downloadState is ModelDownloadState.Downloading ||
         downloadState is ModelDownloadState.Verifying
-    val isCompatible = hardware == null || AiModelCatalog.isCompatible(assist, hardware)
-    val updateAvailable = hasModel &&
-        !isDownloading &&
-        isCompatible &&
-        state.aiInstalledCatalogId != null &&
-        state.aiInstalledCatalogId != assist.id
-    val canToggleFeatures = hasModel && modelState !is AiModelState.UnsupportedDevice && ai.enabled
+    val canToggleFeatures = inUse != null && state.supportsLocalAi && ai.enabled
 
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var rowToDelete by remember { mutableStateOf<AiModelRow?>(null) }
     var showMeteredConfirm by remember { mutableStateOf(false) }
+    val importUi = aiImportUi(state)
+    var importReplacing by remember { mutableStateOf<AiImportReplaces?>(null) }
 
-    fun triggerEnableOrDownload() {
-        if (!isCompatible || isDownloading) return
-        if (hasModel) {
-            onIntent(SettingsUiIntent.UpdateSettings { it.copy(ai = it.ai.copy(enabled = true)) })
-        } else if (hardware?.isMeteredNetwork == true) {
+    fun download() {
+        if (hardware?.isMeteredNetwork == true) {
             showMeteredConfirm = true
         } else {
             onIntent(SettingsUiIntent.DownloadAiModel)
+        }
+    }
+
+    fun triggerEnableOrDownload() {
+        when (aiToggleAction(state)) {
+            AiToggleAction.ENABLE -> onIntent(SettingsUiIntent.UpdateSettings { it.copy(ai = it.ai.copy(enabled = true)) })
+            AiToggleAction.DOWNLOAD, AiToggleAction.CONFIRM_METERED -> download()
+            AiToggleAction.NONE -> Unit
         }
     }
 
@@ -96,7 +98,7 @@ internal fun LocalAiSection(
         SettingsSwitchItem(
             title = stringResource(R.string.settings_ai_enable_title),
             subtitle = stringResource(R.string.settings_ai_enable_desc),
-            checked = (ai.enabled && hasModel) || isDownloading,
+            checked = (ai.enabled && inUse != null) || isDownloading,
             onCheckedChange = { checked ->
                 if (checked) {
                     triggerEnableOrDownload()
@@ -112,21 +114,20 @@ internal fun LocalAiSection(
 
         val statusText = when (modelState) {
             AiModelState.NotInstalled -> stringResource(R.string.settings_ai_model_none_desc)
-            is AiModelState.Installed, is AiModelState.Ready -> stringResource(
-                R.string.settings_ai_model_installed_desc,
-                installedName,
-                Formatter.formatShortFileSize(context, installedSize),
-            )
+            // Its row says it.
+            is AiModelState.Installed, is AiModelState.Ready -> null
             AiModelState.Loading -> stringResource(R.string.settings_ai_model_loading_desc)
             AiModelState.LowMemory -> stringResource(R.string.settings_ai_model_low_memory_desc)
             AiModelState.UnsupportedDevice -> stringResource(R.string.settings_ai_model_unsupported_desc)
             is AiModelState.Error -> stringResource(R.string.settings_ai_model_error_desc)
         }
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        statusText?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         hardware?.let { hw ->
             Spacer(Modifier.height(6.dp))
@@ -199,15 +200,23 @@ internal fun LocalAiSection(
 
         Spacer(Modifier.height(12.dp))
 
-        if (hasModel) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        rows.forEach { row ->
+            AiModelRowItem(
+                row = row,
+                supported = state.supportsLocalAi,
+                onUse = { onIntent(SettingsUiIntent.UseAiModel(row.slot, row.installId)) },
+                onDownload = ::download,
+                onDelete = { rowToDelete = row },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (rows.isNotEmpty()) {
+            if (inUse != null && state.supportsLocalAi) {
                 Button(
                     onClick = { onIntent(SettingsUiIntent.TestAiModel) },
-                    enabled = !isDownloading && state.aiModelTestStatus !is AiModelTestStatus.Running,
-                    modifier = Modifier.weight(1f),
+                    enabled = state.aiOperation == null,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (state.aiModelTestStatus is AiModelTestStatus.Running) {
                         CircularProgressIndicator(
@@ -223,28 +232,11 @@ internal fun LocalAiSection(
                         Text(stringResource(R.string.settings_ai_test_button))
                     }
                 }
-                OutlinedButton(
-                    onClick = { showDeleteConfirm = true },
-                    enabled = !isDownloading,
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.settings_ai_delete_button),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
-            if (updateAvailable) {
+            if (offersOfficialUpdate(state)) {
                 Spacer(Modifier.height(8.dp))
                 FilledTonalButton(
-                    onClick = {
-                        if (hardware?.isMeteredNetwork == true) {
-                            showMeteredConfirm = true
-                        } else {
-                            onIntent(SettingsUiIntent.DownloadAiModel)
-                        }
-                    },
+                    onClick = ::download,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -260,7 +252,7 @@ internal fun LocalAiSection(
                 }
             }
         } else if (!isDownloading) {
-            val incompatibleHardware = hardware.takeIf { !isCompatible }
+            val incompatibleHardware = hardware.takeIf { !state.canDownloadLatest }
             if (incompatibleHardware != null) {
                 val reason = when {
                     !incompatibleHardware.isArm64 -> stringResource(R.string.settings_ai_model_unsupported_desc)
@@ -275,6 +267,7 @@ internal fun LocalAiSection(
             } else {
                 FilledTonalButton(
                     onClick = { triggerEnableOrDownload() },
+                    enabled = aiToggleAction(state) != AiToggleAction.NONE,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -290,7 +283,26 @@ internal fun LocalAiSection(
             }
         }
 
+        if (importUi.visible) {
+            AiImportControls(
+                importUi = importUi,
+                importState = state.aiImportState,
+                problem = state.aiImportProblem,
+                onImport = { importUi.replaces?.let { importReplacing = it } ?: onPickModel() },
+                onCancel = { onIntent(SettingsUiIntent.CancelAiModelImport) },
+            )
+        }
+
         when (val testStatus = state.aiModelTestStatus) {
+            // With a model in use, its test button says it.
+            AiModelTestStatus.Running -> if (inUse == null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.settings_ai_test_running),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             is AiModelTestStatus.Passed -> {
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -318,7 +330,7 @@ internal fun LocalAiSection(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            else -> Unit
+            null -> Unit
         }
     }
 
@@ -361,17 +373,26 @@ internal fun LocalAiSection(
         )
     }
 
-    if (showDeleteConfirm) {
+    // The row that was pressed, and not whichever is in use by the time it is confirmed.
+    rowToDelete?.let { row ->
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = { rowToDelete = null },
             destructive = true,
             title = { Text(stringResource(R.string.settings_ai_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_ai_delete_confirm_body)) },
+            text = {
+                Text(
+                    when (val notice = aiDeleteNotice(state, row)) {
+                        AiDeleteNotice.TurnsAiOff -> stringResource(R.string.settings_ai_delete_confirm_body)
+                        is AiDeleteNotice.KeepsOther -> stringResource(R.string.settings_ai_delete_keeps_other, notice.name)
+                        AiDeleteNotice.NotInUse -> stringResource(R.string.settings_ai_delete_unused)
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteConfirm = false
-                        onIntent(SettingsUiIntent.DeleteAiModel)
+                        rowToDelete = null
+                        onIntent(SettingsUiIntent.DeleteAiModel(row.slot, row.installId))
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) {
@@ -379,7 +400,40 @@ internal fun LocalAiSection(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TextButton(onClick = { rowToDelete = null }) {
+                    Text(stringResource(R.string.dialog_action_cancel))
+                }
+            },
+        )
+    }
+
+    importReplacing?.let { replaces ->
+        AlertDialog(
+            onDismissRequest = { importReplacing = null },
+            title = { Text(stringResource(R.string.settings_ai_import_replace_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        when (replaces) {
+                            is AiImportReplaces.Approved -> R.string.settings_ai_import_replace_body
+                            is AiImportReplaces.Candidate -> R.string.settings_ai_import_replace_pending_body
+                        },
+                        replaces.name,
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        importReplacing = null
+                        onPickModel()
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_ai_import_replace_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { importReplacing = null }) {
                     Text(stringResource(R.string.dialog_action_cancel))
                 }
             },
@@ -415,5 +469,137 @@ internal fun LocalAiSection(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun AiImportControls(
+    importUi: AiImportUi,
+    importState: ModelImportState,
+    @StringRes problem: Int?,
+    onImport: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onImport, enabled = importUi.enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.settings_ai_import_button))
+    }
+    if (importState is ModelImportState.Copying) {
+        AiImportProgress(importState, onCancel)
+    }
+    // Here and not in a toast, which is gone by the time the rider is back from the picker.
+    problem?.let {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(it),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = stringResource(
+            if (importUi.blockedByBike) R.string.settings_ai_change_blocked else R.string.settings_ai_import_desc
+        ),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun AiImportProgress(copying: ModelImportState.Copying, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val total = copying.totalBytes
+    Spacer(Modifier.height(8.dp))
+    if (total != null) {
+        // Some providers say less than there is.
+        val progress = (copying.bytesCopied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+    } else {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = if (total != null) {
+                stringResource(
+                    R.string.settings_ai_import_progress,
+                    Formatter.formatShortFileSize(context, copying.bytesCopied),
+                    Formatter.formatShortFileSize(context, total),
+                )
+            } else {
+                stringResource(R.string.settings_ai_importing)
+            },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onCancel) {
+            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.dialog_action_cancel))
+        }
+    }
+}
+
+/** The actions go below the name where both do not fit, as with the largest text sizes. */
+@Composable
+private fun AiModelRowItem(
+    row: AiModelRow,
+    supported: Boolean,
+    onUse: () -> Unit,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val size = Formatter.formatShortFileSize(LocalContext.current, row.sizeBytes)
+    val kind = stringResource(
+        when (row.slot) {
+            ModelSlot.OFFICIAL -> R.string.settings_ai_slot_official
+            ModelSlot.IMPORTED -> R.string.settings_ai_slot_imported
+        },
+        size,
+    )
+    val status = when (row.status) {
+        AiModelRowStatus.IN_USE -> stringResource(R.string.settings_ai_in_use)
+        AiModelRowStatus.PENDING -> stringResource(R.string.settings_ai_pending)
+        AiModelRowStatus.IDLE, AiModelRowStatus.NOT_INSTALLED -> null
+    }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column {
+            Text(text = row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = listOfNotNull(kind, status).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (supported && row.status == AiModelRowStatus.NOT_INSTALLED) {
+                TextButton(onClick = onDownload, enabled = row.canDownload) {
+                    Text(stringResource(R.string.settings_ai_download_button))
+                }
+            }
+            if (supported && (row.status == AiModelRowStatus.IDLE || row.status == AiModelRowStatus.PENDING)) {
+                TextButton(onClick = onUse, enabled = row.canUse) {
+                    Text(stringResource(R.string.settings_ai_use_button))
+                }
+            }
+            if (row.status != AiModelRowStatus.NOT_INSTALLED) {
+                IconButton(onClick = onDelete, enabled = row.canDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.settings_ai_delete_named, row.name),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
     }
 }

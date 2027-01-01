@@ -2,12 +2,17 @@ package com.opensab.app.di
 
 import android.content.Context
 import com.opensab.app.source.ai.AndroidDeviceAiHardwareReader
+import com.opensab.app.source.ai.ContentModelDocumentOpener
 import com.opensab.app.source.ai.DeviceAiHardwareReader
 import com.opensab.app.source.ai.GitHubModelCatalogRepository
 import com.opensab.app.source.ai.LiteRtLocalAiEngine
+import com.opensab.app.source.ai.LocalModelCoordinator
 import com.opensab.app.source.ai.LocalModelDownloader
+import com.opensab.app.source.ai.LocalModelImporter
+import com.opensab.app.source.ai.LocalModelLibrary
 import com.opensab.app.source.ai.LocalModelStore
 import com.opensab.app.source.ai.MemoryPressureObserver
+import com.opensab.app.source.ai.ModelTrialRunner
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.cluster.ai.MessageAiCoordinator
 import com.opensab.domain.ai.AutoRideSummaryCoordinator
@@ -16,6 +21,7 @@ import com.opensab.domain.ai.ModelCatalogRepository
 import com.opensab.domain.message.MessageSource
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.sab.session.SabSessions
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -44,6 +50,13 @@ object AiModule {
 
     @Provides
     @Singleton
+    fun provideLocalModelLibrary(
+        @ApplicationContext context: Context,
+        official: LocalModelStore,
+    ): LocalModelLibrary = LocalModelLibrary(File(context.filesDir, "ai"), official)
+
+    @Provides
+    @Singleton
     fun provideDeviceAiHardwareReader(@ApplicationContext context: Context): DeviceAiHardwareReader =
         AndroidDeviceAiHardwareReader(context.applicationContext)
 
@@ -59,10 +72,50 @@ object AiModule {
 
     @Provides
     @Singleton
-    fun provideLocalAiEngine(
+    fun provideLiteRtLocalAiEngine(
         @ApplicationContext context: Context,
-        modelStore: LocalModelStore,
-    ): LocalAiEngine = LiteRtLocalAiEngine(context, modelStore)
+        library: LocalModelLibrary,
+    ): LiteRtLocalAiEngine = LiteRtLocalAiEngine(context, library)
+
+    @Provides
+    fun provideLocalAiEngine(engine: LiteRtLocalAiEngine): LocalAiEngine = engine
+
+    @Provides
+    fun provideModelTrialRunner(engine: LiteRtLocalAiEngine): ModelTrialRunner = engine
+
+    @Provides
+    @Singleton
+    fun provideLocalModelImporter(
+        @ApplicationContext context: Context,
+        library: LocalModelLibrary,
+        official: LocalModelStore,
+        hardware: DeviceAiHardwareReader,
+    ): LocalModelImporter = LocalModelImporter(
+        library = library,
+        opener = ContentModelDocumentOpener(context.contentResolver),
+        usableSpaceBytes = official::usableSpaceBytes,
+        totalRamBytes = { hardware.read().totalRamBytes },
+    )
+
+    @Provides
+    @Singleton
+    fun provideLocalModelCoordinator(
+        library: LocalModelLibrary,
+        importer: LocalModelImporter,
+        downloader: LocalModelDownloader,
+        engine: LocalAiEngine,
+        trialRunner: ModelTrialRunner,
+        sabSessions: SabSessions,
+        settingsRepository: SettingsRepository,
+    ): LocalModelCoordinator = LocalModelCoordinator(
+        library = library,
+        importer = importer,
+        downloader = downloader,
+        engine = engine,
+        trialRunner = trialRunner,
+        sabSessions = sabSessions,
+        settingsRepository = settingsRepository,
+    )
 
     @Provides
     @Singleton

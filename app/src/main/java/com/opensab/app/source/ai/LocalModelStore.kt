@@ -57,7 +57,7 @@ class LocalModelStore(
     private val requireZipHeader: Boolean = true,
     private val cacheDirectory: File? = null,
     private val moveFile: (from: File, to: File) -> Boolean = { from, to -> from.renameTo(to) },
-) {
+) : ActiveModelSource {
     private val modelFile: File get() = File(directory, MODEL_FILE_NAME)
     private val liteRtLmFile: File get() = File(directory, MODEL_LITERTLM_FILE_NAME)
     private val metaFile: File get() = File(directory, META_FILE_NAME)
@@ -66,7 +66,7 @@ class LocalModelStore(
     private val generationCounter = AtomicLong(1L)
 
     private val _state = MutableStateFlow<AiModelState>(AiModelState.NotInstalled)
-    val state: StateFlow<AiModelState> = _state.asStateFlow()
+    override val state: StateFlow<AiModelState> = _state.asStateFlow()
 
     private val _importing = MutableStateFlow(false)
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
@@ -78,12 +78,12 @@ class LocalModelStore(
         _state.value = readCurrentState()
     }
 
-    fun currentGeneration(): Long = generationCounter.get()
+    override fun currentGeneration(): Long = generationCounter.get()
 
     fun activeModelFile(): File? =
         liteRtLmFile.takeIf(::isUsableModel) ?: modelFile.takeIf(::isUsableModel)
 
-    fun activeModelDescriptor(): ActiveModelDescriptor? {
+    override fun activeModelDescriptor(): ActiveModelDescriptor? {
         val file = activeModelFile() ?: return null
         val meta = readSavedMeta(file)
         return ActiveModelDescriptor(
@@ -122,9 +122,16 @@ class LocalModelStore(
         _state.value = readCurrentState()
     }
 
+    /**
+     * Copies the stream of [openInput] and makes it the active model.
+     *
+     * [beforePromote] runs once the copy is complete and before anything is renamed, so throwing
+     * from it, like cancelling the caller up to that point, leaves the working model untouched.
+     */
     suspend fun importFrom(
         displayName: String,
         expectedSizeBytes: Long? = null,
+        beforePromote: () -> Unit = {},
         openInput: () -> InputStream?,
     ): Result<File> = withContext(ioDispatcher) {
         storeMutex.withLock {
@@ -150,6 +157,8 @@ class LocalModelStore(
                         }
                     }
                 }
+                currentCoroutineContext().ensureActive()
+                beforePromote()
                 val inferredCatalogId = displayName
                     .takeIf { it.contains("opensab-assist", ignoreCase = true) }
                     ?.let { "opensab-assist-saf" }

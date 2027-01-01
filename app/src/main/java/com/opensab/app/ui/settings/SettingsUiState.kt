@@ -1,7 +1,12 @@
 package com.opensab.app.ui.settings
 
 import androidx.annotation.StringRes
+import com.opensab.app.source.ai.AiModelTestStatus
+import com.opensab.app.source.ai.LocalModels
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.app.source.ai.ModelImportState
+import com.opensab.app.source.ai.ModelOperation
+import com.opensab.app.source.ai.ModelSlot
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
@@ -44,13 +49,6 @@ data class JournalSettingsUi(
     val enabled: Boolean = true,
 )
 
-/** Result of the on-device model self-test triggered from Settings. */
-sealed interface AiModelTestStatus {
-    data object Running : AiModelTestStatus
-    data class Passed(val latencyMs: Long) : AiModelTestStatus
-    data object Failed : AiModelTestStatus
-}
-
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
 
@@ -76,9 +74,17 @@ data class SettingsUiState(
     val aiDownloadState: ModelDownloadState = ModelDownloadState.Idle,
     val aiModelTestStatus: AiModelTestStatus? = null,
     val aiLatestModel: AiModelCatalogEntry = AiModelCatalog.ASSIST_MODEL,
-    val aiInstalledCatalogId: String? = null,
-    val aiInstalledDisplayName: String? = null,
-    val aiInstalledSizeBytes: Long? = null,
+    val aiModels: LocalModels = LocalModels(),
+    val aiImportState: ModelImportState = ModelImportState.Idle,
+
+    /** Why the last import did not work, until the next attempt. */
+    @param:StringRes val aiImportProblem: Int? = null,
+
+    /** What is being done to the models, from this screen or from any other. */
+    val aiOperation: ModelOperation? = null,
+
+    /** There is a motorcycle connected or connecting, and a model that crashes would take it down. */
+    val aiChangesBlocked: Boolean = false,
     val crashAlert: AlertSnapshot = AlertSnapshot.NONE,
 
     /** `SEND_SMS`, read with the rest of the permissions. */
@@ -133,7 +139,15 @@ sealed interface SettingsUiIntent {
     data class SetSessionLogLimit(val mb: Int) : SettingsUiIntent
     data class SetSessionJournalEnabled(val enabled: Boolean) : SettingsUiIntent
     data object OpenSessions : SettingsUiIntent
-    data object DeleteAiModel : SettingsUiIntent
+    data class ImportAiModel(val document: String) : SettingsUiIntent {
+        override fun toString(): String = "ImportAiModel"
+    }
+    data object AiModelPickerMissing : SettingsUiIntent
+    data object CancelAiModelImport : SettingsUiIntent
+
+    /** [installId] is the imported model that was on screen: if it is another one by now, nothing happens. */
+    data class UseAiModel(val slot: ModelSlot, val installId: String? = null) : SettingsUiIntent
+    data class DeleteAiModel(val slot: ModelSlot, val installId: String? = null) : SettingsUiIntent
     data object DownloadAiModel : SettingsUiIntent
     data object CancelAiModelDownload : SettingsUiIntent
     data object TestAiModel : SettingsUiIntent

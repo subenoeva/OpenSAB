@@ -3,6 +3,21 @@ package com.opensab.app.ui.settings
 import app.cash.turbine.test
 import com.opensab.app.R
 import com.opensab.app.logging.JournalUsageSource
+import com.opensab.app.source.ai.ActiveModelDescriptor
+import com.opensab.app.source.ai.GatedStream
+import com.opensab.app.source.ai.LocalAiHarness
+import com.opensab.app.source.ai.LocalModelCoordinator
+import com.opensab.app.source.ai.LocalModelDownloader
+import com.opensab.app.source.ai.LocalModelImporter
+import com.opensab.app.source.ai.LocalModelLibrary
+import com.opensab.app.source.ai.LocalModelStore
+import com.opensab.app.source.ai.ModelOperation
+import com.opensab.app.source.ai.ModelSlot
+import com.opensab.app.source.ai.ModelTrialResult
+import com.opensab.app.source.ai.ModelTrialRunner
+import com.opensab.app.source.ai.liteRtLmBytes
+import com.opensab.app.source.ai.reached
+import com.opensab.app.source.ai.testModelStore
 import com.opensab.app.source.music.FakeMediaAppScanner
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
 import com.opensab.app.ui.HeldSettings
@@ -750,17 +765,29 @@ class SettingsViewModelTest {
         sabSessions: SabSessions = object : SabSessions {
             override val state = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
         },
-        localModelStore: com.opensab.app.source.ai.LocalModelStore = com.opensab.app.source.ai.LocalModelStore(
-            java.nio.file.Files.createTempDirectory("opensab-ai-test").toFile(),
-            minValidBytes = 16L,
-        ),
+        aiDirectory: File = java.nio.file.Files.createTempDirectory("opensab-ai-test").toFile(),
+        localModelStore: LocalModelStore = testModelStore(aiDirectory, dispatcher = mainDispatcherRule.testDispatcher),
         localAiEngine: com.opensab.domain.ai.LocalAiEngine = com.opensab.domain.ai.NoOpLocalAiEngine,
         deviceAiHardwareReader: com.opensab.app.source.ai.DeviceAiHardwareReader = com.opensab.app.source.ai.DeviceAiHardwareReader {
             com.opensab.domain.ai.DeviceAiHardware(8_000_000_000L, 20_000_000_000L, isArm64 = true)
         },
-        localModelDownloader: com.opensab.app.source.ai.LocalModelDownloader = com.opensab.app.source.ai.LocalModelDownloader(
-            localModelStore,
-            com.opensab.app.source.ai.LocalModelDownloader.defaultClient(),
+        localModelLibrary: LocalModelLibrary = LocalModelLibrary(
+            directory = aiDirectory,
+            official = localModelStore,
+            openStore = { testModelStore(it, dispatcher = mainDispatcherRule.testDispatcher) },
+            ioDispatcher = mainDispatcherRule.testDispatcher,
+        ),
+        localModelCoordinator: LocalModelCoordinator = LocalModelCoordinator(
+            library = localModelLibrary,
+            importer = LocalModelImporter(localModelLibrary, { throw java.io.IOException() }, { 0L }, { 0L }),
+            downloader = LocalModelDownloader(localModelStore, LocalModelDownloader.defaultClient()),
+            engine = localAiEngine,
+            trialRunner = object : ModelTrialRunner {
+                override suspend fun tryModel(candidate: ActiveModelDescriptor, allowed: () -> Boolean) =
+                    ModelTrialResult.Failed
+            },
+            sabSessions = sabSessions,
+            settingsRepository = settingsRepository,
         ),
         modelCatalogRepository: com.opensab.domain.ai.ModelCatalogRepository = object : com.opensab.domain.ai.ModelCatalogRepository {
             override suspend fun resolveLatest() = com.opensab.domain.ai.AiModelCatalog.ASSIST_MODEL
@@ -821,10 +848,10 @@ class SettingsViewModelTest {
                 mediaControllerAdapter = mediaControllerAdapter,
                 libraryBrowser = libraryBrowser,
                 sabSessions = sabSessions,
-                localModelStore = localModelStore,
+                localModelLibrary = localModelLibrary,
                 localAiEngine = localAiEngine,
                 deviceAiHardwareReader = deviceAiHardwareReader,
-                localModelDownloader = localModelDownloader,
+                localModelCoordinator = localModelCoordinator,
                 modelCatalogRepository = modelCatalogRepository,
                 crashAlertController = crashAlertController,
                 garageWebhookClient = garageWebhookClient,
@@ -882,11 +909,7 @@ class SettingsViewModelTest {
     @Test
     fun deleteAiModelUnloadsEngineDeletesFileAndDisablesAiSetting() = runTest {
         val root = java.nio.file.Files.createTempDirectory("opensab-ai-del").toFile()
-        val store = com.opensab.app.source.ai.LocalModelStore(
-            directory = root,
-            minValidBytes = 16L,
-            ioDispatcher = mainDispatcherRule.testDispatcher,
-        )
+        val store = testModelStore(root, dispatcher = mainDispatcherRule.testDispatcher)
         val zipPayload = ByteArray(32) { 1 }.apply {
             this[0] = 0x50
             this[1] = 0x4B
@@ -902,13 +925,14 @@ class SettingsViewModelTest {
         )
         val viewModel = createViewModel(
             settingsRepository = settingsRepo,
+            aiDirectory = root,
             localModelStore = store,
             localAiEngine = engine,
         )
         runCurrent()
         assertTrue(viewModel.uiState.value.aiModelState is com.opensab.domain.ai.AiModelState.Installed)
 
-        viewModel.sendIntent(SettingsUiIntent.DeleteAiModel)
+        viewModel.sendIntent(SettingsUiIntent.DeleteAiModel(ModelSlot.OFFICIAL))
         runCurrent()
 
         assertEquals(1, engine.unloadRequests)
@@ -916,6 +940,208 @@ class SettingsViewModelTest {
         assertEquals(com.opensab.domain.ai.AiModelState.NotInstalled, store.state.value)
         root.deleteRecursively()
     }
+
+    // region AI models. The engine and the copy have threads of their own, so these wait in real time.
+
+    private fun withAi(test: suspend TestScope.(LocalAiHarness) -> Unit) = runTest {
+        val directory = java.nio.file.Files.createTempDirectory("opensab-ai-ops").toFile()
+        LocalAiHarness(directory, FakeSettingsRepository()).use { test(it) }
+        directory.deleteRecursively()
+    }
+
+    private fun TestScope.screenOf(ai: LocalAiHarness): SettingsViewModel = createViewModel(
+        settingsRepository = ai.settings,
+        sabSessions = ai.sabSessions,
+        localAiEngine = ai.engine,
+        localModelLibrary = ai.library,
+        localModelCoordinator = ai.coordinator,
+    )
+
+    private fun SettingsViewModel.awaitState(what: String, condition: (SettingsUiState) -> Boolean): SettingsUiState =
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { uiState.first(condition) }
+        } ?: throw AssertionError("$what never happened")
+
+    private fun SettingsViewModel.nextEvent(): SettingsUiEvent = kotlinx.coroutines.runBlocking {
+        kotlinx.coroutines.withTimeout(5_000) { uiEvents.first() }
+    }
+
+    private val importPicked = SettingsUiIntent.ImportAiModel("content://picked")
+
+    @Test
+    fun aSecondSettingsScreenCannotDeleteDuringACopy() = withAi { ai ->
+        val bytes = liteRtLmBytes(fill = 0x01)
+        ai.installOfficial(bytes)
+        val stream = GatedStream()
+        ai.pick(stream)
+        val held = ai.HeldTrial { "imported" in it }
+        val first = screenOf(ai)
+        val second = screenOf(ai)
+
+        first.sendIntent(importPicked)
+        stream.reading.reached()
+        second.sendIntent(SettingsUiIntent.DeleteAiModel(ModelSlot.OFFICIAL))
+        stream.release()
+        held.asked.reached()
+        second.sendIntent(SettingsUiIntent.DeleteAiModel(ModelSlot.OFFICIAL))
+        held.reply.complete("Ok")
+
+        val state = first.awaitState("the import") { it.aiOperation == null && it.aiModels.approved != null }
+        assertEquals(ModelSlot.IMPORTED, state.aiModels.active)
+        assertTrue(bytes.contentEquals(state.aiModels.official!!.file.readBytes()))
+    }
+
+    @Test
+    fun aSecondSettingsScreenCanCancelTheCopy() = withAi { ai ->
+        val stream = GatedStream()
+        ai.pick(stream)
+        val first = screenOf(ai)
+        val second = screenOf(ai)
+        first.sendIntent(importPicked)
+        stream.reading.reached()
+        for (screen in listOf(first, second)) {
+            screen.awaitState("the copy") { it.aiOperation == ModelOperation.IMPORTING }
+        }
+
+        second.sendIntent(SettingsUiIntent.CancelAiModelImport)
+
+        for (screen in listOf(first, second)) {
+            assertNull(screen.awaitState("the end") { it.aiOperation == null }.aiModels.candidate)
+        }
+    }
+
+    @Test
+    fun importProblemsAreShownUntilTheNextAttempt() = withAi { ai ->
+        val viewModel = screenOf(ai)
+        ai.pick(ByteArray(64) { 0x42 })
+        viewModel.sendIntent(importPicked)
+        val failed = viewModel.awaitState("the refusal") { it.aiOperation == null && it.aiImportProblem != null }
+        assertEquals(R.string.settings_ai_import_not_a_model, failed.aiImportProblem)
+
+        val stream = GatedStream()
+        ai.pick(stream)
+        viewModel.sendIntent(importPicked)
+        stream.reading.reached()
+
+        assertNull(viewModel.uiState.value.aiImportProblem)
+        stream.release()
+        assertEquals(SettingsUiEvent.ShowToast(R.string.settings_ai_import_ok), viewModel.nextEvent())
+    }
+
+    @Test
+    fun aChoiceThatCannotBeSavedIsSaidAndLeavesTheAiOn() = withAi { ai ->
+        ai.installOfficial()
+        ai.installApproved()
+        ai.setAiEnabled(true)
+        ai.failToSave()
+        val viewModel = screenOf(ai)
+
+        viewModel.sendIntent(SettingsUiIntent.UseAiModel(ModelSlot.OFFICIAL))
+
+        assertEquals(SettingsUiEvent.ShowToast(R.string.settings_ai_change_not_saved), viewModel.nextEvent())
+        assertTrue(ai.aiEnabled())
+    }
+
+    @Test
+    fun cancellingIsHandledWhileTheCopyRuns() = withAi { ai ->
+        val stream = GatedStream()
+        ai.pick(stream)
+        val viewModel = screenOf(ai)
+        viewModel.sendIntent(importPicked)
+        stream.reading.reached()
+
+        viewModel.sendIntent(SettingsUiIntent.CancelAiModelImport)
+
+        val state = viewModel.awaitState("the end") { it.aiOperation == null }
+        assertNull(state.aiModels.candidate)
+        assertNull(state.aiImportProblem)
+    }
+
+    @Test
+    fun aConnectedBikeBlocksModelChanges() = withAi { ai ->
+        val viewModel = screenOf(ai)
+        val connected = SabSessionState.Connected(knownVehicle(), SecuritySession(mac, ByteArray(16)))
+        val connecting = SabSessionState.Connecting(com.opensab.sab.session.ConnectionStep.NEGOTIATING_MTU)
+        for ((state, blocked) in listOf(
+            connecting to true,
+            SabSessionState.Error(java.io.IOException()) to false,
+            connected to true,
+            SabSessionState.Disconnected to false,
+        )) {
+            ai.session.value = state
+            assertEquals("$state", blocked, viewModel.uiState.value.aiChangesBlocked)
+        }
+    }
+
+    @Test
+    fun eachProblemHasItsText() = withAi { ai ->
+        val viewModel = screenOf(ai)
+        fun problemAfter(prepare: () -> Unit): Int? {
+            prepare()
+            viewModel.sendIntent(importPicked)
+            return viewModel.awaitState("the refusal") { it.aiOperation == null && it.aiImportProblem != null }.aiImportProblem
+        }
+        val model = liteRtLmBytes()
+
+        assertEquals(R.string.settings_ai_import_failed, problemAfter { ai.document = { throw java.io.IOException() } })
+        assertEquals(R.string.settings_ai_import_not_a_model, problemAfter { ai.pick(ByteArray(64) { 0x42 }) })
+        assertEquals(
+            R.string.settings_ai_import_incomplete,
+            problemAfter { ai.pick(java.io.ByteArrayInputStream(model), size = 200L) },
+        )
+        assertEquals(
+            R.string.settings_ai_import_too_large,
+            problemAfter { ai.pick(java.io.ByteArrayInputStream(model), size = 8_000_000_000L) },
+        )
+        assertEquals(
+            R.string.settings_ai_incompatible_storage,
+            problemAfter {
+                ai.freeBytes = 1_000L
+                ai.pick(model)
+            },
+        )
+
+        viewModel.sendIntent(SettingsUiIntent.AiModelPickerMissing)
+        assertEquals(R.string.settings_ai_import_no_picker, viewModel.uiState.value.aiImportProblem)
+    }
+
+    @Test
+    fun aModelThatWasNotActivatedSaysWhy() {
+        fun check(message: Int, prepare: (LocalAiHarness) -> Unit, during: (LocalAiHarness) -> Unit = {}) = withAi { ai ->
+            ai.pick()
+            prepare(ai)
+            val viewModel = screenOf(ai)
+            viewModel.sendIntent(importPicked)
+            during(ai)
+            assertEquals(SettingsUiEvent.ShowToast(message), viewModel.nextEvent())
+        }
+        check(R.string.settings_ai_import_saved, { ai ->
+            ai.session.value = SabSessionState.Connecting(com.opensab.sab.session.ConnectionStep.NEGOTIATING_MTU)
+        })
+        check(R.string.settings_ai_model_low_memory_desc, { ai -> ai.availableRamBytes = 1_000L })
+        check(R.string.settings_ai_import_not_activated, { ai ->
+            ai.backend.onPrompt = { _, _ -> java.util.concurrent.CompletableFuture.completedFuture("") }
+        })
+        lateinit var held: LocalAiHarness.HeldTrial
+        check(
+            R.string.settings_ai_import_not_activated,
+            prepare = { ai -> held = ai.HeldTrial { true } },
+            during = { ai ->
+                held.asked.reached()
+                ai.engine.requestUnload()
+            },
+        )
+        check(R.string.settings_ai_model_unsupported_desc, { ai ->
+            ai.backend.onOpen = { throw UnsatisfiedLinkError("no library") }
+        })
+    }
+
+    @Test
+    fun theDocumentNeverReachesTheLog() {
+        assertEquals("ImportAiModel", SettingsUiIntent.ImportAiModel("content://secret").toString())
+    }
+
+    // endregion
 
     @Test
     fun simulateAndCancelCrashAlertUpdatesUiStateWithoutSendingSms() = runTest {

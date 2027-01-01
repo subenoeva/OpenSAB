@@ -179,7 +179,7 @@ internal class LiteRtLmLocalAiBackend(
  * - Privacy invariant: prompts, message bodies, senders, and raw model outputs are never logged.
  */
 class LiteRtLocalAiEngine internal constructor(
-    private val modelStore: LocalModelStore,
+    private val modelStore: ActiveModelSource,
     private val backend: LocalAiBackend,
     private val memoryReader: MemoryAvailabilityReader,
     private val minAvailableMemoryBytes: Long,
@@ -188,11 +188,12 @@ class LiteRtLocalAiEngine internal constructor(
     private val cancelGraceMs: Long,
     private val executor: ScheduledExecutorService,
     private val promptFormatResolver: (String?) -> PromptFormat,
-) : LocalAiEngine, AutoCloseable {
+    private val trialTimeoutMs: Long = HEALTH_CHECK_TIMEOUT_MS,
+) : LocalAiEngine, ModelTrialRunner, AutoCloseable {
 
     constructor(
         context: Context,
-        modelStore: LocalModelStore,
+        modelStore: ActiveModelSource,
     ) : this(
         modelStore = modelStore,
         backend = LiteRtLmLocalAiBackend(context.applicationContext),
@@ -223,13 +224,39 @@ class LiteRtLocalAiEngine internal constructor(
     @Volatile
     private var unsupportedDevice: Boolean = false
 
-    /** One prompt's native session and the two parties waiting on it. Touched only on [executor]. */
+    /** Whoever waits for one turn of the engine, and the signal that the next turn may start. */
+    private class Caller<T>(
+        private val cont: CancellableContinuation<T>,
+        private val sessionFinished: CompletableDeferred<Unit>,
+    ) {
+        val isActive: Boolean get() = cont.isActive
+
+        fun finish(result: T) {
+            sessionFinished.complete(Unit)
+            if (cont.isActive) cont.resume(result)
+        }
+    }
+
+    private sealed interface RunEnd {
+        data class Answered(val text: String) : RunEnd
+
+        /** The model threw, or took longer than it had. */
+        data object Failed : RunEnd
+
+        /** Something other than the model stopped it: an unload, or the caller leaving. */
+        data object Interrupted : RunEnd
+    }
+
+    /** One native session and how to tell its [caller]. Touched only on [executor]. */
     private class ActiveRun(
         val session: LocalAiSession,
-        val sessionFinished: CompletableDeferred<Unit>,
-        val cont: CancellableContinuation<String?>,
+        val caller: Caller<*>,
+        /** The model under trial, closed with its session. Null when the model in use answers. */
+        val candidate: LoadedLocalAiModel?,
+        val onEnd: (RunEnd) -> Unit,
     ) {
-        var cancelRequested: Boolean = false
+        /** Set once its cancellation is asked for, and then how it ends whatever it still answers. */
+        var cancelledAs: RunEnd? = null
         var abandoned: Boolean = false
         var timeout: ScheduledFuture<*>? = null
         var watchdog: ScheduledFuture<*>? = null
@@ -237,14 +264,21 @@ class LiteRtLocalAiEngine internal constructor(
 
     // Accessed exclusively on [executor].
     private var pendingUnload: Boolean = false
+    private var preloadAfterTrial: Boolean = false
     private var sessionActive: Boolean = false
     private var activeRun: ActiveRun? = null
     private var stuckRun: ActiveRun? = null
     private var loadedModel: LoadedLocalAiModel? = null
-    private var loadedGeneration: Long = -1L
+
+    /** What [loadedModel] was opened from. Its prompt format goes with it, whatever is in use by then. */
+    private var loadedDescriptor: ActiveModelDescriptor? = null
     private var idleUnloadFuture: ScheduledFuture<*>? = null
 
+    private val loadedGeneration: Long get() = loadedDescriptor?.generation ?: -1L
+
     private val nativeBusy: Boolean get() = activeRun != null || stuckRun != null
+
+    private val trialActive: Boolean get() = (activeRun ?: stuckRun)?.candidate != null
 
     override suspend fun summarizeMessage(sender: String, body: String): String? {
         val raw = runPrompt(
@@ -279,24 +313,33 @@ class LiteRtLocalAiEngine internal constructor(
     override suspend fun healthCheck(): Long? {
         val startNs = System.nanoTime()
         val raw = runPrompt(
-            promptBuilder = { "Reply with OK." },
+            promptBuilder = { HEALTH_CHECK_PROMPT },
             temperature = 0.0f,
             topK = 1,
             timeoutMs = HEALTH_CHECK_TIMEOUT_MS,
         ) ?: return null
         if (raw.isBlank()) return null
-        return ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+        return elapsedMsSince(startNs).coerceAtLeast(1L)
     }
+
+    override suspend fun tryModel(candidate: ActiveModelDescriptor, allowed: () -> Boolean): ModelTrialResult =
+        takeTurn<ModelTrialResult>(rejected = ModelTrialResult.Interrupted, failed = ModelTrialResult.Failed) { caller ->
+            startTrialOnExecutor(candidate, allowed, caller)
+        }
 
     override fun requestPreload() {
         if (unsupportedDevice) return
         executeQuietly {
-            if (nativeBusy || pendingUnload || unsupportedDevice) return@executeQuietly
-            if (loadedModel != null && loadedGeneration == modelStore.currentGeneration()) return@executeQuietly
-            val loaded = ensureLoadedOnExecutor()
-            if (loaded != null && !sessionActive) {
-                scheduleIdleUnloadOnExecutor()
-            }
+            if (trialActive) preloadAfterTrial = true else preloadOnExecutor()
+        }
+    }
+
+    private fun preloadOnExecutor() {
+        if (nativeBusy || pendingUnload || unsupportedDevice) return
+        if (loadedModel != null && loadedGeneration == modelStore.currentGeneration()) return
+        val loaded = ensureLoadedOnExecutor()
+        if (loaded != null && !sessionActive) {
+            scheduleIdleUnloadOnExecutor()
         }
     }
 
@@ -316,7 +359,7 @@ class LiteRtLocalAiEngine internal constructor(
             pendingUnload = true
             val run = activeRun
             if (run != null) {
-                requestCancelOnExecutor(run)
+                requestCancelOnExecutor(run, RunEnd.Interrupted)
             } else {
                 drainUnloadOnExecutor()
             }
@@ -336,57 +379,57 @@ class LiteRtLocalAiEngine internal constructor(
         timeoutMs: Long,
     ): String? {
         if (unsupportedDevice) return null
-        return inferenceMutex.withLock {
+        return takeTurn<String?>(rejected = null, failed = null) { caller ->
+            startPromptOnExecutor(promptBuilder, temperature, topK, timeoutMs, caller)
+        }
+    }
+
+    /**
+     * Runs [start] on [executor] with the engine to itself, and returns once its native session is
+     * over. [rejected] is the answer of an engine already closed; [failed], that of a [start] that threw.
+     */
+    private suspend fun <T> takeTurn(rejected: T, failed: T, start: (Caller<T>) -> Unit): T =
+        inferenceMutex.withLock {
             val sessionFinished = CompletableDeferred<Unit>()
             try {
-                runPromptSerialized(promptBuilder, temperature, topK, timeoutMs, sessionFinished)
+                suspendCancellableCoroutine { cont ->
+                    val caller = Caller(cont, sessionFinished)
+                    cont.invokeOnCancellation {
+                        executeQuietly {
+                            activeRun?.takeIf { it.caller === caller }?.let { requestCancelOnExecutor(it, RunEnd.Interrupted) }
+                        }
+                    }
+                    val accepted = executeQuietly {
+                        try {
+                            start(caller)
+                        } catch (t: Throwable) {
+                            Log.w("Local AI prompt task failed: ${t.javaClass.simpleName}")
+                            val run = activeRun
+                            if (run != null && run.caller === caller) {
+                                requestCancelOnExecutor(run, RunEnd.Failed)
+                            } else {
+                                caller.finish(failed)
+                            }
+                        }
+                    }
+                    if (!accepted) caller.finish(rejected)
+                }
             } finally {
                 withContext(NonCancellable) {
                     sessionFinished.await()
                 }
             }
         }
-    }
-
-    private suspend fun runPromptSerialized(
-        promptBuilder: (PromptFormat) -> String,
-        temperature: Float,
-        topK: Int,
-        timeoutMs: Long,
-        sessionFinished: CompletableDeferred<Unit>,
-    ): String? = suspendCancellableCoroutine { cont ->
-        cont.invokeOnCancellation {
-            executeQuietly {
-                activeRun?.takeIf { it.cont === cont }?.let(::requestCancelOnExecutor)
-            }
-        }
-
-        val accepted = executeQuietly {
-            try {
-                startPromptOnExecutor(promptBuilder, temperature, topK, timeoutMs, sessionFinished, cont)
-            } catch (t: Throwable) {
-                Log.w("Local AI prompt task failed: ${t.javaClass.simpleName}")
-                val run = activeRun
-                if (run != null && run.sessionFinished === sessionFinished) {
-                    requestCancelOnExecutor(run)
-                } else {
-                    finish(sessionFinished, cont, null)
-                }
-            }
-        }
-        if (!accepted) finish(sessionFinished, cont, null)
-    }
 
     private fun startPromptOnExecutor(
         promptBuilder: (PromptFormat) -> String,
         temperature: Float,
         topK: Int,
         timeoutMs: Long,
-        sessionFinished: CompletableDeferred<Unit>,
-        cont: CancellableContinuation<String?>,
+        caller: Caller<String?>,
     ) {
         if (stuckRun != null) {
-            finish(sessionFinished, cont, null)
+            caller.finish(null)
             return
         }
 
@@ -394,9 +437,9 @@ class LiteRtLocalAiEngine internal constructor(
             drainUnloadOnExecutor()
         }
 
-        if (!cont.isActive || unsupportedDevice) {
+        if (!caller.isActive || unsupportedDevice) {
             if (loadedModel != null) scheduleIdleUnloadOnExecutor()
-            finish(sessionFinished, cont, null)
+            caller.finish(null)
             return
         }
 
@@ -404,25 +447,117 @@ class LiteRtLocalAiEngine internal constructor(
 
         val model = ensureLoadedOnExecutor()
         if (model == null) {
-            finish(sessionFinished, cont, null)
+            caller.finish(null)
             return
         }
 
-        if (pendingUnload || !cont.isActive) {
-            if (pendingUnload) drainUnloadOnExecutor() else scheduleIdleUnloadOnExecutor()
-            finish(sessionFinished, cont, null)
+        if (pendingUnload || !caller.isActive) {
+            settleOnExecutor()
+            caller.finish(null)
             return
         }
 
-        val prompt = promptBuilder(promptFormatResolver(modelStore.activeModelDescriptor()?.catalogId))
+        val prompt = promptBuilder(promptFormatResolver(loadedDescriptor?.catalogId))
+        generateOnExecutor(model, isCandidate = false, prompt, temperature, topK, timeoutMs, caller) { end ->
+            caller.finish((end as? RunEnd.Answered)?.text)
+        }
+    }
 
+    /**
+     * Opens [candidate] beside the model in use, never as it: [loadedModel] and [modelState] do not
+     * learn about it. The model in use is closed first, because two do not fit in RAM, and comes back
+     * with the next prompt.
+     */
+    private fun startTrialOnExecutor(
+        candidate: ActiveModelDescriptor,
+        allowed: () -> Boolean,
+        caller: Caller<ModelTrialResult>,
+    ) {
+        if (stuckRun != null) {
+            caller.finish(ModelTrialResult.Interrupted)
+            return
+        }
+        if (pendingUnload) drainUnloadOnExecutor()
+        if (!caller.isActive) {
+            caller.finish(ModelTrialResult.Interrupted)
+            return
+        }
+        if (unsupportedDevice) {
+            caller.finish(ModelTrialResult.UnsupportedDevice)
+            return
+        }
+        // Asked here too, so a bike that is already connected keeps its model loaded.
+        if (sessionActive || !allowed()) {
+            caller.finish(ModelTrialResult.BikeConnected)
+            return
+        }
+
+        if (loadedModel != null) drainUnloadOnExecutor()
+        if (!hasMemoryFor(candidate)) {
+            caller.finish(ModelTrialResult.LowMemory)
+            return
+        }
         val startNs = System.nanoTime()
+        val model = try {
+            if (sessionActive || !allowed()) {
+                caller.finish(ModelTrialResult.BikeConnected)
+                return
+            }
+            Log.i("Opening the candidate model")
+            backend.openModel(candidate.file.absolutePath, maxTokens)
+        } catch (_: UnsatisfiedLinkError) {
+            markUnsupportedOnExecutor(modelStore.currentGeneration())
+            caller.finish(ModelTrialResult.UnsupportedDevice)
+            return
+        } catch (t: Throwable) {
+            Log.w("Candidate model load failed: ${t.javaClass.simpleName}")
+            caller.finish(ModelTrialResult.Failed)
+            return
+        }
+        Log.i("Candidate model opened in ${elapsedMsSince(startNs)}ms (${candidate.sizeBytes / BYTES_PER_MB} MB)")
+
+        if (!caller.isActive) {
+            runQuietly { model.close() }
+            caller.finish(ModelTrialResult.Interrupted)
+            return
+        }
+        generateOnExecutor(
+            model, isCandidate = true, HEALTH_CHECK_PROMPT, temperature = 0.0f, topK = 1, trialTimeoutMs, caller,
+        ) { end ->
+            caller.finish(
+                when {
+                    end is RunEnd.Interrupted -> ModelTrialResult.Interrupted
+                    end is RunEnd.Answered && end.text.isNotBlank() ->
+                        ModelTrialResult.Passed(elapsedMsSince(startNs).coerceAtLeast(1L))
+                    else -> ModelTrialResult.Failed
+                }
+            )
+        }
+    }
+
+    /** Starts one native session on [model]. [onEnd] hears how it ended once everything is settled. */
+    private fun generateOnExecutor(
+        model: LoadedLocalAiModel,
+        isCandidate: Boolean,
+        prompt: String,
+        temperature: Float,
+        topK: Int,
+        timeoutMs: Long,
+        caller: Caller<*>,
+        onEnd: (RunEnd) -> Unit,
+    ) {
+        val startNs = System.nanoTime()
+        fun failBeforeRunning(what: String, t: Throwable) {
+            Log.w("Local AI $what failed: ${t.javaClass.simpleName}")
+            if (isCandidate) runQuietly { model.close() }
+            settleOnExecutor()
+            onEnd(RunEnd.Failed)
+        }
+
         val session = try {
             model.createSession(temperature, topK)
         } catch (t: Throwable) {
-            Log.w("Local AI session creation failed: ${t.javaClass.simpleName}")
-            if (pendingUnload) drainUnloadOnExecutor() else scheduleIdleUnloadOnExecutor()
-            finish(sessionFinished, cont, null)
+            failBeforeRunning("session creation", t)
             return
         }
 
@@ -430,21 +565,19 @@ class LiteRtLocalAiEngine internal constructor(
             session.generateAsync(prompt)
         } catch (t: Throwable) {
             runQuietly { session.close() }
-            Log.w("Local AI generation start failed: ${t.javaClass.simpleName}")
-            if (pendingUnload) drainUnloadOnExecutor() else scheduleIdleUnloadOnExecutor()
-            finish(sessionFinished, cont, null)
+            failBeforeRunning("generation start", t)
             return
         }
 
-        val run = ActiveRun(session, sessionFinished, cont)
+        val run = ActiveRun(session, caller, model.takeIf { isCandidate }, onEnd)
         activeRun = run
         if (timeoutMs > 0L) {
-            run.timeout = executor.schedule({ requestCancelOnExecutor(run) }, timeoutMs, TimeUnit.MILLISECONDS)
+            run.timeout = executor.schedule({ requestCancelOnExecutor(run, RunEnd.Failed) }, timeoutMs, TimeUnit.MILLISECONDS)
         }
 
         future.whenComplete { result, error ->
             val accepted = executeQuietly { onRunCompletedOnExecutor(run, result, error, startNs) }
-            if (!accepted) finish(run.sessionFinished, run.cont, null)
+            if (!accepted) run.onEnd(RunEnd.Interrupted)
         }
     }
 
@@ -453,40 +586,45 @@ class LiteRtLocalAiEngine internal constructor(
             run.timeout?.cancel(false)
             run.watchdog?.cancel(false)
             runQuietly { run.session.close() }
-            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            run.candidate?.let { runQuietly { it.close() } }
+            val elapsedMs = elapsedMsSince(startNs)
 
             if (run.abandoned) {
                 stuckRun = null
                 Log.i("Abandoned local AI session returned after ${elapsedMs}ms; engine available again")
-                if (!unsupportedDevice) _runtimeState.value = null
+                if (!unsupportedDevice && run.candidate == null) _runtimeState.value = null
             } else {
                 if (activeRun === run) activeRun = null
                 if (error != null) {
                     Log.w("Local AI inference ended without result (${elapsedMs}ms): ${error.javaClass.simpleName}")
-                } else if (run.cancelRequested) {
+                } else if (run.cancelledAs != null) {
                     Log.i("Local AI inference cancelled after ${elapsedMs}ms")
                 } else {
                     Log.i("Local AI inference completed in ${elapsedMs}ms")
                 }
             }
-
-            if (pendingUnload) {
-                drainUnloadOnExecutor()
-            } else {
-                scheduleIdleUnloadOnExecutor()
-            }
+            settleOnExecutor()
         } finally {
-            finish(
-                run.sessionFinished,
-                run.cont,
-                if (error == null && !run.abandoned && !run.cancelRequested) result else null,
+            run.onEnd(
+                run.cancelledAs ?: if (error == null && result != null) RunEnd.Answered(result) else RunEnd.Failed
             )
         }
     }
 
-    private fun requestCancelOnExecutor(run: ActiveRun) {
-        if (activeRun !== run || run.cancelRequested) return
-        run.cancelRequested = true
+    /** Attends what was asked for while the engine was busy. */
+    private fun settleOnExecutor() {
+        val preload = preloadAfterTrial
+        preloadAfterTrial = false
+        when {
+            pendingUnload -> drainUnloadOnExecutor()
+            preload -> preloadOnExecutor()
+            else -> scheduleIdleUnloadOnExecutor()
+        }
+    }
+
+    private fun requestCancelOnExecutor(run: ActiveRun, end: RunEnd) {
+        if (activeRun !== run || run.cancelledAs != null) return
+        run.cancelledAs = end
         runQuietly { run.session.cancel() }
         run.watchdog = try {
             executor.schedule({ abandonIfStuckOnExecutor(run) }, cancelGraceMs, TimeUnit.MILLISECONDS)
@@ -503,17 +641,9 @@ class LiteRtLocalAiEngine internal constructor(
         run.abandoned = true
         activeRun = null
         stuckRun = run
-        _runtimeState.value = loadedGeneration to AiModelState.Error(STUCK_SESSION_REASON)
-        finish(run.sessionFinished, run.cont, null)
-    }
-
-    private fun finish(
-        sessionFinished: CompletableDeferred<Unit>,
-        cont: CancellableContinuation<String?>,
-        result: String?,
-    ) {
-        sessionFinished.complete(Unit)
-        if (cont.isActive) cont.resume(result)
+        // A candidate says nothing about the model in use, which has not failed.
+        if (run.candidate == null) _runtimeState.value = loadedGeneration to AiModelState.Error(STUCK_SESSION_REASON)
+        run.onEnd(RunEnd.Interrupted)
     }
 
     private fun ensureLoadedOnExecutor(): LoadedLocalAiModel? {
@@ -532,15 +662,10 @@ class LiteRtLocalAiEngine internal constructor(
         if (current != null) {
             runQuietly { current.close() }
             loadedModel = null
-            loadedGeneration = -1L
+            loadedDescriptor = null
         }
 
-        val requiredBytes = maxOf(minAvailableMemoryBytes, descriptor.sizeBytes + AiLimits.MEMORY_HEADROOM_BYTES)
-        val availBytes = memoryReader.availableMemoryBytes()
-        if (availBytes < requiredBytes) {
-            Log.w(
-                "Skipping local AI load due to low memory (${availBytes / BYTES_PER_MB} MB free, need ${requiredBytes / BYTES_PER_MB} MB)"
-            )
+        if (!hasMemoryFor(descriptor)) {
             _runtimeState.value = descriptor.generation to AiModelState.LowMemory
             return null
         }
@@ -550,15 +675,12 @@ class LiteRtLocalAiEngine internal constructor(
         return try {
             val loaded = backend.openModel(descriptor.file.absolutePath, maxTokens)
             loadedModel = loaded
-            loadedGeneration = descriptor.generation
+            loadedDescriptor = descriptor
             _runtimeState.value = descriptor.generation to AiModelState.Ready(descriptor.displayName, descriptor.sizeBytes)
-            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
-            Log.i("Local AI model loaded in ${elapsedMs}ms (${descriptor.sizeBytes / BYTES_PER_MB} MB)")
+            Log.i("Local AI model loaded in ${elapsedMsSince(startNs)}ms (${descriptor.sizeBytes / BYTES_PER_MB} MB)")
             loaded
         } catch (_: UnsatisfiedLinkError) {
-            unsupportedDevice = true
-            _runtimeState.value = descriptor.generation to AiModelState.UnsupportedDevice
-            Log.w("Local AI native runtime unsupported on this device")
+            markUnsupportedOnExecutor(descriptor.generation)
             null
         } catch (t: Throwable) {
             _runtimeState.value = descriptor.generation to AiModelState.Error(t.javaClass.simpleName)
@@ -566,6 +688,24 @@ class LiteRtLocalAiEngine internal constructor(
             null
         }
     }
+
+    private fun hasMemoryFor(model: ActiveModelDescriptor): Boolean {
+        val requiredBytes = maxOf(minAvailableMemoryBytes, model.sizeBytes + AiLimits.MEMORY_HEADROOM_BYTES)
+        val availBytes = memoryReader.availableMemoryBytes()
+        if (availBytes >= requiredBytes) return true
+        Log.w(
+            "Skipping local AI load due to low memory (${availBytes / BYTES_PER_MB} MB free, need ${requiredBytes / BYTES_PER_MB} MB)"
+        )
+        return false
+    }
+
+    private fun markUnsupportedOnExecutor(generation: Long) {
+        unsupportedDevice = true
+        _runtimeState.value = generation to AiModelState.UnsupportedDevice
+        Log.w("Local AI native runtime unsupported on this device")
+    }
+
+    private fun elapsedMsSince(startNs: Long): Long = (System.nanoTime() - startNs) / 1_000_000L
 
     private fun drainUnloadOnExecutor() {
         cancelIdleUnloadOnExecutor()
@@ -578,7 +718,7 @@ class LiteRtLocalAiEngine internal constructor(
         if (current != null) {
             runQuietly { current.close() }
             loadedModel = null
-            loadedGeneration = -1L
+            loadedDescriptor = null
             Log.i("Local AI model unloaded")
         }
         pendingUnload = false
@@ -631,6 +771,7 @@ class LiteRtLocalAiEngine internal constructor(
         const val DEFAULT_MAX_TOKENS: Int = 1024
         const val DEFAULT_CANCEL_GRACE_MS: Long = 5_000L
         private const val HEALTH_CHECK_TIMEOUT_MS: Long = 10_000L
+        private const val HEALTH_CHECK_PROMPT = "Reply with OK."
         private const val STUCK_SESSION_REASON = "NativeSessionStuck"
 
         internal fun createInferenceExecutor(): ScheduledExecutorService =

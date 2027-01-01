@@ -1,6 +1,11 @@
 package com.opensab.app.source.ai
 
 import com.opensab.domain.ai.AiModelState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +16,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 class LocalModelStoreTest {
 
@@ -321,5 +329,87 @@ class LocalModelStoreTest {
 
         assertEquals(AiModelState.NotInstalled, store.state.value)
         assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun anImportCancelledInItsLastReadKeepsTheWorkingModel() = runBlocking {
+        val dir = tempFolder.newFolder("ai")
+        val store = LocalModelStore(dir, minValidBytes = 16L)
+        val working = validTaskPayload(48)
+        assertTrue(store.importFrom("working.task") { ByteArrayInputStream(working) }.isSuccess)
+
+        val importing: Job = launch(Dispatchers.Default) {
+            val self = coroutineContext.job
+            store.importFrom("new.litertlm") {
+                object : InputStream() {
+                    private val source = ByteArrayInputStream(liteRtLmPayload())
+
+                    override fun read(): Int = source.read()
+
+                    override fun read(b: ByteArray, off: Int, len: Int): Int =
+                        source.read(b, off, len).also { if (it == -1) self.cancel() }
+                }
+            }
+        }
+        importing.join()
+
+        assertTrue(importing.isCancelled)
+        assertEquals(AiModelState.Installed("working.task", 48L), store.state.value)
+        assertTrue(working.contentEquals(store.activeModelFile()!!.readBytes()))
+        assertFalse(dir.list()!!.any { it.endsWith(".bak") || it.endsWith(".part") })
+    }
+
+    @Test
+    fun beforePromoteRunsOnceTheCopyIsCompleteAndBeforeTheRename() = runTest {
+        val dir = tempFolder.newFolder("ai")
+        val store = LocalModelStore(dir, minValidBytes = 16L)
+        assertTrue(store.importFrom("working.task") { ByteArrayInputStream(validTaskPayload(48)) }.isSuccess)
+        val seen = mutableListOf<Pair<List<Long>, String?>>()
+
+        val result = store.importFrom(
+            displayName = "new.litertlm",
+            beforePromote = {
+                val staged = dir.listFiles().orEmpty().filter { it.name.endsWith(".part") }.map { it.length() }
+                seen += staged to store.activeModelDescriptor()?.displayName
+            },
+        ) { ByteArrayInputStream(liteRtLmPayload(96)) }
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(listOf(96L) to "working.task"), seen)
+        assertEquals(AiModelState.Installed("new.litertlm", 96L), store.state.value)
+    }
+
+    @Test
+    fun aRefusalBeforePromotingKeepsTheWorkingModel() = runTest {
+        val dir = tempFolder.newFolder("ai")
+        val store = LocalModelStore(dir, minValidBytes = 16L)
+        val working = validTaskPayload(48)
+        assertTrue(store.importFrom("working.task") { ByteArrayInputStream(working) }.isSuccess)
+        val refusal = IOException("stop")
+
+        val result = store.importFrom("new.litertlm", beforePromote = { throw refusal }) {
+            ByteArrayInputStream(liteRtLmPayload())
+        }
+
+        assertEquals(refusal, result.exceptionOrNull())
+        assertEquals(AiModelState.Installed("working.task", 48L), store.state.value)
+        assertTrue(working.contentEquals(store.activeModelFile()!!.readBytes()))
+        assertFalse(dir.list()!!.any { it.endsWith(".bak") || it.endsWith(".part") })
+    }
+
+    @Test
+    fun theStoreLeavesTheImportedFolderAlone() = runTest {
+        val dir = tempFolder.newFolder("ai")
+        val install = File(dir, "imported/x").apply { mkdirs() }
+        val model = File(install, "model.litertlm").apply { writeBytes(liteRtLmPayload()) }
+        val part = File(install, "model.y.part").apply { writeBytes(ByteArray(8)) }
+
+        val store = LocalModelStore(dir, minValidBytes = 16L)
+        assertNull(store.activeModelFile())
+        assertTrue(store.importFrom("official.task") { ByteArrayInputStream(validTaskPayload(48)) }.isSuccess)
+        assertTrue(store.delete())
+
+        assertTrue(liteRtLmPayload().contentEquals(model.readBytes()))
+        assertTrue(part.isFile)
     }
 }

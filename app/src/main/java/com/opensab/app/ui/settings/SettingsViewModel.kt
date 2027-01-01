@@ -1,12 +1,17 @@
 package com.opensab.app.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.opensab.app.R
 import com.opensab.app.logging.DebuggableBuild
 import com.opensab.app.logging.JournalUsageSource
 import com.opensab.app.source.ai.DeviceAiHardwareReader
-import com.opensab.app.source.ai.LocalModelDownloader
-import com.opensab.app.source.ai.LocalModelStore
+import com.opensab.app.source.ai.LocalModelCoordinator
+import com.opensab.app.source.ai.LocalModelLibrary
+import com.opensab.app.source.ai.ModelImportProblem
+import com.opensab.app.source.ai.ModelOperationResult
+import com.opensab.app.source.ai.ModelTrialResult
+import com.opensab.app.source.ai.blocksModelChanges
 import com.opensab.app.source.music.FavoriteMediaRepository
 import com.opensab.app.source.music.MediaAppScanner
 import com.opensab.app.source.update.AppUpdateController
@@ -42,7 +47,9 @@ import com.opensab.sab.session.SabSessions
 import com.opensab.sab.session.crypto.SecureKeyStore
 import com.opensab.sab.session.vehicle.VehicleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -68,10 +75,10 @@ class SettingsViewModel @Inject constructor(
     private val mediaControllerAdapter: MediaControllerAdapter?,
     private val libraryBrowser: MediaLibraryBrowser?,
     private val sabSessions: SabSessions,
-    private val localModelStore: LocalModelStore,
+    private val localModelLibrary: LocalModelLibrary,
     private val localAiEngine: LocalAiEngine,
     private val deviceAiHardwareReader: DeviceAiHardwareReader,
-    private val localModelDownloader: LocalModelDownloader,
+    private val localModelCoordinator: LocalModelCoordinator,
     private val modelCatalogRepository: ModelCatalogRepository,
     private val crashAlertController: CrashAlertController,
     private val garageWebhookClient: GarageWebhookClient,
@@ -124,28 +131,15 @@ class SettingsViewModel @Inject constructor(
 
         viewModelScope.launch {
             localAiEngine.modelState.whileSubscribed().collect { aiState ->
-                val installed = localModelStore.activeModelDescriptor()
-                updateState {
-                    copy(
-                        aiModelState = aiState,
-                        aiInstalledCatalogId = installed?.catalogId,
-                        aiInstalledDisplayName = installed?.displayName,
-                        aiInstalledSizeBytes = installed?.sizeBytes,
-                    )
-                }
+                updateState { copy(aiModelState = aiState) }
             }
         }
+        observeAiModels()
 
         refreshInstalledMediaApps()
         refreshPermissions()
         updateState { copy(aiDeviceHardware = deviceAiHardwareReader.read()) }
         refreshLatestAiModel()
-
-        viewModelScope.launch {
-            localModelDownloader.state.whileSubscribed().collect { dlState ->
-                updateState { copy(aiDownloadState = dlState) }
-            }
-        }
 
         viewModelScope.launch {
             crashAlertController.alert.whileSubscribed().collect { alert ->
@@ -158,6 +152,19 @@ class SettingsViewModel @Inject constructor(
                 updateState { copy(appUpdateState = update) }
             }
         }
+    }
+
+    /** What the coordinator says is the same for every screen, whichever asked for it. */
+    private fun observeAiModels() {
+        fun <T> Flow<T>.show(change: SettingsUiState.(T) -> SettingsUiState) {
+            viewModelScope.launch { whileSubscribed().collect { updateState { change(it) } } }
+        }
+        localModelLibrary.models.show { copy(aiModels = it) }
+        localModelCoordinator.downloadState.show { copy(aiDownloadState = it) }
+        localModelCoordinator.importState.show { copy(aiImportState = it) }
+        localModelCoordinator.operation.show { copy(aiOperation = it) }
+        localModelCoordinator.testStatus.show { copy(aiModelTestStatus = it) }
+        sabSessions.state.show { copy(aiChangesBlocked = it.blocksModelChanges) }
     }
 
     val sosContact: StateFlow<SosContact?> = sosContactEditor.contact
@@ -249,25 +256,32 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiIntent.OpenSessions -> {
                 sendEvent(SettingsUiEvent.NavigateToSessions)
             }
-            is SettingsUiIntent.DeleteAiModel -> {
-                downloadJob?.cancel()
-                downloadJob = null
-                localModelDownloader.cancel()
-                localAiEngine.requestUnload()
-                localModelStore.delete()
-                settingsRepository.updateSettings { it.copy(ai = it.ai.copy(enabled = false)) }
-                updateState { copy(aiDeviceHardware = deviceAiHardwareReader.read(), aiModelTestStatus = null) }
+            is SettingsUiIntent.ImportAiModel -> {
+                updateState { copy(aiImportProblem = null) }
+                runAiModelOperation(activatedMessage = R.string.settings_ai_import_ok) {
+                    localModelCoordinator.importModel(intent.document)
+                }
+            }
+            is SettingsUiIntent.AiModelPickerMissing -> {
+                updateState { copy(aiImportProblem = R.string.settings_ai_import_no_picker) }
+            }
+            is SettingsUiIntent.UseAiModel -> runAiModelOperation {
+                localModelCoordinator.use(intent.slot, intent.installId)
+            }
+            is SettingsUiIntent.DeleteAiModel -> runAiModelOperation {
+                localModelCoordinator.delete(intent.slot, intent.installId)
             }
             is SettingsUiIntent.DownloadAiModel -> {
-                startModelDownload(uiState.value.aiLatestModel)
+                val entry = uiState.value.aiLatestModel
+                runAiModelOperation(activatedMessage = R.string.settings_ai_download_ok) {
+                    localModelCoordinator.download(entry)
+                }
             }
-            is SettingsUiIntent.CancelAiModelDownload -> {
-                downloadJob?.cancel()
-                downloadJob = null
-                localModelDownloader.cancel()
-            }
-            is SettingsUiIntent.TestAiModel -> {
-                testAiModel()
+            is SettingsUiIntent.CancelAiModelImport,
+            is SettingsUiIntent.CancelAiModelDownload -> localModelCoordinator.cancel()
+            // The result is already on screen, next to the button.
+            is SettingsUiIntent.TestAiModel -> runAiModelOperation(failedTestMessage = null) {
+                localModelCoordinator.test()
             }
             is SettingsUiIntent.SimulateCrashAlert -> {
                 simulateCrashAlert()
@@ -291,7 +305,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private var downloadJob: Job? = null
     private var manifestJob: Job? = null
     private var garageTestJob: Job? = null
     private var garageTestRunId: Long = 0L
@@ -307,49 +320,58 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun startModelDownload(entry: com.opensab.domain.ai.AiModelCatalogEntry) {
-        downloadJob?.cancel()
-        downloadJob = viewModelScope.launch {
-            localAiEngine.requestUnload()
-            updateState { copy(aiModelTestStatus = null) }
-            val result = localModelDownloader.download(entry)
-            updateState { copy(aiDeviceHardware = deviceAiHardwareReader.read()) }
-            if (result.isSuccess) {
-                verifyAndActivateDownloadedModel(R.string.settings_ai_download_ok)
-            } else {
-                sendEvent(SettingsUiEvent.ShowToast(R.string.settings_ai_download_failed))
-            }
-        }
-    }
-
-    private suspend fun verifyAndActivateDownloadedModel(successToastResId: Int) {
-        updateState { copy(aiModelTestStatus = AiModelTestStatus.Running) }
-        val latencyMs = localAiEngine.healthCheck()
-        if (latencyMs != null) {
-            settingsRepository.updateSettings { it.copy(ai = it.ai.copy(enabled = true)) }
-            updateState { copy(aiModelTestStatus = AiModelTestStatus.Passed(latencyMs)) }
-            sendEvent(SettingsUiEvent.ShowToast(successToastResId))
-        } else {
-            settingsRepository.updateSettings { it.copy(ai = it.ai.copy(enabled = false)) }
-            updateState { copy(aiModelTestStatus = AiModelTestStatus.Failed) }
-            sendEvent(SettingsUiEvent.ShowToast(R.string.settings_ai_test_failed))
-        }
-    }
-
-    private fun testAiModel() {
+    /** On its own, because intents wait for each other and a copy has to be cancelled while it runs. */
+    private fun runAiModelOperation(
+        @StringRes activatedMessage: Int? = null,
+        @StringRes failedTestMessage: Int? = R.string.settings_ai_test_failed,
+        operation: suspend () -> ModelOperationResult,
+    ) {
         viewModelScope.launch {
-            updateState { copy(aiModelTestStatus = AiModelTestStatus.Running) }
-            val latencyMs = localAiEngine.healthCheck()
-            updateState {
-                copy(
-                    aiModelTestStatus = if (latencyMs != null) {
-                        AiModelTestStatus.Passed(latencyMs)
-                    } else {
-                        AiModelTestStatus.Failed
-                    }
-                )
+            val result = try {
+                operation()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                Timber.e("The AI model operation failed: %s", failure.javaClass.simpleName)
+                return@launch
             }
+            updateState { copy(aiDeviceHardware = deviceAiHardwareReader.read()) }
+            if (result is ModelOperationResult.ImportFailed) {
+                updateState { copy(aiImportProblem = result.problem.messageRes()) }
+            }
+            val message = when (result) {
+                ModelOperationResult.Activated -> activatedMessage
+                is ModelOperationResult.NotActivated -> result.reason.messageRes()
+                ModelOperationResult.DownloadFailed -> R.string.settings_ai_download_failed
+                ModelOperationResult.NotSaved -> R.string.settings_ai_change_not_saved
+                is ModelOperationResult.Tested -> failedTestMessage.takeIf { !result.answered }
+                is ModelOperationResult.ImportFailed,
+                ModelOperationResult.Busy,
+                ModelOperationResult.Gone,
+                ModelOperationResult.Cancelled,
+                ModelOperationResult.Deleted -> null
+            }
+            message?.let { sendEvent(SettingsUiEvent.ShowToast(it)) }
         }
+    }
+
+    @StringRes
+    private fun ModelImportProblem.messageRes(): Int = when (this) {
+        ModelImportProblem.UNREADABLE -> R.string.settings_ai_import_failed
+        ModelImportProblem.NOT_A_MODEL -> R.string.settings_ai_import_not_a_model
+        ModelImportProblem.INCOMPLETE -> R.string.settings_ai_import_incomplete
+        ModelImportProblem.TOO_LARGE -> R.string.settings_ai_import_too_large
+        ModelImportProblem.NO_SPACE -> R.string.settings_ai_incompatible_storage
+    }
+
+    @StringRes
+    private fun ModelTrialResult.messageRes(): Int = when (this) {
+        ModelTrialResult.BikeConnected -> R.string.settings_ai_import_saved
+        ModelTrialResult.LowMemory -> R.string.settings_ai_model_low_memory_desc
+        ModelTrialResult.UnsupportedDevice -> R.string.settings_ai_model_unsupported_desc
+        ModelTrialResult.Failed,
+        ModelTrialResult.Interrupted,
+        is ModelTrialResult.Passed -> R.string.settings_ai_import_not_activated
     }
 
     private suspend fun saveGarageAction(action: GarageAction, bearerToken: String?) {

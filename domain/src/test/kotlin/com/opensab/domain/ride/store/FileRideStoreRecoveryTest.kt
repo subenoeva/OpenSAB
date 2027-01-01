@@ -358,4 +358,24 @@ class FileRideStoreRecoveryTest {
             assertEquals(listOf(listOf("next")), store.logged())
         }
     }
+
+    @Test
+    fun dyingAfterLosingTheOnlyBatchKeepsTheFirst() = runTest {
+        with(rig) {
+            policy = atLeastOneKm
+            val process = Process(this@runTest)
+            val until = waitingRide(process.store)
+            advanceTimeBy(60_000)
+            open(process.store, "b")
+            failing = { _, _ -> 0 }
+            append(process.store, "b", 4, from = after500m)
+            process.store.flush()
+            failing = null
+            assertEquals("id0", holder("b"))
+            process.die()
+            advanceTo(until + 1_001)
+
+            assertEquals(listOf(listOf("a")), restart().logged())
+        }
+    }
 }

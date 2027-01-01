@@ -1,5 +1,6 @@
 package com.opensab.domain.ride.store
 
+import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
@@ -832,5 +833,166 @@ class FileRideStoreTrialTest : TrialRig() {
         store.submit(RideCommand.ReviewTrials)
 
         assertEquals(listOf(listOf("a", "b")), store.logged())
+    }
+
+    // ---- A write that fails never costs the ride ----------------------------------------------
+
+    private val lostWhole: (File, ByteArray) -> Int = { _, _ -> 0 }
+    private val threeAndAHalf: (File, ByteArray) -> Int = { _, _ -> 3 * TrackCodec.RECORD_SIZE + 16 }
+
+    /** Opens [id] a minute later and hands over a batch of 400 m that cannot be written whole. */
+    private suspend fun TestScope.failToAppend(store: FileRideStore, id: String, from: LatLon = after500m, onTrial: Boolean = true, fails: (File, ByteArray) -> Int) {
+        advanceTimeBy(60_000)
+        open(store, id, onTrial = onTrial)
+        failing = fails
+        append(store, id, 4, from)
+        store.flush()
+        failing = null
+        advanceTimeBy(60_000)
+    }
+
+    @Test
+    fun aBatchThatCouldNotBeWrittenKeepsTheRide() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        open(store, "a")
+        append(store, "a", 2)
+        store.flush()
+        assertEquals("id0", holder("a"))
+        failing = lostWhole
+        append(store, "a", 2, from = east(origin, 300.0))
+        store.flush()
+        failing = null
+        advanceTimeBy(30_000)
+        append(store, "a", 2, from = east(origin, 600.0))
+        close(store, "a")
+        store.flush()
+        advanceTimeBy(20 * 60_000)
+
+        assertEquals(listOf(listOf("a")), store.logged())
+        assertTrue(store.rides.value.single().summary!!.distanceMeters < 1_000)
+        assertEquals(6, store.fixes("id0"))
+    }
+
+    @Test
+    fun losingTheOnlyBatchOfTheSecondPartKeepsTheFirst() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        failToAppend(store, "b", fails = lostWhole)
+        assertEquals("it had joined", "id0", holder("b"))
+        close(store, "b")
+        advanceTo(until + 1_001)
+
+        assertEquals(listOf(listOf("a")), store.logged())
+        assertEquals(6, store.fixes("id0"))
+        assertFalse(root.resolve("id0/b").exists())
+    }
+
+    @Test
+    fun whatWasWrittenOfTheOnlyBatchIsRecovered() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val saved = listen(store)
+        val until = waitingRide(store)
+        failToAppend(store, "b", fails = threeAndAHalf)
+        close(store, "b")
+        advanceTo(until + 1_001)
+
+        assertEquals(listOf(listOf("a", "b")), store.logged())
+        val second = store.load("id0")!!.segments.last()
+        assertEquals(3, second.fixes.size)
+        assertEquals(3, second.document!!.fixCount)
+        assertEquals(second.fixes.last().longitude, second.document!!.endLongitude!!, 0.0)
+        assertEquals(TrackCodec.HEADER_SIZE + 3L * TrackCodec.RECORD_SIZE, root.resolve("id0/b/track.bin").length())
+        runCurrent()
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun aHalfWrittenFixDoesNotSpoilTheNextOnes() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        advanceTimeBy(60_000)
+        open(store, "b")
+        val sent = (0..6).map { fixAt((clock() - T0) / 1_000 + it * 5, east(after500m, it * 50.0), speed = 10.0) }
+        failing = { _, _ -> TrackCodec.RECORD_SIZE + 5 }
+        store.submit(RideCommand.Append("b", sent.take(3), emptyList()))
+        store.flush()
+        failing = null
+        store.submit(RideCommand.Append("b", sent.drop(3), emptyList()))
+        advanceTimeBy(60_000)
+        close(store, "b")
+        advanceTo(until + 1_001)
+
+        assertEquals(listOf(listOf("a", "b")), store.logged())
+        val kept = store.load("id0")!!.segments.last().fixes
+        val expected = sent.take(1) + sent.drop(3)
+        assertEquals(expected.map { it.timeMillis }, kept.map { it.timeMillis })
+        expected.zip(kept).forEach { (sent, read) ->
+            assertEquals(sent.latitude, read.latitude, 1e-7)
+            assertEquals(sent.longitude, read.longitude, 1e-7)
+        }
+    }
+
+    @Test
+    fun aRideThatCannotBeMovedIsLeftWhole() = runTest {
+        policy = atLeastOneKm
+        val obstacle = block()
+        val process = Process(this)
+        val until = waitingRide(process.store)
+        failToAppend(process.store, "b", fails = lostWhole)
+        close(process.store, "b")
+        advanceTo(until + 1_001)
+        process.store.flush()
+        isHiddenAndKept("id0", "a", "b")
+        process.die()
+
+        assertTrue(obstacle.deleteRecursively())
+
+        assertEquals(listOf(listOf("a")), Process(this).store.logged())
+    }
+
+    /** With the process dead before the close as well, when nothing in the folders tells what went wrong. */
+    @Test
+    fun aFailureBeforeThereIsARideKeepsTheCandidate() = runTest {
+        policy = atLeastOneKm
+        for (dies in listOf(false, true)) for (noId in listOf(true, false)) {
+            val case = "dies=$dies noId=$noId"
+            val process = Process(this)
+            val before = process.store.logged()
+            val a = "a$nextId"
+            val b = "b$nextId"
+            val until = waitingRide(process.store, a)
+            advanceTimeBy(60_000)
+            open(process.store, b)
+            if (noId) failNextId = true else trials.resolve(holder(a)!!).resolve(b).writeText("taken")
+            append(process.store, b, 3, from = if (noId) east(origin, 5_000.0) else after500m)
+            process.store.flush()
+            assertFalse(case, failNextId)
+            val store = if (dies) {
+                process.die()
+                advanceTo(until + 1_001)
+                Process(this).store
+            } else {
+                close(process.store, b)
+                advanceTo(until + 1_001)
+                process.store
+            }
+
+            assertEquals(case, before + listOf(listOf(a)), store.logged())
+            advanceTimeBy(20 * 60_000)
+        }
+    }
+
+    @Test
+    fun aWriteFailureOutsideTheFilterRecoversWhatItCan() = runTest {
+        val store = Process(this).store
+        failToAppend(store, "a", onTrial = false, fails = threeAndAHalf)
+        close(store, "a")
+
+        assertEquals(listOf(listOf("a")), store.logged())
+        assertEquals(3, store.fixes("id0"))
     }
 }

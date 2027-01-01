@@ -18,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /** A ride store on the virtual clock, with the filter in the hands of the test. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -40,6 +42,12 @@ open class TrialRig {
     var ask: suspend () -> ShortRidePolicy = { policy }
     val atLeastOneKm = ShortRidePolicy.AtLeast(1_000.0, joinWindowMillis = 15 * 60_000L)
 
+    /** When set, writing to a track leaves that many bytes of the batch and fails. */
+    var failing: ((File, ByteArray) -> Int)? = null
+
+    /** The next ride gets no id: the only thing that can fail before there is a ride. */
+    var failNextId = false
+
     /** A store that can die: its timers die with it. */
     inner class Process(scope: TestScope) {
         private val job = SupervisorJob(scope.backgroundScope.coroutineContext.job)
@@ -48,7 +56,18 @@ open class TrialRig {
             CoroutineScope(scope.backgroundScope.coroutineContext + job),
             now = { scope.clock() },
             shortRides = { ask() },
-        ) { "id${nextId++}" }
+            appendTrack = { file, bytes ->
+                val written = failing?.invoke(file, bytes)
+                FileOutputStream(file, true).use { it.write(bytes, 0, written ?: bytes.size) }
+                if (written != null) throw IOException("the disk is full")
+            },
+        ) {
+            if (failNextId) {
+                failNextId = false
+                throw IOException("no id")
+            }
+            "id${nextId++}"
+        }
         fun die() = job.cancel()
     }
 

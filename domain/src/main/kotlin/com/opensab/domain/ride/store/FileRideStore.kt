@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -150,6 +151,8 @@ class FileRideStore(
     private val now: () -> Long = System::currentTimeMillis,
     /** Asked every time a ride is about to be judged or discarded, and never remembered: what is saved then is what counts. */
     private val shortRides: suspend () -> ShortRidePolicy = { ShortRidePolicy.KeepAll },
+    /** Adds a batch at the end of a track. A failure may leave any part of it written. */
+    private val appendTrack: (File, ByteArray) -> Unit = { file, bytes -> FileOutputStream(file, true).use { it.write(bytes) } },
     private val newId: () -> String,
 ) : RideLibrary, RideImporter {
 
@@ -171,6 +174,9 @@ class FileRideStore(
         val pendingEvents = mutableListOf<RideEvent>()
         var fixCount = 0
         var lastFix: Fix? = null
+
+        /** Something of it could not be written. What is in its track is no longer what was sent, and its ride is never discarded. */
+        var incomplete = false
     }
 
     /** Rides recorded with the filter on that nobody has found worth keeping yet. */
@@ -182,6 +188,9 @@ class FileRideStore(
 
     /** Rides on trial to be kept or discarded as soon as no segment is in the way: see [reviewOverdue]. */
     private val overdue = mutableSetOf<String>()
+
+    /** Rides to be kept whatever they measure, in case the disk does not let go of their `trial.json`. */
+    private val untouchable = mutableSetOf<String>()
 
     private val _rides = MutableStateFlow<List<RideDocument>>(emptyList())
 
@@ -255,7 +264,7 @@ class FileRideStore(
             is Work.IsCommitted -> item.reply.complete(root.resolve(item.folder).resolve(COMMITTED).isFile)
             is Work.ForgetReceipts -> guarded("receipts") { committedImports().forEach(::drop) }
             is Work.DecideByTime -> guarded("decide") {
-                openSegments[item.segmentId]?.takeIf { it.rideId == null }?.let { decide(it, firstFix = null) }
+                openSegments[item.segmentId]?.takeIf { it.rideId == null }?.let { protecting(it) { decide(it, firstFix = null) } }
             }
             is Work.EndTrial -> if (readTrial(item.rideId)?.untilMillis == item.untilMillis) {
                 // Whatever is being recorded: this is the only notice there will be.
@@ -534,7 +543,7 @@ class FileRideStore(
      * Nothing suspends from reading the settings to acting on them.
      */
     private suspend fun staysOnTrial(rideId: String, command: RideCommand.Close): Boolean {
-        if (!command.canBeShort) return false
+        if (!command.canBeShort || rideId in untouchable) return false
         val segments = readDocument(rideId)?.segmentIds ?: return false
         val before = segments - command.segmentId
         if (before.isNotEmpty() && readTrial(rideId)?.judged != before) return false
@@ -577,7 +586,7 @@ class FileRideStore(
             if (openSegments.values.any { it.rideId == null || it.rideId == rideId }) return
             val trial = readTrial(rideId)?.takeIf { it.judged == readDocument(rideId)?.segmentIds }
             val meters = trial?.let { wholeDistance(rideId) }
-            if (trial == null || meters == null) {
+            if (trial == null || meters == null || rideId in untouchable) {
                 keep(rideId)
             } else if (!isOver(trial)) {
                 awaitNextSession(rideId, trial)
@@ -689,6 +698,39 @@ class FileRideStore(
             Log.w("Ride segment %s is not open, dropping %d fixes", command.segmentId, command.fixes.size)
             return
         }
+        protecting(segment) { append(segment, command) }
+    }
+
+    /**
+     * Marks [segment] as incomplete if [write] fails, and makes sure at once that no ride is discarded
+     * for it: the process may die before the close.
+     */
+    private inline fun protecting(segment: OpenSegment, write: () -> Unit) {
+        try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            segment.incomplete = true
+            protectFrom(segment)
+            throw e
+        }
+    }
+
+    /** The ride it joined or, if it has none yet, every ride it might have continued. */
+    private fun protectFrom(segment: OpenSegment) {
+        val rides = segment.rideId?.let(::listOf) ?: trialDirs().map { it.name }.filter { rideId ->
+            readTrial(rideId)?.let { segment.open.startMillis <= it.untilMillis } ?: false
+        }
+        rides.filter(::isOnTrial).forEach { rideId ->
+            overdue += rideId
+            untouchable += rideId
+            // Deleting needs no room, and without that file the ride can only be kept, also by the next process.
+            guarded("protecting $rideId") { Files.deleteIfExists(trials.resolve(rideId).resolve(TRIAL).toPath()) }
+        }
+    }
+
+    private suspend fun append(segment: OpenSegment, command: RideCommand.Append) {
         if (segment.rideId == null) {
             if (command.fixes.isEmpty()) {
                 segment.pendingEvents += command.events
@@ -698,11 +740,35 @@ class FileRideStore(
         }
         val dir = segmentDir(segment)
         if (command.fixes.isNotEmpty()) {
-            FileOutputStream(dir.resolve(TRACK), true).use { out -> command.fixes.forEach { out.write(TrackCodec.encode(it)) } }
+            if (segment.incomplete) cutHalfWritten(dir.resolve(TRACK))
+            val batch = ByteArrayOutputStream(command.fixes.size * TrackCodec.RECORD_SIZE)
+            command.fixes.forEach { batch.write(TrackCodec.encode(it)) }
+            appendTrack(dir.resolve(TRACK), batch.toByteArray())
             segment.fixCount += command.fixes.size
             segment.lastFix = command.fixes.last()
         }
         appendEvents(dir, command.events)
+    }
+
+    /** A record cut short would put every later one out of place. Throws if the track cannot go on. */
+    private fun cutHalfWritten(track: File) {
+        val length = track.length()
+        if (length < TrackCodec.HEADER_SIZE) throw IOException("The track has no header")
+        val complete = TrackCodec.completeLength(length.toInt()).toLong()
+        if (complete < length) RandomAccessFile(track, "rw").use { it.setLength(complete) }
+    }
+
+    /** After a failed write, what counts is what is on disk. */
+    private fun recount(segment: OpenSegment) {
+        val track = segmentDir(segment).resolve(TRACK)
+        val fixes = if (track.length() < TrackCodec.HEADER_SIZE) {
+            emptyList()
+        } else {
+            cutHalfWritten(track)
+            TrackCodec.decode(track.readBytes()).fixes
+        }
+        segment.fixCount = fixes.size
+        segment.lastFix = fixes.lastOrNull()
     }
 
     private fun attach(segment: OpenSegment, newRide: Boolean, rideId: String) {
@@ -742,6 +808,11 @@ class FileRideStore(
         // Before anything else: also for a segment with nothing to keep, and in case the process dies before `segment.json`.
         if (command.kind == CloseKind.RIDER_ENDED) raiseBarrier(maxOf(command.endMillis, segment.lastFix?.timeMillis ?: Long.MIN_VALUE))
         val rideId = segment.rideId
+        if (segment.incomplete && rideId != null) {
+            // First of all: if it cannot be kept, nothing of it is touched.
+            if (isOnTrial(rideId)) keep(rideId)
+            recount(segment)
+        }
         if (rideId == null || segment.fixCount == 0) {
             Log.i("Ride segment %s closed without a fix, nothing kept", command.segmentId)
             if (rideId != null) {

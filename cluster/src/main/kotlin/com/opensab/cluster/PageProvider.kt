@@ -3,6 +3,7 @@ package com.opensab.cluster
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -76,4 +77,7 @@ interface PageProvider {
 
     /** Whether the next turn stays off the band under this page: see [com.opensab.cluster.nav.NavigationStrip]. */
     val hidesNavigationStrip: Boolean get() = false
+
+    /** The idle strips that would repeat what this page shows, or get in its way. */
+    val hidesIdleStrips: Set<PopUpFunction> get() = emptySet()
 }

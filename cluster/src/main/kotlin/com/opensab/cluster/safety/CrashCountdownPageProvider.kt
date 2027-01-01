@@ -18,6 +18,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -43,6 +44,8 @@ class CrashCountdownPageProvider(
 
     /** Nothing may compete with the alert. */
     override val hidesNavigationStrip: Boolean get() = true
+
+    override val hidesIdleStrips: Set<PopUpFunction> = PopUpFunction.IDLE_STRIPS
 
     override fun render(requestId: Int): ProjectionFrame.LiveScreen = frameOf(requestId, controller.alert.value.state)
 

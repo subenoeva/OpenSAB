@@ -33,6 +33,7 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.session.coroutines.runCatchingCancellable
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -80,6 +81,8 @@ class MessageMenuPageProvider(
 
     /** A cursor over the rows, like the carousel's. Coming back keeps it. */
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     /**
      * Whether the quick row is listed. Written by [work] when the gates arrive and kept across an

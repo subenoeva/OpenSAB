@@ -29,6 +29,7 @@ import com.opensab.domain.speech.voiceLocaleFor
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -109,6 +110,8 @@ class MessagePageProvider(
     private fun replyHelp(): SpeechHelp? = if (canReplyNow()) null else SpeechHelp.LEAVE
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     override fun render(requestId: Int): ProjectionFrame {
         val header = copy.resolve(ClusterToken.HEADER_MESSAGES)

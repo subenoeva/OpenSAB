@@ -15,6 +15,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
 import com.opensab.cluster.nav.NavigationStrip
+import com.opensab.cluster.strip.StripStage
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
@@ -46,12 +47,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -122,6 +125,23 @@ class BaseStateManager(
 
     /** The [ShownPopUp.id] of the popup the mirror has, which is not every one that covers the page. */
     private var popUpOnMirror: String? = null
+
+    private val _stripStage = MutableStateFlow(StripStage())
+    val stripStage: StateFlow<StripStage> = _stripStage.asStateFlow()
+
+    /** [page] is what is mounted, which may be an interruption with the root still unwritten under it. */
+    private fun openStrips(page: PageProvider) {
+        val room = PopUpFunction.IDLE_STRIPS - page.hidesIdleStrips
+        if (_stripStage.value.room == room) return
+        _stripStage.update { StripStage(room, if (it.room.isEmpty()) it.turn + 1 else it.turn) }
+        popUpBand.withdrawAll(PopUpFunction.IDLE_STRIPS - room)
+    }
+
+    private fun closeStrips() {
+        if (_stripStage.value.room.isEmpty()) return
+        _stripStage.update { StripStage(turn = it.turn + 1) }
+        popUpBand.withdrawAll(PopUpFunction.IDLE_STRIPS)
+    }
 
     private val navigationStrip = NavigationStrip(navInstruction, capabilities, popUpBand, navigationStripMode)
 
@@ -311,6 +331,7 @@ class BaseStateManager(
         offerHandoverHint()
         if (suspended) {
             detachFromMountedPage()
+            closeStrips()
             navigationStrip.setVisible(false)
             // Whoever suspends the engine may take the wire for itself right after this.
             popUpBand.settle()
@@ -431,6 +452,7 @@ class BaseStateManager(
         helpGiven = false
         scope = null
         interruptingPage = null
+        closeStrips()
         navigationStrip.stop()
         popUpBand.stop()
         popUpOnMirror = null
@@ -567,7 +589,8 @@ class BaseStateManager(
             popUpOnMirror = null
             // Written without the screen: the cluster never takes the band down by itself, and an old turn
             // must not stay on a dash nobody is updating. A call is left alone, because there it is the one
-            // way to answer it. The turn goes first, or it would be seen for a moment behind the voice.
+            // way to answer it. What is lower goes first, or it would be seen for a moment behind the voice.
+            closeStrips()
             navigationStrip.setVisible(false)
             popUpBand.withdraw(PopUpFunction.VOICE_INPUT)
             popUpBand.forgetShown()
@@ -941,6 +964,7 @@ class BaseStateManager(
                 }
             }
         }
+        openStrips(page)
         navigationStrip.setVisible(!page.hidesNavigationStrip)
     }
 

@@ -47,6 +47,7 @@ import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.vehicle.FirmwareVersion
@@ -312,6 +313,17 @@ class DashboardLiveScreenTest {
             state = state.copy(mirrorState = projecting().copy(popUp = MirrorPopUp("p", "Come home", PopUpFunction.VOICE_INPUT, emptyList())))
         }
         composeTestRule.onNodeWithText("Come home").assertIsDisplayed()
+    }
+
+    @Test
+    fun aStripDoesNotCloseTheOptions() {
+        show(connected.copy(mirrorState = projecting()))
+        options().performClick()
+        onText(R.string.dashboard_disconnect_button).assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            state = state.copy(mirrorState = projecting().copy(strip = MirrorStrip("42.3 km", PopUpFunction.RIDE_SUMMARY)))
+        }
+        onText(R.string.dashboard_disconnect_button).assertIsDisplayed()
     }
 
     @Test

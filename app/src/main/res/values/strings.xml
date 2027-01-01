@@ -1133,6 +1133,10 @@
     <string name="settings_rides_merge">Join sessions into one ride</string>
     <string name="settings_rides_merge_value">Up to %d min apart</string>
     <string name="settings_rides_merge_never">Don\'t join</string>
+    <string name="settings_rides_minimum">Minimum distance to save a ride</string>
+    <string name="settings_rides_minimum_off">Save every ride</string>
+    <string name="settings_rides_minimum_value">%1$s or more</string>
+    <string name="settings_rides_minimum_desc">Shorter rides are deleted once the bike disconnects and the time to join sessions is over. They cannot be recovered. Rides you start or end from the handlebar, or mark a spot on, are always saved.</string>
     <string name="settings_rides_retention">Keep rides</string>
     <string name="settings_rides_retention_forever">Forever</string>
     <string name="settings_rides_retention_one_year">One year</string>

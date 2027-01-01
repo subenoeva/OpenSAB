@@ -1116,6 +1116,10 @@
     <string name="settings_rides_merge">Sitzungen zu einer Fahrt verbinden</string>
     <string name="settings_rides_merge_value">Bis zu %d min Abstand</string>
     <string name="settings_rides_merge_never">Nicht verbinden</string>
+    <string name="settings_rides_minimum">Mindeststrecke zum Speichern</string>
+    <string name="settings_rides_minimum_off">Alle Fahrten speichern</string>
+    <string name="settings_rides_minimum_value">Ab %1$s</string>
+    <string name="settings_rides_minimum_desc">Kürzere Fahrten werden gelöscht, sobald das Motorrad getrennt ist und die Zeit zum Verbinden von Sitzungen abgelaufen ist. Sie lassen sich nicht wiederherstellen. Fahrten, die du am Lenker startest oder beendest oder in denen du einen Ort markierst, werden immer gespeichert.</string>
     <string name="settings_rides_retention">Fahrten behalten</string>
     <string name="settings_rides_retention_forever">Für immer</string>
     <string name="settings_rides_retention_one_year">Ein Jahr</string>

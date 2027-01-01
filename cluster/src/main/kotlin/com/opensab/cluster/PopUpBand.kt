@@ -382,9 +382,10 @@ class DefaultPopUpBand(
             if (suspended || capabilities.state.value.supportsModals) emptySet() else slots.keys.toSet()
         }
         for (function in PopUpFunction.entries) {
+            val indicator = function.indicator ?: continue
             val isWanted = function in wanted
             if (isWanted == function in lit) continue
-            activeIndicators.set(function.indicator, isWanted, IndicatorOwner.POPUP)
+            activeIndicators.set(indicator, isWanted, IndicatorOwner.POPUP)
             if (isWanted) lit += function else lit -= function
         }
     }

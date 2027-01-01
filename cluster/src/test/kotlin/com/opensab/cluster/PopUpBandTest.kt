@@ -14,7 +14,10 @@ import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.PopUpFunction.CALL
+import com.opensab.sab.session.projection.PopUpFunction.MESSAGE_PREVIEW
 import com.opensab.sab.session.projection.PopUpFunction.NAVIGATION
+import com.opensab.sab.session.projection.PopUpFunction.NOW_PLAYING
+import com.opensab.sab.session.projection.PopUpFunction.RIDE_SUMMARY
 import com.opensab.sab.session.projection.PopUpFunction.VOICE_INPUT
 import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.ProjectionSupersededException
@@ -87,6 +90,9 @@ class PopUpBandTest {
     private val listening = PopUpContent("Listening", ColorId.GREY_LIGHT)
     private val turn = PopUpContent("200 m", ColorId.GREEN_DARK, IconId.DA_TURN_LEFT)
     private val nextTurn = turn.copy(text = "100 m")
+    private val message = PopUpContent("Ana: see you", ColorId.BLUE, IconId.MESSAGE)
+    private val song = PopUpContent("The Band - The Song", ColorId.ORANGE, IconId.MUSIC)
+    private val ride = PopUpContent("42.3 km", ColorId.GREEN, IconId.DA_TURN_MYLOCATION)
 
     private class Heard : PopUpPress {
         val presses = mutableListOf<HandlebarEvent.ButtonPressed>()
@@ -240,6 +246,25 @@ class PopUpBandTest {
         assertEquals(setOf(ActiveIndicator.MESSAGE), indicators.state.value)
         assertEquals(emptyList<String?>(), texts)
         assertEquals(0, host.covered.size)
+    }
+
+    @Test
+    fun anIdleStripLightsNoIndicator() = runTest {
+        capabilities.adopt(vehicle(0x01))
+        start()
+        show(MESSAGE_PREVIEW, message)
+        show(NOW_PLAYING, song)
+        show(RIDE_SUMMARY, ride)
+        assertEquals(emptyList<Any>(), recorder.indicatorMasks)
+        assertEquals(emptyList<String?>(), texts)
+
+        band.stop()
+        capabilities.adopt(vehicle(0x07))
+        start()
+        show(RIDE_SUMMARY, ride)
+        capabilities.adopt(vehicle(0x01))
+        runCurrent()
+        assertEquals(emptyList<Any>(), recorder.indicatorMasks)
     }
 
     @Test

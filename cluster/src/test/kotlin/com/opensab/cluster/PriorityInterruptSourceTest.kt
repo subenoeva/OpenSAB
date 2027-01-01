@@ -1,4 +1,5 @@
 package com.opensab.cluster
+import com.opensab.cluster.call.BackgroundedCalls
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.text.englishClusterText
@@ -38,7 +39,7 @@ class PriorityInterruptSourceTest {
         val messagePage = MessagePageProvider(message.currentMessage, englishClusterText, message, canReply = MutableStateFlow(false), volumeSource = null)
 
         val interrupts = PriorityInterruptSource(
-            CallInterruptSource(activeCall, MutableStateFlow(InboundCallMode.ALERT)) { callPage },
+            CallInterruptSource(activeCall, MutableStateFlow(InboundCallMode.ALERT), BackgroundedCalls()) { callPage },
             MessageInterruptSource(
                 claimingScreen = message.claimingScreen,
                 mode = MutableStateFlow(InboundMessageMode.READ_DIRECTLY),

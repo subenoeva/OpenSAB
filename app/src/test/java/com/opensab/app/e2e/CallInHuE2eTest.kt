@@ -277,16 +277,16 @@ class CallInHuE2eTest {
         assertTrue(ride.popUps.last().isClear())
         assertEquals("CallPage", ride.shown.page.pageName)
 
-        ride.press(FunctionId.BACK)
+        ride.press(FunctionId.SELECT)
         assertEquals(emptyList<String>(), leo.given)
 
         // The band hears the answer first, and the engine gets to the press once the popup is gone.
         ride.answerHeldPopUp()
-        ride.btu.press(FunctionId.BACK)
+        ride.btu.press(FunctionId.SELECT)
         runCurrent()
         assertEquals(emptyList<String>(), leo.given)
 
-        ride.press(FunctionId.BACK)
+        ride.press(FunctionId.SELECT)
         assertEquals(listOf("disconnect"), leo.given)
     }
 

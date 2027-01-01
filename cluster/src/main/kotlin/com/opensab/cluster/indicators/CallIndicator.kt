@@ -9,8 +9,8 @@ import kotlinx.coroutines.launch
 
 /**
  * PHONE stays lit while telephony holds a live call, whether it is still ringing or already
- * answered. The engine reads the very same flow to decide
- * whether the call page holds the screen, so the bit and the page can never disagree.
+ * answered, and also once the rider has sent its page away: from then on it is the one sign on the
+ * cluster that the call goes on.
  */
 class CallIndicator(
     private val activeCall: StateFlow<CallInfo?>,

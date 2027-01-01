@@ -1,8 +1,10 @@
 package com.opensab.app.e2e
 
+import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.RootMenuRow
 import com.opensab.domain.settings.withRootMenu
+import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.BodyType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -60,5 +62,55 @@ class RootMenuLayoutE2eTest {
         runCurrent()
 
         assertEquals(listOf("RootMenu", "CallPage"), harness.engine.stack.snapshot().map { it.name })
+    }
+
+    private fun SessionHarness.top() = engine.stack.peek()?.name
+
+    private suspend fun TestScope.press(harness: SessionHarness, vararg keys: FunctionId) {
+        for (key in keys) {
+            harness.btu.press(key)
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `a hidden phone leads back to the call and goes with it`() = testScope.runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.settings.updateSettings { it.withRootMenu(layout(RootMenuEntry.MUSIC)) }
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        harness.callDriver.post(callerName = "Ana", callType = 2)
+        runCurrent()
+
+        press(harness, FunctionId.BACK, FunctionId.NEXT)
+        val phone = harness.btu.baseFrames().last()
+        assertEquals(BodyType.MENU.value, phone.bodyType)
+        assertTrue(phone.payload.containsAscii("Phone"))
+
+        press(harness, FunctionId.SELECT)
+        assertEquals("CallPage", harness.top())
+
+        press(harness, FunctionId.BACK)
+        harness.callDriver.remove()
+        runCurrent()
+        assertEquals("RootMenu", harness.top())
+        assertTrue(harness.btu.baseFrames().last().payload.containsAscii("Music"))
+    }
+
+    @Test
+    fun `a call that does not take the screen is still in the carousel`() = testScope.runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.settings.updateSettings {
+            it.withRootMenu(layout(RootMenuEntry.MUSIC)).copy(inboundCallMode = InboundCallMode.IGNORE)
+        }
+        harness.connect().getOrThrow()
+        harness.handOverScreen()
+        harness.callDriver.post(callerName = "Ana", callType = 2)
+        runCurrent()
+        assertEquals("RootMenu", harness.top())
+
+        press(harness, FunctionId.NEXT, FunctionId.SELECT)
+
+        assertEquals("CallPage", harness.top())
     }
 }

@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.call.BackgroundedCalls
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.settings.InboundCallMode
@@ -59,16 +60,19 @@ object NoInterruptions : InterruptSource {
  * class watches, so `RINGING` to `ACTIVE` is a re-render of the mounted page and not a new mount.
  * That is what `ResumeBehavior.RETAIN` on the call page already assumed.
  *
- * A call claims the screen while it is [CallStatus.RINGING] or [CallStatus.ACTIVE] — the very
- * predicate that already governs the PHONE indicator. Keeping the two identical is what stops the
- * bit and the page from disagreeing.
+ * A call claims the screen while it is [CallStatus.RINGING], and while it is [CallStatus.ACTIVE]
+ * unless the rider has sent it away. The PHONE indicator does not ask about that last part: it stays
+ * lit, and is what says that a call nobody sees any more is still on.
  *
  * @param mode in [InboundCallMode.IGNORE] the call does not take the screen, but still lights the
  *   PHONE bit and still opens from the carousel.
+ * @param backgrounded the very memory the call page writes to. With another one, sending a call away
+ *   would do nothing, which is why it has no default.
  */
 class CallInterruptSource(
     activeCall: StateFlow<CallInfo?>,
     mode: Flow<InboundCallMode>,
+    backgrounded: BackgroundedCalls,
     callPageFactory: () -> PageProvider
 ) : InterruptSource {
 
@@ -77,9 +81,10 @@ class CallInterruptSource(
     override val interrupting: Flow<PageProvider?> =
         combine(
             activeCall,
-            mode.distinctUntilChanged()
-        ) { call, currentMode ->
-            if (call.isLive && currentMode == InboundCallMode.ALERT) page else null
+            mode.distinctUntilChanged(),
+            backgrounded.ids
+        ) { call, currentMode, _ ->
+            if (call.isLive && currentMode == InboundCallMode.ALERT && call !in backgrounded) page else null
         }
 
     private companion object {

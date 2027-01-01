@@ -59,6 +59,7 @@ import com.opensab.domain.autoconnect.AclPresence
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.MockCallDialer
 import com.opensab.domain.call.NoPhoneCalls
+import com.opensab.domain.call.PhoneCalls
 import com.opensab.domain.contacts.MockCallMenuAccess
 import com.opensab.domain.contacts.MockContactDirectory
 import com.opensab.domain.message.MessageSource
@@ -175,6 +176,10 @@ class SessionHarness(
     accelerometer: AccelerometerSource = AccelerometerSource { emptyFlow() },
     /** `callBusWithShade()` for a test that answers: with no shade to read, nothing is ever answered. */
     val callBus: CallNotificationBus = NotificationModule.provideCallNotificationBus(),
+    /** Zero, because presses are dated by the real clock and not by the virtual one of the test. */
+    hangUpGuard: Duration = Duration.ZERO,
+    /** What the system says of its own calls: nothing, unless the test is about them. */
+    phone: PhoneCalls = NoPhoneCalls,
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -300,7 +305,7 @@ class SessionHarness(
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
     val calls =
-        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, NoPhoneCalls, applicationScope = sessionScope)
+        OrchestratorModule.provideDefaultCallManager(NoAudioFocus, callBus, phone, applicationScope = sessionScope)
 
     // --- The ride log --------------------------------------------------------------------------
 
@@ -414,7 +419,7 @@ class SessionHarness(
         quickReplies = quickReplies,
         quickMessages = quickMessages,
         sentLinger = sentLinger,
-        rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, sessionScope),
+        rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, calls, sessionScope),
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = MediaModule.provideMusicAutoReturnTimeout(settings, sessionScope),
         garageActions = garageActions,
@@ -454,7 +459,7 @@ class SessionHarness(
     /** Another language for the app reaches it with `refresh()`, which is what the application does. */
     val readyText: ReadyClusterText = TextModule.provideReadyClusterText(clusterResolver, clusterLanguage, sessionScope)
 
-    val engine: BaseStateManager = OrchestratorModule.provideBaseStateManager(
+    val engine: BaseStateManager = OrchestratorModule.baseStateManagerOf(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
         capabilities = capabilities,
@@ -468,6 +473,7 @@ class SessionHarness(
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
         clusterLanguage = clusterLanguage,
         navigationStripMode = OrchestratorModule.provideNavigationStripMode(settings, sessionScope),
+        hangUpGuard = hangUpGuard,
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)

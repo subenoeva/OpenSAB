@@ -70,16 +70,16 @@ private val leavingTokens = setOf(
  * What the gesture does with this on screen. Nothing at all while there is an alert, whatever the
  * link and the cluster are doing.
  *
- * Chosen by what the action means and not by the BACK button: BACK pauses the music, hangs up a call
- * and cancels a crash alert, and the gesture must do none of them. On an alert or a live call it does
- * nothing at all. A page with no way out of its own goes to the menu, and at the
- * root of the carousel the gesture is the app's.
+ * Chosen by what the action means and not by the BACK button: BACK pauses the music, turns down a call
+ * and cancels a crash alert, and the gesture must do none of them. On an alert or a call that rings it
+ * does nothing at all, and one that is up it leaves going on. A page with no way out of its own goes to
+ * the menu, and at the root of the carousel the gesture is the app's.
  */
 internal fun RidingStage.back(alertUp: Boolean = false): RidingBack {
     if (alertUp) return RidingBack.Stay
     val mirror = (this as? RidingStage.Live)?.mirror ?: return RidingBack.Leave
     if (mirror.page.alertRun != null) return RidingBack.Stay
-    if (mirror.popUp == null && mirror.page.content.isLiveCall) return RidingBack.Stay
+    if (mirror.popUp == null && mirror.page.content.isRingingCall) return RidingBack.Stay
     val leave = (mirror.popUp?.actions ?: mirror.page.actions)
         .firstOrNull { it.enabled && it.purpose == MirrorPurpose.Ordinary && it.token in leavingTokens }
         ?: mirror.menuAction()
@@ -94,6 +94,9 @@ internal val RidingStage.garagePurpose: MirrorPurpose.TriggerGarage?
 
 internal val MirrorContent.isLiveCall: Boolean
     get() = this is MirrorContent.Call && (status == CallStatus.RINGING || status == CallStatus.ACTIVE)
+
+internal val MirrorContent.isRingingCall: Boolean
+    get() = this is MirrorContent.Call && status == CallStatus.RINGING
 
 /** What touching an entry of the list does. */
 internal sealed interface RidingTap {
@@ -126,6 +129,9 @@ internal fun MirrorState.Projecting.menuAction(): MirrorAction? =
     page.actions.firstOrNull { it.slot == MirrorSlot.HEADER && it.enabled }
         ?.takeIf { popUp == null && trail.size > 1 }
 
+/** The menu button of the header. A call that rings has two answers and no way around them. */
+internal fun MirrorState.Projecting.menuButton(): MirrorAction? = menuAction()?.takeUnless { page.content.isRingingCall }
+
 /** The page's actions laid out for a gloved thumb: one main button, its neighbours, and the volume. */
 internal data class RidingPad(
     val primary: MirrorAction?,
@@ -154,7 +160,7 @@ private val listTokens = cursorTokens + MirrorActionToken.OPEN
  */
 internal fun ridingPadOf(page: MirrorPage, focusInSight: Boolean = true): RidingPad {
     val blind = page.content is MirrorContent.Items && !focusInSight
-    val ringing = (page.content as? MirrorContent.Call)?.status == CallStatus.RINGING
+    val ringing = page.content.isRingingCall
     val actions = page.actions.filter { action ->
         action.purpose == MirrorPurpose.Ordinary && when (action.token) {
             in callTokens -> action.enabled && page.content.isLiveCall

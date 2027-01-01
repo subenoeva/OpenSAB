@@ -19,6 +19,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.speech.SpeechHelp
@@ -53,6 +54,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * The dialler may take a second and a half to say that a call has been answered, and the rider presses
+ * again meanwhile. That second press must not hang it up.
+ */
+val HANG_UP_GUARD: Duration = 1500.milliseconds
 
 /**
  * Main loop of the projection engine: it mounts the root page when the cluster hands over the
@@ -92,6 +101,8 @@ class BaseStateManager(
     navInstruction: StateFlow<NavInstruction?> = MutableStateFlow(null),
     /** Whether the rider wants it there, and for how long. */
     navigationStripMode: StateFlow<NavigationStripMode> = MutableStateFlow(NavigationStripMode.ALWAYS),
+    /** How long the handlebar has to have had a call in front before it can hang it up. See [hangsUp]. */
+    private val hangUpGuard: Duration = HANG_UP_GUARD,
 ) {
 
     val stack = NavigationStack<PageProvider>()
@@ -216,6 +227,8 @@ class BaseStateManager(
         val subjects: Map<FunctionId, Any>,
         val seenAs: Map<FunctionId, Any>,
         val token: Long,
+        /** The ones it was drawn in, which may not be the current ones once its Receipt comes. */
+        val mount: Any,
         val hold: ScreenHold
     )
 
@@ -442,16 +455,18 @@ class BaseStateManager(
      * the tachometer owns the screen, so the page is already mounted when the cluster hands it over.
      */
     private fun onInterruptChanged(page: PageProvider?) {
+        // It may have been claimed before the press that sent the call away, and only get here now.
+        val claim = page.takeUnless { it is CallPageProvider && it.isBackgrounded }
         when {
-            page == null -> withdrawInterrupt()
+            claim == null -> withdrawInterrupt()
 
-            page === interruptingPage -> {
-                Log.d("Interrupting page %s redrawn", page.name)
+            claim === interruptingPage -> {
+                Log.d("Interrupting page %s redrawn", claim.name)
                 projectActivePage()
             }
 
             else -> {
-                Log.i("Page %s is claiming the screen", page.name)
+                Log.i("Page %s is claiming the screen", claim.name)
                 // A claim replaces the one before it; it does not pile on top of it.
                 // `PriorityInterruptSource` never emits a `null` between two claimants — a message
                 // holding the screen and then a call arriving is one emission after another — so
@@ -460,13 +475,13 @@ class BaseStateManager(
                 // stack, which is what makes those fossils reachable: one BACK off the call landed
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
-                interruptingPage = page
+                interruptingPage = claim
                 offerHandoverHint()
-                stack.interrupt(page)
+                stack.interrupt(claim)
                 projectActivePage()
             }
         }
-        if (suspended && page != null) onPriorityInterrupt?.invoke()
+        if (suspended && claim != null) onPriorityInterrupt?.invoke()
     }
 
     private fun withdrawInterrupt() {
@@ -683,8 +698,20 @@ class BaseStateManager(
         }
         if (page is CallPageProvider) {
             val shown = callShownFor(press)
+            // With no menu on the cluster to go back to, the next SELECT would open an entry nobody has seen.
+            val isWayOut = functionId == FunctionId.BACK || functionId == FunctionId.MENU
+            if (isWayOut && !writesPages && press.source == InputSource.HANDLEBAR && shown?.status == CallStatus.ACTIVE) {
+                Log.i("Press %s dropped: this cluster shows no menu to leave the call for", functionId)
+                return
+            }
+            // Settled before drawing again, which the cluster may take there and then.
+            val isHeldBack = functionId == FunctionId.SELECT && shown?.status == CallStatus.ACTIVE && !hangsUp(press, shown)
             // A lost frame would leave the call it was about out of reach of the handlebar.
-            if (writesPages && page.isLive && callsOnCluster.current != callsDrawn.current && !isWaitingForReceipt) projectActivePage()
+            if (writesPages && page.isLive && !isCallOnCluster && !isWaitingForReceipt) projectActivePage()
+            if (isHeldBack) {
+                Log.i("Press %s dropped: the call has not been on the cluster for long enough to hang it up", functionId)
+                return
+            }
             apply(page.onInput(functionId, shown))
         } else {
             apply(page.onInput(functionId))
@@ -703,6 +730,32 @@ class BaseStateManager(
         press.renderToken?.let { return callsDrawn.drawnAs(it) }
         if (callsOnCluster.isForgotten(press.pressedAt)) return null
         return callsOnCluster.at(press.pressedAt) ?: callsDrawn.at(press.pressedAt)
+    }
+
+    /**
+     * Whether the cluster has taken the call as it is drawn now. One that is up also has to be taken in this
+     * mount and hold, or it could never be hung up from the handlebar.
+     */
+    private val isCallOnCluster: Boolean
+        get() {
+            val drawn = callsDrawn.current
+            return callsOnCluster.current == drawn &&
+                (drawn?.status != CallStatus.ACTIVE || callsOnCluster.isCurrentIn(mount, hold))
+        }
+
+    /**
+     * Whether [press] may hang up [shown]. The key that answers a call is the one that ends it, and the one
+     * that opens it from the menu too, so from the handlebar it has to have been in front of the rider for
+     * [hangUpGuard]. On the phone the button is already one to hold.
+     */
+    private fun hangsUp(press: HandlebarEvent.ButtonPressed, shown: CallInfo): Boolean {
+        if (press.source == InputSource.MIRROR) return true
+        if (hold != currentHold?.value) return false
+        // Never the last one drawn where pages are written: the cluster may have refused it.
+        val screen = if (writesPages) callsOnCluster else callsDrawn
+        // Nor what it took in an earlier mount or hold: the wait starts again with each.
+        val since = screen.upSince(shown, press.pressedAt, mount, hold) ?: return false
+        return press.pressedAt - since >= hangUpGuard.inWholeNanoseconds
     }
 
     /**
@@ -797,6 +850,7 @@ class BaseStateManager(
                     // Inside the `if` and not before it: a `Pop` on the root moves nothing, and a
                     // LEAVE there would announce a departure that did not happen.
                     cuePlayer.play(Cue.LEAVE)
+                    settleCallClaim()
                     projectActivePage()
                 }
             }
@@ -813,14 +867,29 @@ class BaseStateManager(
 
             NavigationAction.Reset -> {
                 stack.resetToRoot()
-                val claim = interruptingPage
-                if (claim is CallPageProvider && claim.isLive) stack.interrupt(claim)
+                settleCallClaim()
                 projectActivePage()
             }
 
             NavigationAction.Invalidate -> projectActivePage()
 
             NavigationAction.None -> Unit
+        }
+    }
+
+    /**
+     * A call that still claims the screen gets it back. One that is over or sent away lets go of it here:
+     * the source may go straight on to the next call, which comes as the very same page, and that one
+     * would only be redrawn if it still passed for mounted.
+     */
+    private fun settleCallClaim() {
+        val claim = interruptingPage as? CallPageProvider ?: return
+        if (claim.isLive && !claim.isBackgrounded) {
+            if (!stack.hasInterrupt) stack.interrupt(claim)
+        } else {
+            stack.clearInterrupt()
+            interruptingPage = null
+            offerHandoverHint()
         }
     }
 
@@ -922,13 +991,13 @@ class BaseStateManager(
         val twin = mirrorOf(page)
         val token = projectionMirror.publishPage(twin, stack.snapshot().map { it.name }, mount)
         val call = (page as? CallPageProvider)?.drawnCall
-        callsDrawn.show(call, since = System.nanoTime(), renderToken = token)
+        callsDrawn.show(call, since = System.nanoTime(), renderToken = token, mount, hold)
         if (frame == null) {
             projectionMirror.publishDelivery(token, MirrorDelivery.IndicatorsOnly)
         } else {
             // The page being written, if any, is not worth asking for its Receipt again.
             if (writerJob?.isActive == true) screenProjector.supersedeBaseScreen()
-            nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, hold)
+            nextRender = Render(page, call, frame, twin.subjects(), twin.seenAs(), token, mount, hold)
             if (writerJob?.isActive != true) {
                 writerJob = s.launch(start = CoroutineStart.UNDISPATCHED) {
                     while (true) write(nextRender?.also { nextRender = null } ?: break)
@@ -958,7 +1027,7 @@ class BaseStateManager(
         }
         if (failure != null) Log.w(failure, "Could not project page %s", render.page.name)
         if (result.isSuccess && render.hold == currentHold?.value) {
-            callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token)
+            callsOnCluster.show(render.call, since = System.nanoTime(), renderToken = render.token, render.mount, render.hold)
         }
         if (result.isSuccess && render.token == lastRender && !underPopUp) {
             val content = render.frame.withoutRequestId()

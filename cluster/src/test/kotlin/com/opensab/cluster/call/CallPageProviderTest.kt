@@ -85,7 +85,8 @@ class CallPageProviderTest {
         assertEquals("Alice", frame.contentTextLine1)
         assertEquals("In Call", frame.contentTextLine2)
         assertEquals(IconId.IC_NONE, frame.contentIconId)
-        assertEquals(IconId.LIVE_HANG_UP_ONE_BUTTON, frame.leftActionContentIconId)
+        assertEquals(IconId.LIVE_CANCEL_TWO_BUTTONS, frame.leftActionContentIconId)
+        assertEquals(IconId.LIVE_HANG_UP_TWO_BUTTONS, frame.rightActionContentIconId)
     }
 
     @Test
@@ -103,7 +104,7 @@ class CallPageProviderTest {
     }
 
     @Test
-    fun `back button hangs up active call and pops back to root menu`() {
+    fun `back button sends an active call away`() {
         val telecom = MockTelecomAdapter()
         val provider = CallPageProvider(telecom.currentCall, englishClusterText, telecom, volumeSource = null)
 
@@ -111,8 +112,8 @@ class CallPageProviderTest {
         telecom.acceptCall()
 
         val action = provider.onInput(FunctionId.BACK)
-        assertEquals(NavigationAction.Pop, action)
-        assertEquals(CallStatus.DISCONNECTED, telecom.currentCall.value?.status)
+        assertEquals(NavigationAction.Reset, action)
+        assertEquals(CallStatus.ACTIVE, telecom.currentCall.value?.status)
     }
 
     @Test
@@ -250,23 +251,12 @@ class CallPageProviderTest {
     }
 
     /**
-     * Outside `RINGING` there is nothing to answer, so the branch returns `None` without reaching the
+     * With no call there is nothing to answer, so the branch returns `None` without reaching the
      * adapter — which is what lets [MirrorActionToken.ACCEPT_CALL] stay declared and disabled instead
-     * of vanishing. Both states are asserted together because a second input route would answer in
-     * both of them alike.
+     * of vanishing.
      */
     @Test
-    fun `select on an active call and on standby answers nothing`() {
-        val onCall = RecordingTelecomAdapter()
-        onCall.setIncomingCall(CallInfo(callerName = "Bob", callerNumber = "+987654321"))
-        onCall.acceptCall()
-        onCall.resetCounts()
-        val active = CallPageProvider(onCall.currentCall, englishClusterText, onCall, RecordingVolumeSource())
-
-        assertEquals(NavigationAction.None, active.onInput(FunctionId.SELECT))
-        assertEquals(0, onCall.totalCalls)
-        assertEquals(CallStatus.ACTIVE, onCall.currentCall.value?.status)
-
+    fun `select on standby answers nothing`() {
         val idle = RecordingTelecomAdapter()
         val standby = CallPageProvider(idle.currentCall, englishClusterText, idle, RecordingVolumeSource())
 
@@ -329,13 +319,6 @@ class CallPageProviderTest {
         return CallPageProvider(telecom.currentCall, englishClusterText, telecom, TestVolumeSource())
     }
 
-    private fun activeProvider(): CallPageProvider {
-        val telecom = MockTelecomAdapter()
-        telecom.setIncomingCall(CallInfo(callerName = "Alice", callerNumber = "+123456789"))
-        telecom.acceptCall()
-        return CallPageProvider(telecom.currentCall, englishClusterText, telecom, TestVolumeSource())
-    }
-
     /** While it rings, `BACK` turns the call down and `SELECT` is the only binding that answers. */
     @Test
     fun `mirror offers reject and an enabled accept while the call is ringing`() {
@@ -359,44 +342,42 @@ class CallPageProviderTest {
         )
     }
 
-    /**
-     * Once the call is up there is nothing left to accept: `onInput(SELECT)` returns `None` without
-     * touching the adapter, so the zone stays declared but disabled — it holds its slot showing the
-     * rider that right now it leads nowhere, rather than letting the layout shift under a glance.
-     */
+    /** Each key where the handlebar has it: the way out on the left, and hanging up where it was answered. */
     @Test
-    fun `mirror hangs up and disables accept once the call is active`() {
-        val page = activeProvider().mirror()
+    fun `mirror goes back and hangs up once the call is active, both about that call`() {
+        val telecom = MockTelecomAdapter()
+        telecom.setIncomingCall(CallInfo(callerName = "Alice", callerNumber = "+123456789"))
+        telecom.acceptCall()
+        val identity = telecom.currentCall.value!!.identity
+        val page = CallPageProvider(telecom.currentCall, englishClusterText, telecom, TestVolumeSource()).mirror()
 
         assertEquals(
             listOf(
                 MirrorAction(
-                    token = MirrorActionToken.HANG_UP,
+                    token = MirrorActionToken.GO_BACK,
                     functionId = FunctionId.BACK,
-                    slot = MirrorSlot.LEFT
+                    slot = MirrorSlot.LEFT,
+                    subject = identity
                 ),
                 MirrorAction(
-                    token = MirrorActionToken.ACCEPT_CALL,
+                    token = MirrorActionToken.HANG_UP,
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
-                    enabled = false
+                    subject = identity
                 )
             ) + sharedActions,
-            page.actions.map { it.copy(subject = null) }
+            page.actions
         )
     }
 
-    /**
-     * With no call at all, `BACK` still returns `Pop`, so the zone is genuinely enabled; its token
-     * falls to [MirrorActionToken.HANG_UP] because that is the state the frame paints.
-     */
+    /** With no call at all, `BACK` still returns `Pop`, so the zone is genuinely enabled. */
     @Test
     fun `mirror keeps back enabled on standby and still disables accept`() {
         val telecom = MockTelecomAdapter()
         val page = CallPageProvider(telecom.currentCall, englishClusterText, telecom, TestVolumeSource()).mirror()
 
         val back = page.actions.single { it.functionId == FunctionId.BACK }
-        assertEquals(MirrorActionToken.HANG_UP, back.token)
+        assertEquals(MirrorActionToken.GO_BACK, back.token)
         assertEquals(true, back.enabled)
 
         val accept = page.actions.single { it.functionId == FunctionId.SELECT }
@@ -645,5 +626,80 @@ class CallPageProviderTest {
         runCurrent()
 
         assertEquals(1, said.size)
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // A call that is up
+    // -------------------------------------------------------------------------------------------
+
+    private class Up(call: CallInfo? = CallInfo("Bob", "+987654321", CallStatus.ACTIVE, id = 7L)) {
+        val telecom = RecordingTelecomAdapter()
+        val backgrounded = BackgroundedCalls()
+        val activeCall = MutableStateFlow(call)
+        val page = CallPageProvider(activeCall, englishClusterText, telecom, volumeSource = null, backgrounded = backgrounded)
+
+        fun frame() = page.render(requestId = 1) as ProjectionFrame.LiveScreen
+    }
+
+    @Test
+    fun `a live call is sent away by BACK and by MENU`() {
+        for (key in listOf(FunctionId.BACK, FunctionId.MENU)) {
+            val up = Up()
+
+            assertEquals("$key", NavigationAction.Reset, up.page.onInput(key))
+            assertTrue("$key", up.page.isBackgrounded)
+            assertEquals("$key", 0, up.telecom.totalCalls)
+            assertEquals("$key", CallStatus.ACTIVE, up.activeCall.value?.status)
+        }
+    }
+
+    @Test
+    fun `SELECT hangs up a live call once`() {
+        val up = Up()
+
+        assertEquals(NavigationAction.None, up.page.onInput(FunctionId.SELECT))
+        assertEquals(1, up.telecom.endCalls)
+        assertEquals(1, up.telecom.totalCalls)
+    }
+
+    @Test
+    fun `a call that is over is left by BACK`() {
+        val over = listOf(CallStatus.DISCONNECTED, CallStatus.IDLE).map { CallInfo("Bob", "+987654321", it, id = 7L) }
+        for (call in over + null) {
+            val up = Up(call)
+            val why = "${call?.status}"
+
+            assertEquals(why, NavigationAction.Pop, up.page.onInput(FunctionId.BACK))
+            assertEquals(why, NavigationAction.Reset, up.page.onInput(FunctionId.MENU))
+            assertEquals(why, NavigationAction.None, up.page.onInput(FunctionId.SELECT))
+            assertEquals(why, 0, up.telecom.totalCalls)
+            assertEquals(why, emptyList<Long>(), up.backgrounded.ids.value)
+            val icons = with(up.frame()) { setOf(leftActionContentIconId, rightActionContentIconId) }
+            assertTrue(why, icons.none { it == IconId.LIVE_HANG_UP_ONE_BUTTON || it == IconId.LIVE_HANG_UP_TWO_BUTTONS })
+        }
+    }
+
+    @Test
+    fun `an order that failed keeps both keys`() {
+        val up = Up(CallInfo("Bob", "+987654321", CallStatus.ACTIVE, id = 7L, endFailed = true))
+
+        val frame = up.frame()
+        assertEquals("End on phone", frame.contentTextLine2)
+        assertEquals(IconId.LIVE_CANCEL_TWO_BUTTONS, frame.leftActionContentIconId)
+        assertEquals(IconId.LIVE_HANG_UP_TWO_BUTTONS, frame.rightActionContentIconId)
+        up.page.onInput(FunctionId.SELECT)
+        assertEquals(1, up.telecom.endCalls)
+        assertEquals(NavigationAction.Reset, up.page.onInput(FunctionId.BACK))
+        assertTrue(up.page.isBackgrounded)
+    }
+
+    @Test
+    fun aCallerWithNoNameNorNumberIsSentAwayAndEndedToo() {
+        val up = Up(CallInfo("", "", CallStatus.ACTIVE, id = 7L))
+
+        up.page.onInput(FunctionId.SELECT)
+        assertEquals(1, up.telecom.endCalls)
+        assertEquals(NavigationAction.Reset, up.page.onInput(FunctionId.BACK))
+        assertEquals(listOf(7L), up.backgrounded.ids.value)
     }
 }

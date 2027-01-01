@@ -109,6 +109,17 @@ class StringResourcesTest {
         assertEquals(emptyList<String>(), missing.sorted())
     }
 
+    /** SELECT answers and SELECT ends the call; BACK only turns it down. */
+    @Test
+    fun theRingingHelpEndsTheCallWithTheKeyThatAnswersIt() {
+        assertEquals(6, everyLanguage().size)
+        for ((dir, strings) in everyLanguage()) {
+            val help = strings.getValue("speech_call_ringing_help")
+            val keys = Regex("%\\d\\\$s").findAll(help).map { it.value }.toList()
+            assertEquals("$dir: $help", listOf("%1\$s", "%2\$s", "%1\$s"), keys)
+        }
+    }
+
     /** Read at a glance on the road, while the link comes back. */
     @Test
     fun everyLanguageWordsTheRecovery() {

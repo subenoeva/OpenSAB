@@ -403,11 +403,13 @@ object LiveScreenPresets {
         )
     }
 
+    /** The way out on the left and, while [canHangUp], ending the call on the right, where it was answered. */
     fun call(
         requestId: Int,
         header: String,
         callerName: String,
-        statusText: String
+        statusText: String,
+        canHangUp: Boolean = true
     ): ProjectionFrame.LiveScreen {
         val cleanName = callerName.ifEmpty { header }
         val contentIcon = if (statusText.isNotEmpty()) IconId.IC_NONE else IconId.ACTIVE_CALL
@@ -419,14 +421,14 @@ object LiveScreenPresets {
             bodyBgColorId = ColorId.PURPLE,
             leftActionIconId = IconId.LIVE_ARROW_LEFT,
             leftActionIconTintColorId = ColorId.PURE_BLACK,
-            leftActionContentIconId = IconId.LIVE_HANG_UP_ONE_BUTTON,
+            leftActionContentIconId = IconId.LIVE_CANCEL_TWO_BUTTONS,
             leftActionContentIconTintColorId = ColorId.PURE_WHITE,
-            leftActionBgColorId = ColorId.NEGATIVE,
-            rightActionIconId = IconId.IC_NONE,
-            rightActionIconTintColorId = null,
-            rightActionContentIconId = null,
-            rightActionContentIconTintColorId = null,
-            rightActionBgColorId = null,
+            leftActionBgColorId = ColorId.PURPLE_LIGHT,
+            rightActionIconId = if (canHangUp) IconId.LIVE_ARROW_RIGHT else IconId.IC_NONE,
+            rightActionIconTintColorId = ColorId.PURE_BLACK.takeIf { canHangUp },
+            rightActionContentIconId = IconId.LIVE_HANG_UP_TWO_BUTTONS.takeIf { canHangUp },
+            rightActionContentIconTintColorId = ColorId.PURE_WHITE.takeIf { canHangUp },
+            rightActionBgColorId = ColorId.NEGATIVE.takeIf { canHangUp },
             contentBgColorId = ColorId.PURPLE_DARK,
             contentIconId = contentIcon,
             contentIconTintColorId = contentIconTintFor(contentIcon),

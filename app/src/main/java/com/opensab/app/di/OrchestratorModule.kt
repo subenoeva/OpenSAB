@@ -26,6 +26,7 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.DefaultClusterHandoverCoordinator
 import com.opensab.cluster.DefaultPageProviderFactory
+import com.opensab.cluster.HANG_UP_GUARD
 import com.opensab.cluster.EngineParticipant
 import com.opensab.cluster.IndicatorsParticipant
 import com.opensab.cluster.KnownVehicleParticipant
@@ -47,6 +48,7 @@ import com.opensab.domain.backup.LocalBackup
 import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.call.DefaultCallManager
 import com.opensab.domain.call.PhoneCalls
 import com.opensab.domain.call.TelecomAdapter
@@ -111,6 +113,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -141,15 +144,25 @@ object OrchestratorModule {
     /**
      * The one owner of the carousel's layout: resolved once, here, from the stored names. Nothing
      * downstream filters or orders again.
+     *
+     * While there is a call Phone is there even if the rider hid it, because it is the way back to one
+     * that was sent away or never took the screen. It goes last, and what is stored does not change.
      */
     @Provides
     @Singleton
     @RootMenuEntries
     fun provideRootMenuEntries(
         settingsRepository: SettingsRepository,
+        callManager: CallManager,
         applicationScope: CoroutineScope
-    ): StateFlow<List<RootMenuEntry>> = settingsRepository.settingsFlow
-        .map { it.rootMenuRows().visibleEntries() }
+    ): StateFlow<List<RootMenuEntry>> = combine(
+        settingsRepository.settingsFlow.map { it.rootMenuRows().visibleEntries() },
+        callManager.activeCall
+            .map { it?.status == CallStatus.RINGING || it?.status == CallStatus.ACTIVE }
+            .distinctUntilChanged()
+    ) { visible, hasCall ->
+        if (hasCall && RootMenuEntry.CALL !in visible) visible + RootMenuEntry.CALL else visible
+    }
         .distinctUntilChanged()
         .stateIn(applicationScope, SharingStarted.Eagerly, FACTORY_ROOT_MENU)
 
@@ -343,6 +356,39 @@ object OrchestratorModule {
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
         @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
         @NavigationStripSetting navigationStripMode: StateFlow<@JvmSuppressWildcards NavigationStripMode>,
+    ): BaseStateManager = baseStateManagerOf(
+        screenProjector = screenProjector,
+        requestIdGenerator = requestIdGenerator,
+        capabilities = capabilities,
+        activeIndicators = activeIndicators,
+        projectionMirror = projectionMirror,
+        pageVoice = pageVoice,
+        cuePlayer = cuePlayer,
+        pageFactory = pageFactory,
+        navManager = navManager,
+        crashInterruptSource = crashInterruptSource,
+        garageInterruptSource = garageInterruptSource,
+        clusterLanguage = clusterLanguage,
+        navigationStripMode = navigationStripMode,
+        hangUpGuard = HANG_UP_GUARD,
+    )
+
+    /** Apart from its provider, so that a test sets [hangUpGuard] without the graph having to know of a duration. */
+    internal fun baseStateManagerOf(
+        screenProjector: ScreenProjector,
+        requestIdGenerator: RequestIdGenerator,
+        capabilities: VehicleCapabilitiesHolder,
+        activeIndicators: ActiveIndicatorsPublisher,
+        projectionMirror: ProjectionMirror,
+        pageVoice: PageVoice,
+        cuePlayer: CuePlayer,
+        pageFactory: PageProviderFactory,
+        navManager: NavigationManager,
+        crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
+        garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
+        clusterLanguage: StateFlow<String?>,
+        navigationStripMode: StateFlow<NavigationStripMode>,
+        hangUpGuard: Duration,
     ): BaseStateManager = BaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -361,6 +407,7 @@ object OrchestratorModule {
         language = clusterLanguage,
         navInstruction = navManager.currentInstruction,
         navigationStripMode = navigationStripMode,
+        hangUpGuard = hangUpGuard,
     )
 
     /**

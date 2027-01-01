@@ -31,12 +31,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 
-/** Live telephony page: BACK hangs up or rejects, SELECT is the only way to answer. */
+/**
+ * Live telephony page. While the call rings BACK rejects it and SELECT is the only way to answer. Once it
+ * is up BACK and MENU send it away to the root menu, where it goes on, and SELECT hangs it up.
+ */
 class CallPageProvider(
     private val activeCall: StateFlow<CallInfo?>,
     private val copy: ClusterTextResolver,
     private val telecomAdapter: TelecomAdapter?,
-    private val volumeSource: VolumeSource?
+    private val volumeSource: VolumeSource?,
+    /** The calls sent away. Whoever claims the screen for this page has to read the same one. */
+    private val backgrounded: BackgroundedCalls = BackgroundedCalls()
 ) : SpeakingPage, WorkingPage {
 
     private var seenLive: Boolean = isLive
@@ -50,6 +55,10 @@ class CallPageProvider(
     /** True once a live call this page was mounted for has ended and no live call remains. */
     internal val shouldPopWhenStale: Boolean
         get() = seenLive && !isLive
+
+    /** Whether the call is up and the rider has sent it away, even if they are looking at it again. */
+    internal val isBackgrounded: Boolean
+        get() = activeCall.value in backgrounded
 
     /** The call this page draws right now. */
     internal val drawnCall: CallInfo? get() = activeCall.value
@@ -89,47 +98,45 @@ class CallPageProvider(
                 requestId = requestId,
                 header = header,
                 callerName = nameOrNumber,
-                statusText = copy.resolve(ClusterToken.CALL_ENDED)
+                statusText = copy.resolve(ClusterToken.CALL_ENDED),
+                canHangUp = false
             )
             CallStatus.IDLE -> LiveScreenPresets.call(
                 requestId = requestId,
                 header = header,
                 callerName = nameOrNumber,
-                statusText = ""
+                statusText = "",
+                canHangUp = false
             )
         }
     }
 
     /**
-     * Outside `RINGING`, `onInput(SELECT)` returns `None` without touching the adapter, so
+     * With no live call, `onInput(SELECT)` returns `None` without touching the adapter, so
      * [MirrorActionToken.ACCEPT_CALL] stays declared but disabled — it holds its slot showing that
      * right now it leads nowhere, instead of vanishing and shifting the rest under a glance.
      *
-     * BACK requests rejection or hangup. The live notification owns withdrawal of the controls.
+     * Rejecting and hanging up are only requested. The live notification owns withdrawal of the controls.
+     * All of them name the call, the way back too: it is that one which is sent away.
      */
     override fun mirror(): MirrorPage {
         val call = activeCall.value
         val status = call?.status
-        val backToken = if (status == CallStatus.RINGING) {
-            MirrorActionToken.REJECT_CALL
-        } else {
-            MirrorActionToken.HANG_UP
-        }
         return mirrorPageOf(
             name,
             render(MIRROR_REQUEST_ID),
             actions = listOf(
                 MirrorAction(
-                    token = backToken,
+                    token = if (status == CallStatus.RINGING) MirrorActionToken.REJECT_CALL else MirrorActionToken.GO_BACK,
                     functionId = FunctionId.BACK,
                     slot = MirrorSlot.LEFT,
                     subject = call?.identity
                 ),
                 MirrorAction(
-                    token = MirrorActionToken.ACCEPT_CALL,
+                    token = if (status == CallStatus.ACTIVE) MirrorActionToken.HANG_UP else MirrorActionToken.ACCEPT_CALL,
                     functionId = FunctionId.SELECT,
                     slot = MirrorSlot.PRIMARY,
-                    enabled = status == CallStatus.RINGING,
+                    enabled = status == CallStatus.RINGING || status == CallStatus.ACTIVE,
                     subject = call?.identity
                 ),
                 MirrorAction(
@@ -214,19 +221,25 @@ class CallPageProvider(
 
     /** [shown] is the call the rider was looking at when they pressed, as it was then. It may be over by now. */
     internal fun onInput(functionId: FunctionId, shown: CallInfo?): NavigationAction = when (functionId) {
-        FunctionId.BACK -> {
-            when (shown?.status) {
-                CallStatus.ACTIVE -> telecomAdapter?.endCall(shown)
-                CallStatus.RINGING -> telecomAdapter?.rejectCall(shown)
-                else -> Unit
-            }
+        FunctionId.BACK -> if (shown?.status == CallStatus.ACTIVE) {
+            backgrounded.send(shown)
+            NavigationAction.Reset
+        } else {
+            if (shown?.status == CallStatus.RINGING) telecomAdapter?.rejectCall(shown)
             if (isLive) NavigationAction.None else NavigationAction.Pop
         }
 
-        FunctionId.MENU -> NavigationAction.Reset
+        FunctionId.MENU -> {
+            if (shown?.status == CallStatus.ACTIVE) backgrounded.send(shown)
+            NavigationAction.Reset
+        }
 
         FunctionId.SELECT -> {
-            if (shown?.status == CallStatus.RINGING) telecomAdapter?.acceptCall(shown)
+            when (shown?.status) {
+                CallStatus.RINGING -> telecomAdapter?.acceptCall(shown)
+                CallStatus.ACTIVE -> telecomAdapter?.endCall(shown)
+                else -> Unit
+            }
             NavigationAction.None
         }
 

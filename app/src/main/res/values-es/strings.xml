@@ -610,7 +610,7 @@
     <string name="speech_call_confirm_help">Pulsa %1$s para llamar.</string>
     <string name="speech_call_ringing">Llamada de %1$s</string>
     <string name="speech_call_ringing_unknown">Llamada entrante</string>
-    <string name="speech_call_ringing_help">Pulsa %1$s para contestar, o %2$s para rechazar. Durante la llamada, %2$s cuelga.</string>
+    <string name="speech_call_ringing_help">Pulsa %1$s para contestar, o %2$s para rechazar. Durante la llamada, %1$s cuelga.</string>
     <string name="speech_nav_confirm">%1$s</string>
     <string name="speech_nav_confirm_help">Pulsa %1$s para ir, o %2$s para repetirlo.</string>
     <string name="speech_nav_maneuver">%1$s</string>

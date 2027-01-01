@@ -608,7 +608,7 @@
     <string name="speech_call_confirm_help">Drück %1$s zum Anrufen.</string>
     <string name="speech_call_ringing">Anruf von %1$s</string>
     <string name="speech_call_ringing_unknown">Eingehender Anruf</string>
-    <string name="speech_call_ringing_help">Drück %1$s zum Annehmen oder %2$s zum Ablehnen. Im Gespräch legst du mit %2$s auf.</string>
+    <string name="speech_call_ringing_help">Drück %1$s zum Annehmen oder %2$s zum Ablehnen. Im Gespräch legst du mit %1$s auf.</string>
     <string name="speech_nav_confirm">%1$s</string>
     <string name="speech_nav_confirm_help">Drück %1$s zum Losfahren oder %2$s, um das Ziel neu zu sagen.</string>
     <string name="speech_nav_maneuver">%1$s</string>

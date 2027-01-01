@@ -31,6 +31,7 @@ import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -120,7 +121,8 @@ class IndicatorsOnlyClusterTest {
                 verbosity = { VoiceVerbosity.STANDARD },
                 inCall = flowOf(false)
             ),
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            hangUpGuard = Duration.ZERO
         )
 
         val shown: MirrorState.Projecting get() = mirror.state.value as MirrorState.Projecting
@@ -234,14 +236,14 @@ class IndicatorsOnlyClusterTest {
     }
 
     @Test
-    fun backHangsUpALiveCall() = runTest {
+    fun selectHangsUpALiveCall() = runTest {
         val phone = RecordingTelecomAdapter()
         val rig = ringing(phone)
         phone.acceptCall()
         phone.resetCounts()
         runCurrent()
 
-        rig.press(FunctionId.BACK)
+        rig.press(FunctionId.SELECT)
 
         assertEquals(1, phone.endCalls)
         assertEquals(1, phone.totalCalls)

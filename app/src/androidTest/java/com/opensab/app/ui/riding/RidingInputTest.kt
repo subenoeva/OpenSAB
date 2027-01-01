@@ -159,12 +159,21 @@ class RidingInputTest {
         }
     }
 
-    /** Finger down on [button], then each of [next] in turn, then finger up. */
-    private fun touchWhileItTurnsInto(button: SemanticsNodeInteraction, vararg next: RidingMenuUiState) {
+    /** Finger down on [button], then each of [next] in turn, then finger up once [heldMillis] more have passed. */
+    private fun touchWhileItTurnsInto(
+        button: SemanticsNodeInteraction,
+        vararg next: RidingMenuUiState,
+        heldMillis: Long = 0
+    ) {
         val at = button.fetchSemanticsNode().boundsInRoot.center
         composeTestRule.onRoot().performTouchInput { down(at) }
         for (drawing in next) {
             composeTestRule.runOnIdle { state = drawing }
+            composeTestRule.waitForIdle()
+        }
+        if (heldMillis > 0) {
+            Thread.sleep(heldMillis)
+            composeTestRule.mainClock.advanceTimeBy(heldMillis)
             composeTestRule.waitForIdle()
         }
         composeTestRule.onRoot().performTouchInput { up() }
@@ -224,24 +233,53 @@ class RidingInputTest {
         assertEquals(emptyList<RidingMenuUiIntent>(), intents)
     }
 
-    /** The engine tells whether that call is still on. */
+    /** The way back from Ana is in the place where Luis is turned down. */
     @Test
-    fun aHoldThatBeganOnACallIsForThatOneWhenAnotherComesIn() {
-        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT, subject = "Ana")
-        val luis = arrayOf(
-            hangUp.copy(token = MirrorActionToken.REJECT_CALL, subject = "Luis"),
-            MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Luis")
+    fun aFingerOnTheWayBackDoesNotTurnDownTheCallThatComesIn() {
+        fun talkingTo(subject: String, renderToken: Long) = live(
+            MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT, subject = subject),
+            MirrorAction(MirrorActionToken.HANG_UP, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = subject),
+            content = MirrorContent.Call(subject, "1", CallStatus.ACTIVE), renderToken = renderToken
         )
+        val luisRings = live(
+            MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT, subject = "Luis"),
+            MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Luis"),
+            content = MirrorContent.Call("Luis", "2", CallStatus.RINGING), renderToken = 2
+        )
+        val ana = talkingTo("Ana", renderToken = 1)
+        show(ana)
+        for (next in listOf(luisRings, talkingTo("Marta", renderToken = 2))) {
+            for (heldMillis in listOf(0L, HOLD_MILLIS + 200)) {
+                composeTestRule.runOnIdle { state = ana }
+                composeTestRule.waitForIdle()
+                touchWhileItTurnsInto(pad(R.string.mirror_action_go_back), next, heldMillis = heldMillis)
+                assertEquals("$heldMillis ms", emptyList<RidingMenuUiIntent>(), intents)
+            }
+        }
+
+        composeTestRule.runOnIdle { state = ana }
+        composeTestRule.waitForIdle()
+        touchWhileItTurnsInto(pad(R.string.mirror_action_go_back), talkingTo("Ana", renderToken = 2))
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.BACK, 2, 0L)), intents)
+    }
+
+    /** Answering Luis is in the place where Ana is hung up. */
+    @Test
+    fun aHoldOnHangUpNeverAnswersTheCallThatTakesItsPlace() {
+        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Ana")
         show(live(hangUp, content = MirrorContent.Call("Ana", "1", CallStatus.ACTIVE)))
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.riding_hold_hang_up)).performTouchInput { down(center) }
 
-        state = live(*luis, content = MirrorContent.Call("Luis", "2", CallStatus.RINGING), renderToken = 2)
-        composeTestRule.waitForIdle()
-        Thread.sleep(HOLD_MILLIS + 200)
-        composeTestRule.mainClock.advanceTimeBy(HOLD_MILLIS + 200)
-        composeTestRule.waitForIdle()
+        touchWhileItTurnsInto(
+            composeTestRule.onNodeWithContentDescription(context.getString(R.string.riding_hold_hang_up)),
+            live(
+                MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT, subject = "Luis"),
+                MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Luis"),
+                content = MirrorContent.Call("Luis", "2", CallStatus.RINGING), renderToken = 2
+            ),
+            heldMillis = HOLD_MILLIS + 200
+        )
 
-        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
     }
 
     /** What was on the dash when the finger lifted is not what the rider had read. */

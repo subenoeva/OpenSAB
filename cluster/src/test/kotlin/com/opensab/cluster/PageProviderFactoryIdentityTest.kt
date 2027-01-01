@@ -1,4 +1,5 @@
 package com.opensab.cluster
+import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.call.DialSeed
 import com.opensab.cluster.garage.GarageMenuPageProvider
 import com.opensab.cluster.garage.garageGate
@@ -60,6 +61,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -348,6 +350,27 @@ class PageProviderFactoryIdentityTest {
         assertSame("Factory callPage() contract must match the shared instance (R-1)", factory.callPage(), carouselPage)
     }
 
+    /** With two memories the page would send away a call that its claim keeps bringing back. */
+    @Test
+    fun theCallPageAndItsClaimShareWhatWasSentAway() = testScope.runTest {
+        callManager.start(backgroundScope)
+        val factory = createFactory()
+        val seen = mutableListOf<PageProvider?>()
+        val source = factory.createInterruptSource()
+        backgroundScope.launch { source.interrupting.collect { seen += it } }
+        callDriver.post("Ana", "+34600000000", callType = 2)
+        runCurrent()
+        val page = seen.last() as CallPageProvider
+        assertSame(factory.callPage(), page)
+        assertFalse(page.isBackgrounded)
+
+        factory.backgroundedCalls.send(callManager.activeCall.value!!)
+        runCurrent()
+
+        assertTrue(page.isBackgrounded)
+        assertNull(seen.last())
+    }
+
     @Test
     fun carouselAndInterruptShareMessagePage() = testScope.runTest {
         val messageMode = MutableStateFlow(InboundMessageMode.READ_DIRECTLY)
@@ -385,5 +408,20 @@ class PageProviderFactoryIdentityTest {
         val first = (reader.onInput(FunctionId.SELECT) as NavigationAction.Next).page
         val second = (reader.onInput(FunctionId.SELECT) as NavigationAction.Next).page
         assertNotSame("createMessageReplyPage must be fresh on every attempt to ensure ReplyState.Listening (R-5)", first, second)
+    }
+
+    @Test
+    fun theCallPageSendsAwayWhatItsClaimReads() = testScope.runTest {
+        callManager.start(backgroundScope)
+        val seen = mutableListOf<PageProvider?>()
+        val source = createFactory().createInterruptSource()
+        backgroundScope.launch { source.interrupting.collect { seen += it } }
+        callDriver.post("Ana", "+34600000000", callType = 2)
+        runCurrent()
+
+        seen.last()!!.onInput(FunctionId.BACK)
+        runCurrent()
+
+        assertNull(seen.last())
     }
 }

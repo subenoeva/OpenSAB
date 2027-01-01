@@ -1,6 +1,8 @@
 package com.opensab.app.source.ai
 
 import com.opensab.domain.ai.AiModelState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -74,7 +76,8 @@ internal class FakeActiveModelSource : ActiveModelSource {
 internal fun testModelStore(
     directory: File,
     moveFile: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
-): LocalModelStore = LocalModelStore(directory, minValidBytes = 16L, moveFile = moveFile)
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+): LocalModelStore = LocalModelStore(directory, minValidBytes = 16L, ioDispatcher = dispatcher, moveFile = moveFile)
 
 internal fun liteRtLmBytes(size: Int = 64, fill: Byte = 0x11): ByteArray = ByteArray(size) { fill }.apply {
     "LITERTLM".toByteArray(Charsets.US_ASCII).copyInto(this)

@@ -1,15 +1,10 @@
 package com.opensab.domain.ride.store
 
-import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.T0
 import com.opensab.domain.ride.east
 import com.opensab.domain.ride.fixAt
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -19,105 +14,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class FileRideStoreTrialTest {
-
-    @get:Rule
-    val folder = TemporaryFolder()
-
-    private val origin = LatLon(42.5, -8.8)
-    private val root get() = folder.root.resolve("rides")
-    private val trials get() = root.resolve(".trials")
-    private var nextId = 0
-
-    /** How far the phone's clock is from the virtual time, to make a timer early or late. */
-    private var skewMillis = 0L
-    private fun TestScope.clock() = T0 + testScheduler.currentTime + skewMillis
-
-    /** Every ride is kept unless a test says otherwise, so the ones about where a ride lives do not depend on the filter. */
-    private var policy: ShortRidePolicy = ShortRidePolicy.KeepAll
-    private var ask: suspend () -> ShortRidePolicy = { policy }
-    private val atLeastOneKm = ShortRidePolicy.AtLeast(1_000.0, joinWindowMillis = 15 * 60_000L)
-
-    /** A store that can die: its timers die with it. */
-    private inner class Process(scope: TestScope) {
-        private val job = SupervisorJob(scope.backgroundScope.coroutineContext.job)
-        val store = FileRideStore(
-            root,
-            CoroutineScope(scope.backgroundScope.coroutineContext + job),
-            now = { scope.clock() },
-            shortRides = { ask() },
-        ) { "id${nextId++}" }
-        fun die() = job.cancel()
-    }
-
-    private fun TestScope.open(
-        store: FileRideStore,
-        id: String,
-        window: Long = 15 * 60_000L,
-        start: Long = clock(),
-        vehicle: String = "F8:55",
-        onTrial: Boolean = true,
-        byRider: Boolean = false,
-    ) = store.submit(RideCommand.Open(id, 1, vehicle, null, start, window, startsNewRide = byRider, onTrial = onTrial))
-
-    /** [hundreds] hundred metres, a fix each 100 m. */
-    private fun TestScope.append(store: FileRideStore, id: String, hundreds: Int, from: LatLon = origin) =
-        store.submit(
-            RideCommand.Append(id, (0..hundreds).map { fixAt((clock() - T0) / 1_000 + it * 5, east(from, it * 100.0), speed = 20.0) }, emptyList())
-        )
-
-    private fun TestScope.close(store: FileRideStore, id: String, canBeShort: Boolean = true, kind: CloseKind = CloseKind.SESSION_CLOSED) =
-        store.submit(RideCommand.Close(id, kind, null, clock(), canBeShort))
-
-    /** A whole ride of a minute. Checks that it is out of the log until it closes, unless it is not [hidden]. */
-    private suspend fun TestScope.ride(
-        store: FileRideStore,
-        id: String,
-        hundreds: Int,
-        from: LatLon = origin,
-        window: Long = 15 * 60_000L,
-        vehicle: String = "F8:55",
-        onTrial: Boolean = true,
-        byRider: Boolean = false,
-        canBeShort: Boolean = true,
-        kind: CloseKind = CloseKind.SESSION_CLOSED,
-        hidden: Boolean = onTrial,
-    ) {
-        open(store, id, window, vehicle = vehicle, onTrial = onTrial, byRider = byRider)
-        append(store, id, hundreds, from)
-        advanceTimeBy(60_000)
-        store.flush()
-        assertEquals("$id is on trial", hidden, onTrial().any { trials.resolve(it).resolve(id).isDirectory })
-        close(store, id, canBeShort, kind)
-        store.flush()
-    }
-
-    private fun trial(rideId: String): RideTrial? =
-        trials.resolve(rideId).resolve("trial.json").takeIf { it.exists() }?.let { RideJson.decodeTrial(it.readText()) }
-
-    /** Everything handed to [FileRideStore.saved] from now on. */
-    private fun TestScope.listen(store: FileRideStore): List<RideDocument> = mutableListOf<RideDocument>().also { heard ->
-        backgroundScope.launch { store.saved.collect { heard += it } }
-        runCurrent()
-    }
-
-    /** The segments of each ride in the log, oldest first. */
-    private suspend fun FileRideStore.logged(): List<List<String>> {
-        flush()
-        return rides.value.reversed().map { it.segmentIds }
-    }
-
-    /** The folders under `.trials`, the ones on their way out too. */
-    private fun onTrial(): List<String> = trials.listFiles().orEmpty().map { it.name }.sorted()
-
-    private suspend fun FileRideStore.fixes(rideId: String): Int = load(rideId)!!.segments.sumOf { it.fixes.size }
+class FileRideStoreTrialTest : TrialRig() {
 
     @Test
     fun aRideBeingRecordedOnTrialIsNotInTheLog() = runTest {
@@ -477,9 +379,6 @@ class FileRideStoreTrialTest {
         assertEquals(emptySet<RideRefusal>(), store.refused.value)
     }
 
-    private fun contents(dir: File): Map<String, List<Byte>> =
-        dir.walk().filter { it.isFile }.associate { it.relativeTo(dir).path to it.readBytes().toList() }
-
     @Test
     fun joiningByHandSkipsARideOnTrial() = runTest {
         policy = atLeastOneKm
@@ -512,21 +411,6 @@ class FileRideStoreTrialTest {
 
         assertEquals(listOf(listOf("s")), store.logged())
         assertEquals(hidden, contents(trials.resolve("id0")))
-    }
-
-    /** Something takes the place of the next ride in the log, so it cannot be moved there. */
-    private fun block(): File {
-        val obstacle = root.resolve("id$nextId")
-        assertTrue(obstacle.mkdirs())
-        obstacle.resolve("taken").writeText("x")
-        return obstacle
-    }
-
-    private fun isHiddenAndKept(ride: String, vararg segments: String) {
-        assertEquals(listOf(ride), onTrial())
-        val dir = trials.resolve(ride)
-        assertFalse(dir.resolve("trial.json").exists())
-        assertEquals(segments.toList(), dir.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.sorted())
     }
 
     @Test
@@ -573,23 +457,6 @@ class FileRideStoreTrialTest {
     }
 
     // ---- Waiting for the next session ---------------------------------------------------------
-
-    /** Lets the virtual time get to [instant], whatever the phone's clock says, and runs what is due. */
-    private fun TestScope.advanceTo(instant: Long) {
-        advanceTimeBy(instant - T0 - testScheduler.currentTime)
-        runCurrent()
-    }
-
-    /** A ride left on trial. Returns the last instant a session can join it. */
-    private suspend fun TestScope.waitingRide(store: FileRideStore, id: String = "a", hundreds: Int = 5, vehicle: String = "F8:55"): Long {
-        ride(store, id, hundreds, vehicle = vehicle)
-        return trial(holder(id)!!)!!.untilMillis
-    }
-
-    /** The ride on trial that has [segment], or null when none has. */
-    private fun holder(segment: String): String? = onTrial().singleOrNull { trials.resolve(it).resolve(segment).isDirectory }
-
-    private val after500m get() = east(origin, 500.0)
 
     @Test
     fun aShortRideGoesWhenNobodyContinuesIt() = runTest {

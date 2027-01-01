@@ -217,9 +217,11 @@ class FileRideStore(
             guarded("mileage") { readPendingMileage() }
             guarded("merge barrier") { readBarrier() }
             guarded("import recovery") { recoverImports() }
+            guarded("discarded rides") { finishDiscards() }
+            guarded("stale trials") { forgetStaleTrials() }
             guarded("recovery") { recover() }
             guarded("upgrade") { upgradeSummaries() }
-            trialDirs().forEach { guarded("keeping ${it.name}") { keep(it.name) } }
+            guarded("trials") { settleTrials() }
             guarded("start") { refreshList() }
             for (item in work) handle(item)
         }
@@ -631,6 +633,27 @@ class FileRideStore(
         gone.deleteRecursively()
         refreshList()
         Log.i("Ride %s is not kept: %.1f km", rideId, meters / 1_000.0)
+    }
+
+    /** What was renamed is no ride any more: see [discard]. */
+    private fun finishDiscards() =
+        trials.listFiles().orEmpty().filter { it.name.endsWith(GONE) }.forEach { it.deleteRecursively() }
+
+    /**
+     * Before [recover]: it drops a segment without fixes, and with it the only sign that somebody went
+     * on with the ride and that what was found of it no longer counts.
+     */
+    private fun forgetStaleTrials() {
+        for (dir in trialDirs()) guarded("checking the trial of ${dir.name}") {
+            if (readTrial(dir.name)?.judged != readDocument(dir)?.segmentIds) Files.deleteIfExists(dir.resolve(TRIAL).toPath())
+        }
+    }
+
+    /** What the last process left on trial: kept, discarded or given the time it had left, by the settings of now. */
+    private suspend fun settleTrials() {
+        val left = trialDirs().map { it.name }.ifEmpty { return }
+        overdue += left
+        reviewTrials()
     }
 
     private fun previousSegment(): PreviousSegment? = (rideDirs() + trialDirs())

@@ -1,6 +1,7 @@
 package com.opensab.app.ui.settings
 
 import androidx.annotation.StringRes
+import com.opensab.app.source.ai.AiModelTestStatus
 import com.opensab.app.source.ai.ModelDownloadState
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.cluster.safety.AlertSnapshot
@@ -43,13 +44,6 @@ data class JournalSettingsUi(
     val overLimit: Boolean,
     val enabled: Boolean = true,
 )
-
-/** Result of the on-device model self-test triggered from Settings. */
-sealed interface AiModelTestStatus {
-    data object Running : AiModelTestStatus
-    data class Passed(val latencyMs: Long) : AiModelTestStatus
-    data object Failed : AiModelTestStatus
-}
 
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),

@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
+import com.opensab.app.source.ai.AiModelTestStatus
 import com.opensab.app.source.ai.ModelDownloadState
 import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.ai.AiModelCatalog

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.opensab.app.R
 import com.opensab.app.logging.DebuggableBuild
 import com.opensab.app.logging.JournalUsageSource
+import com.opensab.app.source.ai.AiModelTestStatus
 import com.opensab.app.source.ai.DeviceAiHardwareReader
 import com.opensab.app.source.ai.LocalModelDownloader
 import com.opensab.app.source.ai.LocalModelStore

@@ -698,6 +698,12 @@ class BaseStateManager(
         }
         if (page is CallPageProvider) {
             val shown = callShownFor(press)
+            // With no menu on the cluster to go back to, the next SELECT would open an entry nobody has seen.
+            val isWayOut = functionId == FunctionId.BACK || functionId == FunctionId.MENU
+            if (isWayOut && !writesPages && press.source == InputSource.HANDLEBAR && shown?.status == CallStatus.ACTIVE) {
+                Log.i("Press %s dropped: this cluster shows no menu to leave the call for", functionId)
+                return
+            }
             // Settled before drawing again, which the cluster may take there and then.
             val isHeldBack = functionId == FunctionId.SELECT && shown?.status == CallStatus.ACTIVE && !hangsUp(press, shown)
             // A lost frame would leave the call it was about out of reach of the handlebar.

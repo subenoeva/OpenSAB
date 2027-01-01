@@ -519,6 +519,48 @@ class BaseStateManagerCallTest {
         assertEquals(listOf("end 1"), rig.orders)
     }
 
+    /** There is no menu in front of them to go back to, and the next SELECT would open one of its entries. */
+    @Test
+    fun withoutPagesTheHandlebarNeverSendsTheCallAway() {
+        for (capability in listOf<Byte>(0x01, 0x02, 0x03)) runTest {
+            val why = "$capability"
+            val rig = Rig(this, byteArrayOf(capability)).start()
+            rig.set(ANA)
+            for (key in listOf(FunctionId.BACK, FunctionId.MENU)) {
+                rig.press(key)
+                assertEquals("$why, $key", CALL, rig.top)
+                assertEquals("$why, $key", emptyList<Long>(), rig.backgrounded.ids.value)
+            }
+            assertEquals(why, emptyList<String>(), rig.orders)
+
+            rig.touch(FunctionId.BACK)
+            assertEquals("$why, the phone does have a menu", ROOT, rig.top)
+            assertEquals(why, emptyList<String>(), rig.orders)
+
+            rig.set(ANA.copy(id = 3L, status = CallStatus.RINGING))
+            rig.press(FunctionId.BACK)
+            assertEquals(why, listOf("reject 3"), rig.orders)
+        }
+    }
+
+    @Test
+    fun withoutPagesSelectIsForTheMountedPage() {
+        for (capability in listOf<Byte>(0x01, 0x03)) runTest {
+            val why = "$capability"
+            val rig = Rig(this, byteArrayOf(capability)).start()
+            rig.set(ANA)
+            rig.touch(FunctionId.BACK)
+            assertEquals(why, ROOT, rig.top)
+
+            val opened = rig.dated { rig.press(FunctionId.SELECT) }
+            assertEquals(why, CALL, rig.top)
+            assertEquals(why, emptyList<String>(), rig.orders)
+
+            rig.assertHangsUpOnceIn(opened, why)
+            assertEquals(why, emptyList<ProjectionFrame>(), rig.cluster.written)
+        }
+    }
+
     private companion object {
         const val ROOT = "RootMenu"
         const val CALL = "CallPage"

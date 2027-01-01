@@ -227,6 +227,10 @@ object LiveScreenPresets {
     fun navigationStrip(text: String, maneuverIcon: IconId?): PopUpContent =
         PopUpContent(text = text, background = ColorId.GREEN, icon = maneuverIcon ?: IconId.IC_NONE)
 
+    /** A new song in the band. The measured cluster does not paint the icon: the background says it is music. */
+    fun nowPlayingStrip(text: String): PopUpContent =
+        PopUpContent(text = text, background = ColorId.ORANGE, icon = IconId.MUSIC)
+
     /** The ride being recorded, in the band under another page. */
     fun rideSummaryStrip(text: String): PopUpContent =
         PopUpContent(text = text, background = ColorId.GREEN, icon = IconId.DA_TURN_MYLOCATION)

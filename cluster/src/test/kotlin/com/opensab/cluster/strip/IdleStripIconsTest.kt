@@ -6,6 +6,7 @@ import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.vehicle.MeasuredCluster
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,5 +22,11 @@ class IdleStripIconsTest {
             LiveScreenPresets.rideSummaryStrip("42.3 km")
         )
         assertTrue(IconId.DA_TURN_MYLOCATION.id in painted)
+    }
+
+    @Test
+    fun theSongIsUnderstoodWithoutItsIcon() {
+        assertEquals(PopUpContent("Artist · Song", ColorId.ORANGE, IconId.MUSIC), LiveScreenPresets.nowPlayingStrip("Artist · Song"))
+        assertFalse("only the background says it is music", IconId.MUSIC.id in painted)
     }
 }

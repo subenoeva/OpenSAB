@@ -26,6 +26,12 @@ class RideDocumentsTest {
     }
 
     @Test
+    fun aTrialSurvivesTheRoundTrip() {
+        val trial = RideTrial(listOf("a", "b"), T0)
+        assertEquals(trial, RideJson.decodeTrial(RideJson.encodeTrial(trial)))
+    }
+
+    @Test
     fun aLineHoldsNoNewline() {
         assertEquals(false, RideEventCodec.encodeLine(weather).contains('\n'))
     }

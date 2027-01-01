@@ -23,6 +23,7 @@ import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.ride.DeviceConditions
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.store.FileRideStore
+import com.opensab.domain.ride.store.shortRidePolicy
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.flow.emptyFlow
@@ -305,7 +306,7 @@ class SessionHarness(
     // --- The ride log --------------------------------------------------------------------------
 
     private var rideIds = 0
-    val rideStore: FileRideStore = FileRideStore(rideRoot, sessionScope) { "ride-${rideIds++}" }
+    val rideStore: FileRideStore = FileRideStore(rideRoot, sessionScope, shortRides = shortRidePolicy(settings) { false }) { "ride-${rideIds++}" }
     val rideRecorder: RideRecorder = RideModule.provideRideRecorder(
         sink = rideStore,
         positions = ridePositions,

@@ -1116,6 +1116,10 @@
     <string name="settings_rides_merge">Unisci le sessioni in un solo giro</string>
     <string name="settings_rides_merge_value">Fino a %d min di distanza</string>
     <string name="settings_rides_merge_never">Non unire</string>
+    <string name="settings_rides_minimum">Distanza minima per salvare</string>
+    <string name="settings_rides_minimum_off">Salva tutti i giri</string>
+    <string name="settings_rides_minimum_value">%1$s o più</string>
+    <string name="settings_rides_minimum_desc">I giri più corti vengono eliminati quando la moto si disconnette e scade il tempo per unire le sessioni. Non si possono recuperare. Quelli che inizi o termini dal manubrio, o in cui segni un punto, vengono sempre salvati.</string>
     <string name="settings_rides_retention">Conserva i giri</string>
     <string name="settings_rides_retention_forever">Per sempre</string>
     <string name="settings_rides_retention_one_year">Un anno</string>

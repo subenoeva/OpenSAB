@@ -1116,6 +1116,10 @@
     <string name="settings_rides_merge">Fusionner les sessions en un trajet</string>
     <string name="settings_rides_merge_value">Jusqu\'à %d min d\'écart</string>
     <string name="settings_rides_merge_never">Ne pas fusionner</string>
+    <string name="settings_rides_minimum">Distance minimale à enregistrer</string>
+    <string name="settings_rides_minimum_off">Enregistrer tous les trajets</string>
+    <string name="settings_rides_minimum_value">%1$s ou plus</string>
+    <string name="settings_rides_minimum_desc">Les trajets plus courts sont supprimés une fois la moto déconnectée et le délai de fusion des sessions écoulé. Ils sont irrécupérables. Ceux que tu démarres ou termines depuis le guidon, ou dans lesquels tu marques un lieu, sont toujours enregistrés.</string>
     <string name="settings_rides_retention">Conserver les trajets</string>
     <string name="settings_rides_retention_forever">Toujours</string>
     <string name="settings_rides_retention_one_year">Un an</string>

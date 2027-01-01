@@ -27,6 +27,7 @@ import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.ride.store.StagedImport
 import com.opensab.domain.ride.store.TrackCodec
+import com.opensab.domain.ride.store.shortRidePolicy
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.safety.CrashSensitivity
 import com.opensab.domain.settings.AppSettings
@@ -34,6 +35,7 @@ import com.opensab.domain.settings.rootMenuRows
 import com.opensab.domain.settings.RootMenuRow
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.FakeSettingsRepository
+import com.opensab.domain.settings.RideMinimumDistance
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.settings.RidingProfilePolicy
@@ -45,10 +47,19 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -68,6 +79,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LocalBackupTest {
 
     @get:Rule
@@ -100,7 +112,13 @@ class LocalBackupTest {
         val settings = SteppedSettings(settingsStore, step)
         val journal: File = folder.root.resolve("$name.restore")
         private var next = 0
-        val store = FileRideStore(root, scope.backgroundScope) { "$name-${next++}" }
+        private val life = SupervisorJob(scope.backgroundScope.coroutineContext.job)
+        val store = FileRideStore(
+            root,
+            CoroutineScope(scope.backgroundScope.coroutineContext + life),
+            now = { T0 + scope.testScheduler.currentTime },
+            shortRides = shortRidePolicy(settingsStore) { journal.exists() },
+        ) { "$name-${next++}" }
         val backup = LocalBackup(this.settings, SteppedSecrets(secrets, step), store, SteppedImporter(store, step), journal, { T0 + 86_400_000L }, StandardTestDispatcher(scope.testScheduler)) {
             contactsRestored += runBlocking { settingsStore.getSettings().safety }
         }
@@ -108,11 +126,24 @@ class LocalBackupTest {
         /** What the settings still had each time a contact was about to be replaced. */
         val contactsRestored = mutableListOf<CrashAlertSettings>()
 
-        fun record(segment: String, startSeconds: Long = 0) {
-            store.submit(RideCommand.Open(segment, 7, "F8:55", "CB650R", T0 + startSeconds * 1_000, mergeWindowMillis = 0))
+        /** The process goes, and its timers with it. What it left is for another [Phone] of the same name. */
+        fun die() = life.cancel()
+
+        fun record(segment: String, startSeconds: Long = 0, onTrial: Boolean = false, canBeShort: Boolean = false) {
+            store.submit(RideCommand.Open(segment, 7, "F8:55", "CB650R", T0 + startSeconds * 1_000, mergeWindowMillis = 0, onTrial = onTrial))
             val fixes = (0 until 20).map { fixAt(startSeconds + it, east(LatLon(42.5, -8.8), it * 10.0), speed = 10.0, altitude = 5.0) }
             store.submit(RideCommand.Append(segment, fixes, listOf(RideEvent.Marker(fixes[3].timeMillis, 42.5, -8.8, MarkerKind.CALL_INCOMING))))
-            store.submit(RideCommand.Close(segment, CloseKind.SESSION_CLOSED, "test", fixes.last().timeMillis))
+            store.submit(RideCommand.Close(segment, CloseKind.SESSION_CLOSED, "test", fixes.last().timeMillis, canBeShort))
+        }
+
+        /** A ride of 190 m that the filter leaves on trial: where it is, once nobody can doubt it is hidden. */
+        suspend fun recordOnTrial(segment: String, startSeconds: Long = 0): File {
+            record(segment, startSeconds, onTrial = true, canBeShort = true)
+            store.flush()
+            val ride = root.resolve(".trials").listFiles().orEmpty().single { it.resolve(segment).isDirectory }
+            assertTrue(ride.resolve("trial.json").exists())
+            assertFalse(store.rides.value.any { it.id == ride.name })
+            return ride
         }
     }
 
@@ -250,6 +281,72 @@ class LocalBackupTest {
         root.resolve("r").mkdirs()
         root.resolve("r/left").writeText("something else")
         assertEquals(BackupWritten(0, 1), Phone(this, "waits").backup.write(file(), includeSensitive = false))
+    }
+
+    private val filtered = AppSettings(rides = RideSettings(minimumDistance = RideMinimumDistance.SHORT))
+
+    /** Past the end of the trial of anything recorded so far. */
+    private fun TestScope.letTrialsEnd() {
+        advanceTimeBy(20 * 60_000)
+        runCurrent()
+    }
+
+    @Test
+    fun aRideOnTrialIsNotInTheBackup() = runTest {
+        val old = Phone(this, "old", filtered).apply { record("s1") }
+        old.recordOnTrial("s2", startSeconds = 5_000)
+
+        assertEquals(BackupWritten(1, 0), old.backup.write(file(), includeSensitive = false))
+        assertEquals(listOf("s1"), entriesOfSegments(file()))
+    }
+
+    private fun entriesOfSegments(file: File) = entries(file).keys.filter { it.endsWith("track.bin") }.map { it.split('/').dropLast(1).last() }
+
+    @Test
+    fun restoringOffKeepsARideWhoseWindowPassed() = runTest {
+        Phone(this, "other").backup.write(file(), includeSensitive = false)
+        val phone = Phone(this, "phone", filtered)
+        val ride = phone.recordOnTrial("s1")
+
+        phone.backup.apply(phone.backup.read(file()))
+        assertEquals(RideMinimumDistance.OFF, phone.settings.getSettings().rides.minimumDistance)
+        phone.die()
+        letTrialsEnd()
+        assertTrue("still hidden", ride.resolve("trial.json").exists())
+
+        val restarted = Phone(this, "phone", settingsStore = phone.settingsStore)
+        restarted.store.flush()
+
+        assertEquals(listOf(ride.name), restarted.store.rides.value.map { it.id })
+    }
+
+    @Test
+    fun aDeadlineInTheMiddleOfARestoreNeitherBlocksNorDiscards() = runTest {
+        Phone(this, "other", filtered).apply { record("theirs") }.backup.write(file(), includeSensitive = false)
+        val wrote = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        val real = FakeSettingsRepository(filtered)
+        val held = object : SettingsRepository by real {
+            override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+                real.updateSettings(transform)
+                wrote.complete(Unit)
+                goOn.await()
+            }
+        }
+        val phone = Phone(this, "phone", settingsStore = held)
+        val ride = phone.recordOnTrial("mine")
+        val pending = phone.backup.read(file())
+        val restore = backgroundScope.async { phone.backup.apply(pending) }
+        wrote.await()
+
+        letTrialsEnd()
+        phone.store.flush()
+        assertTrue(ride.resolve("trial.json").exists())
+        goOn.complete(Unit)
+        withTimeout(10_000) { restore.await() }
+
+        phone.store.flush()
+        assertEquals(listOf(listOf("theirs")), phone.store.rides.value.map { it.segmentIds })
     }
 
     @Test

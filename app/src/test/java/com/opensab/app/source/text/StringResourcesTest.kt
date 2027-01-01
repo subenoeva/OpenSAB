@@ -48,6 +48,16 @@ class StringResourcesTest {
     @Test
     fun everyRideLogLabelIsTranslated() = assertParity("rides_", floor = 20)
 
+    /** It says what gets deleted, so nobody may have to read it in another language. */
+    @Test
+    fun everyLanguageExplainsTheMinimumDistance() {
+        assertTranslated("settings_rides_minimum", "settings_rides_minimum_off", "settings_rides_minimum_desc")
+        for ((dir, strings) in everyLanguage()) {
+            val value = strings["settings_rides_minimum_value"].orEmpty()
+            assertEquals("$dir: $value", 2, value.split("%1\$s").size)
+        }
+    }
+
     @Test
     fun everyRidingMenuLabelIsTranslated() = assertParity("riding_", floor = 15)
 

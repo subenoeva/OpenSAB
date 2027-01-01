@@ -59,6 +59,7 @@ import com.opensab.domain.ride.RideGnssMode
 import com.opensab.domain.ride.store.RideRetention
 import com.opensab.domain.settings.PrivateZone
 import com.opensab.domain.settings.RideDistanceUnit
+import com.opensab.domain.settings.RideMinimumDistance
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,6 +154,27 @@ fun RideSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            item {
+                Group(stringResource(R.string.settings_rides_minimum), enabled = settings.enabled) {
+                    TextChoices(
+                        RideMinimumDistance.entries.map { minimum ->
+                            minimum to if (minimum == RideMinimumDistance.OFF) {
+                                stringResource(R.string.settings_rides_minimum_off)
+                            } else {
+                                stringResource(R.string.settings_rides_minimum_value, RideFormat.minimum(minimum, settings.distanceUnit))
+                            }
+                        },
+                        settings.minimumDistance,
+                        enabled = settings.enabled,
+                    ) { chosen -> update { it.copy(minimumDistance = chosen) } }
+                    Text(
+                        stringResource(R.string.settings_rides_minimum_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
             item {
@@ -354,14 +376,18 @@ private fun <T> SegmentedChoices(options: List<Pair<T, Int>>, selected: T, onSel
 }
 
 @Composable
-private fun <T> Choices(options: List<Pair<T, Int>>, selected: T, enabled: Boolean = true, onSelect: (T) -> Unit) {
+private fun <T> Choices(options: List<Pair<T, Int>>, selected: T, enabled: Boolean = true, onSelect: (T) -> Unit) =
+    TextChoices(options.map { (value, label) -> value to stringResource(label) }, selected, enabled, onSelect)
+
+@Composable
+private fun <T> TextChoices(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, onSelect: (T) -> Unit) {
     for ((value, label) in options) {
         Row(
             Modifier.fillMaxWidth().selectable(selected = value == selected, enabled = enabled, role = Role.RadioButton) { onSelect(value) }.padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(selected = value == selected, onClick = null, enabled = enabled)
-            Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

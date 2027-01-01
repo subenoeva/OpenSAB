@@ -1142,6 +1142,10 @@
     <string name="settings_rides_merge">Unir sesiones en una ruta</string>
     <string name="settings_rides_merge_value">Hasta %d min entre sesiones</string>
     <string name="settings_rides_merge_never">No unir</string>
+    <string name="settings_rides_minimum">Distancia mínima para guardar</string>
+    <string name="settings_rides_minimum_off">Guardar todas las rutas</string>
+    <string name="settings_rides_minimum_value">%1$s o más</string>
+    <string name="settings_rides_minimum_desc">Las rutas más cortas se borran cuando la moto se desconecta y pasa el tiempo para unir sesiones. No se pueden recuperar. Las que empiezas o terminas desde el manillar, o en las que marcas un punto, se guardan siempre.</string>
     <string name="settings_rides_retention">Conservar rutas</string>
     <string name="settings_rides_retention_forever">Para siempre</string>
     <string name="settings_rides_retention_one_year">Un año</string>

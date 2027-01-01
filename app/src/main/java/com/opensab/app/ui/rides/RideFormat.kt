@@ -2,6 +2,7 @@ package com.opensab.app.ui.rides
 
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.settings.RideDistanceUnit
+import com.opensab.domain.settings.RideMinimumDistance
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -21,6 +22,9 @@ object RideFormat {
         }
         return "${format.format(value)} ${unit.short}"
     }
+
+    /** The shortest ride to save, always a round figure. */
+    fun minimum(minimum: RideMinimumDistance, unit: RideDistanceUnit): String = "${minimum.inUnit(unit)} ${unit.short}"
 
     fun speed(metersPerSecond: Double, unit: RideDistanceUnit, locale: Locale): String {
         val format = NumberFormat.getIntegerInstance(locale)

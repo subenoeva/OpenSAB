@@ -5,6 +5,7 @@ import com.opensab.domain.ride.RideGnssMode
 import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.PrivateZone
+import com.opensab.domain.settings.RideMinimumDistance
 import com.opensab.domain.settings.RideSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -49,6 +50,20 @@ class RideSettingsViewModelTest {
         runCurrent()
 
         assertEquals(RideSettings(enabled = false, gnssMode = RideGnssMode.SAVER), settings.getSettings().rides)
+    }
+
+    /** What is on trial is looked at again by `ShortRideReview`, whoever changes the setting. */
+    @Test
+    fun theMinimumIsSavedAndSendsNothing() = runTest {
+        val viewModel = viewModel()
+
+        for (minimum in listOf(RideMinimumDistance.MEDIUM, RideMinimumDistance.OFF)) {
+            viewModel.sendIntent(RideSettingsUiIntent.Update { it.copy(minimumDistance = minimum) })
+            runCurrent()
+            assertEquals(minimum, settings.getSettings().rides.minimumDistance)
+        }
+
+        assertEquals(emptyList<RideCommand>(), library.commands)
     }
 
     @Test

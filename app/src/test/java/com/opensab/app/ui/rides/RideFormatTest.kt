@@ -1,6 +1,7 @@
 package com.opensab.app.ui.rides
 
 import com.opensab.domain.settings.RideDistanceUnit
+import com.opensab.domain.settings.RideMinimumDistance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,14 @@ class RideFormatTest {
         assertEquals("42,3 km", RideFormat.distance(42_300.0, RideDistanceUnit.KILOMETERS, spanish))
         assertEquals("26.3 mi", RideFormat.distance(42_300.0, RideDistanceUnit.MILES, Locale.US))
         assertEquals("184 km", RideFormat.distance(184_400.0, RideDistanceUnit.KILOMETERS, spanish))
+    }
+
+    @Test
+    fun aMinimumIsAWholeFigureWithItsUnit() {
+        fun both(minimum: RideMinimumDistance) =
+            listOf(RideDistanceUnit.KILOMETERS, RideDistanceUnit.MILES).map { RideFormat.minimum(minimum, it) }
+        assertEquals(listOf("5 km", "3 mi"), both(RideMinimumDistance.SHORT))
+        assertEquals(listOf("20 km", "12 mi"), both(RideMinimumDistance.LONG))
     }
 
     @Test

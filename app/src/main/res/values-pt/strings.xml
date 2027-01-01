@@ -1116,6 +1116,10 @@
     <string name="settings_rides_merge">Juntar sessões numa só viagem</string>
     <string name="settings_rides_merge_value">Até %d min de intervalo</string>
     <string name="settings_rides_merge_never">Não juntar</string>
+    <string name="settings_rides_minimum">Distância mínima para guardar</string>
+    <string name="settings_rides_minimum_off">Guardar todas as viagens</string>
+    <string name="settings_rides_minimum_value">%1$s ou mais</string>
+    <string name="settings_rides_minimum_desc">As viagens mais curtas são eliminadas quando a mota se desconecta e termina o tempo para juntar sessões. Não é possível recuperá-las. As que começas ou terminas a partir do guiador, ou em que marcas um ponto, são sempre guardadas.</string>
     <string name="settings_rides_retention">Conservar viagens</string>
     <string name="settings_rides_retention_forever">Para sempre</string>
     <string name="settings_rides_retention_one_year">Um ano</string>

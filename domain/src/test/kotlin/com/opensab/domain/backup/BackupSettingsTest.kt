@@ -2,6 +2,8 @@ package com.opensab.domain.backup
 
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.NavigationStripMode
+import com.opensab.domain.settings.RideMinimumDistance
+import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.SabModeWelcome
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -96,6 +98,23 @@ class BackupSettingsTest {
 
     private fun restored(here: AppSettings, backup: String) =
         BackupSettings.merge(here, Json.parseToJsonElement(backup).jsonObject, sensitive = null)
+
+    @Test
+    fun theMinimumDistanceTravelsInTheBackup() {
+        val there = Json { encodeDefaults = true }
+            .encodeToJsonElement(AppSettings.serializer(), AppSettings(rides = RideSettings(minimumDistance = RideMinimumDistance.LONG))).jsonObject
+
+        val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
+
+        assertEquals(RideMinimumDistance.LONG, merged.settings.rides.minimumDistance)
+    }
+
+    @Test
+    fun aBackupFromBeforeTheMinimumKeepsTheOneHere() {
+        val here = AppSettings(rides = RideSettings(minimumDistance = RideMinimumDistance.SHORT))
+
+        assertEquals(RideMinimumDistance.SHORT, restored(here, """{"rides":{"enabled":true}}""").settings.rides.minimumDistance)
+    }
 
     @Test
     fun theChosenWelcomeTravelsInTheBackup() {

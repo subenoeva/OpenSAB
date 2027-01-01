@@ -31,6 +31,7 @@ import com.opensab.domain.message.MessageInfo
 import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.settings.FACTORY_ROOT_MENU
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
@@ -132,7 +133,9 @@ class RootMenuPageProvider(
     /** No default: one would be a page painting English because the graph forgot. */
     private val copy: ClusterTextResolver,
     private val musicLoadingPageFactory: (() -> PageProvider)?,
-    private val messageMenuPageFactory: (() -> PageProvider)?
+    private val messageMenuPageFactory: (() -> PageProvider)?,
+    /** No default: without it the own route would paint blank. */
+    private val routeWriter: RouteInstructionWriter
 ) : CuingPage, SpeakingPage {
 
     override val name: String = "RootMenu"
@@ -258,7 +261,7 @@ class RootMenuPageProvider(
                 if (weather != null) "${weather.temperature}${weather.temperatureUnit}" else ""
             }
             RootMenuItem.NAVIGATION -> {
-                val instruction = navInstruction?.value
+                val instruction = navInstruction?.value?.let(routeWriter::write)
                 instruction?.distanceFormatted?.ifEmpty { instruction.title } ?: ""
             }
             RootMenuItem.CALL -> {

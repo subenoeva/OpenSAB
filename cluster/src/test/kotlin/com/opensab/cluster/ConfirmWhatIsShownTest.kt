@@ -27,6 +27,7 @@ import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.MockCallDialer
@@ -109,7 +110,8 @@ class ConfirmWhatIsShownTest {
                 }
             ),
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         val shown: MirrorState.Projecting get() = mirror.state.value as MirrorState.Projecting
@@ -701,7 +703,8 @@ class ConfirmWhatIsShownTest {
                 override val interrupting: Flow<PageProvider?> = MutableStateFlow(null)
             },
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         suspend fun start() {

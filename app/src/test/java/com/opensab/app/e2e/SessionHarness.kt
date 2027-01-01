@@ -5,6 +5,7 @@ import com.opensab.app.source.text.FakeAppLanguage
 import com.opensab.app.source.text.PhoneCountry
 import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
 import com.opensab.domain.settings.SettingsRepository
@@ -424,6 +425,9 @@ class SessionHarness(
     var timesInFront = 0
         private set
 
+    /** One for [pageFactory] and for [engine], as in the app: the pages and the strip write alike. */
+    private val presentation = ClusterPresentation(clusterResolver, captionResolver, englishRouteWriter)
+
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
         musicManager = music,
         navManager = nav,
@@ -454,7 +458,7 @@ class SessionHarness(
         rideFigures = com.opensab.cluster.text.englishRideFigures,
         inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settings.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
-        presentation = ClusterPresentation(clusterResolver, captionResolver),
+        presentation = presentation,
         replyQuickReplies = quickReplies,
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
@@ -497,6 +501,7 @@ class SessionHarness(
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
         redrawLanguage = TextModule.provideClusterRedrawLanguage(clusterLanguage, appLanguage, sessionScope),
         navigationStripMode = OrchestratorModule.provideNavigationStripMode(settings, sessionScope),
+        presentation = presentation,
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)

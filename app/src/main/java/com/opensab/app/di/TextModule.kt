@@ -4,6 +4,7 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Resources
 import android.os.Build
+import com.opensab.app.source.nav.ResourceRouteTextResolver
 import com.opensab.app.source.text.AndroidAppLanguage
 import com.opensab.app.source.text.AppLanguage
 import com.opensab.app.source.text.ClusterContext
@@ -15,6 +16,7 @@ import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.RideFigures
 import com.opensab.cluster.text.WeatherCaptionResolver
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.resolveClusterLanguage
 import dagger.Module
@@ -131,10 +133,12 @@ object TextModule {
     @Provides
     @Singleton
     fun provideClusterPresentation(
-        resolver: ResourceClusterTextResolver
+        resolver: ResourceClusterTextResolver,
+        clusterContext: ClusterContext
     ): ClusterPresentation = ClusterPresentation(
         text = resolver,
-        captions = resolver
+        captions = resolver,
+        route = RouteInstructionWriter(ResourceRouteTextResolver(clusterContext::current))
     )
 }
 

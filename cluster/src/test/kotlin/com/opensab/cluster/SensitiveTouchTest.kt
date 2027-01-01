@@ -14,6 +14,7 @@ import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -59,7 +60,8 @@ class SensitiveTouchTest {
             projectionMirror = mirror,
             interruptSource = interruptSource,
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         /** The strongest touch there is: made on the very frame the engine has mounted. */

@@ -1,5 +1,8 @@
 package com.opensab.cluster.text
 
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RouteTextResolver
+import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.settings.RideDistanceUnit
 import com.opensab.domain.weather.WmoCaption
 import kotlinx.coroutines.CoroutineScope
@@ -36,8 +39,14 @@ val englishRideFigures = object : RideFigures {
     override fun clock(millis: Long): String = "%d:%02d".format(Locale.ROOT, millis / 3_600_000, millis / 60_000 % 60)
 }
 
-/** Bundles the two stand-ins into a single presentation double for JVM tests. */
-val englishPresentation = ClusterPresentation(englishClusterText, englishWeatherCaptions)
+/** The own route as an English cluster writes it, with the name of each word. */
+val englishRouteWriter = RouteInstructionWriter(object : RouteTextResolver {
+    override val locale: Locale = Locale.ENGLISH
+    override fun resolve(word: RouteWord): String = word.name
+})
+
+/** Bundles the stand-ins into a single presentation double for JVM tests. */
+val englishPresentation = ClusterPresentation(englishClusterText, englishWeatherCaptions, englishRouteWriter)
 
 private fun ClusterToken.inEnglish(): String = when (this) {
     ClusterToken.HEADER_WEATHER -> "Weather"

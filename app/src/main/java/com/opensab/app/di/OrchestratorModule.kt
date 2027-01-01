@@ -343,6 +343,7 @@ object OrchestratorModule {
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
         @ClusterRedrawLanguage redrawLanguage: StateFlow<@JvmSuppressWildcards String>,
         @NavigationStripSetting navigationStripMode: StateFlow<@JvmSuppressWildcards NavigationStripMode>,
+        presentation: ClusterPresentation,
     ): BaseStateManager = BaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -361,6 +362,7 @@ object OrchestratorModule {
         language = redrawLanguage,
         navInstruction = navManager.currentInstruction,
         navigationStripMode = navigationStripMode,
+        routeWriter = presentation.route,
     )
 
     /**

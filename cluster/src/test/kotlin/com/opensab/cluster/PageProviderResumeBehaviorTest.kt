@@ -19,6 +19,7 @@ import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -58,7 +59,8 @@ class PageProviderResumeBehaviorTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
         assertEquals(ResumeBehavior.RETAIN, rootMenu.onResumeBehavior)
 
@@ -68,7 +70,7 @@ class PageProviderResumeBehaviorTest {
         val volume = VolumePageProvider(MutableStateFlow(VolumeLevel(5, false)), englishClusterText, volumeControlOn, volumeSource = null)
         assertEquals(ResumeBehavior.RETAIN, volume.onResumeBehavior)
 
-        val navigation = NavigationPageProvider(MutableStateFlow(null), englishClusterText, navigationManager = null, volumeSource = null, navigationStop = null)
+        val navigation = NavigationPageProvider(MutableStateFlow(null), englishClusterText, navigationManager = null, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
         assertEquals(ResumeBehavior.RETAIN, navigation.onResumeBehavior)
 
         val call = CallPageProvider(MutableStateFlow(null), englishClusterText, telecomAdapter = null, volumeSource = null)

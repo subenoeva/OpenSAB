@@ -14,6 +14,7 @@ import com.opensab.cluster.safety.CrashCountdownPageProvider
 import com.opensab.cluster.safety.CrashInterruptSource
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.audio.RecordingAudioFocus
@@ -136,6 +137,7 @@ class CrossFeatureInterruptArbitrationTest {
             interruptSource = interruptSource,
             pageVoice = null,
             cuePlayer = cuePlayer,
+            routeWriter = englishRouteWriter,
         )
 
         init {

@@ -1,6 +1,7 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.settings.VoiceVerbosity
@@ -48,6 +49,7 @@ class BaseStateManagerLanguageTest {
             pageVoice = null,
             cuePlayer = NoCuePlayer,
             language = language,
+            routeWriter = englishRouteWriter,
         )
         val input = FakeInputDispatcher()
         engine.start(input, backgroundScope)
@@ -110,6 +112,7 @@ class BaseStateManagerLanguageTest {
             pageVoice = voice,
             cuePlayer = NoCuePlayer,
             language = language,
+            routeWriter = englishRouteWriter,
         )
         val input = FakeInputDispatcher()
         engine.start(input, backgroundScope)

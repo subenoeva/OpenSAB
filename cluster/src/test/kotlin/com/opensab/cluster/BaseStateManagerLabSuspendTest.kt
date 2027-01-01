@@ -3,6 +3,7 @@ package com.opensab.cluster
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -46,7 +47,8 @@ class BaseStateManagerLabSuspendTest {
 
     private fun manager(page: PageProvider = root) = BaseStateManager(
         projector, RequestIdGenerator(), { page }, VehicleCapabilitiesHolder(),
-        ActiveIndicatorsPublisher(projector), ProjectionMirror(), source, null, NoCuePlayer
+        ActiveIndicatorsPublisher(projector), ProjectionMirror(), source, null, NoCuePlayer,
+        routeWriter = englishRouteWriter
     )
 
     @Test
@@ -127,7 +129,8 @@ class BaseStateManagerLabSuspendTest {
             }
             val engine = BaseStateManager(
                 slow, RequestIdGenerator(), { root }, VehicleCapabilitiesHolder(),
-                ActiveIndicatorsPublisher(slow), mirror, source, null, NoCuePlayer
+                ActiveIndicatorsPublisher(slow), mirror, source, null, NoCuePlayer,
+                routeWriter = englishRouteWriter
             )
             engine.start(input, backgroundScope)
             input.enterMode(DashboardMode.SAB_MODE)

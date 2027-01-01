@@ -10,6 +10,7 @@ import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.RecordingAudioFocus
@@ -117,7 +118,8 @@ class RidePageVoiceTest {
                 override fun play(cue: Cue) {
                     cues += cue to scope.testScheduler.currentTime
                 }
-            }
+            },
+            routeWriter = englishRouteWriter
         )
 
         suspend fun start() {

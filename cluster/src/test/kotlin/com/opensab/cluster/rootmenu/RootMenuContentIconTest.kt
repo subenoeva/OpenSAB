@@ -1,6 +1,7 @@
 package com.opensab.cluster.rootmenu
 
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.message.MessageInfo
@@ -77,7 +78,8 @@ class RootMenuContentIconTest {
             pageFactory = { _ -> error("no entry is opened here") },
             copy = englishClusterText,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
 
         return RootMenuEntry.entries.mapIndexed { index, item ->
@@ -131,7 +133,8 @@ class RootMenuContentIconTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
 
         RootMenuEntry.entries.map(::rootMenuItemOf).forEachIndexed { index, item ->
@@ -174,7 +177,8 @@ class RootMenuContentIconTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
         repeat(4) { menu.onInput(com.opensab.sab.protocol.assignment.FunctionId.NEXT) }
 

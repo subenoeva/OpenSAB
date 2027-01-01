@@ -11,6 +11,12 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.route.OwnRoute
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RouteStatus
+import com.opensab.domain.nav.route.RouteTextResolver
+import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -35,6 +41,7 @@ import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.MeasuredCluster
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,6 +66,7 @@ class NavigationStripTest {
     private val input = FakeInputDispatcher()
     private val instruction = MutableStateFlow<NavInstruction?>(null)
     private val mode = MutableStateFlow(NavigationStripMode.ALWAYS)
+    private val language = MutableStateFlow("en")
     private val holder = VehicleCapabilitiesHolder()
     private val interrupts = object : InterruptSource {
         override val interrupting = MutableStateFlow<PageProvider?>(null)
@@ -123,8 +131,13 @@ class NavigationStripTest {
         interruptSource = interrupts,
         pageVoice = null,
         cuePlayer = NoCuePlayer,
+        language = language,
         navInstruction = instruction,
-        navigationStripMode = mode
+        navigationStripMode = mode,
+        routeWriter = RouteInstructionWriter(object : RouteTextResolver {
+            override val locale = Locale.ENGLISH
+            override fun resolve(word: RouteWord) = if (language.value == "en") word.name else "${language.value}:${word.name}"
+        })
     )
 
     private fun turn(
@@ -640,6 +653,49 @@ class NavigationStripTest {
 
         passSeconds(20)
         assertEquals(listOf("200 m - Calle Mayor", null, "200 m - Calle Mayor", null), texts)
+    }
+
+    private fun ownRoute(meters: Double) = OwnRoute.guiding(RouteGuidance(RouteStatus.ON_ROUTE, meters, bearingDegrees = 0.0))
+
+    @Test
+    fun `another language writes the same turn again without making it new`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(ownRoute(120.0))
+        passSeconds(50)
+        language.value = "it"
+        runCurrent()
+        assertEquals(listOf("120 m - NORTH", "120 m - it:NORTH"), texts)
+
+        passSeconds(11)
+        assertEquals("its minute did not start again", listOf("120 m - NORTH", "120 m - it:NORTH", null), texts)
+    }
+
+    @Test
+    fun `a language change does not bring back a turn that is no longer new`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(ownRoute(120.0))
+        passSeconds(61)
+        language.value = "it"
+        runCurrent()
+
+        assertEquals(listOf("120 m - NORTH", null), texts)
+    }
+
+    /** Its title was always the distance, so each figure counts as a new turn. */
+    @Test
+    fun `another distance of the own route keeps the strip up, as it did`() = runTest {
+        mode.value = NavigationStripMode.WHEN_NEEDED
+        ride()
+        guide(ownRoute(120.0))
+        passSeconds(50)
+        guide(ownRoute(80.0))
+        passSeconds(11)
+        assertEquals(listOf("120 m - NORTH", "80 m - NORTH"), texts)
+
+        passSeconds(49)
+        assertEquals(listOf("120 m - NORTH", "80 m - NORTH", null), texts)
     }
 
     @Test

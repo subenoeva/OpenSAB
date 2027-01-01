@@ -115,7 +115,7 @@ class ClusterLanguageTest {
     @Test
     fun everythingThatReachesTheClusterIsInItsLanguage() {
         val italian = app.speaking(Locale.ITALIAN)
-        val route = ResourceRouteTextResolver(cluster)
+        val route = ResourceRouteTextResolver(cluster::current)
         val spoken = MutableStateFlow(SpokenLanguage(Locale.ENGLISH, app.speaking(Locale.ENGLISH)))
         val speech = ResourceSpeechTextResolver(spoken, VehicleCapabilitiesHolder().state)
         val forecast = SpeechRequest(

@@ -7,6 +7,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.cluster.text.ReadyClusterText
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageTriggerResult
@@ -216,6 +217,7 @@ class GarageConfirmsWhatIsShownTest {
                 interruptSource = GarageInterruptSource(controller, words),
                 pageVoice = null,
                 cuePlayer = NoCuePlayer,
+                routeWriter = englishRouteWriter,
             ).start(input, scope.backgroundScope)
         }
 

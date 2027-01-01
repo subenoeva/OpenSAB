@@ -2,6 +2,7 @@ package com.opensab.app.ui.setup
 
 import com.opensab.app.ui.common.DpadDirection
 import com.opensab.app.ui.permissions.PermissionId
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.safety.CrashAlertSettings
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.InboundCallMode
@@ -101,5 +102,5 @@ class SetupDashTest {
 
     private val samples = DashSamples("Shall we stop for fuel?", "High Street")
 
-    private fun frame(page: DashPage) = frameOf(page, 15, samples, { it.name.take(12) }, { it.name })
+    private fun frame(page: DashPage) = frameOf(page, 15, samples, { it.name.take(12) }, { it.name }, englishRouteWriter)
 }

@@ -8,6 +8,7 @@ import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -79,7 +80,8 @@ class PressNeedsWhatWasSeenTest {
                 override val interrupting = MutableStateFlow<PageProvider?>(null)
             },
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         suspend fun press(key: FunctionId = FunctionId.BACK) {

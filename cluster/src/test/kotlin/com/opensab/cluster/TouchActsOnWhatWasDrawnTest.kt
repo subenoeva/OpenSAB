@@ -18,6 +18,7 @@ import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -95,7 +96,8 @@ class TouchActsOnWhatWasDrawnTest {
         messageMenuPageFactory = {
             menusOpened++
             StubPageProvider(name = "menu", frame = LiveScreenPresets.idle(0))
-        }
+        },
+        routeWriter = englishRouteWriter
     )
 
     private val engine = BaseStateManager(
@@ -109,7 +111,8 @@ class TouchActsOnWhatWasDrawnTest {
         interruptSource = object : InterruptSource {
             override val interrupting: Flow<PageProvider?> = claims
         },
-        pageVoice = null
+        pageVoice = null,
+        routeWriter = englishRouteWriter
     )
 
     private val shown get() = mirror.state.value as MirrorState.Projecting
@@ -269,7 +272,7 @@ class TouchActsOnWhatWasDrawnTest {
             with(TouchActsOnWhatWasDrawnTest()) {
                 val at = { metres: Int -> NavInstruction("Turn right", "Main Street", "$metres m", ManeuverType.TURN_RIGHT) }
                 guidance.state.value = at(300)
-                start(claim = NavigationPageProvider(guidance.currentInstruction, englishClusterText, guidance, volumeSource = null, navigationStop = null))
+                start(claim = NavigationPageProvider(guidance.currentInstruction, englishClusterText, guidance, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter))
                 fiveTaps(redraw, { guidance.state.value = at(290 - it) }) { input.injectMirrorPress(FunctionId.SELECT, it) }
 
                 assertEquals("$redraw", 5, guidance.repeatManeuverCalls)

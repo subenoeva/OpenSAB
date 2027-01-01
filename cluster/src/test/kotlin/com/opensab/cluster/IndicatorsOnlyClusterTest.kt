@@ -10,6 +10,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
@@ -120,7 +121,8 @@ class IndicatorsOnlyClusterTest {
                 verbosity = { VoiceVerbosity.STANDARD },
                 inCall = flowOf(false)
             ),
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         val shown: MirrorState.Projecting get() = mirror.state.value as MirrorState.Projecting

@@ -5,6 +5,7 @@ import com.opensab.cluster.mirror.MIRROR_REQUEST_ID
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.MockCuePlayer
@@ -118,7 +119,8 @@ class BaseStateManagerCueTest {
         cuePlayer = cuePlayer,
         rootPageFactory = { root },
         interruptSource = NoInterruptions,
-        pageVoice = null
+        pageVoice = null,
+        routeWriter = englishRouteWriter
     )
 
     /** What a test presses on, and the state manager underneath it for the bypass tests. */

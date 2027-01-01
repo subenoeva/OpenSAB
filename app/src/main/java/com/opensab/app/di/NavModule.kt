@@ -84,7 +84,7 @@ object NavModule {
         positions = positions,
         locationGranted = conditions.locationGranted,
         gnssAvailable = conditions.gnssAvailable,
-        writer = RouteInstructionWriter(ResourceRouteTextResolver(clusterContext))
+        writer = RouteInstructionWriter(ResourceRouteTextResolver(clusterContext::current))
     )
 
     @Provides

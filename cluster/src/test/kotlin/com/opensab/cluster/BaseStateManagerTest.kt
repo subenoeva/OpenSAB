@@ -13,6 +13,7 @@ import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.AudioFocus
 import com.opensab.domain.audio.AudioFocusKind
 import com.opensab.domain.audio.AudioFocusLease
@@ -102,10 +103,12 @@ class BaseStateManagerTest {
                 currentWeather = null,
                 currentMessage = null,
                 musicLoadingPageFactory = null,
-                messageMenuPageFactory = null
+                messageMenuPageFactory = null,
+                routeWriter = englishRouteWriter
             )
         },
-        cuePlayer = NoCuePlayer
+        cuePlayer = NoCuePlayer,
+        routeWriter = englishRouteWriter
     )
 
     @Test
@@ -352,12 +355,14 @@ class BaseStateManagerTest {
                     currentWeather = null,
                     currentMessage = null,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 )
             },
             interruptSource = NoInterruptions,
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
         stateManager.start(input, backgroundScope)
         input.assumeSabMode()

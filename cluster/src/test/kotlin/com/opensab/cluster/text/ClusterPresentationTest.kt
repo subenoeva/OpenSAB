@@ -18,7 +18,8 @@ class ClusterPresentationTest {
 
         val presentation = ClusterPresentation(
             text = textResolver,
-            captions = captionResolver
+            captions = captionResolver,
+            route = englishRouteWriter
         )
 
         assertEquals("resolved:HEADER_WEATHER", presentation.text.resolve(ClusterToken.HEADER_WEATHER))
@@ -33,9 +34,10 @@ class ClusterPresentationTest {
 
     @Test
     fun dataClassEqualityAndComponents() {
-        val (text, captions) = englishPresentation
+        val (text, captions, route) = englishPresentation
         assertEquals(englishClusterText, text)
         assertEquals(englishWeatherCaptions, captions)
+        assertEquals(englishRouteWriter, route)
 
         val copy = englishPresentation.copy()
         assertEquals(englishPresentation, copy)
@@ -43,7 +45,8 @@ class ClusterPresentationTest {
 
         val other = ClusterPresentation(
             text = { "other" },
-            captions = englishWeatherCaptions
+            captions = englishWeatherCaptions,
+            route = englishRouteWriter
         )
         assertNotEquals(englishPresentation, other)
     }

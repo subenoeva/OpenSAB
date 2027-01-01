@@ -5,6 +5,7 @@ import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.cluster.NoInterruptions
 import com.opensab.app.di.OrchestratorModule
 import com.opensab.cluster.speech.ListeningMonitor
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
 import com.opensab.cluster.BaseStateManager
@@ -132,12 +133,14 @@ internal fun TestScope.sessionIntegrationRig(
                 currentWeather = null,
                 currentMessage = null,
                 musicLoadingPageFactory = null,
-                messageMenuPageFactory = null
+                messageMenuPageFactory = null,
+                routeWriter = englishRouteWriter
             )
         },
         interruptSource = NoInterruptions,
         pageVoice = null,
-        cuePlayer = NoCuePlayer
+        cuePlayer = NoCuePlayer,
+        routeWriter = englishRouteWriter
     )
 
     val liveLinkHolder = LiveSessionLinkHolder()

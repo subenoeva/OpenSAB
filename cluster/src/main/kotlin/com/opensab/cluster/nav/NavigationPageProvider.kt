@@ -22,6 +22,7 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationManager
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
@@ -53,7 +54,9 @@ class NavigationPageProvider(
     private val navigationManager: NavigationManager?,
     private val volumeSource: VolumeSource?,
     /** Null where there is nothing to stop, as in a preview. */
-    private val navigationStop: NavigationStop?
+    private val navigationStop: NavigationStop?,
+    /** No default, as with [copy]: without it the own route would paint blank. */
+    private val routeWriter: RouteInstructionWriter
 ) : SpeakingPage, CuingPage {
 
     private val _cues = cueEmitter()
@@ -104,9 +107,12 @@ class NavigationPageProvider(
     /** It shows the turn itself, one press away at most. */
     override val hidesNavigationStrip: Boolean get() = true
 
+    /** With the words of the language the cluster has now. Never kept: it may have another in the next drawing. */
+    private fun shownInstruction(): NavInstruction? = navInstruction.value?.let(routeWriter::write)
+
     override fun render(requestId: Int): ProjectionFrame {
         val instruction =
-            navInstruction.value ?: return LiveScreenPresets.navigationStandby(
+            shownInstruction() ?: return LiveScreenPresets.navigationStandby(
                 requestId = requestId,
                 header = copy.resolve(ClusterToken.HEADER_NAVIGATION),
                 empty = copy.resolve(ClusterToken.EMPTY_NAVIGATION)
@@ -182,7 +188,7 @@ class NavigationPageProvider(
             functionId = FunctionId.MENU,
             slot = MirrorSlot.HEADER
         ),
-        content = navInstruction.value?.takeUnless { isOnStop }?.let {
+        content = shownInstruction()?.takeUnless { isOnStop }?.let {
             MirrorContent.Navigation(
                 maneuver = it.maneuver,
                 distance = it.distanceFormatted,

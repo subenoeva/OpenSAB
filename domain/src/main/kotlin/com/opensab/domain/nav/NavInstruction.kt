@@ -1,5 +1,7 @@
 package com.opensab.domain.nav
 
+import com.opensab.domain.nav.route.RouteCue
+
 /**
  * What the cluster can draw for a maneuver, one value per `DA_TURN_*` figure. The
  * source knows no icon: the cluster maps each value to its icon in `icons/ManeuverIcons`.
@@ -57,7 +59,9 @@ data class NavInstruction(
     /** Written by OpenSAB's own route follower, not read from a navigation app. */
     val fromOwnRoute: Boolean = false,
     /** Package of the app whose notification it was read from; null if it was read from none. */
-    val sourcePackage: String? = null
+    val sourcePackage: String? = null,
+    /** What the own route says. Its texts above stay empty until whoever shows them writes them in its language. */
+    val route: RouteCue? = null
 ) {
     override fun toString(): String = "NavInstruction(maneuver=$maneuver, distance=$distanceFormatted)"
 }

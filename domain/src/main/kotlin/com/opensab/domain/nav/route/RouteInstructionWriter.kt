@@ -23,6 +23,34 @@ interface RouteTextResolver {
  */
 class RouteInstructionWriter(private val text: RouteTextResolver) {
 
+    /** [instruction] with its words, if it came without them. Any other comes back as it is. */
+    fun write(instruction: NavInstruction): NavInstruction {
+        val cue = instruction.route ?: return instruction
+        val headline = headline(cue.headline)
+        return instruction.copy(
+            title = headline,
+            distanceFormatted = if (cue.headline is RouteHeadline.Distance) headline else "",
+            streetName = detail(cue.detail),
+        )
+    }
+
+    fun headline(headline: RouteHeadline): String = when (headline) {
+        is RouteHeadline.Word -> text.resolve(headline.word)
+        is RouteHeadline.Distance -> with(headline.distance) {
+            when (unit) {
+                RouteUnit.METERS -> "$amount m"
+                RouteUnit.KILOMETERS -> String.format(text.locale, "%.${amount.scale()}f km", amount)
+            }
+        }
+    }
+
+    fun detail(parts: List<RoutePart>): String = parts.joinToString(" - ") {
+        when (it) {
+            is RoutePart.Word -> text.resolve(it.word)
+            is RoutePart.Name -> it.name
+        }
+    }
+
     fun searching(): NavInstruction = instruction(title = text.resolve(RouteWord.SEARCHING_GPS))
 
     fun write(guidance: RouteGuidance): NavInstruction {

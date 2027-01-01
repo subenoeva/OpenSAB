@@ -11,6 +11,7 @@ import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.garage.GarageAction
 import com.opensab.domain.garage.GarageHttpMethod
@@ -77,7 +78,8 @@ class GarageFiresWhatIsShownTest {
             holdDownShortcut = object : HoldDownShortcut {
                 override val label = MirrorActionToken.OPEN_GARAGE
                 override fun pageFrom(mounted: PageProvider): PageProvider = garage
-            }
+            },
+            routeWriter = englishRouteWriter
         ).start(input, backgroundScope)
         runCurrent()
         input.enterMode(DashboardMode.SAB_MODE)

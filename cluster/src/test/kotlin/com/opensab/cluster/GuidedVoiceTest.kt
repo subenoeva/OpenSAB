@@ -7,6 +7,7 @@ import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.audio.RecordingAudioFocus
 import com.opensab.domain.call.CallInfo
@@ -162,7 +163,8 @@ class GuidedVoiceTest {
                                 copy = englishClusterText,
                                 navigationManager = null,
                                 volumeSource = null,
-                                navigationStop = null
+                                navigationStop = null,
+                                routeWriter = englishRouteWriter
                             )
                             else -> stub
                         }
@@ -174,10 +176,12 @@ class GuidedVoiceTest {
                     currentWeather = null,
                     currentMessage = null,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 )
             },
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         suspend fun openMusic() {

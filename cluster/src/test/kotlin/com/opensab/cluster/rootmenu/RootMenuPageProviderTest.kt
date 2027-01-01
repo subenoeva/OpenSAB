@@ -13,6 +13,7 @@ import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -21,6 +22,12 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationNotification
 import com.opensab.domain.nav.OrganicMapsReader
+import com.opensab.domain.nav.route.OwnRoute
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RouteStatus
+import com.opensab.domain.nav.route.RouteTextResolver
+import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechQuantity
@@ -33,6 +40,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,7 +85,8 @@ class RootMenuPageProviderTest {
         navInstruction: StateFlow<NavInstruction?>? = null,
         activeCall: StateFlow<CallInfo?>? = null,
         currentWeather: StateFlow<WeatherInfo?>? = null,
-        currentMessage: StateFlow<MessageInfo?>? = null
+        currentMessage: StateFlow<MessageInfo?>? = null,
+        routeWriter: RouteInstructionWriter = englishRouteWriter
     ) = RootMenuPageProvider(
         navigationStop = null,
         entries = MutableStateFlow(items.map { RootMenuEntry.valueOf(it.name) }),
@@ -101,7 +110,8 @@ class RootMenuPageProviderTest {
         },
         copy = englishClusterText,
         musicLoadingPageFactory = musicLoadingPage?.let { { it } },
-        messageMenuPageFactory = messageMenuPage?.let { { it } }
+        messageMenuPageFactory = messageMenuPage?.let { { it } },
+        routeWriter = routeWriter
     )
 
     @Test
@@ -946,7 +956,8 @@ class RootMenuPageProviderTest {
         activeCall = null,
         currentMessage = null,
         musicLoadingPageFactory = null,
-        messageMenuPageFactory = null
+        messageMenuPageFactory = null,
+        routeWriter = englishRouteWriter
     )
 
     private fun openAction(page: RootMenuPageProvider): MirrorAction =
@@ -1028,7 +1039,8 @@ class RootMenuPageProviderTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
 
         val headers = carousel.indices.map { index ->
@@ -1068,7 +1080,8 @@ class RootMenuPageProviderTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
         repeat(carousel.indexOf(RootMenuItem.CALL)) { page.onInput(FunctionId.NEXT) }
 
@@ -1153,7 +1166,8 @@ class RootMenuPageProviderTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
         page.speech.test {
             assertEquals(SpeechToken.ROOT_WEATHER_EMPTY, awaitItem().single().token)
@@ -1183,7 +1197,8 @@ class RootMenuPageProviderTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
         page.speech.test {
             assertEquals(SpeechToken.ROOT_WEATHER_EMPTY, awaitItem().single().token)
@@ -1215,7 +1230,8 @@ class RootMenuPageProviderTest {
             currentWeather = null,
             currentMessage = null,
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
         page.speech.test {
             assertEquals(SpeechToken.ROOT_WEATHER_EMPTY, awaitItem().single().token)
@@ -1268,5 +1284,28 @@ class RootMenuPageProviderTest {
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    /** A cluster that changes language: "Searching", and then "Ricerca". */
+    private class TwoLanguages : RouteTextResolver {
+        var isItalian = false
+        override val locale: Locale get() = if (isItalian) Locale.ITALIAN else Locale.ENGLISH
+        override fun resolve(word: RouteWord) = if (word != RouteWord.SEARCHING_GPS) word.name else if (isItalian) "Ricerca" else "Searching"
+    }
+
+    @Test
+    fun `the navigation entry writes the own route in the language of now`() {
+        val words = TwoLanguages()
+        val instruction = MutableStateFlow<NavInstruction?>(OwnRoute.searching())
+        val page = provider(
+            items = listOf(RootMenuItem.NAVIGATION), navInstruction = instruction, routeWriter = RouteInstructionWriter(words)
+        )
+        fun line() = (page.render(1) as ProjectionFrame.MenuScreen).contentTextLine1
+
+        assertEquals("Searching", line())
+        words.isItalian = true
+        assertEquals("Ricerca", line())
+        instruction.value = OwnRoute.guiding(RouteGuidance(RouteStatus.ON_ROUTE, 1_300.0, 0.0))
+        assertEquals("1,3 km", line())
     }
 }

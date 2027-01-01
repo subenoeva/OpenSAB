@@ -19,6 +19,7 @@ import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.speech.SpeechHelp
@@ -53,6 +54,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * The dialler may take a second and a half to say that a call has been answered, and the rider presses
+ * again meanwhile. That second press must not hang it up.
+ */
+val HANG_UP_GUARD: Duration = 1500.milliseconds
 
 /**
  * Main loop of the projection engine: it mounts the root page when the cluster hands over the
@@ -92,6 +101,8 @@ class BaseStateManager(
     navInstruction: StateFlow<NavInstruction?> = MutableStateFlow(null),
     /** Whether the rider wants it there, and for how long. */
     navigationStripMode: StateFlow<NavigationStripMode> = MutableStateFlow(NavigationStripMode.ALWAYS),
+    /** How long the handlebar has to have had a call in front before it can hang it up. See [hangsUp]. */
+    private val hangUpGuard: Duration = HANG_UP_GUARD,
 ) {
 
     val stack = NavigationStack<PageProvider>()
@@ -687,8 +698,14 @@ class BaseStateManager(
         }
         if (page is CallPageProvider) {
             val shown = callShownFor(press)
+            // Settled before drawing again, which the cluster may take there and then.
+            val isHeldBack = functionId == FunctionId.SELECT && shown?.status == CallStatus.ACTIVE && !hangsUp(press, shown)
             // A lost frame would leave the call it was about out of reach of the handlebar.
-            if (writesPages && page.isLive && callsOnCluster.current != callsDrawn.current && !isWaitingForReceipt) projectActivePage()
+            if (writesPages && page.isLive && !isCallOnCluster && !isWaitingForReceipt) projectActivePage()
+            if (isHeldBack) {
+                Log.i("Press %s dropped: the call has not been on the cluster for long enough to hang it up", functionId)
+                return
+            }
             apply(page.onInput(functionId, shown))
         } else {
             apply(page.onInput(functionId))
@@ -707,6 +724,32 @@ class BaseStateManager(
         press.renderToken?.let { return callsDrawn.drawnAs(it) }
         if (callsOnCluster.isForgotten(press.pressedAt)) return null
         return callsOnCluster.at(press.pressedAt) ?: callsDrawn.at(press.pressedAt)
+    }
+
+    /**
+     * Whether the cluster has taken the call as it is drawn now. One that is up also has to be taken in this
+     * mount and hold, or it could never be hung up from the handlebar.
+     */
+    private val isCallOnCluster: Boolean
+        get() {
+            val drawn = callsDrawn.current
+            return callsOnCluster.current == drawn &&
+                (drawn?.status != CallStatus.ACTIVE || callsOnCluster.isCurrentIn(mount, hold))
+        }
+
+    /**
+     * Whether [press] may hang up [shown]. The key that answers a call is the one that ends it, and the one
+     * that opens it from the menu too, so from the handlebar it has to have been in front of the rider for
+     * [hangUpGuard]. On the phone the button is already one to hold.
+     */
+    private fun hangsUp(press: HandlebarEvent.ButtonPressed, shown: CallInfo): Boolean {
+        if (press.source == InputSource.MIRROR) return true
+        if (hold != currentHold?.value) return false
+        // Never the last one drawn where pages are written: the cluster may have refused it.
+        val screen = if (writesPages) callsOnCluster else callsDrawn
+        // Nor what it took in an earlier mount or hold: the wait starts again with each.
+        val since = screen.upSince(shown, press.pressedAt, mount, hold) ?: return false
+        return press.pressedAt - since >= hangUpGuard.inWholeNanoseconds
     }
 
     /**

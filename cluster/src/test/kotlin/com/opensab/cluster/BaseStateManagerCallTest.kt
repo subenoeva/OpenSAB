@@ -149,10 +149,11 @@ class BaseStateManagerCallTest {
         /** The first line of the last page written, which is who it is about if it is a call. */
         val lastWritten: String? get() = (cluster.written.last() as? ProjectionFrame.LiveScreen)?.contentTextLine1
 
-        suspend fun start() = apply {
+        /** With [assumed], the cluster has not said that the screen is ours. */
+        suspend fun start(assumed: Boolean = false) = apply {
             engine.start(input, test.backgroundScope)
             test.runCurrent()
-            input.enterMode(DashboardMode.SAB_MODE)
+            if (assumed) input.assumeSabMode() else input.enterMode(DashboardMode.SAB_MODE)
             test.runCurrent()
             assertEquals(ROOT, top)
         }
@@ -169,6 +170,22 @@ class BaseStateManagerCallTest {
         suspend fun touch(key: FunctionId) {
             input.injectMirrorPress(key, (mirror.state.value as MirrorState.Projecting).renderToken)
             test.runCurrent()
+        }
+
+        /** How many pages were written while [what] was done. */
+        suspend fun writtenBy(what: suspend () -> Unit): Int {
+            val before = cluster.written.size
+            what()
+            test.runCurrent()
+            return cluster.written.size - before
+        }
+
+        /** SELECT does nothing just short of [shownSince], and hangs up just past it. */
+        suspend fun assertHangsUpOnceIn(shownSince: Moment, why: String = "") {
+            press(FunctionId.SELECT, shownSince.tooSoon())
+            assertEquals(why, emptyList<String>(), orders)
+            press(FunctionId.SELECT, shownSince.inTime())
+            assertEquals(why, listOf("end 1"), orders)
         }
 
         fun set(next: CallInfo?) {
@@ -306,6 +323,200 @@ class BaseStateManagerCallTest {
             assertEquals("$second", emptyList<String>(), rig.orders)
             assertEquals("$second", listOf(ANA.id), rig.backgrounded.ids.value)
         }
+    }
+
+    @Test
+    fun selectHangsUpOnlyAfterTheGuard() = runTest {
+        val rig = Rig(this).start()
+
+        rig.assertHangsUpOnceIn(rig.dated { rig.set(ANA) })
+    }
+
+    @Test
+    fun theSecondOfTwoQuickPressesDoesNotHangUpTheCallJustAnswered() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA.copy(status = CallStatus.RINGING))
+        rig.press(FunctionId.SELECT)
+        val up = rig.dated { rig.set(ANA) }
+
+        rig.press(FunctionId.SELECT, up.tooSoon())
+
+        assertEquals(listOf("answer 1"), rig.orders)
+    }
+
+    @Test
+    fun theSecondOfTwoQuickPressesDoesNotHangUpTheCallJustOpened() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA)
+        rig.press(FunctionId.BACK)
+
+        repeat(2) { rig.press(FunctionId.SELECT) }
+
+        assertEquals(CALL, rig.top)
+        assertEquals(emptyList<String>(), rig.orders)
+    }
+
+    @Test
+    fun aNameThatChangesDoesNotStartTheWaitAgainAndAnotherCallDoes() = runTest {
+        val rig = Rig(this).start()
+        val ana = rig.dated { rig.set(ANA) }
+        for (change in 1..10) rig.set(ANA.copy(callerName = "Ana $change"))
+        rig.press(FunctionId.SELECT, ana.inTime())
+        assertEquals(listOf("end 1"), rig.orders)
+
+        val other = rig.dated { rig.set(ANA.copy(id = 2L)) }
+        rig.press(FunctionId.SELECT, other.tooSoon())
+
+        assertEquals(listOf("end 1"), rig.orders)
+    }
+
+    @Test
+    fun theWaitStartsAgainOnceTheScreenIsBack() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA)
+        rig.input.enterMode(DashboardMode.HU_MODE)
+        runCurrent()
+
+        rig.assertHangsUpOnceIn(rig.dated { rig.input.enterMode(DashboardMode.SAB_MODE) })
+    }
+
+    /** It has to be held there already. */
+    @Test
+    fun aTouchHangsUpWithoutWaiting() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA)
+
+        rig.touch(FunctionId.SELECT)
+
+        assertEquals(listOf("end 1"), rig.orders)
+    }
+
+    @Test
+    fun aRefusedCallPageNeverHangsUp() = runTest {
+        val rig = Rig(this).start()
+        rig.cluster.answer = Answer.REJECT
+        val claimed = rig.dated { rig.set(ANA) }
+        for (millis in listOf(1_600L, 10_000L)) {
+            assertEquals("$millis ms", 1, rig.writtenBy { rig.press(FunctionId.SELECT, claimed.after(millis)) })
+        }
+        rig.cluster.answer = Answer.HOLD
+        assertEquals(1, rig.writtenBy { rig.press(FunctionId.SELECT, claimed.after(10_000)) })
+        assertEquals("on its way", 0, rig.writtenBy { rig.press(FunctionId.SELECT, claimed.after(10_000)) })
+        assertEquals(emptyList<String>(), rig.orders)
+
+        rig.assertHangsUpOnceIn(rig.dated { rig.cluster.release() })
+    }
+
+    @Test
+    fun aRefusedCallPageIsLeftAllTheSame() = runTest {
+        val rig = Rig(this).start()
+        rig.cluster.answer = Answer.REJECT
+        rig.set(ANA)
+
+        rig.press(FunctionId.BACK)
+
+        assertEquals(ROOT, rig.top)
+        assertEquals(emptyList<String>(), rig.orders)
+    }
+
+    @Test
+    fun aCallStillShownAsRingingIsNotHungUp() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA.copy(status = CallStatus.RINGING))
+        rig.cluster.answer = Answer.REJECT
+        val up = rig.dated { rig.set(ANA) }
+
+        val written = rig.writtenBy { rig.press(FunctionId.SELECT, up.after(10_000)) }
+
+        assertEquals(listOf("answer 1"), rig.orders)
+        assertEquals(1, written)
+    }
+
+    /** The cluster goes on showing the Ana of before, because it never took the root in between. */
+    @Test
+    fun anAcceptanceFromAnEarlierMountNeverHangsUp() {
+        for (rootIsRefused in listOf(true, false)) for (isTakenInTheEnd in listOf(true, false)) runTest {
+            val why = "rootIsRefused=$rootIsRefused, isTakenInTheEnd=$isTakenInTheEnd"
+            val rig = Rig(this).start()
+            val old = rig.dated { rig.set(ANA) }
+            rig.cluster.answer = if (rootIsRefused) Answer.REJECT else Answer.HOLD
+            rig.press(FunctionId.BACK, old.after(2_000))
+            assertEquals(why, ROOT, rig.top)
+            rig.cluster.answer = Answer.HOLD
+            rig.press(FunctionId.SELECT)
+            assertEquals(why, CALL, rig.top)
+
+            val written = rig.writtenBy {
+                for (millis in listOf(1_600L, 2_000L, 10_000L)) rig.press(FunctionId.SELECT, old.after(millis))
+            }
+            assertEquals(why, 0, written)
+            assertEquals(why, emptyList<String>(), rig.orders)
+
+            val answered = rig.dated { rig.cluster.release(accepted = isTakenInTheEnd) }
+            if (isTakenInTheEnd) {
+                rig.assertHangsUpOnceIn(answered, why)
+            } else {
+                assertEquals(why, 1, rig.writtenBy { rig.press(FunctionId.SELECT, answered.after(10_000)) })
+                assertEquals(why, emptyList<String>(), rig.orders)
+            }
+        }
+    }
+
+    @Test
+    fun anAssumedAcceptanceDoesNotOutliveTheHandover() = runTest {
+        val rig = Rig(this).start(assumed = true)
+        val old = rig.dated { rig.set(ANA) }
+        rig.cluster.answer = Answer.HOLD
+        assertEquals(1, rig.writtenBy { rig.input.enterMode(DashboardMode.SAB_MODE) })
+        assertEquals("on its way", 0, rig.writtenBy { rig.press(FunctionId.SELECT, old.after(2_000)) })
+
+        rig.cluster.release(accepted = false)
+        runCurrent()
+        assertEquals("refused", 1, rig.writtenBy { rig.press(FunctionId.SELECT, old.after(2_000)) })
+        assertEquals(emptyList<String>(), rig.orders)
+
+        rig.assertHangsUpOnceIn(rig.dated { rig.cluster.release() })
+    }
+
+    @Test
+    fun aLateReceiptCountsForItsOwnMount() = runTest {
+        val rig = Rig(this).start()
+        rig.cluster.givesUpSuperseded = false
+        rig.cluster.answer = Answer.HOLD
+        rig.set(ANA)
+        rig.press(FunctionId.BACK)
+        rig.press(FunctionId.SELECT)
+        assertEquals(CALL, rig.top)
+
+        val old = rig.dated { assertEquals("the one of now", 1, rig.writtenBy { rig.cluster.release() }) }
+        rig.press(FunctionId.SELECT, old.after(1_600))
+        assertEquals(emptyList<String>(), rig.orders)
+
+        rig.assertHangsUpOnceIn(rig.dated { rig.cluster.release() })
+    }
+
+    @Test
+    fun tryingAgainAfterItCouldNotBeEndedNeedsNoNewWait() = runTest {
+        val rig = Rig(this).start()
+        val up = rig.dated { rig.set(ANA) }
+        val first = up.inTime()
+        rig.press(FunctionId.SELECT, first)
+        rig.set(ANA.copy(endFailed = true))
+
+        rig.press(FunctionId.SELECT, first + 1_000_000L)
+
+        assertEquals(listOf("end 1", "end 1"), rig.orders)
+    }
+
+    @Test
+    fun drawingTheSameCallAgainDoesNotStartTheWaitAgain() = runTest {
+        val rig = Rig(this).start()
+        val up = rig.dated { rig.set(ANA) }
+        repeat(3) { assertEquals(1, rig.writtenBy { rig.engine.invalidate() }) }
+
+        rig.press(FunctionId.SELECT, up.inTime())
+
+        assertEquals(listOf("end 1"), rig.orders)
     }
 
     private companion object {

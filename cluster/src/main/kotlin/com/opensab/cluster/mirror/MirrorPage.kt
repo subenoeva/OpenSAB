@@ -91,7 +91,10 @@ sealed interface MirrorPurpose {
  * token such an effect has to set [commitsHere]**: `OPEN` on a garage door, `RETRY_DICTATION` on a
  * face that resends.
  * Leave it alone on cursors, volume, menus, answering a call and every way out: cancelling,
- * rejecting, hanging up and going back must work whatever the cluster is showing.
+ * rejecting and going back must work whatever the cluster is showing, and hanging up whatever it is
+ * showing too, from the phone. From the handlebar the engine asks that the cluster has had that very
+ * call up for a moment, which is a rule of its own and not this one: with this one the phone would
+ * wait as well.
  *
  * The comparison is made on the frame, so two choices that render alike count as the same one unless
  * the action names its [subject]: the very object the press would act on, such as a door, a contact or

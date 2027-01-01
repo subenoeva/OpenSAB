@@ -26,6 +26,7 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.ClusterHandoverCoordinator
 import com.opensab.cluster.DefaultClusterHandoverCoordinator
 import com.opensab.cluster.DefaultPageProviderFactory
+import com.opensab.cluster.HANG_UP_GUARD
 import com.opensab.cluster.EngineParticipant
 import com.opensab.cluster.IndicatorsParticipant
 import com.opensab.cluster.KnownVehicleParticipant
@@ -343,6 +344,39 @@ object OrchestratorModule {
         garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
         @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
         @NavigationStripSetting navigationStripMode: StateFlow<@JvmSuppressWildcards NavigationStripMode>,
+    ): BaseStateManager = baseStateManagerOf(
+        screenProjector = screenProjector,
+        requestIdGenerator = requestIdGenerator,
+        capabilities = capabilities,
+        activeIndicators = activeIndicators,
+        projectionMirror = projectionMirror,
+        pageVoice = pageVoice,
+        cuePlayer = cuePlayer,
+        pageFactory = pageFactory,
+        navManager = navManager,
+        crashInterruptSource = crashInterruptSource,
+        garageInterruptSource = garageInterruptSource,
+        clusterLanguage = clusterLanguage,
+        navigationStripMode = navigationStripMode,
+        hangUpGuard = HANG_UP_GUARD,
+    )
+
+    /** Apart from its provider, so that a test sets [hangUpGuard] without the graph having to know of a duration. */
+    internal fun baseStateManagerOf(
+        screenProjector: ScreenProjector,
+        requestIdGenerator: RequestIdGenerator,
+        capabilities: VehicleCapabilitiesHolder,
+        activeIndicators: ActiveIndicatorsPublisher,
+        projectionMirror: ProjectionMirror,
+        pageVoice: PageVoice,
+        cuePlayer: CuePlayer,
+        pageFactory: PageProviderFactory,
+        navManager: NavigationManager,
+        crashInterruptSource: com.opensab.cluster.safety.CrashInterruptSource,
+        garageInterruptSource: com.opensab.cluster.garage.GarageInterruptSource,
+        clusterLanguage: StateFlow<String?>,
+        navigationStripMode: StateFlow<NavigationStripMode>,
+        hangUpGuard: Duration,
     ): BaseStateManager = BaseStateManager(
         screenProjector = screenProjector,
         requestIdGenerator = requestIdGenerator,
@@ -361,6 +395,7 @@ object OrchestratorModule {
         language = clusterLanguage,
         navInstruction = navManager.currentInstruction,
         navigationStripMode = navigationStripMode,
+        hangUpGuard = hangUpGuard,
     )
 
     /**

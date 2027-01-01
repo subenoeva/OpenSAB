@@ -40,6 +40,7 @@ import com.opensab.sab.session.vehicle.ClusterQuirks
 import com.opensab.sab.session.vehicle.KnownVehicle
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -123,6 +124,7 @@ class PopUpPressTest {
             },
             pageVoice = null,
             cuePlayer = NoCuePlayer,
+            hangUpGuard = Duration.ZERO,
             navInstruction = instruction
         )
         val band get() = engine.popUpBand

@@ -27,6 +27,7 @@ import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.RecordingScreenProjector
 import com.opensab.sab.session.projection.ScreenProjector
 import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,7 +104,8 @@ class CallCommandIdentityTest {
                 CallPageProvider(manager.activeCall, englishClusterText, manager, null, backgrounded)
             },
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            hangUpGuard = Duration.ZERO
         )
 
         val shown: MirrorState.Projecting get() = mirror.state.value as MirrorState.Projecting

@@ -196,6 +196,12 @@ class DefaultPopUpBand(
         change { slots.remove(function) }
     }
 
+    /** All of them in one change, so that none is seen for a moment when the one above it goes. */
+    fun withdrawAll(functions: Set<PopUpFunction>) = synchronized(lock) {
+        if (functions.none { it in slots }) return@synchronized
+        change { slots.keys.removeAll(functions) }
+    }
+
     override fun claimKeys(function: PopUpFunction, claim: KeyClaim?) = synchronized(lock) {
         claims = if (claim == null) claims - function else claims + (function to claim)
     }

@@ -584,6 +584,66 @@ class PopUpBandTest {
         assertFalse(band.mayBeUpOn(MAC))
     }
 
+    // --- What fills the band when nobody needs it -------------------------------------------------
+
+    private fun TestScope.withdrawAll(functions: Set<PopUpFunction> = PopUpFunction.IDLE_STRIPS) {
+        band.withdrawAll(functions)
+        runCurrent()
+    }
+
+    @Test
+    fun eachIdleStripGivesWayToTheOneAbove() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        show(NOW_PLAYING, song)
+        show(MESSAGE_PREVIEW, message)
+        show(NAVIGATION, turn)
+        show(VOICE_INPUT, listening)
+        show(CALL, ana)
+        for (function in listOf(CALL, VOICE_INPUT, NAVIGATION, MESSAGE_PREVIEW, NOW_PLAYING)) withdraw(function)
+
+        assertEquals(
+            listOf(
+                RIDE_SUMMARY, NOW_PLAYING, MESSAGE_PREVIEW, NAVIGATION, VOICE_INPUT, CALL,
+                VOICE_INPUT, NAVIGATION, MESSAGE_PREVIEW, NOW_PLAYING, RIDE_SUMMARY
+            ),
+            recorder.shownPopUps.map { it?.first }
+        )
+    }
+
+    @Test
+    fun anExpiredStripIsReplacedWithoutClearing() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        show(MESSAGE_PREVIEW, message)
+        withdraw(MESSAGE_PREVIEW)
+
+        assertEquals(listOf(ride.text, message.text, ride.text), texts)
+    }
+
+    @Test
+    fun withdrawingSeveralShowsNoneInBetween() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        show(NOW_PLAYING, song)
+        show(MESSAGE_PREVIEW, message)
+        withdrawAll()
+
+        assertEquals(listOf(ride.text, song.text, message.text, null), texts)
+    }
+
+    @Test
+    fun withdrawingWhatIsNotThereWritesNothing() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        recorder.failPopUpWith = ProjectionTimeoutException("no Receipt")
+        withdraw(NAVIGATION)
+        recorder.failPopUpWith = null
+        withdrawAll()
+
+        assertEquals("nothing wakes the writer", listOf(turn.text, null), texts)
+    }
+
     // --- A cluster that drops the band on a press ------------------------------------------------
 
     /** Up and running on one of those. */

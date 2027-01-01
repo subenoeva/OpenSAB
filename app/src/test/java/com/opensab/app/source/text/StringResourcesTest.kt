@@ -140,6 +140,19 @@ class StringResourcesTest {
     }
 
     @Test
+    fun everyLanguageWordsTheBottomStrip() {
+        assertTranslated(
+            "settings_strip_category", "settings_strip_note",
+            "settings_strip_message_title",
+            "settings_strip_message_off", "settings_strip_message_sender", "settings_strip_message_text",
+            "settings_strip_message_off_desc", "settings_strip_message_sender_desc", "settings_strip_message_text_desc",
+            "settings_strip_message_unused",
+            "settings_strip_music_title", "settings_strip_music_desc",
+            "settings_strip_ride_title", "settings_strip_ride_desc"
+        )
+    }
+
+    @Test
     fun everyLanguageWordsTheWelcomeSetting() {
         assertTranslated(
             "settings_welcome_title",

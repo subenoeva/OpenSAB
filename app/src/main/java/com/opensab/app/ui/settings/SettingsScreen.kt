@@ -218,6 +218,9 @@ fun SettingsScreen(
                                     onPickTheme = { showThemeDialog = true }
                                 )
                             }
+                            item {
+                                BottomStripSection(settings = settings, onIntent = onIntent)
+                            }
                         }
 
                         SettingsSubScreen.AUDIO_AND_VOICE -> {

@@ -275,6 +275,20 @@
     <string name="settings_nav_strip_always_desc">Keeps the next turn at the bottom of the cluster during guidance</string>
     <string name="settings_nav_strip_when_needed_desc">Shows each new turn for one minute</string>
     <string name="settings_nav_strip_off_desc">Shows turns only on the navigation page</string>
+    <string name="settings_strip_category">Bottom of the Cluster</string>
+    <string name="settings_strip_note">These cover what the cluster shows there, such as TRIP A. Calls, voice and the next turn always go first.</string>
+    <string name="settings_strip_message_title">New Messages</string>
+    <string name="settings_strip_message_off">Off</string>
+    <string name="settings_strip_message_sender">Sender</string>
+    <string name="settings_strip_message_text">With text</string>
+    <string name="settings_strip_message_off_desc">New messages do not show at the bottom</string>
+    <string name="settings_strip_message_sender_desc">Shows the person or group for 6 seconds, without the message</string>
+    <string name="settings_strip_message_text_desc">Shows the person or group and the message for 6 seconds</string>
+    <string name="settings_strip_message_unused">Only used when Incoming Messages is set to Ignore. Otherwise each message has its own page.</string>
+    <string name="settings_strip_music_title">New Song</string>
+    <string name="settings_strip_music_desc">Shows the artist and the song for 5 seconds when the track changes</string>
+    <string name="settings_strip_ride_title">Ride Summary</string>
+    <string name="settings_strip_ride_desc">Keeps distance, time and average speed in sight while the ride is recorded</string>
 
     <string name="gpx_route_title">Follow a GPX route</string>
     <string name="gpx_route_desc">Pick a .gpx file and the cluster shows the distance and bearing to its next point, with no other app. It shows no turns, and a navigation app that is guiding takes priority.</string>

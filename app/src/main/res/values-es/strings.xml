@@ -276,6 +276,20 @@
     <string name="settings_nav_strip_always_desc">Mantiene el próximo giro en la parte baja del cuadro durante la guía</string>
     <string name="settings_nav_strip_when_needed_desc">Muestra cada giro nuevo durante un minuto</string>
     <string name="settings_nav_strip_off_desc">Muestra los giros solo en la página de navegación</string>
+    <string name="settings_strip_category">Parte baja del cuadro</string>
+    <string name="settings_strip_note">Tapan lo que el cuadro muestra ahí, como TRIP A. Las llamadas, la voz y el próximo giro van siempre antes.</string>
+    <string name="settings_strip_message_title">Mensajes nuevos</string>
+    <string name="settings_strip_message_off">No</string>
+    <string name="settings_strip_message_sender">Remitente</string>
+    <string name="settings_strip_message_text">Con texto</string>
+    <string name="settings_strip_message_off_desc">Los mensajes nuevos no salen en la parte baja</string>
+    <string name="settings_strip_message_sender_desc">Muestra la persona o el grupo durante 6 segundos, sin el mensaje</string>
+    <string name="settings_strip_message_text_desc">Muestra la persona o el grupo y el mensaje durante 6 segundos</string>
+    <string name="settings_strip_message_unused">Solo se usa con Mensajes entrantes en Ignorar. Si no, cada mensaje ya tiene su página.</string>
+    <string name="settings_strip_music_title">Canción nueva</string>
+    <string name="settings_strip_music_desc">Muestra el artista y la canción durante 5 segundos al cambiar de pista</string>
+    <string name="settings_strip_ride_title">Resumen de la ruta</string>
+    <string name="settings_strip_ride_desc">Mantiene a la vista la distancia, el tiempo y la velocidad media mientras se graba la ruta</string>
 
     <string name="gpx_route_title">Seguir una ruta GPX</string>
     <string name="gpx_route_desc">Elige un archivo .gpx y el cuadro muestra la distancia y el rumbo al siguiente punto, sin otra app. No indica giros, y si una app de navegación está guiando, tiene prioridad.</string>

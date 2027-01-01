@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
 import com.opensab.app.source.text.speaking
 import com.opensab.domain.settings.ClusterLanguage
+import com.opensab.domain.settings.MessagePreviewMode
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.settings.SabModeWelcome
 import com.opensab.domain.settings.TemperatureUnit
@@ -54,6 +55,20 @@ internal fun NavigationStripMode.localizedDescription(): String = when (this) {
     NavigationStripMode.ALWAYS -> stringResource(R.string.settings_nav_strip_always_desc)
     NavigationStripMode.WHEN_NEEDED -> stringResource(R.string.settings_nav_strip_when_needed_desc)
     NavigationStripMode.OFF -> stringResource(R.string.settings_nav_strip_off_desc)
+}
+
+@Composable
+internal fun MessagePreviewMode.localizedLabel(): String = when (this) {
+    MessagePreviewMode.OFF -> stringResource(R.string.settings_strip_message_off)
+    MessagePreviewMode.SENDER -> stringResource(R.string.settings_strip_message_sender)
+    MessagePreviewMode.SENDER_AND_TEXT -> stringResource(R.string.settings_strip_message_text)
+}
+
+@Composable
+internal fun MessagePreviewMode.localizedDescription(): String = when (this) {
+    MessagePreviewMode.OFF -> stringResource(R.string.settings_strip_message_off_desc)
+    MessagePreviewMode.SENDER -> stringResource(R.string.settings_strip_message_sender_desc)
+    MessagePreviewMode.SENDER_AND_TEXT -> stringResource(R.string.settings_strip_message_text_desc)
 }
 
 @Composable

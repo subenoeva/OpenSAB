@@ -177,6 +177,15 @@ data class AppSettings(
 
     /** How the rider carries the phone, or null if they never said. See [RidingProfilePolicy]. */
     val ridingProfile: RidingProfile? = null,
+
+    /** What of a new message goes at the bottom of the cluster. See [messagePreviewInUse]. */
+    val messagePreviewMode: MessagePreviewMode = MessagePreviewMode.OFF,
+
+    /** Whether each new song is shown for a moment at the bottom of the cluster. */
+    val nowPlayingStrip: Boolean = false,
+
+    /** Whether the ride being recorded stays in sight under the other pages of the cluster. */
+    val rideSummaryStrip: Boolean = false,
 ) {
     override fun toString(): String =
         "AppSettings(rides=$rides, safety=$safety, garage=$garage, quickReplies=${quickReplies.size}, " +

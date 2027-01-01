@@ -38,6 +38,22 @@ class ResourceRideFiguresTest {
         }
     }
 
+    /** 42.3 km in 38 minutes. */
+    @Test
+    fun theAverageOfTheApprovedExample() {
+        val average = 42_300.0 * 1_000.0 / 2_280_000
+        val english = ResourceRideFigures { Locale.ENGLISH }
+        assertEquals("67 km/h", english.speed(average, RideDistanceUnit.KILOMETERS))
+        assertEquals("42 mph", english.speed(average, RideDistanceUnit.MILES))
+
+        val sanitizer = AsciiFoldingTextSanitizer()
+        for (tag in ClusterLanguage.TAGS) for (unit in RideDistanceUnit.entries) for (speed in listOf(average, 400.0)) {
+            val line = ResourceRideFigures { Locale.forLanguageTag(tag) }.speed(speed, unit)
+            assertTrue("$tag: $line", line.none { it == '\u202F' || it == '\u00A0' })
+            assertFalse("$tag: $line", '?' in sanitizer.toAscii(line))
+        }
+    }
+
     @Test
     fun theLanguageIsReadOnEveryCall() {
         var locale = Locale.ENGLISH

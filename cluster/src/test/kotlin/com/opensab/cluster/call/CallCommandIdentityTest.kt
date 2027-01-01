@@ -90,6 +90,7 @@ class CallCommandIdentityTest {
         val cluster = Cluster()
         private val input = FakeInputDispatcher()
         private val mirror = ProjectionMirror()
+        private val backgrounded = BackgroundedCalls()
         val done = mutableListOf<String>()
         private val engine = BaseStateManager(
             screenProjector = cluster,
@@ -98,8 +99,8 @@ class CallCommandIdentityTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(cluster),
             projectionMirror = mirror,
-            interruptSource = CallInterruptSource(manager.activeCall, MutableStateFlow(InboundCallMode.ALERT)) {
-                CallPageProvider(manager.activeCall, englishClusterText, manager, null)
+            interruptSource = CallInterruptSource(manager.activeCall, MutableStateFlow(InboundCallMode.ALERT), backgrounded) {
+                CallPageProvider(manager.activeCall, englishClusterText, manager, null, backgrounded)
             },
             pageVoice = null,
             cuePlayer = NoCuePlayer

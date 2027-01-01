@@ -8,6 +8,7 @@ import com.opensab.cluster.BaseStateManager
 import com.opensab.cluster.CallInterruptSource
 import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.StubPageProvider
+import com.opensab.cluster.call.BackgroundedCalls
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
@@ -55,6 +56,7 @@ class RidingMenuCallTest {
         private val projector = RecordingScreenProjector()
         private val input = FakeInputDispatcher()
         private val mirror = ProjectionMirror()
+        private val backgrounded = BackgroundedCalls()
         val done = mutableListOf<String>()
 
         private val engine = BaseStateManager(
@@ -64,8 +66,8 @@ class RidingMenuCallTest {
             capabilities = VehicleCapabilitiesHolder(),
             activeIndicators = ActiveIndicatorsPublisher(projector),
             projectionMirror = mirror,
-            interruptSource = CallInterruptSource(manager.activeCall, MutableStateFlow(InboundCallMode.ALERT)) {
-                CallPageProvider(manager.activeCall, englishClusterText, manager, null)
+            interruptSource = CallInterruptSource(manager.activeCall, MutableStateFlow(InboundCallMode.ALERT), backgrounded) {
+                CallPageProvider(manager.activeCall, englishClusterText, manager, null, backgrounded)
             },
             pageVoice = null,
             cuePlayer = NoCuePlayer

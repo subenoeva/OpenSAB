@@ -36,7 +36,9 @@ class CallPageProvider(
     private val activeCall: StateFlow<CallInfo?>,
     private val copy: ClusterTextResolver,
     private val telecomAdapter: TelecomAdapter?,
-    private val volumeSource: VolumeSource?
+    private val volumeSource: VolumeSource?,
+    /** The calls sent away. Whoever claims the screen for this page has to read the same one. */
+    private val backgrounded: BackgroundedCalls = BackgroundedCalls()
 ) : SpeakingPage, WorkingPage {
 
     private var seenLive: Boolean = isLive
@@ -50,6 +52,10 @@ class CallPageProvider(
     /** True once a live call this page was mounted for has ended and no live call remains. */
     internal val shouldPopWhenStale: Boolean
         get() = seenLive && !isLive
+
+    /** Whether the call is up and the rider has sent it away, even if they are looking at it again. */
+    internal val isBackgrounded: Boolean
+        get() = activeCall.value in backgrounded
 
     /** The call this page draws right now. */
     internal val drawnCall: CallInfo? get() = activeCall.value

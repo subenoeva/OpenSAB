@@ -1,5 +1,6 @@
 package com.opensab.cluster
 
+import com.opensab.cluster.call.BackgroundedCalls
 import com.opensab.cluster.call.CallPageProvider
 import com.opensab.cluster.garage.GarageInterruptSource
 import com.opensab.cluster.garage.GaragePromptController
@@ -115,7 +116,7 @@ class CrossFeatureInterruptArbitrationTest {
         val interruptSource = combineInterruptSources(
             CrashInterruptSource(crashController, englishReadyText),
             PriorityInterruptSource(
-                CallInterruptSource(calls?.activeCall ?: activeCall, MutableStateFlow(InboundCallMode.ALERT)) { callPage },
+                CallInterruptSource(calls?.activeCall ?: activeCall, MutableStateFlow(InboundCallMode.ALERT), BackgroundedCalls()) { callPage },
                 MessageInterruptSource(
                     claimingScreen = messageSource.claimingScreen,
                     mode = MutableStateFlow(InboundMessageMode.READ_DIRECTLY),

@@ -1,6 +1,7 @@
 package com.opensab.cluster
 
 import com.opensab.cluster.ai.MessageSummaryLookup
+import com.opensab.cluster.call.BackgroundedCalls
 import com.opensab.cluster.call.CallDialPageProvider
 import com.opensab.cluster.call.CallMenuPageProvider
 import com.opensab.cluster.call.CallPageProvider
@@ -121,12 +122,16 @@ class DefaultPageProviderFactory(
     private val listening: ListeningMonitor = ListeningMonitor(),
 ) : PageProviderFactory {
 
+    /** As long-lived as this factory, so a session that is recovered does not forget it. */
+    internal val backgroundedCalls = BackgroundedCalls()
+
     private val callPageInstance: CallPageProvider by lazy {
         CallPageProvider(
             activeCall = callManager.activeCall,
             copy = presentation.text,
             telecomAdapter = telecomAdapter,
-            volumeSource = volumeSource
+            volumeSource = volumeSource,
+            backgrounded = backgroundedCalls
         )
     }
 
@@ -290,6 +295,7 @@ class DefaultPageProviderFactory(
             CallInterruptSource(
                 activeCall = callManager.activeCall,
                 mode = inboundCallMode,
+                backgrounded = backgroundedCalls,
                 callPageFactory = { callPage() }
             ),
             MessageInterruptSource(

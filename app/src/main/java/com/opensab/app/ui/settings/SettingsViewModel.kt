@@ -263,7 +263,7 @@ class SettingsViewModel @Inject constructor(
                 }
             }
             is SettingsUiIntent.AiModelPickerMissing -> {
-                updateState { copy(aiImportProblem = R.string.settings_ai_import_failed) }
+                updateState { copy(aiImportProblem = R.string.settings_ai_import_no_picker) }
             }
             is SettingsUiIntent.UseAiModel -> runAiModelOperation {
                 localModelCoordinator.use(intent.slot, intent.installId)
@@ -357,14 +357,21 @@ class SettingsViewModel @Inject constructor(
 
     @StringRes
     private fun ModelImportProblem.messageRes(): Int = when (this) {
+        ModelImportProblem.UNREADABLE -> R.string.settings_ai_import_failed
+        ModelImportProblem.NOT_A_MODEL -> R.string.settings_ai_import_not_a_model
+        ModelImportProblem.INCOMPLETE -> R.string.settings_ai_import_incomplete
+        ModelImportProblem.TOO_LARGE -> R.string.settings_ai_import_too_large
         ModelImportProblem.NO_SPACE -> R.string.settings_ai_incompatible_storage
-        else -> R.string.settings_ai_import_failed
     }
 
     @StringRes
     private fun ModelTrialResult.messageRes(): Int = when (this) {
+        ModelTrialResult.BikeConnected -> R.string.settings_ai_import_saved
         ModelTrialResult.LowMemory -> R.string.settings_ai_model_low_memory_desc
-        else -> R.string.settings_ai_test_failed
+        ModelTrialResult.UnsupportedDevice -> R.string.settings_ai_model_unsupported_desc
+        ModelTrialResult.Failed,
+        ModelTrialResult.Interrupted,
+        is ModelTrialResult.Passed -> R.string.settings_ai_import_not_activated
     }
 
     private suspend fun saveGarageAction(action: GarageAction, bearerToken: String?) {

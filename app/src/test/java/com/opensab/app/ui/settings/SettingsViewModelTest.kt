@@ -1016,7 +1016,7 @@ class SettingsViewModelTest {
         ai.pick(ByteArray(64) { 0x42 })
         viewModel.sendIntent(importPicked)
         val failed = viewModel.awaitState("the refusal") { it.aiOperation == null && it.aiImportProblem != null }
-        assertEquals(R.string.settings_ai_import_failed, failed.aiImportProblem)
+        assertEquals(R.string.settings_ai_import_not_a_model, failed.aiImportProblem)
 
         val stream = GatedStream()
         ai.pick(stream)
@@ -1071,6 +1071,69 @@ class SettingsViewModelTest {
             ai.session.value = state
             assertEquals("$state", blocked, viewModel.uiState.value.aiChangesBlocked)
         }
+    }
+
+    @Test
+    fun eachProblemHasItsText() = withAi { ai ->
+        val viewModel = screenOf(ai)
+        fun problemAfter(prepare: () -> Unit): Int? {
+            prepare()
+            viewModel.sendIntent(importPicked)
+            return viewModel.awaitState("the refusal") { it.aiOperation == null && it.aiImportProblem != null }.aiImportProblem
+        }
+        val model = liteRtLmBytes()
+
+        assertEquals(R.string.settings_ai_import_failed, problemAfter { ai.document = { throw java.io.IOException() } })
+        assertEquals(R.string.settings_ai_import_not_a_model, problemAfter { ai.pick(ByteArray(64) { 0x42 }) })
+        assertEquals(
+            R.string.settings_ai_import_incomplete,
+            problemAfter { ai.pick(java.io.ByteArrayInputStream(model), size = 200L) },
+        )
+        assertEquals(
+            R.string.settings_ai_import_too_large,
+            problemAfter { ai.pick(java.io.ByteArrayInputStream(model), size = 8_000_000_000L) },
+        )
+        assertEquals(
+            R.string.settings_ai_incompatible_storage,
+            problemAfter {
+                ai.freeBytes = 1_000L
+                ai.pick(model)
+            },
+        )
+
+        viewModel.sendIntent(SettingsUiIntent.AiModelPickerMissing)
+        assertEquals(R.string.settings_ai_import_no_picker, viewModel.uiState.value.aiImportProblem)
+    }
+
+    @Test
+    fun aModelThatWasNotActivatedSaysWhy() {
+        fun check(message: Int, prepare: (LocalAiHarness) -> Unit, during: (LocalAiHarness) -> Unit = {}) = withAi { ai ->
+            ai.pick()
+            prepare(ai)
+            val viewModel = screenOf(ai)
+            viewModel.sendIntent(importPicked)
+            during(ai)
+            assertEquals(SettingsUiEvent.ShowToast(message), viewModel.nextEvent())
+        }
+        check(R.string.settings_ai_import_saved, { ai ->
+            ai.session.value = SabSessionState.Connecting(com.opensab.sab.session.ConnectionStep.NEGOTIATING_MTU)
+        })
+        check(R.string.settings_ai_model_low_memory_desc, { ai -> ai.availableRamBytes = 1_000L })
+        check(R.string.settings_ai_import_not_activated, { ai ->
+            ai.backend.onPrompt = { _, _ -> java.util.concurrent.CompletableFuture.completedFuture("") }
+        })
+        lateinit var held: LocalAiHarness.HeldTrial
+        check(
+            R.string.settings_ai_import_not_activated,
+            prepare = { ai -> held = ai.HeldTrial { true } },
+            during = { ai ->
+                held.asked.reached()
+                ai.engine.requestUnload()
+            },
+        )
+        check(R.string.settings_ai_model_unsupported_desc, { ai ->
+            ai.backend.onOpen = { throw UnsatisfiedLinkError("no library") }
+        })
     }
 
     @Test

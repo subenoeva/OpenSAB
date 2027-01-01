@@ -36,6 +36,9 @@ internal class LocalAiHarness(
     /** How `models.json` is replaced. */
     var replace: (File, File) -> Unit = ::replaceAtomically
 
+    var freeBytes: Long = Long.MAX_VALUE / 2
+    var availableRamBytes: Long = 4_000_000_000L
+
     val session = MutableStateFlow<SabSessionState>(SabSessionState.Disconnected)
     val backend = RecordingAiBackend(directory)
     val official = testModelStore(directory)
@@ -48,7 +51,7 @@ internal class LocalAiHarness(
     val engine = LiteRtLocalAiEngine(
         modelStore = library,
         backend = backend,
-        memoryReader = { 4_000_000_000L },
+        memoryReader = { availableRamBytes },
         minAvailableMemoryBytes = 1L,
         idleUnloadMs = 0L,
         maxTokens = LiteRtLocalAiEngine.DEFAULT_MAX_TOKENS,
@@ -95,7 +98,7 @@ internal class LocalAiHarness(
         importer = LocalModelImporter(
             library = library,
             opener = { document() },
-            usableSpaceBytes = { Long.MAX_VALUE / 2 },
+            usableSpaceBytes = { freeBytes },
             totalRamBytes = { 8_000_000_000L },
         ),
         downloader = LocalModelDownloader(official, client),

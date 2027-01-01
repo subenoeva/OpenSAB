@@ -1,6 +1,7 @@
 package com.opensab.app.ui.settings
 
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.opensab.app.R
 import com.opensab.app.source.ai.AiModelTestStatus
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.app.source.ai.ModelImportState
 import com.opensab.app.source.ai.ModelSlot
 import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.ai.AiModelCatalog
@@ -53,6 +56,7 @@ import com.opensab.domain.ai.HardwareAiTier
 internal fun LocalAiSection(
     state: SettingsUiState,
     onIntent: (SettingsUiIntent) -> Unit,
+    onPickModel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val ai = state.settings.ai
@@ -68,6 +72,8 @@ internal fun LocalAiSection(
 
     var rowToDelete by remember { mutableStateOf<AiModelRow?>(null) }
     var showMeteredConfirm by remember { mutableStateOf(false) }
+    val importUi = aiImportUi(state)
+    var importReplacing by remember { mutableStateOf<AiImportReplaces?>(null) }
 
     fun download() {
         if (hardware?.isMeteredNetwork == true) {
@@ -277,7 +283,26 @@ internal fun LocalAiSection(
             }
         }
 
+        if (importUi.visible) {
+            AiImportControls(
+                importUi = importUi,
+                importState = state.aiImportState,
+                problem = state.aiImportProblem,
+                onImport = { importUi.replaces?.let { importReplacing = it } ?: onPickModel() },
+                onCancel = { onIntent(SettingsUiIntent.CancelAiModelImport) },
+            )
+        }
+
         when (val testStatus = state.aiModelTestStatus) {
+            // With a model in use, its test button says it.
+            AiModelTestStatus.Running -> if (inUse == null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.settings_ai_test_running),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             is AiModelTestStatus.Passed -> {
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -305,7 +330,7 @@ internal fun LocalAiSection(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            else -> Unit
+            null -> Unit
         }
     }
 
@@ -382,6 +407,39 @@ internal fun LocalAiSection(
         )
     }
 
+    importReplacing?.let { replaces ->
+        AlertDialog(
+            onDismissRequest = { importReplacing = null },
+            title = { Text(stringResource(R.string.settings_ai_import_replace_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        when (replaces) {
+                            is AiImportReplaces.Approved -> R.string.settings_ai_import_replace_body
+                            is AiImportReplaces.Candidate -> R.string.settings_ai_import_replace_pending_body
+                        },
+                        replaces.name,
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        importReplacing = null
+                        onPickModel()
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_ai_import_replace_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { importReplacing = null }) {
+                    Text(stringResource(R.string.dialog_action_cancel))
+                }
+            },
+        )
+    }
+
     if (showMeteredConfirm) {
         AlertDialog(
             onDismissRequest = { showMeteredConfirm = false },
@@ -411,6 +469,79 @@ internal fun LocalAiSection(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun AiImportControls(
+    importUi: AiImportUi,
+    importState: ModelImportState,
+    @StringRes problem: Int?,
+    onImport: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onImport, enabled = importUi.enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.settings_ai_import_button))
+    }
+    if (importState is ModelImportState.Copying) {
+        AiImportProgress(importState, onCancel)
+    }
+    // Here and not in a toast, which is gone by the time the rider is back from the picker.
+    problem?.let {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(it),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = stringResource(
+            if (importUi.blockedByBike) R.string.settings_ai_change_blocked else R.string.settings_ai_import_desc
+        ),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun AiImportProgress(copying: ModelImportState.Copying, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val total = copying.totalBytes
+    Spacer(Modifier.height(8.dp))
+    if (total != null) {
+        // Some providers say less than there is.
+        val progress = (copying.bytesCopied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+    } else {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = if (total != null) {
+                stringResource(
+                    R.string.settings_ai_import_progress,
+                    Formatter.formatShortFileSize(context, copying.bytesCopied),
+                    Formatter.formatShortFileSize(context, total),
+                )
+            } else {
+                stringResource(R.string.settings_ai_importing)
+            },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onCancel) {
+            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.dialog_action_cancel))
+        }
     }
 }
 

@@ -558,6 +558,10 @@ private fun SettingsRoute(
     val localNetworkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.sendIntent(SettingsUiIntent.LocalNetworkRequestFinished)
     }
+    // Leaving the picker without a file changes nothing.
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.sendIntent(SettingsUiIntent.ImportAiModel(it.toString())) }
+    }
 
     ObserveAsEvents(viewModel.uiEvents) { event ->
         when (event) {
@@ -594,6 +598,14 @@ private fun SettingsRoute(
         onOpenBackup = { dispatch(TabAction.Push(AppRoute.Backup)) },
         onOpenSetup = onOpenSetup,
         gpxRoute = { GpxRouteRoute() },
+        // Many file managers do not know these extensions, so everything is shown and the content decides.
+        onPickAiModel = {
+            try {
+                modelPicker.launch(arrayOf("*/*"))
+            } catch (_: ActivityNotFoundException) {
+                viewModel.sendIntent(SettingsUiIntent.AiModelPickerMissing)
+            }
+        },
         sosContact = viewModel.sosContact,
     )
 }

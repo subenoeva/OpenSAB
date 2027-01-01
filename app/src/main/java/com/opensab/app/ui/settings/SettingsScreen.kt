@@ -90,6 +90,8 @@ fun SettingsScreen(
     onOpenSetup: (() -> Unit)? = null,
     clusterLabLauncher: ClusterLabLauncher = NoOpClusterLabLauncher,
     gpxRoute: @Composable () -> Unit = {},
+    /** Opens the system file picker. What it gives back is sent as [SettingsUiIntent.ImportAiModel]. */
+    onPickAiModel: () -> Unit = {},
     sosContact: StateFlow<SosContact?> = remember { MutableStateFlow(state.settings.safety.contact()) },
 ) {
     val settings = state.settings
@@ -269,7 +271,7 @@ fun SettingsScreen(
 
                         SettingsSubScreen.LOCAL_AI -> {
                             item {
-                                LocalAiSection(state = state, onIntent = onIntent)
+                                LocalAiSection(state = state, onIntent = onIntent, onPickModel = onPickAiModel)
                             }
                         }
 

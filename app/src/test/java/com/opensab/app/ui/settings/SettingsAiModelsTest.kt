@@ -10,6 +10,7 @@ import com.opensab.domain.ai.AiModelState
 import com.opensab.domain.ai.DeviceAiHardware
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -151,5 +152,28 @@ class SettingsAiModelsTest {
         assertEquals(AiDeleteNotice.NotInUse, notice(all, 2))
         assertEquals(AiDeleteNotice.TurnsAiOff, notice(officialInUse, 0))
         assertEquals(AiDeleteNotice.NotInUse, notice(all, 0))
+    }
+
+    @Test
+    fun importingAsksFirstWhenItWouldReplaceAModel() {
+        assertNull(aiImportUi(stateOf(official, active = ModelSlot.OFFICIAL)).replaces)
+        assertEquals(AiImportReplaces.Approved("approved"), aiImportUi(stateOf(approved = approved)).replaces)
+        assertEquals(AiImportReplaces.Candidate("candidate"), aiImportUi(stateOf(candidate = candidate)).replaces)
+        assertEquals(AiImportReplaces.Candidate("candidate"), aiImportUi(all).replaces)
+    }
+
+    @Test
+    fun importingIsBlockedWithTheReason() {
+        fun check(state: SettingsUiState, visible: Boolean, enabled: Boolean, blockedByBike: Boolean) {
+            val ui = aiImportUi(state)
+            assertEquals(listOf(visible, enabled, blockedByBike), listOf(ui.visible, ui.enabled, ui.blockedByBike))
+        }
+        check(stateOf(), visible = true, enabled = true, blockedByBike = false)
+        check(stateOf().copy(aiChangesBlocked = true), visible = true, enabled = false, blockedByBike = true)
+        for (operation in ModelOperation.entries) {
+            check(stateOf().copy(aiOperation = operation), visible = true, enabled = false, blockedByBike = false)
+        }
+        assertFalse(aiImportUi(stateOf().copy(aiModelState = AiModelState.UnsupportedDevice)).visible)
+        assertFalse(aiImportUi(stateOf().copy(aiDeviceHardware = phone.copy(isArm64 = false))).visible)
     }
 }

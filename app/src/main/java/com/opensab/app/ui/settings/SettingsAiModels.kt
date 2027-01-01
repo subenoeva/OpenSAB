@@ -103,6 +103,34 @@ fun aiDeleteNotice(state: SettingsUiState, row: AiModelRow): AiDeleteNotice {
     }
 }
 
+/** What the new file takes the place of, asked before picking. */
+sealed interface AiImportReplaces {
+    val name: String
+
+    /** It goes only once the new one has passed its trial. */
+    data class Approved(override val name: String) : AiImportReplaces
+
+    /** It goes as soon as the new one is copied, whether or not that one works. */
+    data class Candidate(override val name: String) : AiImportReplaces
+}
+
+/** [replaces] is null when there is nothing to ask. */
+data class AiImportUi(
+    val visible: Boolean,
+    val enabled: Boolean,
+    val blockedByBike: Boolean,
+    val replaces: AiImportReplaces?,
+)
+
+fun aiImportUi(state: SettingsUiState): AiImportUi = AiImportUi(
+    visible = state.supportsLocalAi,
+    enabled = state.supportsLocalAi && state.aiOperation == null && !state.aiChangesBlocked,
+    blockedByBike = state.aiChangesBlocked,
+    // With both there, the candidate: it is the one lost even if the new file does not work.
+    replaces = state.aiModels.candidate?.let { AiImportReplaces.Candidate(it.descriptor.displayName) }
+        ?: state.aiModels.approved?.let { AiImportReplaces.Approved(it.descriptor.displayName) },
+)
+
 /** Whether this phone can run a model at all. Until the hardware is read, nothing says otherwise. */
 internal val SettingsUiState.supportsLocalAi: Boolean
     get() = aiModelState !is AiModelState.UnsupportedDevice && aiDeviceHardware?.isArm64 != false

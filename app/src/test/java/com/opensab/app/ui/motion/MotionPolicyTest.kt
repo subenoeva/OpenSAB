@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.session.projection.PopUpFunction
@@ -93,6 +94,13 @@ class MotionPolicyTest {
             assertEquals("to ${other.page.content}", 0, page(menu, other))
             assertEquals("from ${other.page.content}", 0, page(other, lines))
         }
+    }
+
+    @Test
+    fun aStripDoesNotMoveThePage() {
+        val strip = MirrorStrip("42.3 km", PopUpFunction.RIDE_SUMMARY)
+        assertEquals(0, page(music, music.copy(strip = strip)))
+        assertEquals(0, page(music.copy(strip = strip), music))
     }
 
     @Test

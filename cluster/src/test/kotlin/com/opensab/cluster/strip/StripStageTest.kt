@@ -15,6 +15,8 @@ import com.opensab.cluster.message.MessagePageProvider
 import com.opensab.cluster.message.MessagePromptPageProvider
 import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.message.QuickMessagePageProvider
+import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.music.MusicErrorPageProvider
 import com.opensab.cluster.music.MusicLoadingPageProvider
@@ -312,6 +314,26 @@ class StripStageTest {
         show(RIDE_SUMMARY, ride)
         claim(alert)
         assertEquals(listOf("page", "clear"), order.takeLast(2))
+    }
+
+    @Test
+    fun thePhoneShowsOnlyIdleStrips() = runTest {
+        fun shown() = (mirror.state.value as MirrorState.Projecting).strip
+        project()
+        show(RIDE_SUMMARY, ride)
+        assertEquals(MirrorStrip(ride.text, RIDE_SUMMARY), shown())
+        instruction.value = NavInstruction("Turn right", "Main Street", "200 m", ManeuverType.TURN_RIGHT)
+        runCurrent()
+        assertEquals(NAVIGATION, written.last())
+        assertEquals(null, shown())
+        instruction.value = null
+        runCurrent()
+        assertEquals(MirrorStrip(ride.text, RIDE_SUMMARY), shown())
+
+        enter(DashboardMode.HU_MODE)
+        assertEquals(MirrorState.ClusterOwnsScreen::class, mirror.state.value::class)
+        enter(DashboardMode.SAB_MODE)
+        assertEquals(null, shown())
     }
 
     @Test

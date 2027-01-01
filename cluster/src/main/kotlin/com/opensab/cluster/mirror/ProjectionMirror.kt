@@ -133,7 +133,7 @@ class ProjectionMirror {
     /**
      * Mounts [page] with its navigation [trail]. The delivery resets to
      * [MirrorDelivery.InFlight] — a fresh frame is unacknowledged until the cluster answers — while
-     * the indicators and the popup carry over: neither is torn down by projecting a page, and
+     * the indicators, the popup and the strip carry over: none of them is torn down by projecting a page, and
      * the engine re-projects with the popup already taken down. For [mount] see
      * [MirrorState.Projecting].
      */
@@ -149,7 +149,8 @@ class ProjectionMirror {
                 indicators = previous?.indicators ?: latestIndicators,
                 delivery = MirrorDelivery.InFlight,
                 renderToken = token,
-                mount = mount
+                mount = mount,
+                strip = previous?.strip
             )
         } as MirrorState.Projecting
         drawings.update { before -> (before.filter { it.mount === mount } + drawn).takeLast(REMEMBERED_DRAWINGS) }
@@ -170,6 +171,9 @@ class ProjectionMirror {
         updateProjecting("popup") { it.copy(popUp = popUp, renderToken = token) }
         drawings.value = listOfNotNull(_state.value as? MirrorState.Projecting)
     }
+
+    /** What is in the band under the page, or null. Nobody can touch it, so the drawing is the one it was. */
+    fun publishStrip(strip: MirrorStrip?) = updateProjecting("strip") { it.copy(strip = strip) }
 
     /** Replaces the whole status bar set; the cluster carries the mask as one field, not per bit. */
     fun publishIndicators(indicators: Set<ActiveIndicator>) {

@@ -12,6 +12,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorDeliveryOf
 import com.opensab.cluster.nav.NavigationStrip
@@ -118,6 +119,12 @@ class BaseStateManager(
         }
 
         override fun idleHold(): ScreenHold? = realHold()
+
+        override fun onStrip(strip: ShownStrip?) {
+            // The turn has a page of its own on the phone.
+            val idle = strip?.takeIf { it.function in PopUpFunction.IDLE_STRIPS }
+            projectionMirror.publishStrip(idle?.let { MirrorStrip(it.content.text, it.function) })
+        }
     }
 
     /** What the cluster shows under the page, or over it when it has something urgent to say. */

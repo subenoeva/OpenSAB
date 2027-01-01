@@ -7,6 +7,7 @@ import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
@@ -78,5 +79,8 @@ class SessionPresentationTest {
         assertFalse(call(CallStatus.DISCONNECTED).isInterruption)
         assertFalse(popUp(PopUpFunction.VOICE_INPUT).isInterruption)
         for (mirror in mirrors) assertFalse(mirror.isInterruption)
+        for (function in PopUpFunction.IDLE_STRIPS) {
+            assertFalse("$function", projecting().copy(strip = MirrorStrip("Hi", function)).isInterruption)
+        }
     }
 }

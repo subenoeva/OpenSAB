@@ -1067,13 +1067,14 @@ class ConfirmWhatIsShownTest {
         }
     }
 
-    /** One press of [key] on a call, from the handlebar and from the phone, whatever the trouble. */
+    /** One press of [key] on a call, from the phone and, unless told otherwise, the handlebar, whatever the trouble. */
     private fun callWorksAtTheFirstPress(
         key: FunctionId,
         ringing: Boolean,
-        count: (RecordingTelecomAdapter) -> Int
+        fromPhoneOnly: Boolean = false,
+        check: (case: String, telecom: RecordingTelecomAdapter, top: String?) -> Unit
     ) {
-        for (trouble in Trouble.entries) for (fromPhone in listOf(false, true)) runTest {
+        for (trouble in Trouble.entries) for (fromPhone in if (fromPhoneOnly) listOf(true) else listOf(false, true)) runTest {
             val case = "$key, $trouble, fromPhone=$fromPhone"
             val rig = inTheMiddleOf(trouble)
             val telecom = RecordingTelecomAdapter().apply {
@@ -1089,9 +1090,13 @@ class ConfirmWhatIsShownTest {
             } else {
                 rig.press(key)
             }
-            assertEquals(case, 1, count(telecom))
-            assertEquals(case, 1, telecom.totalCalls)
+            check(case, telecom, rig.engine.stack.peek()?.name)
         }
+    }
+
+    private fun onlyOne(count: (RecordingTelecomAdapter) -> Int) = { case: String, telecom: RecordingTelecomAdapter, _: String? ->
+        assertEquals(case, 1, count(telecom))
+        assertEquals(case, 1, telecom.totalCalls)
     }
 
     /** Nobody waits for the answer, so what changes meanwhile must not pile up on the wire. */
@@ -1115,15 +1120,22 @@ class ConfirmWhatIsShownTest {
 
     @Test
     fun `answering a call works at the first press`() =
-        callWorksAtTheFirstPress(FunctionId.SELECT, ringing = true) { it.acceptCalls }
+        callWorksAtTheFirstPress(FunctionId.SELECT, ringing = true, check = onlyOne { it.acceptCalls })
 
     @Test
     fun `rejecting a call works at the first press`() =
-        callWorksAtTheFirstPress(FunctionId.BACK, ringing = true) { it.rejectCalls }
+        callWorksAtTheFirstPress(FunctionId.BACK, ringing = true, check = onlyOne { it.rejectCalls })
 
     @Test
-    fun `hanging up works at the first press`() =
-        callWorksAtTheFirstPress(FunctionId.BACK, ringing = false) { it.endCalls }
+    fun `hanging up from the phone works at the first press`() =
+        callWorksAtTheFirstPress(FunctionId.SELECT, ringing = false, fromPhoneOnly = true, check = onlyOne { it.endCalls })
+
+    @Test
+    fun `sending a call away works at the first press`() =
+        callWorksAtTheFirstPress(FunctionId.BACK, ringing = false) { case, telecom, top ->
+            assertEquals(case, 0, telecom.totalCalls)
+            assertNotEquals(case, "CallPage", top)
+        }
 
     @Test
     fun `the cursor, the volume and going back never wait for the cluster`() = whileTheNextFrameIsNotShown { notShown ->

@@ -16,6 +16,8 @@ import com.opensab.cluster.text.englishClusterText
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallCommands
+import com.opensab.domain.call.CallInfo
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.call.callBusWithShade
 import com.opensab.domain.call.CallNotificationDriver
 import com.opensab.domain.call.DefaultCallManager
@@ -116,24 +118,34 @@ class RidingMenuCallTest {
             test.runCurrent()
         }
 
+        val inFront: CallInfo? get() = manager.activeCall.value
+
         /** The finger goes down on [key] now, and what it asks for is sent whenever the test says. */
         fun fingerOn(key: FunctionId): () -> Unit {
             val touched = shown
             val at = System.nanoTime()
+            val action = touched.page.actions.first { it.functionId == key }
+            val aim = touched.targetOf(action)
             return {
-                val action = touched.page.actions.first { it.functionId == key }
-                val drawing = action.drawingFor(touched = touched.renderToken, latest = shown.renderToken)
-                viewModel.sendIntent(RidingMenuUiIntent.Press(key, drawing, at))
-                test.runCurrent()
+                // The screen gives up the gesture when its button becomes another.
+                if (shown.page.actions.any { it.enabled && shown.targetOf(it) == aim }) {
+                    val drawing = action.drawingFor(touched = touched.renderToken, latest = shown.renderToken)
+                    viewModel.sendIntent(RidingMenuUiIntent.Press(key, drawing, at))
+                    test.runCurrent()
+                }
             }
         }
     }
 
+    /** [expectedLate] is for a finger that lifts once the screen has been drawn again. */
     private class Case(
         val name: String,
         val key: FunctionId,
         val expected: String?,
         val meanwhile: Rig.() -> Unit,
+        val expectedLate: String? = expected,
+        /** Who has to be ringing still, whatever the finger did. */
+        val stillRings: String? = null,
         val before: Rig.() -> Unit
     )
 
@@ -141,17 +153,20 @@ class RidingMenuCallTest {
     fun `a touch is for the call that was under the finger, or for nobody`() {
         val wrong = mutableListOf<String>()
         for (case in listOf(
-            Case("nothing changes", FunctionId.BACK, "hang up Ana", {}) { talking("Ana") },
+            Case("nothing changes", FunctionId.BACK, null, {}) { talking("Ana") },
+            Case("nothing changes", FunctionId.SELECT, "hang up Ana", {}) { talking("Ana") },
             Case("nothing changes", FunctionId.BACK, "reject Ana", {}) { rings("Ana") },
             Case("nothing changes", FunctionId.SELECT, "answer Ana", {}) { rings("Ana") },
-            Case("Luis comes in", FunctionId.BACK, "hang up Ana", { rings("Luis") }) { talking("Ana") },
+            Case("Luis comes in", FunctionId.BACK, null, { rings("Luis") }, stillRings = "Luis") { talking("Ana") },
+            Case("Luis comes in", FunctionId.SELECT, "hang up Ana", { rings("Luis") }) { talking("Ana") },
             Case("Luis comes in", FunctionId.BACK, "reject Ana", { rings("Luis") }) { rings("Ana") },
             Case("Luis comes in", FunctionId.SELECT, "answer Ana", { rings("Luis") }) { rings("Ana") },
             Case("Luis takes over", FunctionId.BACK, null, { rings("Luis"); ends("Ana") }) { talking("Ana") },
+            Case("Luis takes over", FunctionId.SELECT, null, { rings("Luis"); ends("Ana") }) { talking("Ana") },
             Case("Luis takes over", FunctionId.SELECT, null, { rings("Luis"); ends("Ana") }) { rings("Ana") },
             Case("Luis gives up", FunctionId.BACK, null, { ends("Luis") }) { talking("Ana"); rings("Luis") },
             Case("Luis gives up and calls again", FunctionId.SELECT, null, { ends("Luis"); rings("Luis") }) { talking("Ana"); rings("Luis") },
-            Case("answered elsewhere", FunctionId.BACK, "hang up Ana", { talking("Ana") }) { rings("Ana") },
+            Case("answered elsewhere", FunctionId.BACK, "hang up Ana", { talking("Ana") }, expectedLate = null) { rings("Ana") },
             Case("answered elsewhere", FunctionId.SELECT, null, { talking("Ana") }) { rings("Ana") }
         )) for (late in listOf(0L, 300L, HOLD_MILLIS)) runTest {
             val rig = Rig(this).apply { start() }
@@ -161,8 +176,13 @@ class RidingMenuCallTest {
             case.meanwhile(rig)
             if (late > 0) rig.pass(late)
             lift()
-            if (rig.done != listOfNotNull(case.expected)) {
-                wrong += "${case.name}, ${case.key}, $late ms: ${rig.done} and not ${case.expected}"
+            val expected = if (late > 0) case.expectedLate else case.expected
+            if (rig.done != listOfNotNull(expected)) {
+                wrong += "${case.name}, ${case.key}, $late ms: ${rig.done} and not $expected"
+            }
+            val ringing = rig.inFront?.takeIf { it.status == CallStatus.RINGING }?.callerName
+            if (case.stillRings != null && ringing != case.stillRings) {
+                wrong += "${case.name}, ${case.key}, $late ms: ${case.stillRings} no longer rings"
             }
         }
         assertEquals(emptyList<String>(), wrong)

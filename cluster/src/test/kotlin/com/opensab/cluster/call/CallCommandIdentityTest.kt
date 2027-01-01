@@ -232,8 +232,8 @@ class CallCommandIdentityTest {
         check(
             *notShown.flatMap { (why, how) ->
                 listOf(
-                    Case("on Ana, Luis $why", FunctionId.BACK, "hang up $ANA", "reject $LUIS") { anaIsOnTheLine(); andLuisIsNotShown(how) },
-                    Case("on Ana, Luis $why", FunctionId.SELECT, null, "answer $LUIS") { anaIsOnTheLine(); andLuisIsNotShown(how) },
+                    Case("on Ana, Luis $why", FunctionId.BACK, null, "reject $LUIS") { anaIsOnTheLine(); andLuisIsNotShown(how) },
+                    Case("on Ana, Luis $why", FunctionId.SELECT, "hang up $ANA", "answer $LUIS") { anaIsOnTheLine(); andLuisIsNotShown(how) },
                     Case("Ana ringing, Luis $why", FunctionId.BACK, "reject $ANA", "reject $LUIS") { anaIsRinging(); andLuisIsNotShown(how) },
                     Case("Ana ringing, Luis $why", FunctionId.SELECT, "answer $ANA", "answer $LUIS") { anaIsRinging(); andLuisIsNotShown(how) }
                 )
@@ -249,6 +249,7 @@ class CallCommandIdentityTest {
         check(
             Case("Ana ends after it", FunctionId.BACK, null, null, luisTakesOver) { anaIsOnTheLine() },
             Case("Ana ends after it", FunctionId.SELECT, null, null, luisTakesOver) { anaIsRinging() },
+            Case("Ana ends after it, on the line", FunctionId.SELECT, null, null, luisTakesOver) { anaIsOnTheLine() },
             Case("Ana ends after it, unanswered", FunctionId.BACK, null, null, luisTakesOver) { anaIsRinging(); cluster.goSilent() },
             Case("Ana ends before it", FunctionId.BACK, null, "reject $LUIS") { anaIsOnTheLine(); andLuisIsNotShown { goSilent() }; ends(ANA); pass(100) },
             Case("Ana ends before it", FunctionId.SELECT, null, "answer $LUIS") { anaIsRinging(); andLuisIsNotShown { refuse() }; ends(ANA); pass(100) }
@@ -274,16 +275,17 @@ class CallCommandIdentityTest {
     }
 
     @Test
-    fun `4 BACK ends a call that goes from ringing to active, whichever of the two is shown`() {
+    fun `4 a press over a ringing call answered meanwhile does what that frame offered`() {
         val answeredElsewhere: suspend Rig.() -> Unit = { talking(ANA) }
         check(
             Case("answered after it", FunctionId.BACK, "hang up $ANA", "hang up $ANA", answeredElsewhere) { anaIsRinging() },
             Case("answered after it, unanswered", FunctionId.BACK, "hang up $ANA", "hang up $ANA", answeredElsewhere) { anaIsRinging(); cluster.goSilent() },
-            Case("answered before it, unanswered", FunctionId.BACK, "hang up $ANA", "hang up $ANA") { anaIsRinging(); cluster.goSilent(); talking(ANA); pass(100) },
-            Case("answered before it, refused", FunctionId.BACK, "hang up $ANA", "hang up $ANA") { anaIsRinging(); cluster.refuse(); talking(ANA); pass(100) },
-            Case("answered before it", FunctionId.BACK, "hang up $ANA", "hang up $ANA") { anaIsRinging(); talking(ANA); pass(100) },
+            Case("answered before it, unanswered", FunctionId.BACK, "hang up $ANA", null) { anaIsRinging(); cluster.goSilent(); talking(ANA); pass(100) },
+            Case("answered before it, refused", FunctionId.BACK, "hang up $ANA", null) { anaIsRinging(); cluster.refuse(); talking(ANA); pass(100) },
+            Case("answered before it", FunctionId.BACK, null, null) { anaIsRinging(); talking(ANA); pass(100) },
+            Case("answered before it", FunctionId.SELECT, "hang up $ANA", "hang up $ANA") { anaIsRinging(); talking(ANA); pass(100) },
             Case("answered after it", FunctionId.SELECT, null, null, answeredElsewhere) { anaIsRinging() },
-            Case("answered before it, unanswered", FunctionId.SELECT, null, null) { anaIsRinging(); cluster.goSilent(); talking(ANA); pass(100) }
+            Case("answered before it, unanswered", FunctionId.SELECT, null, "hang up $ANA") { anaIsRinging(); cluster.goSilent(); talking(ANA); pass(100) }
         )
     }
 
@@ -292,12 +294,14 @@ class CallCommandIdentityTest {
     fun `5 a press made before another call comes in is for the one that was there`() {
         val luisRings: suspend Rig.() -> Unit = { rings(LUIS) }
         check(
-            Case("on Ana", FunctionId.BACK, "hang up $ANA", "hang up $ANA", luisRings) { anaIsOnTheLine() },
-            Case("on Ana", FunctionId.SELECT, null, null, luisRings) { anaIsOnTheLine() },
-            Case("on Ana, unanswered", FunctionId.BACK, "hang up $ANA", "hang up $ANA", luisRings) { anaIsOnTheLine(); cluster.goSilent() },
+            Case("on Ana", FunctionId.BACK, null, null, luisRings) { anaIsOnTheLine() },
+            Case("on Ana", FunctionId.SELECT, "hang up $ANA", "hang up $ANA", luisRings) { anaIsOnTheLine() },
+            Case("on Ana, unanswered", FunctionId.BACK, null, null, luisRings) { anaIsOnTheLine(); cluster.goSilent() },
+            Case("on Ana, unanswered", FunctionId.SELECT, "hang up $ANA", "hang up $ANA", luisRings) { anaIsOnTheLine(); cluster.goSilent() },
             Case("Ana ringing", FunctionId.BACK, "reject $ANA", "reject $ANA", luisRings) { anaIsRinging() },
             Case("Ana ringing", FunctionId.SELECT, "answer $ANA", "answer $ANA", luisRings) { anaIsRinging() },
-            Case("two come in", FunctionId.BACK, "hang up $ANA", "hang up $ANA", { rings(LUIS); pass(50); rings(MARTA); pass(50) }) { anaIsOnTheLine() },
+            Case("two come in", FunctionId.BACK, null, null, { rings(LUIS); pass(50); rings(MARTA); pass(50) }) { anaIsOnTheLine() },
+            Case("two come in", FunctionId.SELECT, "hang up $ANA", "hang up $ANA", { rings(LUIS); pass(50); rings(MARTA); pass(50) }) { anaIsOnTheLine() },
             Case("Ana ends too", FunctionId.BACK, null, null, { rings(LUIS); pass(50); ends(ANA); pass(50) }) { anaIsOnTheLine() },
             Case("nobody was there", FunctionId.BACK, null, null, { rings(LUIS); pass(50) }) {}
         )
@@ -320,8 +324,8 @@ class CallCommandIdentityTest {
     fun `a press older than what is remembered of the cluster is for nobody`() {
         val onAnaWithLuisUnseen: suspend Rig.() -> Unit = { anaIsOnTheLine(); andLuisIsNotShown { goSilent() } }
         check(
-            Case("remembered", FunctionId.BACK, "hang up $ANA", "reject $LUIS", { theClusterCatchesUpWithLuis(6) }, onAnaWithLuisUnseen),
-            Case("remembered", FunctionId.SELECT, null, "answer $LUIS", { theClusterCatchesUpWithLuis(6) }, onAnaWithLuisUnseen),
+            Case("remembered", FunctionId.BACK, null, "reject $LUIS", { theClusterCatchesUpWithLuis(6) }, onAnaWithLuisUnseen),
+            Case("remembered", FunctionId.SELECT, "hang up $ANA", "answer $LUIS", { theClusterCatchesUpWithLuis(6) }, onAnaWithLuisUnseen),
             Case("forgotten", FunctionId.BACK, null, "reject $LUIS", { theClusterCatchesUpWithLuis(7) }, onAnaWithLuisUnseen),
             Case("forgotten", FunctionId.SELECT, null, "answer $LUIS", { theClusterCatchesUpWithLuis(7) }, onAnaWithLuisUnseen)
         )
@@ -351,7 +355,7 @@ class CallCommandIdentityTest {
         rig.andLuisIsNotShown { refuse() }
         rig.cluster.answer()
 
-        rig.press(FunctionId.SELECT, fromPhone = false)()
+        rig.press(FunctionId.BACK, fromPhone = false)()
         assertEquals(emptyList<String>(), rig.done)
         assertEquals(LUIS, rig.cluster.reads)
         rig.press(FunctionId.SELECT, fromPhone = false)()
@@ -408,7 +412,7 @@ class CallCommandIdentityTest {
         assertEquals(ANA, rig.cluster.reads)
         overLuis()
         assertEquals("nor once the cluster catches up", emptyList<String>(), rig.done)
-        rig.press(FunctionId.BACK, fromPhone = false)()
+        rig.press(FunctionId.SELECT, fromPhone = false)()
 
         assertEquals(listOf("hang up $ANA"), rig.done)
     }
@@ -421,7 +425,7 @@ class CallCommandIdentityTest {
         rig.ends(LUIS)
         rig.pass(300)
 
-        rig.press(FunctionId.BACK, fromPhone = true)()
+        rig.press(FunctionId.SELECT, fromPhone = true)()
 
         assertEquals(listOf("hang up $ANA"), rig.done)
     }
@@ -483,13 +487,13 @@ class CallCommandIdentityTest {
             check(
                 Case("Luis ends after it", FunctionId.BACK, null, null, { talkingInOne(ANA, ana) }) { luisCoversAna(hidden) },
                 Case("Luis ends after it", FunctionId.SELECT, null, null, { talkingInOne(ANA, ana) }) { luisCoversAna(hidden) },
-                Case("Luis ends before it, refused", FunctionId.BACK, null, "hang up $ANA") {
+                Case("Luis ends before it, refused", FunctionId.SELECT, null, "hang up $ANA") {
                     luisCoversAna(hidden)
                     cluster.refuse()
                     talkingInOne(ANA, ana)
                     pass(300)
                 },
-                Case("Ana is back and shown", FunctionId.BACK, "hang up $ANA", "hang up $ANA") {
+                Case("Ana is back and shown", FunctionId.SELECT, "hang up $ANA", "hang up $ANA") {
                     luisCoversAna(hidden)
                     talkingInOne(ANA, ana)
                     pass(300)
@@ -585,7 +589,7 @@ class CallCommandIdentityTest {
         val up: suspend Rig.() -> Unit = { talkingInOne(LUIS, "") }
         check(
             Case("up after it", FunctionId.BACK, null, null, up) { luisCoversAna(hidden = true) },
-            Case("up and shown", FunctionId.BACK, "hang up $LUIS", "hang up $LUIS") { luisCoversAna(hidden = true); up(); pass(300) }
+            Case("up and shown", FunctionId.SELECT, "hang up $LUIS", "hang up $LUIS") { luisCoversAna(hidden = true); up(); pass(300) }
         )
     }
 

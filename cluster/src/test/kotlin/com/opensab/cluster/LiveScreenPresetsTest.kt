@@ -404,6 +404,25 @@ class LiveScreenPresetsTest {
         assertEquals("", frame.contentTextLine1)
         assertEquals("", frame.contentTextLine2)
     }
+
+    @Test
+    fun aLiveCallOffersTheWayOutOnTheLeftAndHangingUpOnTheRight() {
+        for (canHangUp in listOf(true, false)) {
+            val frame = LiveScreenPresets.call(1, "Phone", "Ana", "In Call", canHangUp)
+
+            assertEquals(IconId.LIVE_ARROW_LEFT, frame.leftActionIconId)
+            assertEquals(ColorId.PURE_BLACK, frame.leftActionIconTintColorId)
+            assertEquals(IconId.LIVE_CANCEL_TWO_BUTTONS, frame.leftActionContentIconId)
+            assertEquals(ColorId.PURE_WHITE, frame.leftActionContentIconTintColorId)
+            assertEquals(ColorId.PURPLE_LIGHT, frame.leftActionBgColorId)
+
+            assertEquals(if (canHangUp) IconId.LIVE_ARROW_RIGHT else IconId.IC_NONE, frame.rightActionIconId)
+            assertEquals(ColorId.PURE_BLACK.takeIf { canHangUp }, frame.rightActionIconTintColorId)
+            assertEquals(IconId.LIVE_HANG_UP_TWO_BUTTONS.takeIf { canHangUp }, frame.rightActionContentIconId)
+            assertEquals(ColorId.PURE_WHITE.takeIf { canHangUp }, frame.rightActionContentIconTintColorId)
+            assertEquals(ColorId.NEGATIVE.takeIf { canHangUp }, frame.rightActionBgColorId)
+
+            assertTrue(frame.encode().isNotEmpty())
+        }
+    }
 }
-
-

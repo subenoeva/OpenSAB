@@ -241,6 +241,73 @@ class BaseStateManagerCallTest {
         assertEquals(emptyList<String>(), rig.orders)
     }
 
+    @Test
+    fun backToTheRootNotToThePageBelow() = runTest {
+        val rig = Rig(this).start()
+        rig.press(FunctionId.NEXT)
+        rig.press(FunctionId.SELECT)
+        assertEquals("Music", rig.top)
+        rig.set(ANA)
+        assertEquals(CALL, rig.top)
+
+        rig.press(FunctionId.BACK)
+
+        assertEquals(listOf(ROOT), rig.engine.stack.snapshot().map { it.name })
+        assertEquals(emptyList<String>(), rig.orders)
+    }
+
+    @Test
+    fun theNextCallIsShownEvenIfTheWithdrawalWasNeverSeen() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA)
+
+        rig.deliver(FunctionId.BACK)
+        rig.set(LUIS)
+
+        assertEquals(CALL, rig.top)
+        assertEquals("Luis", rig.lastWritten)
+        assertEquals(listOf(ANA.id), rig.backgrounded.ids.value)
+        rig.press(FunctionId.SELECT)
+        assertEquals(listOf("answer 2"), rig.orders)
+    }
+
+    @Test
+    fun aCallSentAwayIsOpenedAgainFromPhone() = runTest {
+        val rig = Rig(this).start()
+        rig.set(ANA)
+        rig.press(FunctionId.BACK)
+        assertEquals(ROOT, rig.top)
+        rig.press(FunctionId.SELECT)
+        assertEquals(CALL, rig.top)
+
+        rig.press(FunctionId.BACK)
+        rig.set(ANA.copy(callerName = "Ana, Leo"))
+        assertEquals("the same call, whatever it is called", ROOT, rig.top)
+
+        rig.press(FunctionId.SELECT)
+        assertEquals(CALL, rig.top)
+        rig.set(null)
+        assertEquals(ROOT, rig.top)
+        assertEquals(emptyList<String>(), rig.orders)
+    }
+
+    /** Some switches send BACK on the way to the MENU of a key that is held. */
+    @Test
+    fun backAndThenMenuLeaveTheCallGoingOn() {
+        for (second in listOf(FunctionId.MENU, FunctionId.BACK)) runTest {
+            val rig = Rig(this).start()
+            rig.set(ANA)
+
+            rig.deliver(FunctionId.BACK)
+            rig.deliver(second)
+            runCurrent()
+
+            assertEquals("$second", ROOT, rig.top)
+            assertEquals("$second", emptyList<String>(), rig.orders)
+            assertEquals("$second", listOf(ANA.id), rig.backgrounded.ids.value)
+        }
+    }
+
     private companion object {
         const val ROOT = "RootMenu"
         const val CALL = "CallPage"

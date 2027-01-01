@@ -188,7 +188,7 @@ class NotificationReplayE2eTest {
         assertEquals(listOf("RootMenu", "CallPage"), harness.engine.stack.snapshot().map { it.name })
         assertEquals("Alice", harness.calls.activeCall.value?.callerName)
 
-        // Rider presses BACK (hangUp), then Call A is removed -> CallPage auto-pops cleanly to RootMenu.
+        // Rider presses BACK, which sends Call A away to RootMenu, and it stays there once Call A is removed.
         harness.btu.press(com.opensab.sab.protocol.assignment.FunctionId.BACK)
         runCurrent()
         harness.callDriver.remove(key = "call-a")

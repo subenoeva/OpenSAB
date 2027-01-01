@@ -409,4 +409,19 @@ class PageProviderFactoryIdentityTest {
         val second = (reader.onInput(FunctionId.SELECT) as NavigationAction.Next).page
         assertNotSame("createMessageReplyPage must be fresh on every attempt to ensure ReplyState.Listening (R-5)", first, second)
     }
+
+    @Test
+    fun theCallPageSendsAwayWhatItsClaimReads() = testScope.runTest {
+        callManager.start(backgroundScope)
+        val seen = mutableListOf<PageProvider?>()
+        val source = createFactory().createInterruptSource()
+        backgroundScope.launch { source.interrupting.collect { seen += it } }
+        callDriver.post("Ana", "+34600000000", callType = 2)
+        runCurrent()
+
+        seen.last()!!.onInput(FunctionId.BACK)
+        runCurrent()
+
+        assertNull(seen.last())
+    }
 }

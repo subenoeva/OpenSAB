@@ -266,14 +266,14 @@ class PopUpPressTest {
         rig.startOnCallPage()
         var ringing = false
         rig.claimWhile { ringing }
-        rig.input.press(FunctionId.BACK)
+        rig.input.press(FunctionId.SELECT)
         ringing = true
         runCurrent()
 
         assertEquals(0, rig.telecom.totalCalls)
     }
 
-    /** Ana's popup is on its way out and Leo's call is already up: the BACK was made on Ana. */
+    /** Ana's popup is on its way out and Leo's call is already up: the SELECT was made on Ana. */
     @Test
     fun aPressMadeUnderAClaimIsStillKeptOnceTheClaimIsOver() = runTest {
         val rig = Rig(this)
@@ -288,12 +288,12 @@ class PopUpPressTest {
 
         // The band is resumed before the engine, which finds a claim that is over.
         removal.complete(Unit)
-        rig.input.press(FunctionId.BACK)
+        rig.input.press(FunctionId.SELECT)
         runCurrent()
         assertNull(rig.band.covering)
         assertEquals(0, rig.telecom.totalCalls)
 
-        rig.press(FunctionId.BACK)
+        rig.press(FunctionId.SELECT)
         assertEquals(1, rig.telecom.endCalls)
     }
 
@@ -310,12 +310,12 @@ class PopUpPressTest {
             rig.withdraw(CALL)
             assertNull(rig.band.covering)
 
-            rig.input.press(FunctionId.BACK)
+            rig.input.press(FunctionId.SELECT)
             if (givesBack) rig.band.claimKeys(CALL, null) else ringing = false
             runCurrent()
             assertEquals("givesBack=$givesBack", 0, rig.telecom.totalCalls)
 
-            rig.press(FunctionId.BACK)
+            rig.press(FunctionId.SELECT)
             assertEquals("givesBack=$givesBack", 1, rig.telecom.endCalls)
         }
     }

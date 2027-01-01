@@ -234,14 +234,14 @@ class IndicatorsOnlyClusterTest {
     }
 
     @Test
-    fun backHangsUpALiveCall() = runTest {
+    fun selectHangsUpALiveCall() = runTest {
         val phone = RecordingTelecomAdapter()
         val rig = ringing(phone)
         phone.acceptCall()
         phone.resetCounts()
         runCurrent()
 
-        rig.press(FunctionId.BACK)
+        rig.press(FunctionId.SELECT)
 
         assertEquals(1, phone.endCalls)
         assertEquals(1, phone.totalCalls)

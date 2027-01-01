@@ -1,10 +1,12 @@
 package com.opensab.app.source.ai
 
+import com.opensab.domain.ai.AiModelCatalogEntry
 import com.opensab.domain.ai.LocalAiEngine
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Result of the on-device model self-test triggered from Settings. */
@@ -68,6 +71,9 @@ class LocalModelCoordinator(
 ) {
     private val running = Mutex()
 
+    @Volatile
+    private var downloadJob: Job? = null
+
     private val _operation = MutableStateFlow<ModelOperation?>(null)
 
     /** What is running, whichever screen asked for it. */
@@ -95,16 +101,80 @@ class LocalModelCoordinator(
             }
         }
 
-    /** Reaches a copy started from any screen. */
+    val downloadState: StateFlow<ModelDownloadState> = downloader.state
+
+    /** Downloads the official model and puts it in use, which is what was asked for. */
+    suspend fun download(entry: AiModelCatalogEntry): ModelOperationResult = exclusively(ModelOperation.DOWNLOADING) {
+        engine.requestUnload()
+        val result = downloadUntilCancelled(entry)
+        when {
+            result == null -> ModelOperationResult.Cancelled
+            result.isFailure -> ModelOperationResult.DownloadFailed
+            else -> activateOfficial()
+        }
+    }
+
+    /** Deletes what the screen showed. Local AI goes off only if that leaves nothing in use. */
+    suspend fun delete(slot: ModelSlot, installId: String? = null): ModelOperationResult =
+        exclusively(ModelOperation.DELETING) {
+            library.refresh()
+            val before = library.models.value
+            val imported = if (slot == ModelSlot.IMPORTED) before.imported(installId) else null
+            val there = if (slot == ModelSlot.IMPORTED) imported != null else before.official != null
+            if (!there) return@exclusively ModelOperationResult.Gone
+            val wasInUse = before.active == slot && imported == before.approved.takeIf { slot == ModelSlot.IMPORTED }
+            withContext(NonCancellable) {
+                if (library.delete(slot, imported?.installId)) {
+                    if (wasInUse) {
+                        engine.requestUnload()
+                        if (library.models.value.active == null) setAiEnabled(false)
+                    }
+                    ModelOperationResult.Deleted
+                } else {
+                    ModelOperationResult.NotSaved
+                }
+            }
+        }
+
+    /** Checks the model in use, and changes nothing. */
+    suspend fun test(): ModelOperationResult = exclusively(ModelOperation.TESTING) {
+        startTesting()
+        val latencyMs = engine.healthCheck()
+        finishTesting(latencyMs)
+        ModelOperationResult.Tested(answered = latencyMs != null)
+    }
+
+    /** Reaches a copy or a download started from any screen. Nothing else can be cancelled. */
     fun cancel() {
+        // Both: the downloader has nothing to cancel until its call starts, nor the job while it blocks.
+        downloadJob?.cancel()
+        downloader.cancel()
         importer.cancel()
+    }
+
+    /** The one called [installId], or without a name, the approved one before the candidate. */
+    private fun LocalModels.imported(installId: String?): ImportedModel? =
+        listOfNotNull(approved, candidate).firstOrNull { installId == null || it.installId == installId }
+
+    /** Null if [cancel] stopped it, which is not the caller's own cancellation. */
+    private suspend fun downloadUntilCancelled(entry: AiModelCatalogEntry): Result<File>? = coroutineScope {
+        val download = async { downloader.download(entry) }
+        downloadJob = download
+        try {
+            download.await()
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } finally {
+            downloadJob = null
+            // The same model downloaded again leaves the state of its store as it was.
+            library.refresh()
+        }
     }
 
     private suspend fun activateImported(installId: String?): ModelOperationResult {
         library.refresh()
-        val model = library.models.value.run { listOfNotNull(approved, candidate) }
-            .firstOrNull { installId == null || it.installId == installId }
-            ?: return ModelOperationResult.Gone
+        val model = library.models.value.imported(installId) ?: return ModelOperationResult.Gone
         startTesting()
         val result = tryWithoutBike(model.descriptor)
         if (result !is ModelTrialResult.Passed) {

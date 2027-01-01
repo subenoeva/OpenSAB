@@ -1,18 +1,26 @@
 package com.opensab.app.source.ai
 
 import com.opensab.domain.ai.AiModelCatalog
+import com.opensab.domain.ai.AiModelCatalogEntry
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.sab.session.SabSessionState
 import com.opensab.sab.session.SabSessions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.EventListener
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertTrue
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -48,6 +56,37 @@ internal class LocalAiHarness(
         executor = LiteRtLocalAiEngine.createInferenceExecutor(),
         promptFormatResolver = AiModelCatalog::promptFormatFor,
     )
+
+    /** What the server answers to a download. */
+    var respond: (Interceptor.Chain) -> Response = { answer(it, 404, ByteArray(0)) }
+
+    /** Released when a download is cancelled. */
+    val downloadCancelled = CountDownLatch(1)
+
+    private val client = OkHttpClient.Builder()
+        .addInterceptor { respond(it) }
+        .eventListener(object : EventListener() {
+            override fun canceled(call: Call) = downloadCancelled.countDown()
+        })
+        .build()
+
+    /** An official release of [bytes], which the server has unless [respond] changes later. */
+    fun publish(bytes: ByteArray = liteRtLmBytes(fill = 0x05)): AiModelCatalogEntry {
+        respond = { answer(it, 200, bytes) }
+        return AiModelCatalog.ASSIST_MODEL.copy(
+            sizeBytes = bytes.size.toLong(),
+            sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
+        )
+    }
+
+    private fun answer(chain: Interceptor.Chain, code: Int, body: ByteArray): Response = Response.Builder()
+        .request(chain.request())
+        .protocol(Protocol.HTTP_1_1)
+        .code(code)
+        .message("-")
+        .body(body.toResponseBody())
+        .build()
+
     val sabSessions: SabSessions = object : SabSessions {
         override val state = session
     }
@@ -59,7 +98,7 @@ internal class LocalAiHarness(
             usableSpaceBytes = { Long.MAX_VALUE / 2 },
             totalRamBytes = { 8_000_000_000L },
         ),
-        downloader = LocalModelDownloader(official, OkHttpClient()),
+        downloader = LocalModelDownloader(official, client),
         engine = engine,
         trialRunner = engine,
         sabSessions = sabSessions,

@@ -1,5 +1,6 @@
 package com.opensab.app.source.ai
 
+import com.opensab.domain.ai.AiModelCatalog
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
@@ -11,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -28,6 +31,8 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class LocalModelCoordinatorTest {
 
@@ -264,6 +269,176 @@ class LocalModelCoordinatorTest {
         assertEquals(ModelOperation.TESTING, ai.coordinator.operation.value)
         held.reply.complete("Ok")
         assertEquals(ModelOperationResult.Activated, import.soon())
+    }
+
+    @Test
+    fun downloadingTheOfficialModelTestsItAndNotTheImportedOne() {
+        val ai = harness()
+        val a = ai.installApproved()
+        val entry = ai.publish()
+
+        assertEquals(ModelOperationResult.Activated, run { ai.coordinator.download(entry) })
+
+        assertEquals(ModelSlot.OFFICIAL, ai.models.active)
+        assertEquals(a, ai.models.approved?.installId)
+        assertEquals(listOf("open model.litertlm", "prompt model.litertlm"), ai.backend.eventLog())
+        assertTrue(runBlocking { ai.aiEnabled() })
+    }
+
+    @Test
+    fun aFailedDownloadLeavesTheImportedModelInUse() {
+        for (enabled in listOf(true, false)) {
+            val ai = harness()
+            val a = ai.installApproved()
+            runBlocking { ai.setAiEnabled(enabled) }
+
+            // Nothing is published, so the server says 404.
+            assertEquals(ModelOperationResult.DownloadFailed, run { ai.coordinator.download(AiModelCatalog.ASSIST_MODEL) })
+
+            assertEquals(ModelSlot.IMPORTED, ai.models.active)
+            assertEquals(a, ai.models.approved?.installId)
+            assertEquals(enabled, runBlocking { ai.aiEnabled() })
+        }
+    }
+
+    @Test
+    fun aDownloadWhoseChoiceCannotBeSavedTestsNothing() {
+        val ai = harness()
+        ai.installApproved()
+        runBlocking { ai.setAiEnabled(true) }
+        val entry = ai.publish()
+        ai.failToSave()
+
+        assertEquals(ModelOperationResult.NotSaved, run { ai.coordinator.download(entry) })
+
+        assertNotNull(ai.models.official)
+        assertEquals(ModelSlot.IMPORTED, ai.models.active)
+        assertEquals(emptyList<String>(), ai.backend.eventLog())
+        assertTrue(runBlocking { ai.aiEnabled() })
+    }
+
+    @Test
+    fun aDownloadedModelThatDoesNotAnswerTurnsTheAiOff() {
+        val ai = harness()
+        runBlocking { ai.setAiEnabled(true) }
+        ai.backend.onPrompt = { _, _ -> CompletableFuture.completedFuture("") }
+        val entry = ai.publish()
+
+        assertEquals(ModelOperationResult.Tested(answered = false), run { ai.coordinator.download(entry) })
+
+        assertFalse(runBlocking { ai.aiEnabled() })
+        assertEquals(AiModelTestStatus.Failed, ai.coordinator.testStatus.value)
+    }
+
+    @Test
+    fun cancelStopsADownloadWithoutCancellingTheCaller() = runBlocking {
+        val ai = harness()
+        val entry = ai.publish()
+        val asked = CountDownLatch(1)
+        ai.respond = {
+            asked.countDown()
+            ai.downloadCancelled.await(5, TimeUnit.SECONDS)
+            throw IOException("Canceled")
+        }
+        var wentOn = false
+        val download = running { ai.coordinator.download(entry).also { wentOn = currentCoroutineContext().isActive } }
+        asked.reached()
+        assertEquals(ModelOperation.DOWNLOADING, ai.coordinator.operation.value)
+
+        ai.coordinator.cancel()
+
+        assertEquals(ModelOperationResult.Cancelled, download.soon())
+        assertTrue(wentOn)
+        assertNull(ai.coordinator.operation.value)
+        assertNull(ai.models.official)
+    }
+
+    @Test
+    fun deletingTurnsTheAiOffOnlyWhenNothingIsLeftInUse() {
+        fun check(
+            what: String,
+            stillOn: Boolean,
+            official: Boolean = true,
+            officialInUse: Boolean = false,
+            delete: suspend LocalModelCoordinator.(a: String, b: String) -> ModelOperationResult,
+        ) {
+            val ai = harness()
+            if (official) ai.installOfficial()
+            val a = ai.installApproved()
+            val b = ai.installCandidate()
+            runBlocking {
+                if (officialInUse) assertTrue(ai.library.useOfficial())
+                ai.setAiEnabled(true)
+            }
+            assertEquals(what, ModelOperationResult.Deleted, run { ai.coordinator.delete(a, b) })
+            assertEquals(what, stillOn, runBlocking { ai.aiEnabled() })
+        }
+        check("approved in use", stillOn = true) { a, _ -> delete(ModelSlot.IMPORTED, a) }
+        check("approved in use, no official", stillOn = false, official = false) { a, _ -> delete(ModelSlot.IMPORTED, a) }
+        check("approved, not in use", stillOn = true, officialInUse = true) { a, _ -> delete(ModelSlot.IMPORTED, a) }
+        check("candidate", stillOn = true) { _, b -> delete(ModelSlot.IMPORTED, b) }
+        check("official in use", stillOn = false, officialInUse = true) { _, _ -> delete(ModelSlot.OFFICIAL) }
+        check("official, not in use", stillOn = true) { _, _ -> delete(ModelSlot.OFFICIAL) }
+    }
+
+    @Test
+    fun deletingTheLoadedModelUnloadsIt() {
+        val ai = harness()
+        ai.installOfficial()
+        val a = ai.installApproved()
+        val b = ai.installCandidate()
+        run { ai.coordinator.test() }
+        val loaded = listOf("open ${ai.nameOf(a)}", "prompt ${ai.nameOf(a)}")
+
+        assertEquals(ModelOperationResult.Deleted, run { ai.coordinator.delete(ModelSlot.IMPORTED, b) })
+        run { ai.coordinator.test() }
+        assertEquals(loaded + "prompt ${ai.nameOf(a)}", ai.backend.eventLog())
+
+        assertEquals(ModelOperationResult.Deleted, run { ai.coordinator.delete(ModelSlot.IMPORTED, a) })
+        run { ai.coordinator.test() }
+        assertEquals(
+            listOf("close ${ai.nameOf(a)}", "open model.litertlm", "prompt model.litertlm"),
+            ai.backend.eventLog().drop(3),
+        )
+    }
+
+    @Test
+    fun deletingWhatIsGoneDoesNothing() {
+        val ai = harness()
+        ai.installOfficial()
+        val a = ai.installApproved()
+        runBlocking { ai.setAiEnabled(true) }
+        run { ai.coordinator.test() }
+        val before = ai.models
+        val events = ai.backend.eventLog()
+
+        assertEquals(ModelOperationResult.Gone, run { ai.coordinator.delete(ModelSlot.IMPORTED, "old") })
+        ai.failToSave()
+        assertEquals(ModelOperationResult.NotSaved, run { ai.coordinator.delete(ModelSlot.IMPORTED, a) })
+
+        assertEquals(before, ai.models)
+        run { ai.coordinator.test() }
+        assertEquals("the model was unloaded", events + "prompt ${ai.nameOf(a)}", ai.backend.eventLog())
+        assertTrue(runBlocking { ai.aiEnabled() })
+    }
+
+    @Test
+    fun testingChangesNothingButTheStatus() {
+        for (enabled in listOf(true, false)) {
+            val ai = harness()
+            ai.installApproved()
+            runBlocking { ai.setAiEnabled(enabled) }
+            val before = ai.models
+
+            assertEquals(ModelOperationResult.Tested(answered = true), run { ai.coordinator.test() })
+            assertTrue(ai.coordinator.testStatus.value is AiModelTestStatus.Passed)
+            ai.backend.onPrompt = { _, _ -> CompletableFuture.completedFuture("") }
+            assertEquals(ModelOperationResult.Tested(answered = false), run { ai.coordinator.test() })
+            assertEquals(AiModelTestStatus.Failed, ai.coordinator.testStatus.value)
+
+            assertEquals(before, ai.models)
+            assertEquals(enabled, runBlocking { ai.aiEnabled() })
+        }
     }
 
     private companion object {

@@ -48,6 +48,7 @@ import com.opensab.domain.backup.LocalBackup
 import com.opensab.domain.call.CallDialer
 import com.opensab.domain.call.CallManager
 import com.opensab.domain.call.CallNotificationBus
+import com.opensab.domain.call.CallStatus
 import com.opensab.domain.call.DefaultCallManager
 import com.opensab.domain.call.PhoneCalls
 import com.opensab.domain.call.TelecomAdapter
@@ -112,6 +113,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -142,15 +144,25 @@ object OrchestratorModule {
     /**
      * The one owner of the carousel's layout: resolved once, here, from the stored names. Nothing
      * downstream filters or orders again.
+     *
+     * While there is a call Phone is there even if the rider hid it, because it is the way back to one
+     * that was sent away or never took the screen. It goes last, and what is stored does not change.
      */
     @Provides
     @Singleton
     @RootMenuEntries
     fun provideRootMenuEntries(
         settingsRepository: SettingsRepository,
+        callManager: CallManager,
         applicationScope: CoroutineScope
-    ): StateFlow<List<RootMenuEntry>> = settingsRepository.settingsFlow
-        .map { it.rootMenuRows().visibleEntries() }
+    ): StateFlow<List<RootMenuEntry>> = combine(
+        settingsRepository.settingsFlow.map { it.rootMenuRows().visibleEntries() },
+        callManager.activeCall
+            .map { it?.status == CallStatus.RINGING || it?.status == CallStatus.ACTIVE }
+            .distinctUntilChanged()
+    ) { visible, hasCall ->
+        if (hasCall && RootMenuEntry.CALL !in visible) visible + RootMenuEntry.CALL else visible
+    }
         .distinctUntilChanged()
         .stateIn(applicationScope, SharingStarted.Eagerly, FACTORY_ROOT_MENU)
 

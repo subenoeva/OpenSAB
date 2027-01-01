@@ -416,7 +416,7 @@ class SessionHarness(
         quickReplies = quickReplies,
         quickMessages = quickMessages,
         sentLinger = sentLinger,
-        rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, sessionScope),
+        rootMenuEntries = OrchestratorModule.provideRootMenuEntries(settings, calls, sessionScope),
         handlebarVolumeControl = volumeControlOn,
         musicAutoReturnTimeout = MediaModule.provideMusicAutoReturnTimeout(settings, sessionScope),
         garageActions = garageActions,

@@ -110,8 +110,11 @@ class BaseStateManager(
 
         override fun onUncovered() {
             putOnMirror(null)
-            projectActivePage()
+            // Without the real hold there is nothing to write in: onHoldChanged is on its way, and projects if it must.
+            if (realHold() != null) projectActivePage()
         }
+
+        override fun idleHold(): ScreenHold? = realHold()
     }
 
     /** What the cluster shows under the page, or over it when it has something urgent to say. */
@@ -127,6 +130,9 @@ class BaseStateManager(
     private var hold = ScreenHold()
     private var currentHold: StateFlow<ScreenHold>? = null
     private val grant: ScreenGrant get() = hold.grant
+
+    /** The hold the cluster gives right now, or null when it gives none or the engine has yet to hear of it. */
+    private fun realHold(): ScreenHold? = currentHold?.value?.takeIf { it == hold && it.grant != ScreenGrant.NONE }
 
     /** Whether a frame may have been written on an assumed grant and not yet re-projected. */
     private var projectedOnAssumedGrant = false

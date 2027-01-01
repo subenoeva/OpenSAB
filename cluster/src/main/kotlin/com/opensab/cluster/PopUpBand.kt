@@ -6,6 +6,7 @@ import com.opensab.sab.protocol.input.HandlebarEvent
 import com.opensab.sab.protocol.input.InputSource
 import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.projection.withTrailingSpace
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.IndicatorOwner
 import com.opensab.sab.session.projection.PopUpContent
@@ -66,6 +67,9 @@ interface PopUpHost {
 
     fun onCovered(popUp: ShownPopUp)
     fun onUncovered()
+
+    /** The hold an idle strip may be written in, or null when the cluster has the screen or may have it. */
+    fun idleHold(): ScreenHold? = null
 }
 
 /**
@@ -91,8 +95,8 @@ class DefaultPopUpBand(
     /** The cluster took [slot], and the first moment it was known to. */
     private class Confirmed(val slot: Slot, val since: Long)
 
-    /** What is being written. A removal is one with no [slot]. */
-    private class InFlight(val slot: Slot?)
+    /** What is being written. A removal is one with no [slot]. Only an idle strip has a [hold]. */
+    private class InFlight(val slot: Slot?, val hold: ScreenHold? = null)
 
     private val lock = Any()
 
@@ -331,17 +335,20 @@ class DefaultPopUpBand(
     }
 
     private suspend fun repaint(slot: Slot, pressedOn: Int) = writing.withLock {
-        val writtenIn = synchronized(lock) {
+        val writtenIn: Int
+        val sending: InFlight
+        synchronized(lock) {
             if (visible() !== slot || appearance != pressedOn) return@withLock
-            epoch
+            writtenIn = epoch
+            sending = admit(slot, writtenIn) ?: return@withLock
         }
         // The cluster ignores the text it already has.
         val pads = padded !== slot
         val content = if (pads) slot.content.copy(text = withTrailingSpace(slot.content.text)) else slot.content
         shown = null
-        inFlight(slot) { screenProjector.showPopUp(slot.function, content) }
+        inFlight(sending) { screenProjector.showPopUp(slot.function, content) }
             .onSuccess {
-                onAccepted(slot, writtenIn)
+                onAccepted(slot, sending.hold, writtenIn)
                 padded = slot.takeIf { pads }
             }
             .onFailure { Log.w(it, "Could not paint the %s popup again", slot.function) }
@@ -383,7 +390,7 @@ class DefaultPopUpBand(
                 return true
             }
             shown = null
-            val result = inFlight(null) { screenProjector.clearPopUp() }
+            val result = inFlight(InFlight(slot = null)) { screenProjector.clearPopUp() }
                 .onSuccess { mayBeUpOn.update { it - vehicle } }
                 .onFailure { Log.w(it, "Could not clear the band under the page") }
             val isSettled = result.isSettled()
@@ -393,12 +400,18 @@ class DefaultPopUpBand(
         }
 
         if (next.function.coversPage && next !== coveringSlot) cover(next)
+        val sending = admit(next, writtenIn)
+        if (sending == null) {
+            // What kept it from being written wakes the writer as well, but the page may be still covered.
+            uncover()
+            return true
+        }
         mayBeUpOn.update { it + vehicle }
         // Sent before it is confirmed: if the Receipt never comes, either of the two may be up.
         shown = null
-        val result = inFlight(next) { screenProjector.showPopUp(next.function, next.content) }
+        val result = inFlight(sending) { screenProjector.showPopUp(next.function, next.content) }
             .onSuccess {
-                onAccepted(next, writtenIn)
+                onAccepted(next, sending.hold, writtenIn)
                 padded = null
             }
             .onFailure { Log.w(it, "Could not project the %s popup", next.function) }
@@ -407,9 +420,30 @@ class DefaultPopUpBand(
         return isSettled
     }
 
-    /** One that was confirmed already is still the one the rider has been looking at. */
-    private fun onAccepted(slot: Slot, writtenIn: Int) = synchronized(lock) {
+    /**
+     * Marks [slot] as what is being written, unless it is an idle strip that may not be: one that is no
+     * longer wanted, or with no screen to be seen on. Null then.
+     */
+    private fun admit(slot: Slot, writtenIn: Int): InFlight? = synchronized(lock) {
+        val sending = if (slot.function in PopUpFunction.IDLE_STRIPS) {
+            if (visible() !== slot || epoch != writtenIn) return null
+            InFlight(slot, host.idleHold() ?: return null)
+        } else {
+            InFlight(slot)
+        }
+        inFlight = sending
+        sending
+    }
+
+    /**
+     * One that was confirmed already is still the one the rider has been looking at. Of an idle strip the
+     * Receipt counts only while it is wanted and in the same [hold] it was written in.
+     */
+    private fun onAccepted(slot: Slot, hold: ScreenHold?, writtenIn: Int) = synchronized(lock) {
         if (writtenIn != epoch) return@synchronized
+        if (slot.function in PopUpFunction.IDLE_STRIPS && (visible() !== slot || host.idleHold() != hold)) {
+            return@synchronized
+        }
         shown = slot
         if (visible() === slot && confirmed?.slot !== slot) confirmed = Confirmed(slot, nanoTime())
     }
@@ -442,8 +476,8 @@ class DefaultPopUpBand(
         }
     }
 
-    private suspend fun inFlight(slot: Slot?, write: suspend () -> Result<Receipt>): Result<Receipt> {
-        inFlight = InFlight(slot)
+    private suspend fun inFlight(sending: InFlight, write: suspend () -> Result<Receipt>): Result<Receipt> {
+        inFlight = sending
         return try {
             write()
         } finally {

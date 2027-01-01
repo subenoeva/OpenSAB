@@ -9,6 +9,8 @@ import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
 import com.opensab.sab.session.ble.MockGattTransport
+import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.DefaultControlPointGateway
 import com.opensab.sab.session.projection.DefaultScreenProjector
@@ -44,6 +46,7 @@ class PopUpBandResendTest {
         override suspend fun pageWritten() = Unit
         override fun onCovered(popUp: ShownPopUp) = Unit
         override fun onUncovered() = Unit
+        override fun idleHold() = ScreenHold(ScreenGrant.CONFIRMED)
     }
     private val band = DefaultPopUpBand(
         projector, VehicleCapabilitiesHolder().apply { adopt(vehicle()) }, ActiveIndicatorsPublisher(projector), host

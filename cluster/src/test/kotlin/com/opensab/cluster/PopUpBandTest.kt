@@ -10,6 +10,8 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.projection.PopUpFunction
@@ -64,6 +66,9 @@ class PopUpBandTest {
         var page: CompletableDeferred<Unit>? = null
         val covered = mutableListOf<ShownPopUp>()
         var uncovered = 0
+        var hold: ScreenHold? = ScreenHold(ScreenGrant.CONFIRMED)
+
+        override fun idleHold() = hold
 
         override suspend fun pageWritten() {
             page?.await()
@@ -968,6 +973,83 @@ class PopUpBandTest {
             assertEquals("$name $function", expected, recorder.supersededPopUps)
             answer()
         }
+    }
+
+    // --- Only while the cluster gives its screen -------------------------------------------------
+
+    @Test
+    fun anIdleStripNeedsTheRealHold() = runTest {
+        startDropping()
+        host.hold = null
+        show(RIDE_SUMMARY, ride)
+        assertEquals(emptyList<String?>(), texts)
+        show(NAVIGATION, turn)
+        show(CALL, ana)
+        assertEquals("the others do not ask", listOf(turn.text, "Ana"), texts)
+        band.stop()
+        recorder.shownPopUps.clear()
+        band.onCleared(MAC)
+
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED)
+        start()
+        val page = CompletableDeferred<Unit>().also { host.page = it }
+        show(RIDE_SUMMARY, ride)
+        host.hold = null
+        page.complete(Unit)
+        runCurrent()
+        assertEquals("lost while the page was being written", emptyList<String?>(), texts)
+
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED)
+        band.forgetShown()
+        runCurrent()
+        pressed()
+        after(1_000)
+        host.hold = null
+        after(30_000)
+        assertEquals("lost while it waited to be painted again", listOf(ride.text), texts)
+    }
+
+    @Test
+    fun aStripIsWrittenOnceTheHoldIsBack() = runTest {
+        start()
+        host.hold = null
+        show(RIDE_SUMMARY, ride)
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED, losses = 1)
+        band.forgetShown()
+        runCurrent()
+        assertEquals(listOf(ride.text), texts)
+    }
+
+    @Test
+    fun aReceiptFromAnotherHoldConfirmsNothing() = runTest {
+        start()
+        hold()
+        show(RIDE_SUMMARY, ride)
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED, losses = 1)
+        answer()
+        assertEquals(listOf(ride.text), texts)
+
+        // Anything that wakes the writer, with nothing forgotten.
+        withdraw(NAVIGATION)
+        assertEquals("what the cluster shows is not known", listOf(ride.text, ride.text), texts)
+        withdraw(NAVIGATION)
+        assertEquals("and now it is", 2, texts.size)
+        band.forgetShown()
+        runCurrent()
+        assertEquals(3, texts.size)
+    }
+
+    @Test
+    fun aStripThatCannotBeWrittenStillUncoversThePage() = runTest {
+        start()
+        show(CALL, ana)
+        show(RIDE_SUMMARY, ride)
+        host.hold = null
+        withdraw(CALL)
+
+        assertEquals(1, host.uncovered)
+        assertNull(band.covering)
+        assertEquals(listOf("Ana"), texts)
     }
 
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(

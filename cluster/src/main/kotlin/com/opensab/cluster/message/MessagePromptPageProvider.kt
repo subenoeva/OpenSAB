@@ -22,6 +22,7 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
+import com.opensab.domain.speech.SpeechWord
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
@@ -98,8 +99,8 @@ class MessagePromptPageProvider(
      * sentence, never a crash and never "Message from Carlos on . Shall I read it?".
      */
     private fun askToListen(message: MessageInfo): SpeechRequest {
-        val defaultSender = copy.resolve(ClusterToken.HEADER_MESSAGES)
-        val sender = SpeechArg.Text(message.sender.ifEmpty { defaultSender })
+        // Never the word of the cluster, which may be in another language than the voice.
+        val sender = if (message.sender.isEmpty()) SpeechArg.Word(SpeechWord.MENU_MESSAGES) else SpeechArg.Text(message.sender)
         val appName = message.appName?.takeIf { it.isNotEmpty() }
         return if (appName != null) {
             SpeechRequest(SpeechToken.MESSAGE_PROMPT, sender, SpeechArg.Text(appName))

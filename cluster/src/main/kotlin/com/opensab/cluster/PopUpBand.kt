@@ -267,20 +267,40 @@ class DefaultPopUpBand(
     /**
      * The cluster has seen [press], taken by whoever it was. Where that makes it drop the band, the popup of
      * that moment is painted again [REPAINT_AFTER] the last press, unless anything has come or gone since.
+     * One that is only there for a moment goes instead: the rider has seen it, and may have pressed for that.
      */
     fun onPress(press: HandlebarEvent.ButtonPressed) {
         if (!capabilities.state.value.quirks.repaintPopUpAfterPress) return
         if (press.source != InputSource.HANDLEBAR || press.functionId !in KEYS_THAT_DROP_IT) return
         synchronized(lock) {
             val slot = visible() ?: return
-            val scope = scope ?: return
-            val pressedOn = appearance
-            repaintWait?.cancel()
-            repaintWait = scope.launch {
-                delay(REPAINT_AFTER)
-                // Apart, because what cancels the wait must not cut a write halfway.
-                scope.launch { repaint(slot, pressedOn) }
+            if (slot.function.repaintsAfterPress) {
+                waitToRepaint(slot)
+            } else {
+                // Not here: whoever received the press still has to offer it to the others.
+                val _ = scope?.launch { dismiss(slot) }
             }
+        }
+    }
+
+    /** Takes down [slot] and no other that came after it. What was under it may have been dropped as well. */
+    private fun dismiss(slot: Slot) = synchronized(lock) {
+        if (slots[slot.function] !== slot) return@synchronized
+        val wasVisible = visible() === slot
+        change { slots.remove(slot.function) }
+        // One that had come up over it was written after the press.
+        if (wasVisible) visible()?.takeIf { it.function.repaintsAfterPress }?.let(::waitToRepaint)
+    }
+
+    /** Under [lock], and with [slot] visible. */
+    private fun waitToRepaint(slot: Slot) {
+        val scope = scope ?: return
+        val pressedOn = appearance
+        repaintWait?.cancel()
+        repaintWait = scope.launch {
+            delay(REPAINT_AFTER)
+            // Apart, because what cancels the wait must not cut a write halfway.
+            scope.launch { repaint(slot, pressedOn) }
         }
     }
 

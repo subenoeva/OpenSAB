@@ -850,6 +850,93 @@ class PopUpBandTest {
         assertEquals(listOf("Ana", "Ana ", "Leo"), texts)
     }
 
+    @Test
+    fun aPressTakesATransientStripAway() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        after(30_000)
+        assertEquals(listOf(message.text, null), texts)
+
+        show(RIDE_SUMMARY, ride)
+        show(MESSAGE_PREVIEW, message)
+        recorder.shownPopUps.clear()
+        pressed()
+        assertEquals("what is under it comes at once", listOf(ride.text), texts)
+        after(2_999)
+        assertEquals(listOf(ride.text), texts)
+        after(1)
+        assertEquals("the cluster may have dropped that one too", listOf(ride.text, "${ride.text} "), texts)
+    }
+
+    @Test
+    fun aPressLeavesATransientStripWhereTheClusterKeepsIt() = runTest {
+        start()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        after(30_000)
+        assertEquals(listOf(message.text), texts)
+    }
+
+    @Test
+    fun aDismissedStripDoesNotComeBackAfterACall() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        show(CALL, ana, onAna)
+        after(1_000)
+        withdraw(CALL)
+        after(30_000)
+        assertEquals(1, texts.count { it == message.text })
+    }
+
+    @Test
+    fun aPressDoesNotTakeTheNextMessage() = runTest {
+        val next = message.copy(text = "Leo: on my way")
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        band.onPress(press(FunctionId.NEXT))
+        band.show(MESSAGE_PREVIEW, next)
+        runCurrent()
+        assertEquals(next.text, texts.last())
+        after(30_000)
+        assertEquals(next.text, texts.last())
+    }
+
+    /** It was written after the press, so the press did not drop it. */
+    @Test
+    fun aCallThatComesInBeforeTheStripGoesIsNotPaintedAgain() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        band.onPress(press(FunctionId.NEXT))
+        show(CALL, ana, onAna)
+        after(30_000)
+        assertEquals(listOf(message.text, "Ana"), texts)
+        withdraw(CALL)
+        assertNull("the strip did go", texts.last())
+    }
+
+    @Test
+    fun theRideSummaryIsPaintedAgain() = runTest {
+        startDropping()
+        show(RIDE_SUMMARY, ride)
+        pressed()
+        after(2_999)
+        assertEquals(listOf(ride.text), texts)
+        after(1)
+        assertEquals(listOf(ride.text, "${ride.text} "), texts)
+    }
+
+    @Test
+    fun aCoveredStripIsNotDismissed() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        show(CALL, ana, onAna)
+        pressed()
+        withdraw(CALL)
+        assertEquals(listOf(message.text, "Ana", message.text), texts)
+    }
+
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(
         macAddress = macAddress,
         displayName = "test",

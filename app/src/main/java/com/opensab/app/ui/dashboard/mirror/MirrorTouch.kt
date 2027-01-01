@@ -17,8 +17,10 @@ internal fun MirrorState.Projecting.actionOn(functionId: FunctionId): MirrorActi
  * button, so a finger that went down on the first lifts on nothing. The page it is on is told apart by
  * [MirrorState.Projecting.mount], which goes around all of them.
  *
- * What answers a call stays under the finger when another one comes in, or when it is answered: the
- * touch is still for the call it was made on. See [drawingFor].
+ * What answers or ends a call stays under the finger when another one comes in: the touch is still for
+ * the call it was made on. See [drawingFor]. Answering and hanging up share their key, and so this, but
+ * one is tapped and the other held: they are drawn as different buttons, and going from one to the other
+ * drops the finger.
  */
 internal val MirrorAction.target: Any get() = if (answersCall) functionId else listOf(token, functionId, subject)
 

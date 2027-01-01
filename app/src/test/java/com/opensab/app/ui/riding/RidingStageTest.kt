@@ -146,15 +146,15 @@ class RidingStageTest {
     }
 
     @Test
-    fun `back on a live call does nothing and leads to the menu once it ended`() {
-        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
-        fun call(status: CallStatus) = MirrorContent.Call("Alice", "1", status)
-
-        assertEquals(RidingBack.Stay, RidingStage.Live(live(hangUp, menu, content = call(CallStatus.RINGING))).back())
-        assertEquals(RidingBack.Stay, RidingStage.Live(live(hangUp, menu, content = call(CallStatus.ACTIVE))).back())
+    fun `back sends a live call away and does nothing while it rings`() {
+        assertEquals(RidingBack.Stay, RidingStage.Live(live(reject, accept, menu, content = call(CallStatus.RINGING))).back())
+        assertEquals(
+            RidingBack.Press(FunctionId.BACK, 7),
+            RidingStage.Live(live(back, hangUp, menu, content = call(CallStatus.ACTIVE))).back()
+        )
         assertEquals(
             RidingBack.Press(FunctionId.MENU, 7),
-            RidingStage.Live(live(hangUp, menu, content = call(CallStatus.DISCONNECTED))).back()
+            RidingStage.Live(live(menu, content = call(CallStatus.DISCONNECTED))).back()
         )
     }
 
@@ -227,13 +227,13 @@ class RidingStageTest {
     /** The touch names the drawing it was made on, and the engine knows whose call that was. */
     @Test
     fun `what answers a call keeps the touch when another comes in or it is answered`() {
-        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT, subject = "Ana")
-        val reject = hangUp.copy(token = MirrorActionToken.REJECT_CALL, subject = "Luis")
+        val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Ana")
+        val reject = MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT, subject = "Luis")
         val answer = MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY, subject = "Ana")
 
-        assertEquals(live(hangUp).targetOf(hangUp), live(reject).targetOf(reject))
+        assertEquals(live(hangUp).targetOf(hangUp), live(answer.copy(subject = "Luis")).targetOf(answer))
         assertNotEquals(live(hangUp).targetOf(hangUp), live(hangUp, mount = "another page").targetOf(hangUp))
-        assertNotEquals(live(answer).targetOf(answer), live(hangUp).targetOf(hangUp))
+        assertNotEquals(live(reject).targetOf(reject), live(hangUp).targetOf(hangUp))
         assertEquals(listOf(1L, 1L), listOf(hangUp, answer).map { it.drawingFor(touched = 1, latest = 2) })
         assertEquals(2L, open.drawingFor(touched = 1, latest = 2))
     }
@@ -328,12 +328,11 @@ class RidingStageTest {
     }
 
     @Test
-    fun `a call in progress offers hanging up and the volume, with no dead answer button`() {
-        val deadAccept = accept.copy(enabled = false)
-        val pad = ridingPadOf(live(hangUp, deadAccept, up, mute, down, menu, content = call(CallStatus.ACTIVE)).page)
+    fun `a call in progress offers hanging up, the way back and the volume`() {
+        val pad = ridingPadOf(live(back, hangUp, up, mute, down, menu, content = call(CallStatus.ACTIVE)).page)
 
-        assertNull(pad.primary)
-        assertEquals(listOf(hangUp), pad.side)
+        assertEquals(hangUp, pad.primary)
+        assertEquals(listOf(back), pad.side)
         assertEquals(listOf(down, mute, up), pad.volume)
     }
 
@@ -364,7 +363,7 @@ class RidingStageTest {
 
     private val accept = MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY)
     private val reject = MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT)
-    private val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
+    private val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.SELECT, MirrorSlot.PRIMARY)
 
     private fun call(status: CallStatus) = MirrorContent.Call("Alice", "1", status)
 
@@ -384,6 +383,13 @@ class RidingStageTest {
 
         assertEquals(emptyList<MirrorAction>(), ridingPadOf(live(previous, content = items()).page).side)
         assertEquals(listOf(previous), ridingPadOf(live(previous).page).side)
+    }
+
+    @Test
+    fun `the header offers the menu during a call and not while it rings`() {
+        assertNull(live(reject, accept, menu, content = call(CallStatus.RINGING)).menuButton())
+        assertEquals(menu, live(back, hangUp, menu, content = call(CallStatus.ACTIVE)).menuButton())
+        assertEquals(menu, live(open, menu).menuButton())
     }
 
     @Test

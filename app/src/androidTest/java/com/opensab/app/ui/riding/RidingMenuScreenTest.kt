@@ -86,7 +86,8 @@ class RidingMenuScreenTest {
     private val menu = MirrorAction(MirrorActionToken.OPEN_ROOT_MENU, FunctionId.MENU, MirrorSlot.HEADER)
     private val accept = MirrorAction(MirrorActionToken.ACCEPT_CALL, FunctionId.SELECT, MirrorSlot.PRIMARY)
     private val reject = MirrorAction(MirrorActionToken.REJECT_CALL, FunctionId.BACK, MirrorSlot.LEFT)
-    private val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
+    private val goBack = MirrorAction(MirrorActionToken.GO_BACK, FunctionId.BACK, MirrorSlot.LEFT)
+    private val hangUp = MirrorAction(MirrorActionToken.HANG_UP, FunctionId.SELECT, MirrorSlot.PRIMARY)
 
     private fun live(content: MirrorContent, vararg actions: MirrorAction, renderToken: Long = 1) = RidingMenuUiState(
         RidingStage.Live(
@@ -110,7 +111,7 @@ class RidingMenuScreenTest {
 
     private fun active() = live(
         MirrorContent.Call("Alice", "1", CallStatus.ACTIVE),
-        hangUp, accept.copy(enabled = false), up, down, mute, menu, renderToken = 2
+        goBack, hangUp, up, down, mute, menu, renderToken = 2
     )
 
     private fun text(id: Int) = context.getString(id)
@@ -219,16 +220,16 @@ class RidingMenuScreenTest {
         assertEquals(emptyList<RidingMenuUiIntent>(), intents)
     }
 
-    /** Whoever holds Reject wants that call over, also when it is answered on the headset meanwhile. */
+    /** What is there by then is the way back, so whoever wants the call over holds the other button. */
     @Test
-    fun holdingRejectEndsTheCallAlthoughItIsAnsweredMeanwhile() {
+    fun holdingRejectIsDroppedWhenTheCallIsAnsweredMeanwhile() {
         show(ringing())
         hold(R.string.riding_hold_reject).performTouchInput { down(center) }
         state = active()
         composeTestRule.waitForIdle()
         waitOutAHold()
 
-        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.BACK, 1, 0L)), intents)
+        assertEquals(emptyList<RidingMenuUiIntent>(), intents)
     }
 
     @Test
@@ -272,9 +273,17 @@ class RidingMenuScreenTest {
     }
 
     @Test
-    fun aCallHasNoWayToTheMenu() {
-        show(active())
+    fun aRingingCallHasNoWayToTheMenu() {
+        show(ringing())
         composeTestRule.onNodeWithContentDescription(text(R.string.mirror_action_open_root_menu)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLiveCallHasAWayToTheMenu() {
+        show(active())
+        composeTestRule.onNodeWithContentDescription(text(R.string.mirror_action_open_root_menu)).assertIsDisplayed().performClick()
+
+        assertEquals(listOf(RidingMenuUiIntent.Press(FunctionId.MENU, 2, 0L)), intents)
     }
 
     @Test

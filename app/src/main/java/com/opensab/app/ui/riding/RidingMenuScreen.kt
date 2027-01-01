@@ -260,7 +260,7 @@ private fun LivePage(
     val layout = ridingPadLayoutOf(pad, padWidth, padHeight, LocalDensity.current.fontScale)
 
     val top = @Composable {
-        val menu = mirror.menuAction()?.takeUnless { mirror.page.content.isLiveCall }
+        val menu = mirror.menuButton()
         header(
             menu?.let { BarMenu(mirror.targetOf(it)) { at -> onIntent(RidingMenuUiIntent.Press(it.functionId, mirror.renderToken, at)) } },
             short,

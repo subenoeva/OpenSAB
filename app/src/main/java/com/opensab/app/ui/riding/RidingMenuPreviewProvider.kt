@@ -58,7 +58,8 @@ class RidingMenuPreviewProvider : PreviewParameterProvider<RidingMenuUiState> {
         live(
             "Phone", ColorId.PURPLE,
             MirrorContent.Call("Alice", "+00 000 000 000", CallStatus.ACTIVE),
-            action(MirrorActionToken.HANG_UP, FunctionId.BACK, MirrorSlot.LEFT)
+            action(MirrorActionToken.HANG_UP, FunctionId.SELECT, MirrorSlot.PRIMARY),
+            back
         ),
         live("Messages", ColorId.BLUE, MirrorContent.Busy, back),
         live(

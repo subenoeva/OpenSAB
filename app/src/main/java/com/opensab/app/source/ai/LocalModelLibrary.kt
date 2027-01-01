@@ -95,8 +95,15 @@ class LocalModelLibrary(
 
     init {
         synchronized(lock) {
-            stored = readSelection()
-            deleteOrphansLocked()
+            val selection = readSelection()
+            if (selection != null) {
+                stored = selection
+                deleteOrphansLocked()
+            } else {
+                // Any of the folders may be the rider's model: they stay until the next choice is saved.
+                Log.w("The choice of local AI model could not be read")
+                stored = StoredModels(candidate = newestInstallLocked())
+            }
         }
         scope.launch { official.state.collect { refresh() } }
     }
@@ -125,7 +132,7 @@ class LocalModelLibrary(
     /** Drops a copy that did not become a candidate. */
     suspend fun discard(installId: String) {
         transition {
-            if (!stored.names(installId)) deleteInstallLocked(installId)
+            if (isInstallId(installId) && !stored.names(installId)) deleteInstallLocked(installId)
             true
         }
     }
@@ -137,6 +144,28 @@ class LocalModelLibrary(
             installId == stored.candidate ->
                 saveLocked(StoredModels(active = ACTIVE_IMPORTED, approved = installId))
             else -> saveLocked(stored.copy(active = ACTIVE_IMPORTED))
+        }
+    }
+
+    /** Puts the official model in use. The approved one is kept. */
+    suspend fun useOfficial(): Boolean = transition {
+        official.activeModelDescriptor() != null && saveLocked(stored.copy(active = ACTIVE_OFFICIAL))
+    }
+
+    /**
+     * Deletes the official model, or the imported one called [installId] (by default, the approved
+     * one). `false`, with nothing changed, if it is not there or the choice could not be written.
+     */
+    suspend fun delete(slot: ModelSlot, installId: String? = null): Boolean = when (slot) {
+        // Nothing to write: an approved model is in use only if it already was.
+        ModelSlot.OFFICIAL -> official.activeModelDescriptor() != null && official.delete().also { refresh() }
+        ModelSlot.IMPORTED -> transition {
+            when (installId ?: stored.approved) {
+                null -> false
+                stored.approved -> saveLocked(stored.copy(active = ACTIVE_OFFICIAL, approved = null))
+                stored.candidate -> saveLocked(stored.copy(candidate = null))
+                else -> false
+            }
         }
     }
 
@@ -220,14 +249,22 @@ class LocalModelLibrary(
             .forEach(::deleteInstallLocked)
     }
 
-    private fun readSelection(): StoredModels {
+    private fun newestInstallLocked(): String? = importedDirectory.list().orEmpty()
+        .filter(::isInstallId)
+        .mapNotNull(::importedLocked)
+        .maxByOrNull { it.descriptor.file.lastModified() }
+        ?.installId
+
+    /** Null if there is a file and it makes no sense. */
+    private fun readSelection(): StoredModels? {
         if (!selectionFile.exists()) return StoredModels()
         return try {
             selectionJson.decodeFromString(StoredModels.serializer(), selectionFile.readText())
+                .takeIf { listOfNotNull(it.approved, it.candidate).all(::isInstallId) }
         } catch (_: IOException) {
-            StoredModels()
+            null
         } catch (_: IllegalArgumentException) {
-            StoredModels()
+            null
         }
     }
 
@@ -235,6 +272,10 @@ class LocalModelLibrary(
         const val IMPORTED_DIR_NAME = "imported"
         const val SELECTION_FILE_NAME = "models.json"
         val selectionJson = Json { ignoreUnknownKeys = true }
+
+        /** The name of a folder, and never a path out of `imported/`. */
+        fun isInstallId(name: String): Boolean =
+            name.isNotEmpty() && name.all { it.isLetterOrDigit() || it == '-' || it == '_' }
     }
 }
 

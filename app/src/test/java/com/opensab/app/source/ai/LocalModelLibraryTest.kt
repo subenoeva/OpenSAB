@@ -282,4 +282,172 @@ class LocalModelLibraryTest {
         assertNotEquals(seen.first(), seen.last())
         assertTrue(seen.last().generation > seen.first().generation)
     }
+
+    @Test
+    fun goingBackToTheOfficialModelKeepsTheImportedOne() {
+        installOfficial()
+        val library = reopen()
+        val id = library.installApproved()
+
+        assertTrue(runBlocking { library.useOfficial() })
+
+        assertEquals(listOf("OFFICIAL", "official", id, null), library.roles())
+        val restarted = reopen()
+        assertEquals(listOf("OFFICIAL", "official", id, null), restarted.roles())
+        assertTrue(runBlocking { restarted.approve(id) })
+        assertEquals(ModelSlot.IMPORTED, restarted.models.value.active)
+    }
+
+    @Test
+    fun thereIsNoGoingBackWithoutAnOfficialModel() {
+        val library = reopen()
+        val id = library.installApproved()
+
+        assertFalse(runBlocking { library.useOfficial() })
+
+        assertEquals(listOf("IMPORTED", null, id, null), library.roles())
+    }
+
+    /** An official model if asked for, A approved and in use, and B waiting. */
+    private class Setup(val library: LocalModelLibrary, val a: String, val b: String)
+
+    private fun setup(withOfficial: Boolean = true, officialInUse: Boolean = false): Setup {
+        directory = tempFolder.newFolder()
+        if (withOfficial) installOfficial()
+        val library = reopen()
+        val a = library.installApproved()
+        val b = library.installCandidate()
+        if (officialInUse) runBlocking { assertTrue(library.useOfficial()) }
+        return Setup(library, a, b)
+    }
+
+    @Test
+    fun deletingLeavesInUseWhatTheSpecSays() {
+        fun check(what: String, setup: Setup, expected: ModelSlot?, delete: suspend LocalModelLibrary.() -> Boolean) {
+            assertTrue(what, runBlocking { setup.library.delete() })
+            assertEquals(what, expected, setup.library.models.value.active)
+            assertEquals("$what, after a restart", expected, reopen().models.value.active)
+        }
+        setup().let { check("approved in use", it, ModelSlot.OFFICIAL) { delete(ModelSlot.IMPORTED, it.a) } }
+        setup(withOfficial = false).let {
+            check("approved in use, no official", it, null) { delete(ModelSlot.IMPORTED, it.a) }
+            assertEquals(it.b, it.library.models.value.candidate?.installId)
+        }
+        setup(officialInUse = true).let {
+            check("approved, not in use", it, ModelSlot.OFFICIAL) { delete(ModelSlot.IMPORTED, it.a) }
+        }
+        setup().let { check("candidate", it, ModelSlot.IMPORTED) { delete(ModelSlot.IMPORTED, it.b) } }
+        setup(officialInUse = true).let { check("official in use", it, null) { delete(ModelSlot.OFFICIAL) } }
+        setup().let { check("official, not in use", it, ModelSlot.IMPORTED) { delete(ModelSlot.OFFICIAL) } }
+    }
+
+    @Test
+    fun deletingAnInstallThatWasReplacedDoesNothing() {
+        val setup = setup()
+        val before = setup.library.models.value
+
+        assertFalse(runBlocking { setup.library.delete(ModelSlot.IMPORTED, "old") })
+
+        assertEquals(before, setup.library.models.value)
+        assertEquals(setOf(setup.a, setup.b), installFolders)
+    }
+
+    private class Transition(
+        val name: String,
+        val officialInUse: Boolean,
+        val run: suspend (Setup) -> Boolean,
+        /** `active`, `approved`, `candidate` and the folders afterwards. */
+        val after: (Setup) -> List<Any?>,
+    )
+
+    private val otherWrites = listOf(
+        Transition("use the official", false, { it.library.useOfficial() }) {
+            listOf("OFFICIAL", it.a, it.b, setOf(it.a, it.b))
+        },
+        Transition("delete the approved in use", false, { it.library.delete(ModelSlot.IMPORTED, it.a) }) {
+            listOf("OFFICIAL", null, it.b, setOf(it.b))
+        },
+        Transition("delete the approved not in use", true, { it.library.delete(ModelSlot.IMPORTED, it.a) }) {
+            listOf("OFFICIAL", null, it.b, setOf(it.b))
+        },
+        Transition("delete the candidate", false, { it.library.delete(ModelSlot.IMPORTED, it.b) }) {
+            listOf("IMPORTED", it.a, null, setOf(it.a))
+        },
+    )
+
+    private fun LocalModelLibrary.found(): List<Any?> = models.value.let {
+        listOf(it.active?.name, it.approved?.installId, it.candidate?.installId, installFolders)
+    }
+
+    @Test
+    fun dyingAroundEveryOtherWriteLeavesTheOldStateOrTheNewOne() {
+        for (transition in otherWrites) {
+            val before = setup(officialInUse = transition.officialInUse)
+            val old = before.library.found()
+            dyingBeforeTheMove()
+            expectDeath { transition.run(before) }
+            assertEquals("${transition.name}: dead before", old, reopen().found())
+
+            val after = setup(officialInUse = transition.officialInUse)
+            dyingAfterTheMove()
+            expectDeath { transition.run(after) }
+            assertEquals("${transition.name}: dead after", transition.after(after), reopen().found())
+        }
+    }
+
+    @Test
+    fun aSelectionThatCannotBeWrittenChangesNothing() {
+        for (transition in otherWrites) {
+            val setup = setup(officialInUse = transition.officialInUse)
+            val before = setup.library.models.value
+            val found = setup.library.found()
+            failingToWrite()
+
+            assertFalse(transition.name, runBlocking { transition.run(setup) })
+
+            assertEquals(transition.name, before, setup.library.models.value)
+            assertEquals(transition.name, before.generation, setup.library.currentGeneration())
+            replace = ::replaceAtomically
+            assertEquals(transition.name, found, reopen().found())
+        }
+    }
+
+    @Test
+    fun choosingTheModelAlreadyChosenWritesNothing() {
+        val setup = setup(officialInUse = true)
+        failingToWrite()
+
+        assertTrue(runBlocking { setup.library.useOfficial() })
+    }
+
+    @Test
+    fun damagedStateFallsBackToTheOfficialModelAndDeletesNothing() {
+        val setup = setup()
+        assertTrue(File(imported, "${setup.a}/model.litertlm").setLastModified(2_000_000L))
+        assertTrue(File(imported, "${setup.b}/model.litertlm").setLastModified(1_000_000L))
+        selection.writeText("{")
+
+        val library = reopen()
+
+        assertEquals(listOf("OFFICIAL", "official", null, setup.a), library.roles())
+        assertEquals(setOf(setup.a, setup.b), installFolders)
+    }
+
+    @Test
+    fun anInstallIdThatIsAPathIsIgnored() {
+        installOfficial()
+        val outside = File(directory, "x/model.litertlm").apply {
+            parentFile!!.mkdirs()
+            writeBytes(liteRtLmBytes())
+        }
+        selection.writeText("""{"active":"imported","approved":"../x"}""")
+
+        val library = reopen()
+
+        assertEquals(listOf("OFFICIAL", "official", null, null), library.roles())
+        assertFalse(runBlocking { library.delete(ModelSlot.IMPORTED, "../x") })
+        runBlocking { library.discard("../x") }
+        library.installApproved()
+        assertTrue(outside.isFile)
+    }
 }

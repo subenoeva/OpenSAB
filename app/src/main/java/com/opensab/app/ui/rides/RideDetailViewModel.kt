@@ -25,6 +25,7 @@ import com.opensab.domain.geo.LatLon
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.PrivateZone
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.settings.resolveRideTextLanguage
 import com.opensab.logging.Log
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -329,11 +330,12 @@ class RideDetailViewModel @AssistedInject constructor(
             else -> RideAiInput.TimeOfDay.NIGHT
         }
         val input = RideAiInput.from(summary, document.vehicleName, currentState.unit, timeOfDay)
-        val lang = Locale.getDefault().language.ifBlank { "en" }
+        // Before the settings are read, so a second press does not ask for another one.
         updateState { copy(aiSummaryLoading = true) }
         viewModelScope.launch {
             val suggestion = withTimeoutOrNull(AiLimits.RIDE_SUMMARY_UI_TIMEOUT_MS) {
-                localAiEngine.summarizeRide(input, lang)
+                val language = resolveRideTextLanguage(settingsRepository.getSettings()) { Locale.getDefault().language }
+                localAiEngine.summarizeRide(input, language)
             }
             if (suggestion != null) {
                 updateState { copy(aiSummaryLoading = false, aiSuggestion = suggestion) }

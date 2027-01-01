@@ -8,8 +8,12 @@ import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.LoadedSegment
 import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.ride.store.SegmentDocument
+import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.FakeSettingsRepository
 import com.opensab.domain.settings.PrivateZone
+import com.opensab.domain.settings.SettingsRepository
+import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -53,8 +57,11 @@ class RideDetailViewModelTest {
         onAutoSummarySaved = {},
     )
 
-    private fun TestScope.viewModel(engine: com.opensab.domain.ai.LocalAiEngine = aiEngine): RideDetailViewModel {
-        val viewModel = RideDetailViewModel("a", library, settings, exportFiles, clock, engine, autoCoordinator(library, engine))
+    private fun TestScope.viewModel(
+        engine: com.opensab.domain.ai.LocalAiEngine = aiEngine,
+        repository: SettingsRepository = settings,
+    ): RideDetailViewModel {
+        val viewModel = RideDetailViewModel("a", library, repository, exportFiles, clock, engine, autoCoordinator(library, engine))
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         return viewModel
@@ -104,6 +111,62 @@ class RideDetailViewModelTest {
             assertEquals(false, vm.uiState.value.aiSummaryLoading)
             assertNull(vm.uiState.value.aiSuggestion)
         }
+    }
+
+    @Test
+    fun theSuggestionIsInTheLanguageOfTheVoice() = runTest {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.FRENCH)
+        try {
+            val vm = viewModel()
+            suspend fun written(cluster: String?, voice: String?): String? {
+                settings.updateSettings { it.copy(clusterLanguageTag = cluster, voiceLanguageTag = voice) }
+                vm.sendIntent(RideDetailUiIntent.SuggestAiSummary)
+                runCurrent()
+                return aiEngine.lastLanguageTag
+            }
+            assertEquals(listOf("fr", "pt", "de"), listOf(written(null, null), written("pt", null), written("pt", "de")))
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
+    fun anOldRideKeepsItsWordsUntilTheSuggestionIsAccepted() = runTest {
+        settings.updateSettings { it.copy(voiceLanguageTag = "de") }
+        aiEngine.rideSummaryResult = com.opensab.domain.ai.RideSummarySuggestion("Küstenfahrt", "Viele Kurven.")
+        val vm = viewModel()
+
+        vm.sendIntent(RideDetailUiIntent.SuggestAiSummary)
+        runCurrent()
+        assertEquals("de", aiEngine.lastLanguageTag)
+        assertEquals(emptyList<RideCommand>(), library.commands)
+
+        vm.sendIntent(RideDetailUiIntent.ApplyAiSummary("Küstenfahrt", "Viele Kurven."))
+        runCurrent()
+        assertEquals(listOf(RideCommand.Rename("a", "Küstenfahrt"), RideCommand.SetNotes("a", "Viele Kurven.")), library.commands)
+    }
+
+    @Test
+    fun askingTwiceWhileTheSettingsAreReadWritesOnce() = runTest {
+        val read = CompletableDeferred<Unit>()
+        val slow = object : SettingsRepository by settings {
+            override suspend fun getSettings(): AppSettings {
+                read.await()
+                return settings.getSettings()
+            }
+        }
+        val vm = viewModel(repository = slow)
+
+        repeat(2) {
+            vm.sendIntent(RideDetailUiIntent.SuggestAiSummary)
+            runCurrent()
+            assertTrue(vm.uiState.value.aiSummaryLoading)
+        }
+        read.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, aiEngine.summarizeRideCalls)
     }
 
     private suspend fun TestScope.only(intent: RideDetailUiIntent): RideCommand {

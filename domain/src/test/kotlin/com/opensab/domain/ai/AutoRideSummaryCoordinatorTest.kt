@@ -7,6 +7,7 @@ import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.settings.resolveRideTextLanguage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -197,6 +198,32 @@ class AutoRideSummaryCoordinatorTest {
         assertEquals("Solo resumen válido.", library.rides.value.first().notes)
     }
 
+    @Test
+    fun aRideIsWrittenInTheLanguageOfThatMoment() = runTest {
+        val library = FakeRideLibrary()
+        val engine = FakeLocalAiEngine(RideSummarySuggestion("Title", "Summary"))
+        val settings = FakeSettingsRepository(AppSettings(ai = AiSettings(enabled = true, rideSummaries = true)))
+        AutoRideSummaryCoordinator(
+            library = library,
+            engine = engine,
+            settingsRepository = settings,
+            scope = backgroundScope,
+            languageTagProvider = { resolveRideTextLanguage(it) { "es" } },
+            zoneProvider = { ZoneOffset.UTC },
+            onAutoSummarySaved = {},
+        ).start()
+        runCurrent()
+
+        library.emitSaved(sampleRide(id = "r1"))
+        runCurrent()
+        assertEquals("es", engine.lastLanguageTag)
+
+        settings.updateSettings { it.copy(voiceLanguageTag = "de") }
+        library.emitSaved(sampleRide(id = "r2"))
+        runCurrent()
+        assertEquals("de", engine.lastLanguageTag)
+    }
+
     private fun sampleRide(
         id: String,
         distanceMeters: Double = 12_000.0,
@@ -256,11 +283,13 @@ class AutoRideSummaryCoordinatorTest {
         val stateFlow = MutableStateFlow<AiModelState>(AiModelState.Installed("OpenSAB Assist 0.5B v1", 500_000_000L))
         override val modelState: StateFlow<AiModelState> = stateFlow.asStateFlow()
         var rideCalls: Int = 0
+        var lastLanguageTag: String? = null
 
         override suspend fun summarizeMessage(sender: String, body: String): String? = null
         override suspend fun suggestQuickReplies(sender: String, body: String): List<String>? = null
         override suspend fun summarizeRide(input: RideAiInput, languageTag: String): RideSummarySuggestion? {
             rideCalls++
+            lastLanguageTag = languageTag
             return suggestion
         }
         override suspend fun healthCheck(): Long? = 100L

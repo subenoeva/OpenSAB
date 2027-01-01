@@ -38,7 +38,12 @@ import com.opensab.cluster.indicators.IndicatorTranslator
 import com.opensab.cluster.indicators.MessageIndicator
 import com.opensab.cluster.indicators.MusicIndicators
 import com.opensab.cluster.indicators.NavigationIndicator
+import com.opensab.cluster.message.MessagePreviewStrip
 import com.opensab.cluster.mirror.ProjectionMirror
+import com.opensab.cluster.music.NowPlayingStrip
+import com.opensab.cluster.ride.RideSummaryStrip
+import com.opensab.cluster.strip.IdleBottomStrips
+import com.opensab.cluster.strip.IdleStripChoices
 import com.opensab.cluster.text.ClusterPresentation
 import com.opensab.cluster.text.RideFigures
 import com.opensab.domain.audio.AudioFocus
@@ -77,6 +82,7 @@ import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.domain.settings.Tunable
+import com.opensab.domain.settings.messagePreviewInUse
 import com.opensab.domain.settings.rootMenuRows
 import com.opensab.domain.settings.visibleEntries
 import com.opensab.domain.speech.SpeechRecognizer
@@ -114,6 +120,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -133,6 +140,11 @@ annotation class HoldDown
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class NavigationStripSetting
+
+/** What goes at the bottom of the cluster when nothing more urgent does. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class IdleStripSetting
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -172,6 +184,23 @@ object OrchestratorModule {
     ): StateFlow<NavigationStripMode> = settingsRepository.settingsFlow
         .map { it.navigationStripMode }
         .stateIn(applicationScope, SharingStarted.Eagerly, NavigationStripMode.ALWAYS)
+
+    /**
+     * The one place where the changes of each setting are counted, for as long as the process lasts. What is
+     * written and undone before this gets to read it does not count, and the setting says again what it said.
+     * Once counted it is not lost, even if nobody reads the value in between.
+     */
+    @Provides
+    @Singleton
+    @IdleStripSetting
+    fun provideIdleStripChoices(
+        settingsRepository: SettingsRepository,
+        applicationScope: CoroutineScope
+    ): StateFlow<IdleStripChoices> = settingsRepository.settingsFlow
+        .runningFold(IdleStripChoices()) { before, settings ->
+            before.next(settings.messagePreviewInUse(), settings.nowPlayingStrip, settings.rideSummaryStrip)
+        }
+        .stateIn(applicationScope, SharingStarted.Eagerly, IdleStripChoices())
 
     @Provides
     @Singleton
@@ -467,6 +496,7 @@ object OrchestratorModule {
         notificationListenerLink: NotificationListenerLink,
         callPopUp: CallPopUpSource,
         voicePopUp: VoicePopUpSource,
+        idleStrips: IdleBottomStrips,
     ): List<SessionParticipant> = listOf(
         // Before anything that shows a garage action: without a session the gate takes none.
         garageExecutionGate,
@@ -491,6 +521,8 @@ object OrchestratorModule {
         CallParticipant(callManager),
         StartStopParticipant("call-popup", callPopUp::start, callPopUp::stop),
         StartStopParticipant("voice-popup", voicePopUp::start, voicePopUp::stop),
+        // After the music, and before the messages and the ride say anything.
+        StartStopParticipant("idle-strips", idleStrips::start, idleStrips::stop),
         StartStopParticipant("weather", weatherSource::start, weatherSource::stop),
         StartStopParticipant("message", messageSource::start, messageSource::stop),
         LocalAiSessionParticipant(messageAiCoordinator, localAiEngine),
@@ -534,6 +566,31 @@ object OrchestratorModule {
         copy: ClusterTextResolver,
     ): VoicePopUpSource =
         VoicePopUpSource(listening.target, capabilities.state, baseStateManager.popUpBand, copy)
+
+    @Provides
+    @Singleton
+    fun provideIdleBottomStrips(
+        @IdleStripSetting choices: StateFlow<@JvmSuppressWildcards IdleStripChoices>,
+        baseStateManager: BaseStateManager,
+        capabilities: VehicleCapabilitiesHolder,
+        messageSource: MessageSource,
+        musicManager: MusicManager,
+        rideController: RideController,
+        @RideLog rideSettings: StateFlow<@JvmSuppressWildcards RideSettings>,
+        rideFigures: RideFigures,
+        copy: ClusterTextResolver,
+        @ClusterLanguageSetting clusterLanguage: StateFlow<@JvmSuppressWildcards String?>,
+    ): IdleBottomStrips {
+        val stage = baseStateManager.stripStage
+        val band = baseStateManager.popUpBand
+        return IdleBottomStrips(
+            message = MessagePreviewStrip(choices, messageSource.currentMessage, stage, capabilities.state, band, copy),
+            nowPlaying = NowPlayingStrip(choices, musicManager.livePlayback, stage, capabilities.state, band),
+            rideSummary = RideSummaryStrip(
+                choices, rideController, rideSettings, stage, capabilities.state, band, copy, rideFigures, clusterLanguage
+            )
+        )
+    }
 
     @Provides
     @Singleton

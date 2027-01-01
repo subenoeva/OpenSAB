@@ -244,6 +244,18 @@ internal fun TestScope.sessionIntegrationRig(
             copy = englishClusterText,
         ),
         voicePopUp = OrchestratorModule.provideVoicePopUpSource(ListeningMonitor(), capabilitiesHolder, baseStateManager, englishClusterText),
+        idleStrips = OrchestratorModule.provideIdleBottomStrips(
+            choices = MutableStateFlow(com.opensab.cluster.strip.IdleStripChoices()),
+            baseStateManager = baseStateManager,
+            capabilities = capabilitiesHolder,
+            messageSource = messageSource,
+            musicManager = musicManager,
+            rideController = IdleRideRecorder.create(),
+            rideSettings = MutableStateFlow(com.opensab.domain.settings.RideSettings()),
+            rideFigures = com.opensab.cluster.text.englishRideFigures,
+            copy = englishClusterText,
+            clusterLanguage = MutableStateFlow(null),
+        ),
     )
     return SessionIntegrationRig(pipeline, coordinator, participants, backgroundScope.coroutineContext, testScheduler)
 }

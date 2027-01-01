@@ -20,6 +20,7 @@ struct OpenSABApp: App {
 final class PreviewModel: NSObject, @preconcurrency PreviewObserver {
     let session = SessionPreview()
     private(set) var state = PreviewState.stopped
+    private(set) var menu: PreviewMenuPage?
 
     func attach() {
         session.observe(observer: self)
@@ -27,11 +28,20 @@ final class PreviewModel: NSObject, @preconcurrency PreviewObserver {
 
     func detach() {
         session.observe(observer: nil)
+        menu = nil
         session.stop()
     }
 
     func changed(state: PreviewState) {
         self.state = state
+        menu = session.menu
+    }
+
+    func press(_ button: PreviewButton, on drawing: PreviewMenuPage) {
+        // The rendered instance guards against a touch delivered after a redraw.
+        if session.pressMenu(page: drawing, button: button) {
+            menu = session.menu
+        }
     }
 
     var status: LocalizedStringKey {
@@ -91,6 +101,9 @@ private struct PreviewView: View {
                             .buttonStyle(.bordered)
                             .disabled(model.state == .stopping)
                             .accessibilityIdentifier("demo.stop")
+                        if let drawing = model.menu {
+                            PreviewMenuView(page: drawing) { model.press($0, on: drawing) }
+                        }
                     }
                 }
                 .controlSize(.large)

@@ -36,6 +36,31 @@ final class PreviewModelTests: XCTestCase {
         try await waitFor(.stopped, in: model)
     }
 
+    func testDelayedPressCannotNavigateANewerDrawing() async throws {
+        let model = PreviewModel()
+        model.attach()
+        defer { model.detach() }
+        model.session.start()
+        try await waitFor(.honda, in: model)
+        model.session.grant()
+        let weather = try XCTUnwrap(model.menu)
+        model.press(.next, on: weather)
+        XCTAssertEqual(model.menu?.entry, .navigation)
+        model.press(.select, on: weather)
+        XCTAssertEqual(model.menu?.detail, false)
+        let navigation = try XCTUnwrap(model.menu)
+        model.session.releaseScreen()
+        XCTAssertNil(model.menu)
+        model.session.grant()
+        model.press(.select, on: navigation)
+        XCTAssertEqual(model.menu?.detail, false)
+        model.press(.select, on: try XCTUnwrap(model.menu))
+        XCTAssertEqual(model.menu?.detail, true)
+        model.session.stop()
+        XCTAssertNil(model.menu)
+        try await waitFor(.stopped, in: model)
+    }
+
     private func waitFor(_ state: PreviewState, in model: PreviewModel) async throws {
         for _ in 0..<200 {
             if model.state == state { return }

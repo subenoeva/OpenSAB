@@ -103,6 +103,23 @@
         }
       }
     },
+    "Back to menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zum Menü"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to menu"
+          }
+        }
+      }
+    },
     "Bluetooth access denied.": {
       "extractionState": "manual",
       "localizations": {
@@ -477,6 +494,57 @@
         }
       }
     },
+    "Messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        }
+      }
+    },
+    "Music": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musik"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music"
+          }
+        }
+      }
+    },
+    "Navigation": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigation"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigation"
+          }
+        }
+      }
+    },
     "Next page": {
       "extractionState": "manual",
       "localizations": {
@@ -490,6 +558,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächste Seite"
+          }
+        }
+      }
+    },
+    "No messages in the demo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Nachrichten in der Demo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No messages in the demo."
           }
         }
       }
@@ -545,6 +630,23 @@
         }
       }
     },
+    "Open preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open preview"
+          }
+        }
+      }
+    },
     "OpenSAB": {
       "extractionState": "manual",
       "localizations": {
@@ -596,6 +698,23 @@
         }
       }
     },
+    "Phone": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefon"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone"
+          }
+        }
+      }
+    },
     "Preparing session…": {
       "extractionState": "manual",
       "localizations": {
@@ -609,6 +728,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sitzung wird vorbereitet …"
+          }
+        }
+      }
+    },
+    "Preview only. Calls are disabled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Vorschau. Anrufe sind deaktiviert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview only. Calls are disabled."
+          }
+        }
+      }
+    },
+    "Preview only. Device volume stays unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Vorschau. Die Lautstärke bleibt unverändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview only. Device volume stays unchanged."
+          }
+        }
+      }
+    },
+    "Preview only. Nothing is playing in the demo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Vorschau. Die Demo spielt keine Musik ab."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview only. Nothing is playing in the demo."
           }
         }
       }
@@ -779,6 +949,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur Beispieldaten. Diese Demo nutzt kein Bluetooth."
+          }
+        }
+      }
+    },
+    "Ride": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fahrt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ride"
+          }
+        }
+      }
+    },
+    "Sample forecast · Sunny, 18 °C": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielwetter · Sonnig, 18 °C"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample forecast · Sunny, 18 °C"
+          }
+        }
+      }
+    },
+    "Sample ride · 24 km in 32 min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielfahrt · 24 km in 32 Min."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample ride · 24 km in 32 min"
+          }
+        }
+      }
+    },
+    "Sample route · Turn left in 200 m": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielroute · In 200 m links abbiegen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample route · Turn left in 200 m"
           }
         }
       }
@@ -1395,6 +1633,23 @@
         }
       }
     },
+    "Volume": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lautstärke"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Waiting for display grant": {
       "extractionState": "manual",
       "localizations": {
@@ -1442,6 +1697,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warte auf Seitenbestätigung"
+          }
+        }
+      }
+    },
+    "Weather": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wetter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather"
           }
         }
       }

@@ -39,6 +39,13 @@ class SessionPreview internal constructor(private val dispatcher: CoroutineDispa
     private var current = PreviewState.STOPPED
     private var owner: SabSessionController? = null
     private var screen = ScreenOwnership()
+    private var carousel = PreviewMenu()
+
+    /** Read in the state callback and after each accepted local press. */
+    val menu: PreviewMenuPage? get() = carousel.page
+
+    /** Changes only the simulated drawing. No session state callback or transport operation. */
+    fun pressMenu(page: PreviewMenuPage, button: PreviewButton): Boolean = carousel.press(page, button)
 
     /** Single subscriber. Pass null before releasing a Swift observer. */
     fun observe(observer: PreviewObserver?) {
@@ -69,12 +76,14 @@ class SessionPreview internal constructor(private val dispatcher: CoroutineDispa
     private fun mode(event: DashboardMode) {
         if (current != PreviewState.HONDA && current != PreviewState.DISPLAY) return
         screen = screen.onMode(event)
+        carousel.update(screen.hold)
         publish(if (screen.hold.grant == ScreenGrant.CONFIRMED) PreviewState.DISPLAY else PreviewState.HONDA)
     }
 
     fun stop() {
         val controller = owner ?: return
         owner = null
+        carousel = PreviewMenu()
         publish(PreviewState.STOPPING)
         CoroutineScope(dispatcher).launch {
             controller.shutdown()

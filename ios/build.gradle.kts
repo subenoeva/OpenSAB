@@ -36,6 +36,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         jvmTest.dependencies {
+            implementation(project(":domain"))
             implementation(libs.junit)
         }
     }

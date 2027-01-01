@@ -1,7 +1,9 @@
 package com.opensab.app.source.music
 
+import com.opensab.domain.music.LivePlayback
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaSessionSnapshot
+import com.opensab.domain.music.MusicState
 import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
 import com.opensab.domain.music.VolumeLevel
@@ -12,6 +14,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -169,6 +173,55 @@ class SystemMediaControllerAdapterTest {
         assertEquals("the favourite is not opened", 0, launcher.launchCount)
         assertEquals("nor resumed", 0, sessions.playCount)
         assertFalse(keys.dispatchedPlayKey)
+    }
+
+    private fun adapterOf(sessions: FakeMediaSessionSource) = SystemMediaControllerAdapter(
+        sessions, FakeVolumeSource(), favoriteRepository = null, appLauncher = null, appScanner = null,
+        audioKeyDispatcher = null, applicationScope = null
+    )
+
+    /** The last song of the session before is still in `musicState`, and nobody is to take it for a new one. */
+    @Test
+    fun whatIsPlayingIsNotKnownUntilThePlayerSaysIt() = testScope.runTest {
+        val sessions = FakeMediaSessionSource()
+        val adapter = adapterOf(sessions)
+        assertNull(adapter.livePlayback.value)
+        adapter.start(backgroundScope)
+        sessions.emit(playing())
+        assertEquals(LivePlayback(1, playing().metadata, PlaybackStatus.PLAYING), adapter.livePlayback.value)
+
+        adapter.stop()
+        assertNull(adapter.livePlayback.value)
+        assertEquals("Yesterday", adapter.musicState.value.metadata.title)
+
+        sessions.emit(null)
+        adapter.start(backgroundScope)
+        assertNull(adapter.livePlayback.value)
+        val next = playing().copy(metadata = TrackMetadata("Help", "The Beatles"))
+        sessions.emit(next, binding = 2)
+        assertEquals(LivePlayback(2, next.metadata, PlaybackStatus.PLAYING), adapter.livePlayback.value)
+        sessions.emit(null)
+        assertNull(adapter.livePlayback.value)
+    }
+
+    @Test
+    fun anotherPlayerIsAnotherBinding() = testScope.runTest {
+        val sessions = FakeMediaSessionSource()
+        val adapter = adapterOf(sessions)
+        adapter.start(backgroundScope)
+        val live = mutableListOf<LivePlayback>()
+        val states = mutableListOf<MusicState>()
+        val active = mutableListOf<MediaSessionSnapshot>()
+        backgroundScope.launch { adapter.livePlayback.collect { if (it != null) live += it } }
+        backgroundScope.launch { adapter.musicState.drop(1).collect { states += it } }
+        backgroundScope.launch { sessions.activeSession.collect { if (it != null) active += it } }
+
+        sessions.emit(playing(), 1)
+        sessions.emit(playing(), 2)
+
+        assertEquals(listOf(1L, 2L), live.map { it.binding })
+        assertEquals(1, states.size)
+        assertEquals(1, active.size)
     }
 
     private fun playing(packageName: String = "com.spotify.music") = MediaSessionSnapshot(

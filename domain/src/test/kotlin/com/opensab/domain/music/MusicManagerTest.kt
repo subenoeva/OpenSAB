@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -40,6 +41,17 @@ class MusicManagerTest {
         musicManager.reset()
 
         assertEquals(1, mediaAdapter.resetCount)
+    }
+
+    @Test
+    fun theManagerSaysWhatItsAdapterSays() {
+        val adapter = MockMediaControllerAdapter()
+        val musicManager: MusicManager = DefaultMusicManager(adapter)
+        assertNull(musicManager.livePlayback.value)
+
+        val playback = LivePlayback(3, TrackMetadata("Yesterday", "The Beatles"), PlaybackStatus.PLAYING)
+        adapter.live.value = playback
+        assertEquals(playback, musicManager.livePlayback.value)
     }
 
     /** Counts the system-adapter lifecycle calls the manager is expected to forward. */

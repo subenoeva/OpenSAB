@@ -608,7 +608,7 @@
     <string name="speech_call_confirm_help">Carrega %1$s para ligar.</string>
     <string name="speech_call_ringing">Chamada de %1$s</string>
     <string name="speech_call_ringing_unknown">Chamada recebida</string>
-    <string name="speech_call_ringing_help">Carrega %1$s para atender, ou %2$s para recusar. Durante a chamada, carrega %2$s para desligar.</string>
+    <string name="speech_call_ringing_help">Carrega %1$s para atender, ou %2$s para recusar. Durante a chamada, carrega %1$s para desligar.</string>
     <string name="speech_nav_confirm">%1$s</string>
     <string name="speech_nav_confirm_help">Carrega %1$s para arrancar, ou %2$s para o repetir.</string>
     <string name="speech_nav_maneuver">%1$s</string>

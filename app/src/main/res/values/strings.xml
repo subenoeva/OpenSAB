@@ -609,7 +609,7 @@
     <string name="speech_call_confirm_help">Press %1$s to call.</string>
     <string name="speech_call_ringing">Call from %1$s</string>
     <string name="speech_call_ringing_unknown">Incoming call</string>
-    <string name="speech_call_ringing_help">Press %1$s to answer, or %2$s to decline. During the call, %2$s ends it.</string>
+    <string name="speech_call_ringing_help">Press %1$s to answer, or %2$s to decline. During the call, %1$s ends it.</string>
     <string name="speech_nav_confirm">%1$s</string>
     <string name="speech_nav_confirm_help">Press %1$s to go, or %2$s to say it again.</string>
     <string name="speech_nav_maneuver">%1$s</string>

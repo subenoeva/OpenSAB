@@ -608,7 +608,7 @@
     <string name="speech_call_confirm_help">Premi %1$s per chiamare.</string>
     <string name="speech_call_ringing">Chiamata da %1$s</string>
     <string name="speech_call_ringing_unknown">Chiamata in arrivo</string>
-    <string name="speech_call_ringing_help">Premi %1$s per rispondere, o %2$s per rifiutare. Durante la chiamata, %2$s riaggancia.</string>
+    <string name="speech_call_ringing_help">Premi %1$s per rispondere, o %2$s per rifiutare. Durante la chiamata, %1$s riaggancia.</string>
     <string name="speech_nav_confirm">%1$s</string>
     <string name="speech_nav_confirm_help">Premi %1$s per partire, o %2$s per ripeterla.</string>
     <string name="speech_nav_maneuver">%1$s</string>

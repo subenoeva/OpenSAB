@@ -11,6 +11,7 @@ import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.settings.HoldDownAction
+import com.opensab.domain.settings.RideMinimumDistance
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.sab.protocol.assignment.FunctionId
@@ -119,6 +120,78 @@ class RideSessionE2eTest {
 
         assertEquals(1, harness.ridePositions.requests.size)
         assertTrue(harness.sessions.state.value is SabSessionState.Connected)
+    }
+
+    private suspend fun SessionHarness.filterShortRides(mergeWindowMinutes: Int) = settings.updateSettings {
+        it.copy(rides = RideSettings(minimumDistance = RideMinimumDistance.SHORT, mergeWindowMinutes = mergeWindowMinutes))
+    }
+
+    private fun SessionHarness.ridesOnTrial() = rideRoot.resolve(".trials").listFiles().orEmpty().map { it.name }
+
+    @Test
+    fun `a short ride of the session leaves nothing behind`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.filterShortRides(mergeWindowMinutes = 0)
+        harness.connect()
+        runCurrent()
+        ride(harness, fixes(0, 30))
+        advanceTimeBy(11_000)
+        harness.rideStore.flush()
+        assertEquals("recorded all the same", 1, harness.ridesOnTrial().size)
+        harness.disconnect()
+        runCurrent()
+
+        assertEquals(emptyList<RideDocument>(), harness.rideStore.settled())
+        assertEquals(emptyList<String>(), harness.ridesOnTrial())
+    }
+
+    @Test
+    fun `a short ride ended from the handlebar is kept`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.filterShortRides(mergeWindowMinutes = 0)
+        onTheRidePage(harness)
+        ride(harness, fixes(0, 30))
+        press(harness, FunctionId.SELECT, FunctionId.NEXT, FunctionId.SELECT)
+        assertNotNull(harness.rideRecorder.halted.value)
+        harness.disconnect()
+        runCurrent()
+
+        val ride = harness.rideStore.settled().single()
+        assertEquals(CloseKind.RIDER_ENDED, harness.rideStore.load(ride.id)!!.segments.single().document!!.closeKind)
+    }
+
+    /** Three kilometres, a fix each 100 m. */
+    private fun threeKilometres(fromSecond: Int, fromMeters: Double) = (0..30).map {
+        Fix(
+            timeMillis = start + (fromSecond + it * 5) * 1_000L,
+            latitude = 42.5,
+            longitude = -8.8 + (fromMeters + it * 100.0) / 82_000.0,
+            speedMps = 20.0,
+            horizontalAccuracyMeters = 4.0,
+        )
+    }
+
+    @Test
+    fun `a dropped link adds up`() = runTest {
+        val harness = SessionHarness(backgroundScope)
+        harness.filterShortRides(mergeWindowMinutes = 15)
+        harness.connect()
+        runCurrent()
+        ride(harness, threeKilometres(0, fromMeters = 0.0))
+        harness.disconnect()
+        runCurrent()
+        assertEquals("not long enough yet", emptyList<RideDocument>(), harness.rideStore.settled())
+        assertEquals(1, harness.ridesOnTrial().size)
+        advanceTimeBy(60_000)
+
+        harness.connect()
+        runCurrent()
+        ride(harness, threeKilometres(210, fromMeters = 3_000.0))
+        harness.disconnect()
+        runCurrent()
+
+        assertEquals(2, harness.rideStore.settled().single().segmentIds.size)
+        assertEquals(emptyList<String>(), harness.ridesOnTrial())
     }
 
     private suspend fun TestScope.press(harness: SessionHarness, vararg keys: FunctionId) = keys.forEach {

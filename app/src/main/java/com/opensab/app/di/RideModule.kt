@@ -20,10 +20,12 @@ import com.opensab.domain.ride.RideSignals
 import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.RideImporter
 import com.opensab.domain.ride.store.RideLibrary
+import com.opensab.domain.ride.store.shortRidePolicy
 import com.opensab.app.ui.rides.CachedRideExports
 import com.opensab.app.ui.rides.RideDiskUsage
 import com.opensab.app.ui.rides.RideExportFiles
 import com.opensab.app.source.ride.RideSavedNotifier
+import com.opensab.app.source.ride.ShortRideReview
 import com.opensab.app.ui.rides.ShareRide
 import java.time.Clock
 import com.opensab.domain.ride.store.RideCommand
@@ -70,9 +72,11 @@ object RideModule {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides
     @Singleton
-    fun provideRideStore(@ApplicationContext context: Context): FileRideStore = FileRideStore(
+    fun provideRideStore(@ApplicationContext context: Context, settingsRepository: SettingsRepository): FileRideStore = FileRideStore(
         root = File(context.filesDir, "rides"),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
+        // Never `LocalBackup.recover()`: a restore holds its lock while it waits for this very store.
+        shortRides = shortRidePolicy(settingsRepository) { restoreJournal(context).exists() },
         newId = { UUID.randomUUID().toString() },
     )
 
@@ -111,6 +115,14 @@ object RideModule {
         library: RideLibrary,
         settingsRepository: SettingsRepository,
     ): RideSavedNotifier = RideSavedNotifier(context, library, settingsRepository, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    @Provides
+    @Singleton
+    fun provideShortRideReview(
+        settingsRepository: SettingsRepository,
+        rides: RideCommandSink,
+        applicationScope: CoroutineScope,
+    ): ShortRideReview = ShortRideReview(settingsRepository, rides, applicationScope)
 
     /** The phone's clock and zone: the log groups and names rides in local time. */
     @Provides

@@ -17,6 +17,9 @@ import dagger.hilt.components.SingletonComponent
 import java.io.File
 import javax.inject.Singleton
 
+/** Exists only while a restore is under way, so the settings may still be undone. */
+internal fun restoreJournal(context: Context): File = File(context.filesDir, "restore.json")
+
 @Module
 @InstallIn(SingletonComponent::class)
 object BackupModule {
@@ -40,7 +43,7 @@ object BackupModule {
         secrets = secrets,
         library = library,
         importer = importer,
-        journal = File(context.filesDir, "restore.json"),
+        journal = restoreJournal(context),
         clock = System::currentTimeMillis,
         onContactRestored = sosContactEditor::discard,
     )

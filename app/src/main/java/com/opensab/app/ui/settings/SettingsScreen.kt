@@ -7,16 +7,22 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -49,8 +55,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -62,6 +71,13 @@ import com.opensab.app.R
 import com.opensab.app.debug.ClusterLabLauncher
 import com.opensab.app.debug.NoOpClusterLabLauncher
 import com.opensab.app.theme.OpenSABTheme
+import com.opensab.app.ui.settings.search.MAX_QUERY
+import com.opensab.app.ui.settings.search.SettingsPlace
+import com.opensab.app.ui.settings.search.SettingsSearch
+import com.opensab.app.ui.settings.search.SettingsSearchField
+import com.opensab.app.ui.settings.search.SettingsSearchResults
+import com.opensab.app.ui.settings.search.isShown
+import com.opensab.app.ui.settings.search.searchableSettings
 import com.opensab.app.ui.update.hasActionableUpdate
 import com.opensab.domain.settings.ClusterLanguage
 import com.opensab.domain.settings.InboundCallMode
@@ -94,6 +110,9 @@ fun SettingsScreen(
 ) {
     val settings = state.settings
     var activeSubScreen by rememberSaveable { mutableStateOf(initialSubScreen) }
+    // Out here with the page, because the index and the results leave the composition while one is open.
+    var query by remember { mutableStateOf("") }
+    val resultsList = rememberLazyListState()
     var vehicleToDelete by remember { mutableStateOf<KnownVehicle?>(null) }
     var vehicleToEdit by remember { mutableStateOf<KnownVehicle?>(null) }
     var showResetKeysDialog by remember { mutableStateOf(false) }
@@ -119,6 +138,44 @@ fun SettingsScreen(
         exitSubScreen()
     }
 
+    val resources = LocalResources.current
+    val searchable = remember(resources, LocalConfiguration.current, state.knownVehicles.size) {
+        searchableSettings(state.knownVehicles.size) { resources.getString(it) }
+    }
+    // Null while there is nothing to search for, and then the index is shown.
+    val found = remember(query, searchable, state) {
+        SettingsSearch.find(query, searchable.filter { it.entry.isShown(state) })
+    }
+
+    fun search(text: String) {
+        query = text.take(MAX_QUERY)
+        resultsList.requestScrollToItem(0)
+    }
+
+    val focusManager = LocalFocusManager.current
+    fun open(place: SettingsPlace) {
+        // The sheets leave the field on screen, and its keyboard would stay with it.
+        focusManager.clearFocus()
+        when (place) {
+            SettingsPlace.PERMISSIONS -> onIntent(SettingsUiIntent.OpenPermissions)
+            SettingsPlace.BIKE -> activeSubScreen = SettingsSubScreen.BIKE_AND_CONNECTION
+            SettingsPlace.DISPLAY -> activeSubScreen = SettingsSubScreen.DISPLAY_AND_CLUSTER
+            SettingsPlace.RIDE_LOG -> onIntent(SettingsUiIntent.OpenRideLog)
+            SettingsPlace.MAINTENANCE -> onIntent(SettingsUiIntent.OpenMaintenance)
+            SettingsPlace.AUDIO -> activeSubScreen = SettingsSubScreen.AUDIO_AND_VOICE
+            SettingsPlace.CALLS -> activeSubScreen = SettingsSubScreen.CALLS_AND_MESSAGES
+            SettingsPlace.NAVIGATION -> activeSubScreen = SettingsSubScreen.NAVIGATION_AND_WEATHER
+            SettingsPlace.SAFETY -> activeSubScreen = SettingsSubScreen.SAFETY
+            SettingsPlace.GARAGE -> activeSubScreen = SettingsSubScreen.GARAGE
+            SettingsPlace.SETUP -> onOpenSetup?.invoke()
+            SettingsPlace.LOCAL_AI -> activeSubScreen = SettingsSubScreen.LOCAL_AI
+            SettingsPlace.ADVANCED -> activeSubScreen = SettingsSubScreen.ADVANCED
+            SettingsPlace.BACKUP -> onOpenBackup()
+            SettingsPlace.UPDATES -> onOpenUpdates()
+            SettingsPlace.ABOUT -> showCreditsSheet = true
+        }
+    }
+
     // Several permissions can only change outside the app, so the count is re-read on the way
     // back to the foreground rather than observed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -128,25 +185,37 @@ fun SettingsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (activeSubScreen != null) {
-                        IconButton(onClick = exitSubScreen) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.settings_hub_back),
-                            )
+            Column(Modifier.background(MaterialTheme.colorScheme.background)) {
+                TopAppBar(
+                    navigationIcon = {
+                        if (activeSubScreen != null) {
+                            IconButton(onClick = exitSubScreen) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.settings_hub_back),
+                                )
+                            }
                         }
-                    }
-                },
-                title = {
-                    val titleRes = activeSubScreen?.titleRes ?: R.string.settings_title
-                    Text(stringResource(titleRes), fontWeight = FontWeight.Bold)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    },
+                    title = {
+                        val titleRes = activeSubScreen?.titleRes ?: R.string.settings_title
+                        Text(stringResource(titleRes), fontWeight = FontWeight.Bold)
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
                 )
-            )
+                if (activeSubScreen == null) {
+                    SettingsSearchField(
+                        query = query,
+                        onQueryChange = ::search,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 8.dp),
+                    )
+                }
+            }
         },
         // safeDrawing rather than the default systemBars, so a display cutout in landscape is
         // counted too and the rows do not run under the notch.
@@ -170,15 +239,21 @@ fun SettingsScreen(
             transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
             label = "settingsSubScreen",
         ) { subScreen ->
-            if (subScreen == null) {
+            if (subScreen == null && found == null) {
                 SettingsHubContent(
                     state = state,
                     onIntent = onIntent,
-                    onOpenSubScreen = { activeSubScreen = it },
-                    onOpenUpdates = onOpenUpdates,
-                    onOpenBackup = onOpenBackup,
-                    onOpenSetup = onOpenSetup,
-                    onOpenCredits = { showCreditsSheet = true },
+                    onOpen = ::open,
+                    canOpenSetup = onOpenSetup != null,
+                    modifier = listModifier,
+                    contentPadding = contentPadding,
+                )
+            } else if (subScreen == null) {
+                SettingsSearchResults(
+                    found = found.orEmpty(),
+                    canOpenSetup = onOpenSetup != null,
+                    onOpen = ::open,
+                    listState = resultsList,
                     modifier = listModifier,
                     contentPadding = contentPadding,
                 )
@@ -456,11 +531,8 @@ fun SettingsScreen(
 private fun SettingsHubContent(
     state: SettingsUiState,
     onIntent: (SettingsUiIntent) -> Unit,
-    onOpenSubScreen: (SettingsSubScreen) -> Unit,
-    onOpenUpdates: () -> Unit,
-    onOpenBackup: () -> Unit,
-    onOpenSetup: (() -> Unit)?,
-    onOpenCredits: () -> Unit,
+    onOpen: (SettingsPlace) -> Unit,
+    canOpenSetup: Boolean,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -523,28 +595,28 @@ private fun SettingsHubContent(
                     icon = Icons.Default.TwoWheeler,
                     title = stringResource(R.string.settings_hub_bike_title),
                     subtitle = "$bikeLabel · $autoConnectLabel",
-                    onClick = { onOpenSubScreen(SettingsSubScreen.BIKE_AND_CONNECTION) },
+                    onClick = { onOpen(SettingsPlace.BIKE) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.Tv,
                     title = stringResource(R.string.settings_hub_display_title),
                     subtitle = displaySummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.DISPLAY_AND_CLUSTER) },
+                    onClick = { onOpen(SettingsPlace.DISPLAY) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.Route,
                     title = stringResource(R.string.settings_rides_title),
                     subtitle = rideLogSummary,
-                    onClick = { onIntent(SettingsUiIntent.OpenRideLog) },
+                    onClick = { onOpen(SettingsPlace.RIDE_LOG) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.Build,
                     title = stringResource(R.string.maintenance_title),
                     subtitle = stringResource(R.string.maintenance_hub_desc),
-                    onClick = { onIntent(SettingsUiIntent.OpenMaintenance) },
+                    onClick = { onOpen(SettingsPlace.MAINTENANCE) },
                 )
             }
         }
@@ -555,21 +627,21 @@ private fun SettingsHubContent(
                     icon = Icons.Default.MusicNote,
                     title = stringResource(R.string.settings_hub_audio_title),
                     subtitle = audioSummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.AUDIO_AND_VOICE) },
+                    onClick = { onOpen(SettingsPlace.AUDIO) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.AutoMirrored.Filled.Chat,
                     title = stringResource(R.string.settings_hub_calls_messages_title),
                     subtitle = callsMessagesSummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.CALLS_AND_MESSAGES) },
+                    onClick = { onOpen(SettingsPlace.CALLS) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.Directions,
                     title = stringResource(R.string.settings_hub_nav_weather_title),
                     subtitle = navWeatherSummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.NAVIGATION_AND_WEATHER) },
+                    onClick = { onOpen(SettingsPlace.NAVIGATION) },
                 )
                 SettingsHubDivider()
                 val safetySummary = stringResource(
@@ -580,7 +652,7 @@ private fun SettingsHubContent(
                     icon = Icons.Default.HealthAndSafety,
                     title = stringResource(R.string.settings_hub_safety_title),
                     subtitle = safetySummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.SAFETY) },
+                    onClick = { onOpen(SettingsPlace.SAFETY) },
                 )
                 SettingsHubDivider()
                 val garageSummary = if (!settings.garage.enabled && !settings.garage.inRootMenu) {
@@ -592,7 +664,7 @@ private fun SettingsHubContent(
                     icon = Icons.Default.Garage,
                     title = stringResource(R.string.settings_hub_garage_title),
                     subtitle = garageSummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.GARAGE) },
+                    onClick = { onOpen(SettingsPlace.GARAGE) },
                 )
             }
         }
@@ -617,34 +689,34 @@ private fun SettingsHubContent(
                     title = stringResource(R.string.setup_settings_title),
                     subtitle = stringResource(
                         when {
-                            onOpenSetup == null -> R.string.setup_settings_linked
+                            !canOpenSetup -> R.string.setup_settings_linked
                             settings.setupPage != null -> R.string.setup_resume
                             else -> R.string.setup_settings_desc
                         }
                     ),
-                    onClick = { onOpenSetup?.invoke() },
-                    enabled = onOpenSetup != null,
+                    onClick = { onOpen(SettingsPlace.SETUP) },
+                    enabled = canOpenSetup,
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.AutoAwesome,
                     title = stringResource(R.string.settings_hub_ai_title),
                     subtitle = aiSummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.LOCAL_AI) },
+                    onClick = { onOpen(SettingsPlace.LOCAL_AI) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.Tune,
                     title = stringResource(R.string.settings_hub_advanced_title),
                     subtitle = advancedSummary,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.ADVANCED) },
+                    onClick = { onOpen(SettingsPlace.ADVANCED) },
                 )
                 SettingsHubDivider()
                 SettingsHubRow(
                     icon = Icons.Default.SaveAlt,
                     title = stringResource(R.string.backup_title),
                     subtitle = stringResource(R.string.backup_hub_desc),
-                    onClick = onOpenBackup,
+                    onClick = { onOpen(SettingsPlace.BACKUP) },
                 )
                 SettingsHubDivider()
                 val versionTag = state.appVersionTag.ifBlank {
@@ -676,7 +748,7 @@ private fun SettingsHubContent(
                     icon = Icons.Default.SystemUpdate,
                     title = stringResource(R.string.settings_hub_updates_title),
                     subtitle = updatesSummary,
-                    onClick = onOpenUpdates,
+                    onClick = { onOpen(SettingsPlace.UPDATES) },
                     showBadge = state.appUpdateState.hasActionableUpdate(),
                 )
                 SettingsHubDivider()
@@ -684,7 +756,7 @@ private fun SettingsHubContent(
                     icon = Icons.Default.Info,
                     title = stringResource(R.string.settings_hub_about_title),
                     subtitle = stringResource(R.string.settings_hub_about_desc, versionTag),
-                    onClick = onOpenCredits,
+                    onClick = { onOpen(SettingsPlace.ABOUT) },
                 )
             }
         }

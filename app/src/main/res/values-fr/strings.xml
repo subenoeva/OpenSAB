@@ -128,6 +128,10 @@
 
     <!-- Settings Screen -->
     <string name="settings_title">Réglages</string>
+    <string name="settings_search_hint">Rechercher dans les réglages</string>
+    <string name="settings_search_clear">Effacer la recherche</string>
+    <string name="settings_search_empty">Aucun réglage ne correspond</string>
+    <string name="settings_search_empty_desc">Essaie un mot plus court ou un autre nom.</string>
     <string name="settings_hub_back">Retour aux réglages</string>
     <string name="settings_hub_group_bike">Moto et conduite</string>
     <string name="settings_hub_group_features">Sur la route</string>

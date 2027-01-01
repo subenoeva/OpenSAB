@@ -39,7 +39,7 @@ internal fun VoiceSection(
             }
         )
         // With no voice at all there is nothing to choose here.
-        if (settings.voiceVerbosity != VoiceVerbosity.NONE) {
+        if (settings.offersMenuReading()) {
             SettingsSwitchItem(
                 title = stringResource(R.string.settings_voice_menus_title),
                 subtitle = stringResource(R.string.settings_voice_menus_desc),

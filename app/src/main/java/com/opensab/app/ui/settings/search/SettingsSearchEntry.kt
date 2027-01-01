@@ -2,6 +2,11 @@ package com.opensab.app.ui.settings.search
 
 import androidx.annotation.StringRes
 import com.opensab.app.R
+import com.opensab.app.ui.settings.SettingsUiState
+import com.opensab.app.ui.settings.offersColdStartContent
+import com.opensab.app.ui.settings.offersCueLoudness
+import com.opensab.app.ui.settings.offersMenuReading
+import com.opensab.app.ui.settings.offersQuickMessagePhrases
 
 /** The pages of Settings. The index and the search open them the same way. */
 internal enum class SettingsPlace(@param:StringRes val title: Int) {
@@ -602,4 +607,16 @@ internal enum class SettingsSearchEntry(
         R.string.backup_gpx_title,
         more = listOf(R.string.backup_gpx_desc),
     ),
+}
+
+/** Whether its page draws it in this [state]. */
+internal fun SettingsSearchEntry.isShown(state: SettingsUiState): Boolean = when (this) {
+    SettingsSearchEntry.COLD_START_CONTENT -> state.offersColdStartContent()
+    SettingsSearchEntry.SOUND_CUES_LOUDNESS -> state.settings.offersCueLoudness()
+    SettingsSearchEntry.VOICE_MENUS -> state.settings.offersMenuReading()
+    SettingsSearchEntry.QUICK_MESSAGE_PHRASES -> state.settings.offersQuickMessagePhrases()
+    SettingsSearchEntry.JOURNAL_ENABLED,
+    SettingsSearchEntry.JOURNAL_LIMIT,
+    SettingsSearchEntry.SESSIONS -> state.journal != null
+    else -> true
 }

@@ -40,7 +40,7 @@ internal fun SoundCuesSection(
                 })
             }
         )
-        if (settings.soundCuesEnabled) {
+        if (settings.offersCueLoudness()) {
             SettingsSegmentedTabSelector(
                 title = stringResource(R.string.settings_sound_cues_loudness_title),
                 subtitle = stringResource(R.string.settings_sound_cues_loudness_desc),

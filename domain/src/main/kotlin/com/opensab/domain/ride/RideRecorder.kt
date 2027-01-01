@@ -59,7 +59,12 @@ class RideRecorder(
      */
     private data class Gate(val epoch: Int, val paused: Boolean)
 
-    private class Segment(val id: String, val startMillis: Long) {
+    private class Segment(
+        val id: String,
+        val startMillis: Long,
+        /** The filter was on when it opened, and the rider did not start it. */
+        val onTrial: Boolean,
+    ) {
         val fixes = mutableListOf<Fix>()
         val events = mutableListOf<RideEvent>()
         val filter = FixFilter()
@@ -81,6 +86,9 @@ class RideRecorder(
 
         /** What was missing when it was last looked at, so each loss is marked once. */
         var missing: MarkerKind? = null
+
+        /** A spot the rider marked keeps the ride, however short. */
+        var spotMarked = false
     }
 
     /** The settings are watched for as long as the session lasts, with a ride or without one. */
@@ -171,6 +179,7 @@ class RideRecorder(
         val current = segment ?: return false
         if (current.lastFix == null) return false
         mark(current, MarkerKind.RIDER_BOOKMARK)
+        current.spotMarked = true
         return true
     }
 
@@ -230,7 +239,7 @@ class RideRecorder(
             enter(Phase.Halted(RideHalt(RideHaltCause.LOG_OFF, starting.last)))
             return@coroutineScope
         }
-        val current = Segment(starting.segmentId, clock())
+        val current = Segment(starting.segmentId, clock(), onTrial = !starting.startsNewRide && initial.minimumMeters > 0)
         enter(Phase.Active(current, starting.job))
         sink.submit(
             RideCommand.Open(
@@ -241,6 +250,7 @@ class RideRecorder(
                 current.startMillis,
                 if (starting.startsNewRide) 0L else initial.mergeWindowMillis,
                 startsNewRide = starting.startsNewRide,
+                onTrial = current.onTrial,
             )
         )
         publish(current, LiveRideStatus.WAITING_FOR_FIX)
@@ -390,7 +400,7 @@ class RideRecorder(
         val current = active.segment
         val end = clock()
         flush(current)
-        sink.submit(RideCommand.Close(current.id, kind, reason, end))
+        sink.submit(RideCommand.Close(current.id, kind, reason, end, canBeShort = current.onTrial && halt == null && !current.spotMarked))
         val last = _live.value?.let { it.copy(pausedSinceMillis = it.pausedSinceMillis ?: end) }
         enter(if (halt == null) Phase.NoSession else Phase.Halted(RideHalt(halt, last)))
         _live.value = null

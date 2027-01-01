@@ -4,6 +4,7 @@ import kotlinx.coroutines.awaitCancellation
 import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.store.CloseKind
 import com.opensab.domain.ride.store.RideCommand
+import com.opensab.domain.settings.RideMinimumDistance
 import com.opensab.domain.settings.RideSettings
 import com.opensab.domain.weather.WeatherConditionType
 import com.opensab.domain.weather.WeatherInfo
@@ -576,6 +577,123 @@ class RideRecorderTest {
 
         assertEquals(RideCommand.Close("seg", CloseKind.RIDER_ENDED, null, T0), commands.last { it.segmentIdOrNull() == "seg" })
         assertTrue(events.none { it is RideEvent.Weather || it is RideEvent.Marker })
+    }
+
+    private val filtered = RideSettings(minimumDistance = RideMinimumDistance.SHORT)
+    private val lastClose get() = commands.last() as RideCommand.Close
+
+    @Test
+    fun aRideOfTheSessionStartsOnTrialAndCanEndShort() = runTest {
+        settings.value = filtered
+        val recorder = ridingFor(3)
+        assertTrue(opens.single().onTrial)
+
+        recorder.stop("DISCONNECT")
+
+        assertEquals(RideCommand.Close("seg", CloseKind.SESSION_CLOSED, "DISCONNECT", T0, canBeShort = true), commands.last())
+    }
+
+    @Test
+    fun withTheFilterOffNothingIsOnTrial() = runTest {
+        val recorder = ridingFor(3)
+        assertFalse(opens.single().onTrial)
+
+        recorder.stop("DISCONNECT")
+
+        assertFalse(lastClose.canBeShort)
+    }
+
+    @Test
+    fun aRideTheRiderStartedIsNeverOnTrial() = runTest {
+        settings.value = filtered
+        val recorder = ridingFor(3)
+        recorder.endAndSave()
+        assertEquals("seg1", recorder.startNew())
+        runCurrent()
+        assertEquals(listOf(true, false), opens.map { it.onTrial })
+
+        recorder.stop("DISCONNECT")
+
+        assertEquals("seg1", lastClose.segmentId)
+        assertFalse(lastClose.canBeShort)
+    }
+
+    @Test
+    fun aRideTheRiderEndedCannotBeShort() = runTest {
+        settings.value = filtered
+        ridingFor(3).endAndSave()
+
+        assertEquals(CloseKind.RIDER_ENDED, lastClose.kind)
+        assertFalse(lastClose.canBeShort)
+    }
+
+    @Test
+    fun aRideTheBatteryEndedCannotBeShort() = runTest {
+        settings.value = filtered
+        ridingFor(3)
+        battery.value = BatteryState(percent = 4, charging = false)
+        runCurrent()
+
+        assertEquals(CloseKind.LOW_BATTERY, lastClose.kind)
+        assertFalse(lastClose.canBeShort)
+    }
+
+    @Test
+    fun aRideEndedByTurningTheLogOffCannotBeShort() = runTest {
+        settings.value = filtered
+        ridingFor(3)
+        settings.value = filtered.copy(enabled = false)
+        runCurrent()
+
+        assertEquals("RIDE_LOG_OFF", lastClose.reason)
+        assertFalse(lastClose.canBeShort)
+    }
+
+    @Test
+    fun aMarkedSpotKeepsTheRide() = runTest {
+        settings.value = filtered
+        val recorder = ridingFor(1)
+        assertTrue(recorder.markSpot())
+
+        recorder.stop("DISCONNECT")
+
+        assertFalse(lastClose.canBeShort)
+    }
+
+    @Test
+    fun aSpotThatWasNotMarkedKeepsNothing() = runTest {
+        settings.value = filtered
+        val recorder = ridingFor(0)
+        assertFalse(recorder.markSpot())
+        riding(1).forEach { positions.emitted.emit(it) }
+        runCurrent()
+
+        recorder.stop("DISCONNECT")
+
+        assertTrue(lastClose.canBeShort)
+    }
+
+    @Test
+    fun pausingIsNoReasonToKeepARide() = runTest {
+        settings.value = filtered
+        val recorder = ridingFor(1)
+        assertTrue(recorder.pause())
+        assertTrue(recorder.resume())
+
+        recorder.stop("DISCONNECT")
+
+        assertTrue(lastClose.canBeShort)
+    }
+
+    @Test
+    fun theFilterTurnedOnMidRideWaitsForTheNext() = runTest {
+        val recorder = ridingFor(3)
+        settings.value = RideSettings(minimumDistance = RideMinimumDistance.LONG)
+        runCurrent()
+
+        recorder.stop("DISCONNECT")
+
+        assertFalse(lastClose.canBeShort)
     }
 
     private val opens get() = commands.filterIsInstance<RideCommand.Open>()

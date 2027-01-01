@@ -60,11 +60,20 @@ sealed interface RideCommand {
         val mergeWindowMillis: Long,
         /** The rider started it: nothing before it is continued, by this segment or a later one. */
         val startsNewRide: Boolean = false,
+        /** If this segment starts a ride, the ride stays out of the log until it is found long enough. */
+        val onTrial: Boolean = false,
     ) : RideCommand
 
     data class Append(val segmentId: String, val fixes: List<Fix>, val events: List<RideEvent>) : RideCommand
 
-    data class Close(val segmentId: String, val kind: CloseKind, val reason: String?, val endMillis: Long) : RideCommand
+    data class Close(
+        val segmentId: String,
+        val kind: CloseKind,
+        val reason: String?,
+        val endMillis: Long,
+        /** The session ended by itself and the rider asked for nothing: only then can a short ride go. */
+        val canBeShort: Boolean = false,
+    ) : RideCommand
 
     /** The rider's "join with the previous ride": its segments move into the ride that started before it. */
     data class JoinWithPrevious(val rideId: String) : RideCommand

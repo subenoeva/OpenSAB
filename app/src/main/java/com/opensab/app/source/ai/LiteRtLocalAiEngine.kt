@@ -188,6 +188,7 @@ class LiteRtLocalAiEngine internal constructor(
     private val cancelGraceMs: Long,
     private val executor: ScheduledExecutorService,
     private val promptFormatResolver: (String?) -> PromptFormat,
+    private val trialTimeoutMs: Long = HEALTH_CHECK_TIMEOUT_MS,
 ) : LocalAiEngine, ModelTrialRunner, AutoCloseable {
 
     constructor(
@@ -236,15 +237,26 @@ class LiteRtLocalAiEngine internal constructor(
         }
     }
 
+    private sealed interface RunEnd {
+        data class Answered(val text: String) : RunEnd
+
+        /** The model threw, or took longer than it had. */
+        data object Failed : RunEnd
+
+        /** Something other than the model stopped it: an unload, or the caller leaving. */
+        data object Interrupted : RunEnd
+    }
+
     /** One native session and how to tell its [caller]. Touched only on [executor]. */
     private class ActiveRun(
         val session: LocalAiSession,
         val caller: Caller<*>,
         /** The model under trial, closed with its session. Null when the model in use answers. */
         val candidate: LoadedLocalAiModel?,
-        val onEnd: (String?) -> Unit,
+        val onEnd: (RunEnd) -> Unit,
     ) {
-        var cancelRequested: Boolean = false
+        /** Set once its cancellation is asked for, and then how it ends whatever it still answers. */
+        var cancelledAs: RunEnd? = null
         var abandoned: Boolean = false
         var timeout: ScheduledFuture<*>? = null
         var watchdog: ScheduledFuture<*>? = null
@@ -347,7 +359,7 @@ class LiteRtLocalAiEngine internal constructor(
             pendingUnload = true
             val run = activeRun
             if (run != null) {
-                requestCancelOnExecutor(run)
+                requestCancelOnExecutor(run, RunEnd.Interrupted)
             } else {
                 drainUnloadOnExecutor()
             }
@@ -384,7 +396,7 @@ class LiteRtLocalAiEngine internal constructor(
                     val caller = Caller(cont, sessionFinished)
                     cont.invokeOnCancellation {
                         executeQuietly {
-                            activeRun?.takeIf { it.caller === caller }?.let(::requestCancelOnExecutor)
+                            activeRun?.takeIf { it.caller === caller }?.let { requestCancelOnExecutor(it, RunEnd.Interrupted) }
                         }
                     }
                     val accepted = executeQuietly {
@@ -394,7 +406,7 @@ class LiteRtLocalAiEngine internal constructor(
                             Log.w("Local AI prompt task failed: ${t.javaClass.simpleName}")
                             val run = activeRun
                             if (run != null && run.caller === caller) {
-                                requestCancelOnExecutor(run)
+                                requestCancelOnExecutor(run, RunEnd.Failed)
                             } else {
                                 caller.finish(failed)
                             }
@@ -446,7 +458,9 @@ class LiteRtLocalAiEngine internal constructor(
         }
 
         val prompt = promptBuilder(promptFormatResolver(loadedDescriptor?.catalogId))
-        generateOnExecutor(model, isCandidate = false, prompt, temperature, topK, timeoutMs, caller, caller::finish)
+        generateOnExecutor(model, isCandidate = false, prompt, temperature, topK, timeoutMs, caller) { end ->
+            caller.finish((end as? RunEnd.Answered)?.text)
+        }
     }
 
     /**
@@ -508,19 +522,20 @@ class LiteRtLocalAiEngine internal constructor(
             return
         }
         generateOnExecutor(
-            model, isCandidate = true, HEALTH_CHECK_PROMPT, temperature = 0.0f, topK = 1, HEALTH_CHECK_TIMEOUT_MS, caller,
-        ) { answer ->
+            model, isCandidate = true, HEALTH_CHECK_PROMPT, temperature = 0.0f, topK = 1, trialTimeoutMs, caller,
+        ) { end ->
             caller.finish(
-                if (answer.isNullOrBlank()) {
-                    ModelTrialResult.Failed
-                } else {
-                    ModelTrialResult.Passed(elapsedMsSince(startNs).coerceAtLeast(1L))
+                when {
+                    end is RunEnd.Interrupted -> ModelTrialResult.Interrupted
+                    end is RunEnd.Answered && end.text.isNotBlank() ->
+                        ModelTrialResult.Passed(elapsedMsSince(startNs).coerceAtLeast(1L))
+                    else -> ModelTrialResult.Failed
                 }
             )
         }
     }
 
-    /** Starts one native session on [model]. [onEnd] gets its answer, or null, once everything is settled. */
+    /** Starts one native session on [model]. [onEnd] hears how it ended once everything is settled. */
     private fun generateOnExecutor(
         model: LoadedLocalAiModel,
         isCandidate: Boolean,
@@ -529,14 +544,14 @@ class LiteRtLocalAiEngine internal constructor(
         topK: Int,
         timeoutMs: Long,
         caller: Caller<*>,
-        onEnd: (String?) -> Unit,
+        onEnd: (RunEnd) -> Unit,
     ) {
         val startNs = System.nanoTime()
         fun failBeforeRunning(what: String, t: Throwable) {
             Log.w("Local AI $what failed: ${t.javaClass.simpleName}")
             if (isCandidate) runQuietly { model.close() }
             settleOnExecutor()
-            onEnd(null)
+            onEnd(RunEnd.Failed)
         }
 
         val session = try {
@@ -557,12 +572,12 @@ class LiteRtLocalAiEngine internal constructor(
         val run = ActiveRun(session, caller, model.takeIf { isCandidate }, onEnd)
         activeRun = run
         if (timeoutMs > 0L) {
-            run.timeout = executor.schedule({ requestCancelOnExecutor(run) }, timeoutMs, TimeUnit.MILLISECONDS)
+            run.timeout = executor.schedule({ requestCancelOnExecutor(run, RunEnd.Failed) }, timeoutMs, TimeUnit.MILLISECONDS)
         }
 
         future.whenComplete { result, error ->
             val accepted = executeQuietly { onRunCompletedOnExecutor(run, result, error, startNs) }
-            if (!accepted) run.onEnd(null)
+            if (!accepted) run.onEnd(RunEnd.Interrupted)
         }
     }
 
@@ -577,12 +592,12 @@ class LiteRtLocalAiEngine internal constructor(
             if (run.abandoned) {
                 stuckRun = null
                 Log.i("Abandoned local AI session returned after ${elapsedMs}ms; engine available again")
-                if (!unsupportedDevice) _runtimeState.value = null
+                if (!unsupportedDevice && run.candidate == null) _runtimeState.value = null
             } else {
                 if (activeRun === run) activeRun = null
                 if (error != null) {
                     Log.w("Local AI inference ended without result (${elapsedMs}ms): ${error.javaClass.simpleName}")
-                } else if (run.cancelRequested) {
+                } else if (run.cancelledAs != null) {
                     Log.i("Local AI inference cancelled after ${elapsedMs}ms")
                 } else {
                     Log.i("Local AI inference completed in ${elapsedMs}ms")
@@ -590,7 +605,9 @@ class LiteRtLocalAiEngine internal constructor(
             }
             settleOnExecutor()
         } finally {
-            run.onEnd(if (error == null && !run.abandoned && !run.cancelRequested) result else null)
+            run.onEnd(
+                run.cancelledAs ?: if (error == null && result != null) RunEnd.Answered(result) else RunEnd.Failed
+            )
         }
     }
 
@@ -605,9 +622,9 @@ class LiteRtLocalAiEngine internal constructor(
         }
     }
 
-    private fun requestCancelOnExecutor(run: ActiveRun) {
-        if (activeRun !== run || run.cancelRequested) return
-        run.cancelRequested = true
+    private fun requestCancelOnExecutor(run: ActiveRun, end: RunEnd) {
+        if (activeRun !== run || run.cancelledAs != null) return
+        run.cancelledAs = end
         runQuietly { run.session.cancel() }
         run.watchdog = try {
             executor.schedule({ abandonIfStuckOnExecutor(run) }, cancelGraceMs, TimeUnit.MILLISECONDS)
@@ -624,8 +641,9 @@ class LiteRtLocalAiEngine internal constructor(
         run.abandoned = true
         activeRun = null
         stuckRun = run
-        _runtimeState.value = loadedGeneration to AiModelState.Error(STUCK_SESSION_REASON)
-        run.onEnd(null)
+        // A candidate says nothing about the model in use, which has not failed.
+        if (run.candidate == null) _runtimeState.value = loadedGeneration to AiModelState.Error(STUCK_SESSION_REASON)
+        run.onEnd(RunEnd.Interrupted)
     }
 
     private fun ensureLoadedOnExecutor(): LoadedLocalAiModel? {

@@ -48,6 +48,7 @@ class LiteRtLocalAiEngineTest {
         cancelGraceMs: Long = 100L,
         promptFormatResolver: (String?) -> PromptFormat = AiModelCatalog::promptFormatFor,
         modelStore: ActiveModelSource = store,
+        trialTimeoutMs: Long = 10_000L,
     ): LiteRtLocalAiEngine = LiteRtLocalAiEngine(
         modelStore = modelStore,
         backend = backend,
@@ -58,6 +59,7 @@ class LiteRtLocalAiEngineTest {
         cancelGraceMs = cancelGraceMs,
         executor = LiteRtLocalAiEngine.createInferenceExecutor(),
         promptFormatResolver = promptFormatResolver,
+        trialTimeoutMs = trialTimeoutMs,
     ).also { openEngines += it }
 
     /**
@@ -738,6 +740,93 @@ class LiteRtLocalAiEngineTest {
             listOf("open official.litertlm", "prompt official.litertlm", "close official.litertlm") + candidateEvents,
             backend.eventLog(),
         )
+    }
+
+    private fun RecordingAiBackend.answersCancelWith(held: HeldReply) {
+        onCancel = { held.reply.complete("cut short") }
+    }
+
+    private val officialAnswers = listOf("open official.litertlm", "prompt official.litertlm")
+
+    @Test
+    fun memoryPressureInterruptsATrialAndClosesItOnce() = runBlocking {
+        val backend = RecordingAiBackend()
+        val held = HeldReply(backend, "candidate.litertlm")
+        backend.answersCancelWith(held)
+        val engine = createEngine(backend, modelStore = officialInUse())
+        val trial = queued { engine.tryModel(candidate) { true } }
+        held.asked.reached()
+
+        engine.requestUnload()
+
+        assertEquals(ModelTrialResult.Interrupted, trial.soon())
+        assertEquals(candidateEvents, backend.eventLog())
+        assertEquals(listOf("Yes", "No"), completesWithin(5_000) { engine.suggestQuickReplies("Ana", "Hi") })
+        assertEquals(candidateEvents + officialAnswers, backend.eventLog())
+    }
+
+    @Test
+    fun aTrialThatIgnoresCancelIsClosedOnlyWhenItReturns() = runBlocking {
+        val backend = RecordingAiBackend()
+        val held = HeldReply(backend, "candidate.litertlm")
+        val engine = createEngine(backend, cancelGraceMs = 100L, modelStore = officialInUse())
+        val states = java.util.Collections.synchronizedList(mutableListOf<AiModelState>())
+        val observer = CoroutineScope(Dispatchers.Unconfined).launch { engine.modelState.collect { states += it } }
+        val trial = queued { engine.tryModel(candidate) { true } }
+        held.asked.reached()
+
+        engine.requestUnload()
+
+        assertEquals(ModelTrialResult.Interrupted, trial.soon())
+        assertNull(completesWithin(5_000) { engine.suggestQuickReplies("Ana", "Hi") })
+        assertEquals(candidateEvents - "close candidate.litertlm", backend.eventLog())
+
+        held.reply.complete("late")
+        assertEquals(listOf("Yes", "No"), completesWithin(5_000) { engine.suggestQuickReplies("Ana", "Hi") })
+        observer.cancel()
+        assertEquals(candidateEvents + officialAnswers, backend.eventLog())
+        assertFalse("$states", states.any { it is AiModelState.Error })
+    }
+
+    @Test
+    fun aTrialThatTakesTooLongFails() {
+        val backend = RecordingAiBackend()
+        val held = HeldReply(backend, "candidate.litertlm")
+        backend.answersCancelWith(held)
+        val engine = createEngine(backend, modelStore = officialInUse(), trialTimeoutMs = 100L)
+
+        assertEquals(ModelTrialResult.Failed, completesWithin(5_000) { engine.tryModel(candidate) { true } })
+        assertEquals(candidateEvents, backend.eventLog())
+    }
+
+    @Test
+    fun cancellingTheCallerClosesTheCandidateBeforeReturning() = runBlocking {
+        val backend = RecordingAiBackend()
+        val held = HeldReply(backend, "candidate.litertlm")
+        backend.answersCancelWith(held)
+        val engine = createEngine(backend, modelStore = officialInUse())
+        val trial = queued { engine.tryModel(candidate) { true } }
+        held.asked.reached()
+
+        trial.cancel()
+        withTimeout(5_000) { trial.join() }
+
+        assertTrue(trial.isCancelled)
+        assertEquals(candidateEvents, backend.eventLog())
+    }
+
+    @Test
+    fun aTrialDoesNotStartOverAStuckSession() = runBlocking {
+        val backend = RecordingAiBackend()
+        val held = HeldReply(backend, "official.litertlm")
+        val engine = createEngine(backend, cancelGraceMs = 100L, modelStore = officialInUse())
+        val inference = queued { engine.healthCheck() }
+        held.asked.reached()
+        engine.requestUnload()
+        assertNull(inference.soon())
+
+        assertEquals(ModelTrialResult.Interrupted, completesWithin(5_000) { engine.tryModel(candidate) { true } })
+        assertEquals(officialAnswers, backend.eventLog())
     }
 
     private class FakeBackend(

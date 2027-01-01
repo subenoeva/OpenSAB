@@ -179,7 +179,7 @@ internal class LiteRtLmLocalAiBackend(
  * - Privacy invariant: prompts, message bodies, senders, and raw model outputs are never logged.
  */
 class LiteRtLocalAiEngine internal constructor(
-    private val modelStore: LocalModelStore,
+    private val modelStore: ActiveModelSource,
     private val backend: LocalAiBackend,
     private val memoryReader: MemoryAvailabilityReader,
     private val minAvailableMemoryBytes: Long,
@@ -192,7 +192,7 @@ class LiteRtLocalAiEngine internal constructor(
 
     constructor(
         context: Context,
-        modelStore: LocalModelStore,
+        modelStore: ActiveModelSource,
     ) : this(
         modelStore = modelStore,
         backend = LiteRtLmLocalAiBackend(context.applicationContext),
@@ -241,8 +241,12 @@ class LiteRtLocalAiEngine internal constructor(
     private var activeRun: ActiveRun? = null
     private var stuckRun: ActiveRun? = null
     private var loadedModel: LoadedLocalAiModel? = null
-    private var loadedGeneration: Long = -1L
+
+    /** What [loadedModel] was opened from. Its prompt format goes with it, whatever is in use by then. */
+    private var loadedDescriptor: ActiveModelDescriptor? = null
     private var idleUnloadFuture: ScheduledFuture<*>? = null
+
+    private val loadedGeneration: Long get() = loadedDescriptor?.generation ?: -1L
 
     private val nativeBusy: Boolean get() = activeRun != null || stuckRun != null
 
@@ -414,7 +418,7 @@ class LiteRtLocalAiEngine internal constructor(
             return
         }
 
-        val prompt = promptBuilder(promptFormatResolver(modelStore.activeModelDescriptor()?.catalogId))
+        val prompt = promptBuilder(promptFormatResolver(loadedDescriptor?.catalogId))
 
         val startNs = System.nanoTime()
         val session = try {
@@ -532,7 +536,7 @@ class LiteRtLocalAiEngine internal constructor(
         if (current != null) {
             runQuietly { current.close() }
             loadedModel = null
-            loadedGeneration = -1L
+            loadedDescriptor = null
         }
 
         val requiredBytes = maxOf(minAvailableMemoryBytes, descriptor.sizeBytes + AiLimits.MEMORY_HEADROOM_BYTES)
@@ -550,7 +554,7 @@ class LiteRtLocalAiEngine internal constructor(
         return try {
             val loaded = backend.openModel(descriptor.file.absolutePath, maxTokens)
             loadedModel = loaded
-            loadedGeneration = descriptor.generation
+            loadedDescriptor = descriptor
             _runtimeState.value = descriptor.generation to AiModelState.Ready(descriptor.displayName, descriptor.sizeBytes)
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
             Log.i("Local AI model loaded in ${elapsedMs}ms (${descriptor.sizeBytes / BYTES_PER_MB} MB)")
@@ -578,7 +582,7 @@ class LiteRtLocalAiEngine internal constructor(
         if (current != null) {
             runQuietly { current.close() }
             loadedModel = null
-            loadedGeneration = -1L
+            loadedDescriptor = null
             Log.i("Local AI model unloaded")
         }
         pendingUnload = false

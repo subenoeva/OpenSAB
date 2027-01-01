@@ -43,8 +43,9 @@ class LiteRtLocalAiEngineTest {
         idleUnloadMs: Long = 0L,
         cancelGraceMs: Long = 100L,
         promptFormatResolver: (String?) -> PromptFormat = AiModelCatalog::promptFormatFor,
+        modelStore: ActiveModelSource = store,
     ): LiteRtLocalAiEngine = LiteRtLocalAiEngine(
-        modelStore = store,
+        modelStore = modelStore,
         backend = backend,
         memoryReader = { memoryBytes },
         minAvailableMemoryBytes = minAvailableMemoryBytes,
@@ -543,6 +544,48 @@ class LiteRtLocalAiEngineTest {
         )
         assertEquals(listOf("Yes", "No"), engineLargeOk.suggestQuickReplies("Ana", "Hi"))
         assertEquals(1, backendLargeOk.openCount.get())
+    }
+
+    private val official = File("official.litertlm")
+
+    @Test
+    fun aModelThatVanishesIsClosedAndTheOfficialOneOpened() {
+        val source = FakeActiveModelSource().apply { use(File("imported.litertlm"), generation = 1L) }
+        val backend = RecordingAiBackend()
+        val engine = createEngine(backend, modelStore = source)
+        completesWithin(5_000) { engine.healthCheck() }
+
+        source.use(official, generation = 2L)
+        completesWithin(5_000) { engine.healthCheck() }
+
+        assertEquals(
+            listOf(
+                "open imported.litertlm", "prompt imported.litertlm", "close imported.litertlm",
+                "open official.litertlm", "prompt official.litertlm",
+            ),
+            backend.eventLog(),
+        )
+    }
+
+    @Test
+    fun thePromptFormatIsThatOfTheModelThatAnswers() {
+        val source = FakeActiveModelSource().apply { use(official, generation = 1L, catalogId = "assist") }
+        val prompts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val backend = RecordingAiBackend().apply {
+            onOpen = { source.use(official, generation = 1L, catalogId = "other") }
+            onPrompt = { _, prompt ->
+                prompts += prompt
+                CompletableFuture.completedFuture("""{"replies":["Yes","No"]}""")
+            }
+        }
+        val engine = createEngine(
+            backend,
+            modelStore = source,
+            promptFormatResolver = { id -> if (id == "assist") PromptFormat.ASSIST_V1 else PromptFormat.GENERIC_V1 },
+        )
+
+        assertEquals(listOf("Yes", "No"), completesWithin(5_000) { engine.suggestQuickReplies("Ana", "Hi") })
+        assertTrue(prompts.single().startsWith("<task>"))
     }
 
     private class FakeBackend(

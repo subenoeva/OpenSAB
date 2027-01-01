@@ -1,7 +1,16 @@
 package com.opensab.app.e2e
 
+import com.opensab.app.di.WeatherModule
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.domain.weather.GeoPosition
+import com.opensab.domain.weather.HttpGetClient
+import com.opensab.domain.weather.LocationSource
+import com.opensab.domain.weather.WeatherCache
+import com.opensab.domain.weather.WeatherInfo
+import com.opensab.domain.weather.WeatherSource
+import com.opensab.sab.protocol.assignment.FunctionId
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -55,5 +64,65 @@ class LanguageSplitE2eTest {
         runCurrent()
 
         assertEquals(before, harness.bases)
+    }
+
+    /** What a forecast server answers, and what it was asked. */
+    private class Forecasts : HttpGetClient {
+        val urls = mutableListOf<String>()
+        override suspend fun get(url: String): String {
+            urls += url
+            return """{"current_units":{"temperature_2m":"°F"},"current":{"temperature_2m":70.0,"weather_code":2}}"""
+        }
+    }
+
+    private class MemoryWeatherCache : WeatherCache {
+        private var stored: WeatherInfo? = null
+        override suspend fun load() = stored
+        override suspend fun lastPosition(): GeoPosition? = null
+        override suspend fun save(info: WeatherInfo) {
+            stored = info
+        }
+    }
+
+    @Test
+    fun `choosing a language for the app asks for no forecast and writes nothing`() = runTest {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            val http = Forecasts()
+            lateinit var source: WeatherSource
+            val harness = SessionHarness(
+                backgroundScope,
+                phoneLocales = listOf("en-US", "es-ES").map(Locale::forLanguageTag),
+                weatherSource = { settings, country ->
+                    val here = object : LocationSource {
+                        override suspend fun currentPosition() = GeoPosition(40.4, -3.7, "Madrid")
+                    }
+                    WeatherModule.provideWeatherSource(here, http, MemoryWeatherCache(), settings, country).also { source = it }
+                },
+            )
+            harness.settings.set { it.copy(clusterLanguageTag = "pt") }
+            ride(harness)
+            harness.btu.press(FunctionId.SELECT)
+            runCurrent()
+            assertEquals("WeatherPage", harness.engine.stack.peek()?.name)
+            assertTrue(http.urls.single(), "temperature_unit=fahrenheit" in http.urls.single())
+            assertEquals("°F", source.currentWeather.value?.temperatureUnit)
+            val frames = harness.bases
+
+            for (tag in listOf("es", "en")) {
+                harness.appLanguage.choose(tag)
+                Locale.setDefault(Locale.forLanguageTag(tag))
+                harness.phoneCountry.refresh()
+                harness.settings.updateSettings { it.copy(verboseLogging = tag == "es") }
+                runCurrent()
+
+                assertEquals(tag, 1, http.urls.size)
+                assertEquals(tag, frames, harness.bases)
+                assertEquals(tag, "°F", source.currentWeather.value?.temperatureUnit)
+            }
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 }

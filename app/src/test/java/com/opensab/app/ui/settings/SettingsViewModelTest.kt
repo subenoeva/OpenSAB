@@ -5,6 +5,7 @@ import com.opensab.app.R
 import com.opensab.app.logging.JournalUsageSource
 import com.opensab.app.source.music.FakeMediaAppScanner
 import com.opensab.app.source.music.InMemoryFavoriteMediaRepository
+import com.opensab.app.source.text.PhoneCountry
 import com.opensab.app.ui.HeldSettings
 import com.opensab.app.ui.MainDispatcherRule
 import com.opensab.app.ui.permissions.FakePermissionStatusReader
@@ -45,6 +46,7 @@ import com.opensab.sab.session.vehicle.ClusterDisplay
 import com.opensab.sab.session.vehicle.InMemoryVehicleRepository
 import com.opensab.sab.session.vehicle.KnownVehicle
 import java.io.File
+import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -802,6 +804,7 @@ class SettingsViewModelTest {
             scope = backgroundScope,
             store = com.opensab.domain.update.FakeAppUpdateStore(),
         ),
+        phoneCountry: PhoneCountry = PhoneCountry { emptyList() },
     ): SettingsViewModel {
         val reader = FakeJournalReader(usage)
         backgroundScope.launch(mainDispatcherRule.testDispatcher) {
@@ -833,6 +836,7 @@ class SettingsViewModelTest {
                 localNetwork = localNetwork,
                 appUpdateController = appUpdateController,
                 sosContactEditor = SosContactEditor(settingsRepository, backgroundScope),
+                phoneCountry = phoneCountry,
             )
         ).also { viewModel ->
             backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.uiState.collect {} }
@@ -1729,5 +1733,13 @@ class SettingsViewModelTest {
             viewModel.sendIntent(SettingsUiIntent.TestGarageAction(action))
             assertEquals(SettingsUiEvent.ShowToast(R.string.settings_garage_test_uncertain), awaitItem())
         }
+    }
+
+    @Test
+    fun theCountryOfThePhoneReachesTheScreen() = runTest {
+        val viewModel = createViewModel(phoneCountry = PhoneCountry { listOf(Locale.US) })
+        runCurrent()
+
+        assertEquals("US", viewModel.uiState.value.phoneCountry)
     }
 }

@@ -56,6 +56,9 @@ data class SettingsUiState(
 
     /** `settings.verboseLogging` resolved against the build: what the switch shows. */
     val verboseLogging: Boolean = false,
+
+    /** Where the phone is, which gives the unit of temperature while none is chosen. */
+    val phoneCountry: String = "",
     val knownVehicles: List<KnownVehicle> = emptyList(),
     val installedMediaApps: List<MediaAppInfo> = emptyList(),
     val permissions: PermissionSummary = PermissionSummary(),

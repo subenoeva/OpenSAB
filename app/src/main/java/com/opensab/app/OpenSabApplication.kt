@@ -5,6 +5,7 @@ import com.opensab.app.source.maintenance.MaintenanceReminder
 import com.opensab.app.source.ride.RideSavedNotifier
 import com.opensab.app.source.safety.CrashAlertNotifier
 import com.opensab.app.source.text.AppLanguage
+import com.opensab.app.source.text.PhoneCountry
 import com.opensab.app.source.update.AppUpdateNotifier
 import com.opensab.cluster.safety.CrashAlertVoice
 import com.opensab.cluster.text.ReadyClusterText
@@ -96,6 +97,9 @@ class OpenSabApplication : Application() {
     @Inject
     lateinit var appLanguage: Lazy<AppLanguage>
 
+    @Inject
+    lateinit var phoneCountry: Lazy<PhoneCountry>
+
     /** Lazy: resolving it reads the words, and one that is missing logs. */
     @Inject
     lateinit var readyClusterText: Lazy<ReadyClusterText>
@@ -128,6 +132,7 @@ class OpenSabApplication : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 appVisibility.onResumed()
+                phoneCountry.get().refresh()
                 // The bootstrap activity already has a START to give.
                 if (activity !is SessionBootstrapActivity) applicationScope.launch { connectedVehicleProbe.get().run() }
             }
@@ -170,6 +175,7 @@ class OpenSabApplication : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         appLanguage.get().refresh()
+        phoneCountry.get().refresh()
         readyClusterText.get().refresh()
     }
 }

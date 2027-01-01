@@ -9,6 +9,7 @@ import com.opensab.app.source.ai.LocalModelDownloader
 import com.opensab.app.source.ai.LocalModelStore
 import com.opensab.app.source.music.FavoriteMediaRepository
 import com.opensab.app.source.music.MediaAppScanner
+import com.opensab.app.source.text.PhoneCountry
 import com.opensab.app.source.update.AppUpdateController
 import com.opensab.app.ui.base.BaseViewModel
 import com.opensab.app.ui.permissions.PermissionEntry
@@ -80,6 +81,7 @@ class SettingsViewModel @Inject constructor(
     private val localNetwork: LocalNetworkAccess,
     private val appUpdateController: AppUpdateController,
     private val sosContactEditor: SosContactEditor,
+    phoneCountry: PhoneCountry,
 ) : BaseViewModel<SettingsUiState, SettingsUiIntent, SettingsUiEvent>(
     SettingsUiState(
         appUpdateState = appUpdateController.state.value,
@@ -98,6 +100,10 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+
+        viewModelScope.launch {
+            phoneCountry.state.whileSubscribed().collect { country -> updateState { copy(phoneCountry = country) } }
         }
 
         viewModelScope.launch {

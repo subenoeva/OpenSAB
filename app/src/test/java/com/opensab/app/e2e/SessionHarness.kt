@@ -1,10 +1,13 @@
 package com.opensab.app.e2e
 
 import com.opensab.app.source.text.FakeAppLanguage
+import com.opensab.app.source.text.PhoneCountry
 import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.cluster.text.ClusterToken
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
+import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.weather.WeatherSource
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.domain.settings.VoiceVerbosity
@@ -178,6 +181,8 @@ class SessionHarness(
     val callBus: CallNotificationBus = NotificationModule.provideCallNotificationBus(),
     /** The languages of the phone, in its order. */
     phoneLocales: List<Locale> = listOf(Locale.ENGLISH),
+    /** A forecast that asks for real, for a test about the asking. [weather] answers in the rest. */
+    weatherSource: ((SettingsRepository, PhoneCountry) -> WeatherSource)? = null,
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -268,6 +273,10 @@ class SessionHarness(
     /** The rider's preferences, so a test can turn call interception off. */
     val settings = FakeSettingsRepository()
 
+    /** Where the phone is, which no language chosen for the app changes. */
+    val phoneCountry = PhoneCountry { phoneLocales }
+    private val forecast: WeatherSource = weatherSource?.invoke(settings, phoneCountry) ?: weather
+
     /**
      * With [callBus], the three buses of the session, one owner each, built by [NotificationModule] as in
      * the real graph. A test drives the platform edge through these, or through [callDriver] for calls.
@@ -322,7 +331,7 @@ class SessionHarness(
             locationGranted = rideLocationGranted,
             gnssAvailable = MutableStateFlow(true),
         ),
-        signals = RideModule.provideRideSignals(weather, calls, nav, music, message),
+        signals = RideModule.provideRideSignals(forecast, calls, nav, music, message),
         settingsRepository = settings,
     )
 
@@ -405,7 +414,7 @@ class SessionHarness(
         musicManager = music,
         navManager = nav,
         callManager = calls,
-        weatherSource = weather,
+        weatherSource = forecast,
         messageSource = message,
         telecomAdapter = calls,
         volumeSource = volume,
@@ -522,7 +531,7 @@ class SessionHarness(
         musicManager = music,
         navManager = nav,
         callManager = calls,
-        weatherSource = weather,
+        weatherSource = forecast,
         messageSource = message,
         indicators = indicatorTranslators,
         vehicleRepository = vehicles,

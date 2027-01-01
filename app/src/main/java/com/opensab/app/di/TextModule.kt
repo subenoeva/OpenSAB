@@ -1,9 +1,13 @@
 package com.opensab.app.di
 
+import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Resources
+import android.os.Build
 import com.opensab.app.source.text.AndroidAppLanguage
 import com.opensab.app.source.text.AppLanguage
 import com.opensab.app.source.text.ClusterContext
+import com.opensab.app.source.text.PhoneCountry
 import com.opensab.app.source.text.ResourceClusterTextResolver
 import com.opensab.app.source.text.ResourceRideFigures
 import com.opensab.cluster.text.ClusterPresentation
@@ -62,6 +66,18 @@ object TextModule {
     @Provides
     @Singleton
     fun provideAppLanguage(@ApplicationContext context: Context): AppLanguage = AndroidAppLanguage(context)
+
+    /** Before Android 13 no app has a language of its own, so the system resources are those of the phone. */
+    @Provides
+    @Singleton
+    fun providePhoneCountry(@ApplicationContext context: Context): PhoneCountry = PhoneCountry {
+        val phone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java).systemLocales
+        } else {
+            Resources.getSystem().configuration.locales
+        }
+        List(phone.size()) { phone[it] }
+    }
 
     /** The app counts only while the cluster follows it: otherwise nothing is written to the link. */
     @Provides

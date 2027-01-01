@@ -50,7 +50,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -261,6 +260,7 @@ fun SettingsScreen(
                             item {
                                 WeatherSection(
                                     settings = settings,
+                                    country = state.phoneCountry,
                                     onPickTemperatureUnit = { showTemperatureDialog = true },
                                     onEditTunable = { tunableBeingEdited = it }
                                 )
@@ -341,7 +341,7 @@ fun SettingsScreen(
             options = TemperatureUnit.entries,
             selected = resolveTemperatureUnit(
                 settings.temperatureUnit,
-                LocalLocale.current.platformLocale.country
+                state.phoneCountry
             ),
             optionLabel = { "${it.localizedLabel()} (${it.symbol})" },
             onSelect = {
@@ -499,7 +499,7 @@ private fun SettingsHubContent(
         else "$callModeLabel · $messageModeLabel"
     val tempUnit = resolveTemperatureUnit(
         settings.temperatureUnit,
-        LocalLocale.current.platformLocale.country
+        state.phoneCountry
     )
     val navLabel = stringResource(
         if (settings.interceptGpsNotifications) R.string.settings_hub_nav_on

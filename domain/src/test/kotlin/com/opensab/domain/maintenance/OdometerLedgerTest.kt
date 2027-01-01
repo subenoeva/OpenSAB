@@ -17,7 +17,11 @@ import com.opensab.domain.ride.store.RideToImport
 import com.opensab.domain.ride.store.SegmentDocument
 import com.opensab.domain.ride.store.SegmentMileage
 import com.opensab.domain.ride.store.SegmentToImport
+import com.opensab.domain.ride.store.ShortRidePolicy
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,8 +29,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /** Against the real ride store: what matters is that no edit of the log moves distance. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OdometerLedgerTest {
 
     @get:Rule
@@ -39,20 +45,110 @@ class OdometerLedgerTest {
     private val root get() = folder.root.resolve("rides")
     private var nextId = 0
 
-    private fun TestScope.store() = FileRideStore(root, backgroundScope) { "id${nextId++}" }
+    private fun TestScope.clock() = T0 + testScheduler.currentTime
 
-    private fun FileRideStore.open(segment: String, address: String?, start: Long, hundredsOfMeters: Int, merge: Long = 0) {
-        submit(RideCommand.Open(segment, 1, address, null, start, merge))
+    private fun TestScope.store(shortRides: ShortRidePolicy = ShortRidePolicy.KeepAll) =
+        FileRideStore(root, backgroundScope, now = { clock() }, shortRides = { shortRides }) { "id${nextId++}" }
+
+    private fun FileRideStore.open(
+        segment: String,
+        address: String?,
+        start: Long,
+        hundredsOfMeters: Int,
+        merge: Long = 0,
+        onTrial: Boolean = false,
+    ) {
+        submit(RideCommand.Open(segment, 1, address, null, start, merge, onTrial = onTrial))
         val second = (start - T0) / 1_000
         submit(RideCommand.Append(segment, (0..hundredsOfMeters).map { fixAt(second + it * 5, east(origin, it * 100.0), speed = 20.0) }, emptyList()))
     }
 
-    private fun FileRideStore.close(segment: String, end: Long) =
-        submit(RideCommand.Close(segment, CloseKind.SESSION_CLOSED, null, end))
+    private fun FileRideStore.close(segment: String, end: Long, canBeShort: Boolean = false) =
+        submit(RideCommand.Close(segment, CloseKind.SESSION_CLOSED, null, end, canBeShort))
 
-    private fun FileRideStore.record(segment: String, address: String?, start: Long, hundredsOfMeters: Int, merge: Long = 0) {
-        open(segment, address, start, hundredsOfMeters, merge)
-        close(segment, start + 60_000)
+    private fun FileRideStore.record(
+        segment: String,
+        address: String?,
+        start: Long,
+        hundredsOfMeters: Int,
+        merge: Long = 0,
+        onTrial: Boolean = false,
+        canBeShort: Boolean = false,
+    ) {
+        open(segment, address, start, hundredsOfMeters, merge, onTrial)
+        close(segment, start + 60_000, canBeShort)
+    }
+
+    private val quarter = 15 * 60_000L
+    private val atLeastOneKm = ShortRidePolicy.AtLeast(1_000.0, joinWindowMillis = quarter)
+
+    /** Records from now with the filter on. Returns where the ride is if it is left on trial. */
+    private suspend fun TestScope.filtered(store: FileRideStore, segment: String, hundredsOfMeters: Int, start: Long = clock()): File? {
+        store.record(segment, a, start, hundredsOfMeters, merge = quarter, onTrial = true, canBeShort = true)
+        store.flush()
+        return root.resolve(".trials").listFiles().orEmpty().singleOrNull { it.resolve(segment).isDirectory }
+    }
+
+    private fun isWaiting(ride: File?, store: FileRideStore) {
+        assertTrue(ride!!.resolve("trial.json").exists())
+        assertEquals(emptyList<RideDocument>(), store.rides.value)
+    }
+
+    private fun TestScope.letItsTimePass(ride: File) {
+        advanceTimeBy(RideJson.decodeTrial(ride.resolve("trial.json").readText()).untilMillis + 1_001 - clock())
+        runCurrent()
+        assertFalse(ride.exists())
+    }
+
+    @Test
+    fun aDiscardedRideStillCounts() = runTest {
+        val store = store(atLeastOneKm)
+        val counters = Counters(store)
+
+        val counted = filtered(store, "a1", 5)
+        isWaiting(counted, store)
+        counters.expect(500.0, 0.0)
+        isWaiting(counted, store)
+        letItsTimePass(counted!!)
+        counters.expect(500.0, 0.0)
+
+        val pending = filtered(store, "a2", 5)
+        isWaiting(pending, store)
+        letItsTimePass(pending!!)
+        counters.expect(1_000.0, 0.0)
+        counters.expect(1_000.0, 0.0)
+        assertEquals(emptyList<RideDocument>(), store.rides.value)
+    }
+
+    @Test
+    fun aRideKeptAfterWaitingCountsOnce() = runTest {
+        val store = store(atLeastOneKm)
+        val counters = Counters(store)
+        val ride = filtered(store, "a1", 6)
+        isWaiting(ride, store)
+        counters.expect(600.0, 0.0)
+
+        advanceTimeBy(5 * 60_000)
+        filtered(store, "a2", 6)
+
+        assertFalse(ride!!.exists())
+        assertEquals(listOf("a1", "a2"), store.rides.value.single().segmentIds)
+        counters.expect(1_200.0, 0.0)
+    }
+
+    @Test
+    fun aLateSessionCountsItsOwnDistanceOnce() = runTest {
+        val store = store(atLeastOneKm)
+        val counters = Counters(store)
+        val ride = filtered(store, "a1", 5)
+        isWaiting(ride, store)
+        letItsTimePass(ride!!)
+
+        filtered(store, "a2", 15, start = clock() - 1_001)
+
+        assertEquals(listOf("a2"), store.rides.value.single().segmentIds)
+        counters.expect(2_000.0, 0.0)
+        counters.expect(2_000.0, 0.0)
     }
 
     /** Both counters looking at the log after every step, as the app does. */

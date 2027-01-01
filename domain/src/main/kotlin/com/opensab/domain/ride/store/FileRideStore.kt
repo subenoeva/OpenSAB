@@ -100,6 +100,9 @@ sealed interface RideCommand {
     data class MileageTaken(val taken: List<SegmentMileage>) : RideCommand
 
     data class ApplyRetention(val retention: RideRetention, val nowMillis: Long) : RideCommand
+
+    /** The filter has changed: looks again at what is on trial. */
+    data object ReviewTrials : RideCommand
 }
 
 data class LoadedSegment(
@@ -160,6 +163,7 @@ class FileRideStore(
         data class IsCommitted(val folder: String, val reply: CompletableDeferred<Boolean>) : Work
         data object ForgetReceipts : Work
         data class DecideByTime(val segmentId: String) : Work
+        data class EndTrial(val rideId: String, val untilMillis: Long) : Work
     }
 
     private class OpenSegment(val open: RideCommand.Open) {
@@ -175,6 +179,9 @@ class FileRideStore(
     private val work = Channel<Work>(Channel.UNLIMITED)
     private val openSegments = mutableMapOf<String, OpenSegment>()
     private val closedSegments = mutableSetOf<String>()
+
+    /** Rides on trial to be kept or discarded as soon as no segment is in the way: see [reviewOverdue]. */
+    private val overdue = mutableSetOf<String>()
 
     private val _rides = MutableStateFlow<List<RideDocument>>(emptyList())
 
@@ -247,6 +254,11 @@ class FileRideStore(
             is Work.ForgetReceipts -> guarded("receipts") { committedImports().forEach(::drop) }
             is Work.DecideByTime -> guarded("decide") {
                 openSegments[item.segmentId]?.takeIf { it.rideId == null }?.let { decide(it, firstFix = null) }
+            }
+            is Work.EndTrial -> if (readTrial(item.rideId)?.untilMillis == item.untilMillis) {
+                // Whatever is being recorded: this is the only notice there will be.
+                overdue += item.rideId
+                reviewOverdue()
             }
         }
     }
@@ -441,6 +453,7 @@ class FileRideStore(
             is RideCommand.DeleteAll -> deleteAll()
             is RideCommand.MileageTaken -> forgetMileage(command.taken)
             is RideCommand.ApplyRetention -> applyRetention(command.retention, command.nowMillis)
+            is RideCommand.ReviewTrials -> reviewTrials()
         }
     }
 
@@ -458,7 +471,7 @@ class FileRideStore(
     }
 
     /** New ride or the previous one: with the first fix, or by time alone after [DECIDE_WITHOUT_FIX_MILLIS]. */
-    private fun decide(segment: OpenSegment, firstFix: LatLon?) {
+    private suspend fun decide(segment: OpenSegment, firstFix: LatLon?) {
         val previous = previousSegment()
         val joins = MergeRule.joins(
             previous,
@@ -468,12 +481,15 @@ class FileRideStore(
             firstFix,
             barrier?.endedMillis,
         )
-        if (joins && previous != null) {
+        // A ride on trial goes by the time it was given, however wide the window is now.
+        val inTime = previous?.let { readTrial(it.rideId) }?.let { segment.open.startMillis <= it.untilMillis } ?: true
+        if (joins && inTime && previous != null) {
             Log.i("Ride segment %s continues the previous ride", segment.open.segmentId)
             attach(segment, newRide = false, rideId = previous.rideId)
         } else {
             attach(segment, newRide = true, rideId = newId())
         }
+        reviewOverdue()
     }
 
     /** The rides in the log; not those on trial nor those an import holds. */
@@ -527,8 +543,60 @@ class FileRideStore(
         guarded("writing the trial of $rideId") {
             writeAtomically(trials.resolve(rideId).resolve(TRIAL), RideJson.encodeTrial(trial))
         } ?: return false
-        if (policy.joinWindowMillis <= 0) guarded("discarding $rideId") { discard(rideId) }
+        overdue -= rideId
+        if (policy.joinWindowMillis > 0) awaitNextSession(rideId, trial)
+        else guarded("discarding $rideId") { discard(rideId) } ?: overdue.add(rideId)
         return true
+    }
+
+    /** An hour at most, in case the clock has gone back: [review] then waits again for what is left. */
+    private fun awaitNextSession(rideId: String, trial: RideTrial) {
+        scope.launch {
+            delay((trial.untilMillis + OPEN_ROOM_MILLIS + 1 - now()).coerceIn(0, MAX_WAIT_MILLIS))
+            work.trySend(Work.EndTrial(rideId, trial.untilMillis))
+        }
+    }
+
+    /**
+     * The instant itself still joins. The room is for the usual gap between a session taking its time
+     * and its `Open` getting here.
+     */
+    private fun isOver(trial: RideTrial): Boolean = now() > trial.untilMillis + OPEN_ROOM_MILLIS
+
+    /** Whenever something that held a ride back may be gone. */
+    private suspend fun reviewOverdue() {
+        for (rideId in overdue.toList()) guarded("reviewing $rideId") { review(rideId) }
+    }
+
+    /** It stays in [overdue] while nothing can be decided, and also if keeping or discarding it fails. */
+    private suspend fun review(rideId: String) {
+        if (isOnTrial(rideId)) {
+            // One that has not decided yet may continue it.
+            if (openSegments.values.any { it.rideId == null || it.rideId == rideId }) return
+            val trial = readTrial(rideId)?.takeIf { it.judged == readDocument(rideId)?.segmentIds }
+            val meters = trial?.let { wholeDistance(rideId) }
+            if (trial == null || meters == null) {
+                keep(rideId)
+            } else if (!isOver(trial)) {
+                awaitNextSession(rideId, trial)
+            } else {
+                when (val policy = policy()) {
+                    is ShortRidePolicy.Unsettled -> return
+                    is ShortRidePolicy.KeepAll -> keep(rideId)
+                    is ShortRidePolicy.AtLeast -> if (meters < policy.minimumMeters) discard(rideId) else keep(rideId)
+                }
+            }
+        }
+        overdue -= rideId
+    }
+
+    /** With the filter off, what nobody is recording shows at once instead of when its time is over. */
+    private suspend fun reviewTrials() {
+        if (policy() is ShortRidePolicy.KeepAll) {
+            trialDirs().filter { dir -> openSegments.values.none { it.rideId == dir.name } }
+                .forEach { guarded("keeping ${it.name}") { keep(it.name) } }
+        }
+        reviewOverdue()
     }
 
     /** The distance of a ride of which nothing is missing or broken; null for any other. */
@@ -593,7 +661,7 @@ class FileRideStore(
         barrier = RideJson.json.decodeFromString(MergeBarrier.serializer(), file.readText())
     }
 
-    private fun append(command: RideCommand.Append) {
+    private suspend fun append(command: RideCommand.Append) {
         val segment = openSegments[command.segmentId] ?: run {
             Log.w("Ride segment %s is not open, dropping %d fixes", command.segmentId, command.fixes.size)
             return
@@ -641,12 +709,23 @@ class FileRideStore(
             return
         }
         closedSegments += command.segmentId
+        guarded("closing ${command.segmentId}") { close(segment, command) }
+        // A ride that could not be kept has nothing to wait for: it is tried again at every chance.
+        segment.rideId?.let { if (isOnTrial(it) && readTrial(it)?.judged != readDocument(it)?.segmentIds) overdue += it }
+        reviewOverdue()
+    }
+
+    private suspend fun close(segment: OpenSegment, command: RideCommand.Close) {
         // Before anything else: also for a segment with nothing to keep, and in case the process dies before `segment.json`.
         if (command.kind == CloseKind.RIDER_ENDED) raiseBarrier(maxOf(command.endMillis, segment.lastFix?.timeMillis ?: Long.MIN_VALUE))
         val rideId = segment.rideId
         if (rideId == null || segment.fixCount == 0) {
             Log.i("Ride segment %s closed without a fix, nothing kept", command.segmentId)
-            if (rideId != null) dropSegment(rideId, command.segmentId)
+            if (rideId != null) {
+                // First of all: if it cannot be kept, the segment stays as the sign that it was to be.
+                if (!command.canBeShort && isOnTrial(rideId)) keep(rideId)
+                dropSegment(rideId, command.segmentId)
+            }
             return
         }
         writeAtomically(
@@ -1105,6 +1184,8 @@ class FileRideStore(
 
     internal companion object {
         private const val DECIDE_WITHOUT_FIX_MILLIS = 120_000L
+        private const val OPEN_ROOM_MILLIS = 1_000L
+        private const val MAX_WAIT_MILLIS = 60 * 60_000L
         private const val CLOCK_ROOM_MILLIS = 300_000L
         private const val RIDE = "ride.json"
         private const val MILEAGE = "mileage.ndjson"

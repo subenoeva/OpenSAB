@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -569,5 +570,400 @@ class FileRideStoreTrialTest {
 
         assertEquals(emptyList<List<String>>(), store.logged())
         assertEquals(RideTrial(listOf("a", "b"), clock() + 15 * 60_000), trial("id0"))
+    }
+
+    // ---- Waiting for the next session ---------------------------------------------------------
+
+    /** Lets the virtual time get to [instant], whatever the phone's clock says, and runs what is due. */
+    private fun TestScope.advanceTo(instant: Long) {
+        advanceTimeBy(instant - T0 - testScheduler.currentTime)
+        runCurrent()
+    }
+
+    /** A ride left on trial. Returns the last instant a session can join it. */
+    private suspend fun TestScope.waitingRide(store: FileRideStore, id: String = "a", hundreds: Int = 5, vehicle: String = "F8:55"): Long {
+        ride(store, id, hundreds, vehicle = vehicle)
+        return trial(holder(id)!!)!!.untilMillis
+    }
+
+    /** The ride on trial that has [segment], or null when none has. */
+    private fun holder(segment: String): String? = onTrial().singleOrNull { trials.resolve(it).resolve(segment).isDirectory }
+
+    private val after500m get() = east(origin, 500.0)
+
+    @Test
+    fun aShortRideGoesWhenNobodyContinuesIt() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+
+        advanceTo(until)
+        assertEquals("id0", holder("a"))
+        advanceTo(until + 1_000)
+        assertEquals("id0", holder("a"))
+        advanceTo(until + 1_001)
+
+        assertEquals(emptyList<String>(), onTrial())
+        assertEquals(emptyList<List<String>>(), store.logged())
+    }
+
+    @Test
+    fun offSavedDuringTheWindowKeepsTheRide() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val saved = listen(store)
+        val until = waitingRide(store)
+        policy = ShortRidePolicy.KeepAll
+
+        advanceTo(until + 1_001)
+
+        assertEquals(listOf(listOf("a")), store.logged())
+        runCurrent()
+        assertEquals("nobody is told hours later", emptyList<RideDocument>(), saved)
+    }
+
+    @Test
+    fun aReviewShowsAtOnceWhatTheFilterNoLongerWants() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        waitingRide(store)
+        advanceTimeBy(2 * 60_000)
+        open(store, "b", window = 0)
+        append(store, "b", 2)
+        store.flush()
+        assertEquals(listOf("id0", "id1"), onTrial())
+
+        policy = ShortRidePolicy.KeepAll
+        store.submit(RideCommand.ReviewTrials)
+        assertEquals(listOf(listOf("a")), store.logged())
+        assertEquals("still recording", "id1", holder("b"))
+
+        advanceTimeBy(60_000)
+        close(store, "b")
+        assertEquals(listOf(listOf("a"), listOf("b")), store.logged())
+    }
+
+    @Test
+    fun anUnsettledRestoreOnlyDelaysTheDiscard() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        policy = ShortRidePolicy.Unsettled
+        advanceTo(until + 1_001)
+        store.submit(RideCommand.ReviewTrials)
+        store.flush()
+        assertEquals("id0", holder("a"))
+
+        policy = atLeastOneKm
+        store.submit(RideCommand.ReviewTrials)
+
+        assertEquals(emptyList<List<String>>(), store.logged())
+        assertEquals(emptyList<String>(), onTrial())
+    }
+
+    @Test
+    fun aLowerMinimumSavesARideThatWaits() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store, hundreds = 8)
+        policy = ShortRidePolicy.AtLeast(500.0, 15 * 60_000)
+
+        advanceTo(until + 1_001)
+
+        assertEquals(listOf(listOf("a")), store.logged())
+    }
+
+    @Test
+    fun aRideDamagedWhileItWaitsIsKept() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        assertTrue(trials.resolve("id0/a/track.bin").delete())
+
+        advanceTo(until + 1_001)
+
+        assertEquals(listOf(listOf("a")), store.logged())
+    }
+
+    /** One opens late enough to be undecided when the time is over, and the other has joined by then. */
+    @Test
+    fun aSessionJoinedByTimeThatEndsEmptyLeavesTheRideToItsDeadline() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        for (minutesBefore in listOf(1, 3)) {
+            val until = waitingRide(store, "a$minutesBefore")
+            advanceTo(until - minutesBefore * 60_000)
+            open(store, "b$minutesBefore")
+            advanceTo(until + 1_001)
+            assertNotNull("somebody may still continue it", holder("a$minutesBefore"))
+            advanceTo(until + 3 * 60_000)
+            assertEquals("it joined by time", holder("a$minutesBefore")!!, holder("b$minutesBefore"))
+
+            close(store, "b$minutesBefore")
+
+            assertEquals(emptyList<List<String>>(), store.logged())
+            assertEquals(emptyList<String>(), onTrial())
+        }
+    }
+
+    @Test
+    fun aSessionJoinedByTimeThatGetsFixesCounts() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        for (minutesBefore in listOf(1, 3)) {
+            val before = store.logged()
+            val until = waitingRide(store, "a$minutesBefore")
+            advanceTo(until - minutesBefore * 60_000)
+            open(store, "b$minutesBefore")
+            advanceTo(until + 3 * 60_000)
+            append(store, "b$minutesBefore", 9, from = after500m)
+            advanceTimeBy(60_000)
+            close(store, "b$minutesBefore")
+
+            assertEquals(before + listOf(listOf("a$minutesBefore", "b$minutesBefore")), store.logged())
+            advanceTimeBy(20 * 60_000)
+        }
+    }
+
+    @Test
+    fun anEmptySessionEndedByTheRiderKeepsTheRideItJoined() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        waitingRide(store)
+        advanceTimeBy(60_000)
+        open(store, "b")
+        advanceTimeBy(121_000)
+        store.flush()
+        assertEquals("id0", holder("b"))
+
+        close(store, "b", canBeShort = false, kind = CloseKind.RIDER_ENDED)
+
+        assertEquals(listOf(listOf("a")), store.logged())
+        assertEquals(emptyList<String>(), onTrial())
+    }
+
+    @Test
+    fun aWiderWindowDoesNotReviveARideThatIsOver() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        advanceTo(until - 60_000)
+        // The timer is late: on the phone's clock it is six minutes later already.
+        skewMillis = 6 * 60_000
+        open(store, "b", window = 60 * 60_000)
+        append(store, "b", 15, from = after500m)
+        store.flush()
+        assertEquals(listOf("id0", "id1"), onTrial())
+
+        advanceTo(until + 1_001)
+        close(store, "b")
+
+        assertEquals(listOf(listOf("b")), store.logged())
+        assertEquals(emptyList<String>(), onTrial())
+    }
+
+    @Test
+    fun aSessionConnectedInTimeWithALateFixJoins() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        advanceTo(until - 60_000)
+        open(store, "b")
+        advanceTimeBy(90_000)
+        append(store, "b", 6, from = after500m)
+        advanceTimeBy(60_000)
+        close(store, "b")
+
+        assertEquals(listOf(listOf("a", "b")), store.logged())
+    }
+
+    @Test
+    fun aSessionAtTheLastInstantJoins() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        advanceTo(until)
+        open(store, "b")
+        advanceTo(until + 1_001)
+        append(store, "b", 6, from = after500m)
+        advanceTimeBy(60_000)
+        close(store, "b")
+
+        assertEquals(listOf(listOf("a", "b")), store.logged())
+    }
+
+    @Test
+    fun anEarlyDeadlineWaitsForASessionAtTheLastInstant() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        for (early in listOf(1L, 1_001L)) {
+            val before = store.logged()
+            skewMillis = 0
+            val until = waitingRide(store, "a$early")
+            skewMillis = -early
+            advanceTo(until + 1_001)
+            assertNotNull("its time is not over on the phone's clock", holder("a$early"))
+
+            open(store, "b$early", start = until)
+            append(store, "b$early", 6, from = after500m)
+            advanceTimeBy(60_000)
+            close(store, "b$early")
+
+            assertEquals(before + listOf(listOf("a$early", "b$early")), store.logged())
+            advanceTimeBy(20 * 60_000)
+        }
+    }
+
+    @Test
+    fun aSessionOneMillisecondLateIsAnotherRide() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+
+        val first = waitingRide(store, "a1")
+        advanceTo(first + 1)
+        open(store, "b1")
+        advanceTo(first + 1_001)
+        assertNotNull("nobody knows yet where the new one goes", holder("a1"))
+        append(store, "b1", 15, from = after500m)
+        store.flush()
+        assertNull(holder("a1"))
+        advanceTimeBy(60_000)
+        close(store, "b1")
+        assertEquals(listOf(listOf("b1")), store.logged())
+        advanceTimeBy(20 * 60_000)
+
+        val second = waitingRide(store, "a2")
+        advanceTo(second + 1_001)
+        assertNull(holder("a2"))
+        open(store, "b2", start = second + 1)
+        append(store, "b2", 15, from = after500m)
+        advanceTimeBy(60_000)
+        close(store, "b2")
+        assertEquals(listOf(listOf("b1"), listOf("b2")), store.logged())
+        assertEquals(emptyList<String>(), onTrial())
+    }
+
+    @Test
+    fun aSessionHeldUpPastTheRoomStartsItsOwnRide() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        advanceTo(until + 1_001)
+        open(store, "b", start = until)
+        append(store, "b", 15, from = after500m)
+        advanceTimeBy(60_000)
+        close(store, "b")
+
+        assertEquals(listOf(listOf("b")), store.logged())
+        assertEquals(16, store.fixes(store.rides.value.single().id))
+        assertEquals(emptySet<RideRefusal>(), store.refused.value)
+    }
+
+    @Test
+    fun aSessionAlreadyQueuedIsWaitedFor() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store)
+        // Up to the instant the time is over, without what is due in it: the session gets there first.
+        advanceTimeBy(until + 1_001 - T0 - testScheduler.currentTime)
+        open(store, "b", start = until)
+        runCurrent()
+        assertEquals("id0", holder("a"))
+        append(store, "b", 6, from = after500m)
+        advanceTimeBy(60_000)
+        close(store, "b")
+
+        assertEquals(listOf(listOf("a", "b")), store.logged())
+    }
+
+    @Test
+    fun aSessionFarAwayDoesNotJoin() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val until = waitingRide(store, "a1")
+        advanceTimeBy(60_000)
+        ride(store, "far", 20, from = east(origin, 5_000.0))
+        assertNotNull(holder("a1"))
+        advanceTo(until + 1_001)
+        assertEquals(listOf(listOf("far")), store.logged())
+        assertEquals(emptyList<String>(), onTrial())
+
+        advanceTimeBy(20 * 60_000)
+        val next = waitingRide(store, "a2")
+        advanceTimeBy(60_000)
+        ride(store, "other", 20, from = after500m, vehicle = "02:00")
+        assertNotNull(holder("a2"))
+        advanceTo(next + 1_001)
+        assertEquals(listOf(listOf("far"), listOf("other")), store.logged())
+        assertEquals(emptyList<String>(), onTrial())
+    }
+
+    @Test
+    fun anOldDeadlineDoesNotTouchARideThatWentOn() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val first = waitingRide(store, hundreds = 3)
+        advanceTimeBy(5 * 60_000)
+        val second = waitingRide(store, "b", hundreds = 3)
+
+        advanceTo(first + 1_001)
+        assertEquals(RideTrial(listOf("a", "b"), second), trial("id0"))
+        advanceTo(second + 1_001)
+
+        assertEquals(emptyList<String>(), onTrial())
+        assertEquals(emptyList<List<String>>(), store.logged())
+    }
+
+    @Test
+    fun aClockSetBackOnlyDelaysTheDiscard() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        waitingRide(store)
+        advanceTimeBy(7 * 60_000)
+        skewMillis = -2 * 60 * 60_000L
+        advanceTimeBy(60 * 60_000)
+        runCurrent()
+        assertEquals("id0", holder("a"))
+
+        skewMillis = 0
+        advanceTimeBy(61 * 60_000)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), onTrial())
+        assertEquals(emptyList<List<String>>(), store.logged())
+    }
+
+    @Test
+    fun twoShortRidesOfTwoBikesAreBothDiscarded() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        waitingRide(store, "a")
+        advanceTimeBy(3 * 60_000)
+        val until = waitingRide(store, "b", vehicle = "02:00")
+        assertEquals(2, onTrial().size)
+
+        advanceTo(until + 1_001)
+
+        assertEquals(emptyList<String>(), onTrial())
+        assertEquals(emptyList<List<String>>(), store.logged())
+        assertEquals(listOf("02:00", "F8:55"), store.pendingMileage.value.map { it.vehicleAddress!! }.sorted())
+    }
+
+    @Test
+    fun aKeptRideThatCouldNotBeMovedShowsAsSoonAsItCan() = runTest {
+        policy = atLeastOneKm
+        val store = Process(this).store
+        val obstacle = block()
+        ride(store, "a", 3, canBeShort = false)
+        advanceTimeBy(5 * 60_000)
+        ride(store, "b", 3)
+        advanceTimeBy(2 * 60 * 60_000)
+        runCurrent()
+        isHiddenAndKept("id0", "a", "b")
+
+        assertTrue(obstacle.deleteRecursively())
+        store.submit(RideCommand.ReviewTrials)
+
+        assertEquals(listOf(listOf("a", "b")), store.logged())
     }
 }

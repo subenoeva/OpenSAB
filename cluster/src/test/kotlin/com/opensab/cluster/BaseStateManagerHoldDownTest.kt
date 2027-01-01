@@ -8,6 +8,7 @@ import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -69,7 +70,8 @@ class BaseStateManagerHoldDownTest {
             },
             pageVoice = null,
             cuePlayer = NoCuePlayer,
-            holdDownShortcut = shortcut ?: HoldDownShortcut.None
+            holdDownShortcut = shortcut ?: HoldDownShortcut.None,
+            routeWriter = englishRouteWriter
         ).also {
             it.start(input, backgroundScope)
             input.enterMode(DashboardMode.SAB_MODE)

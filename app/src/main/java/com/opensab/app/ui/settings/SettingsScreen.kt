@@ -50,7 +50,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -69,6 +68,7 @@ import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.TemperatureUnit
 import com.opensab.domain.settings.ThemeMode
 import com.opensab.domain.settings.Tunable
+import com.opensab.domain.settings.resolveAppLanguage
 import com.opensab.domain.settings.resolveQuickReplies
 import com.opensab.domain.settings.resolveTemperatureUnit
 import com.opensab.domain.update.AppUpdateState
@@ -98,7 +98,9 @@ fun SettingsScreen(
     var vehicleToEdit by remember { mutableStateOf<KnownVehicle?>(null) }
     var showResetKeysDialog by remember { mutableStateOf(false) }
     var showResetDefaultsDialog by remember { mutableStateOf(false) }
+    var showAppLanguageDialog by remember { mutableStateOf(false) }
     var showClusterLanguageDialog by remember { mutableStateOf(false) }
+    var showVoiceLanguageDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showTemperatureDialog by remember { mutableStateOf(false) }
     var showMusicAppDialog by remember { mutableStateOf(false) }
@@ -213,8 +215,11 @@ fun SettingsScreen(
                             item {
                                 DisplaySection(
                                     settings = settings,
+                                    appLanguage = state.appLanguage,
                                     onIntent = onIntent,
+                                    onPickAppLanguage = { showAppLanguageDialog = true },
                                     onPickClusterLanguage = { showClusterLanguageDialog = true },
+                                    onPickVoiceLanguage = { showVoiceLanguageDialog = true },
                                     onPickTheme = { showThemeDialog = true }
                                 )
                             }
@@ -261,6 +266,7 @@ fun SettingsScreen(
                             item {
                                 WeatherSection(
                                     settings = settings,
+                                    country = state.phoneCountry,
                                     onPickTemperatureUnit = { showTemperatureDialog = true },
                                     onEditTunable = { tunableBeingEdited = it }
                                 )
@@ -341,7 +347,7 @@ fun SettingsScreen(
             options = TemperatureUnit.entries,
             selected = resolveTemperatureUnit(
                 settings.temperatureUnit,
-                LocalLocale.current.platformLocale.country
+                state.phoneCountry
             ),
             optionLabel = { "${it.localizedLabel()} (${it.symbol})" },
             onSelect = {
@@ -394,6 +400,37 @@ fun SettingsScreen(
                 tunableBeingEdited = null
             },
             onDismiss = { tunableBeingEdited = null }
+        )
+    }
+
+    if (showAppLanguageDialog) {
+        val chosen = state.appLanguage.chosen
+        SelectionDialog(
+            title = stringResource(R.string.settings_app_language_title),
+            options = listOf(null) + ClusterLanguage.TAGS,
+            // One the app is not translated to marks nothing, rather than passing for the system's.
+            selected = resolveAppLanguage(chosen) ?: chosen,
+            optionLabel = { appLanguageLabel(it) },
+            onSelect = {
+                // Before choosing: Android makes the activity again at once.
+                showAppLanguageDialog = false
+                onIntent(SettingsUiIntent.SetAppLanguage(it))
+            },
+            onDismiss = { showAppLanguageDialog = false }
+        )
+    }
+
+    if (showVoiceLanguageDialog) {
+        SelectionDialog(
+            title = stringResource(R.string.settings_voice_language_title),
+            options = listOf(null) + ClusterLanguage.TAGS,
+            selected = settings.voiceLanguageTag.takeIf { it in ClusterLanguage.TAGS },
+            optionLabel = { voiceLanguageLabel(it) },
+            onSelect = {
+                onIntent(SettingsUiIntent.UpdateSettings { s -> s.copy(voiceLanguageTag = it) })
+                showVoiceLanguageDialog = false
+            },
+            onDismiss = { showVoiceLanguageDialog = false }
         )
     }
 
@@ -499,7 +536,7 @@ private fun SettingsHubContent(
         else "$callModeLabel · $messageModeLabel"
     val tempUnit = resolveTemperatureUnit(
         settings.temperatureUnit,
-        LocalLocale.current.platformLocale.country
+        state.phoneCountry
     )
     val navLabel = stringResource(
         if (settings.interceptGpsNotifications) R.string.settings_hub_nav_on

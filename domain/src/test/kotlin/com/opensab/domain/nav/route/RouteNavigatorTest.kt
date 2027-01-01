@@ -1,5 +1,6 @@
 package com.opensab.domain.nav.route
 
+import app.cash.turbine.test
 import com.opensab.domain.nav.DefaultNavigationManager
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
@@ -27,15 +28,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
-import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RouteNavigatorTest {
-
-    private object Words : RouteTextResolver {
-        override val locale: Locale = Locale.forLanguageTag("es")
-        override fun resolve(word: RouteWord) = word.name
-    }
 
     private class MemoryStore(var stored: GpxRoute? = null) : RouteStore {
         override fun save(input: InputStream) = GpxRouteReader.read(input).also { if (it is GpxReadResult.Success) stored = it.route }
@@ -43,6 +38,7 @@ class RouteNavigatorTest {
         override fun clear() { stored = null }
     }
 
+    private val searching = RouteHeadline.Word(RouteWord.SEARCHING_GPS)
     private val fixes = MutableSharedFlow<Fix>(extraBufferCapacity = 64)
     private var requests = 0
     private val positions = RidePositionSource { requests++; fixes }
@@ -52,7 +48,7 @@ class RouteNavigatorTest {
     private val store = MemoryStore(line)
 
     private fun TestScope.navigator() = RouteNavigator(
-        store, positions, granted, gnss, RouteInstructionWriter(Words), StandardTestDispatcher(testScheduler),
+        store, positions, granted, gnss, StandardTestDispatcher(testScheduler),
     )
 
     private var time = 0L
@@ -80,13 +76,13 @@ class RouteNavigatorTest {
         val navigator = navigator()
         navigator.start(backgroundScope)
         runCurrent()
-        assertEquals("SEARCHING_GPS", navigator.instruction.value?.title)
+        assertEquals(searching, navigator.instruction.value?.route?.headline)
         fixAt(500)
         fixAt(0)
         fixAt(700)
         val shown = navigator.instruction.value!!
-        assertEquals("1,3 km", shown.distanceFormatted)
-        assertEquals("NORTH - ROUTE_END", shown.streetName)
+        assertEquals(RouteHeadline.Distance(RouteDistance.of(1_300.0)), shown.route?.headline)
+        assertEquals(listOf(RoutePart.Word(RouteWord.NORTH), RoutePart.Word(RouteWord.ROUTE_END)), shown.route?.detail)
         assertEquals(ManeuverType.UNKNOWN, shown.maneuver)
         assertEquals(RoutePhase.FOLLOWING, navigator.state.value.phase)
     }
@@ -117,7 +113,7 @@ class RouteNavigatorTest {
         runCurrent()
         fixAt(0)
         advanceTimeBy(RouteNavigator.SIGNAL_LOST_MILLIS + 1)
-        assertEquals("SEARCHING_GPS", navigator.instruction.value?.title)
+        assertEquals(searching, navigator.instruction.value?.route?.headline)
         fixAt(100)
         assertEquals(RoutePhase.FOLLOWING, navigator.state.value.phase)
     }
@@ -137,7 +133,7 @@ class RouteNavigatorTest {
                 val case = "$kind, speed $speed, accuracy $accuracy, second $second"
                 assertEquals(case, if (guides) RoutePhase.FOLLOWING else RoutePhase.SEARCHING_GPS, navigator.state.value.phase)
             }
-            if (guides) assertEquals("50 m", navigator.instruction.value?.distanceFormatted)
+            if (guides) assertEquals(RouteHeadline.Distance(RouteDistance.of(50.0)), navigator.instruction.value?.route?.headline)
             navigator.stop()
             runCurrent()
         }
@@ -150,12 +146,12 @@ class RouteNavigatorTest {
         runCurrent()
         ((0..2000 step 100) + listOf(2000, 2000)).forEach { fixAt(it, after = 5_000) }
         assertEquals(ManeuverType.DESTINATION, navigator.instruction.value?.maneuver)
-        assertEquals("ARRIVED", navigator.instruction.value?.title)
+        assertEquals(RouteHeadline.Word(RouteWord.ARRIVED), navigator.instruction.value?.route?.headline)
         repeat(600) { fixAt(2000, after = 1_000) }
-        assertEquals("ARRIVED", navigator.instruction.value?.title)
+        assertEquals(RouteHeadline.Word(RouteWord.ARRIVED), navigator.instruction.value?.route?.headline)
         assertEquals(RoutePhase.FOLLOWING, navigator.state.value.phase)
         fixAt(2100, after = 5_000)
-        assertEquals("100 m", navigator.instruction.value?.title)
+        assertEquals(RouteHeadline.Distance(RouteDistance.of(100.0)), navigator.instruction.value?.route?.headline)
         assertEquals(ManeuverType.UNKNOWN, navigator.instruction.value?.maneuver)
         assertEquals(line, store.stored)
 
@@ -266,16 +262,16 @@ class RouteNavigatorTest {
         assertNull("next session", manager.currentInstruction.value)
     }
 
-    private class OwnRoute(shown: NavInstruction) : OwnRouteGuidance {
+    private class ShownRoute(shown: NavInstruction) : OwnRouteGuidance {
         override val instruction = MutableStateFlow<NavInstruction?>(shown)
         override fun start(scope: CoroutineScope) = Unit
         override fun stop() = Unit
         override suspend fun clear() = Unit
     }
 
-    private val own = RouteInstructionWriter(Words).searching()
+    private val own = OwnRoute.searching()
 
-    private fun TestScope.manager(bus: NavigationNotificationBus, route: OwnRouteGuidance = OwnRoute(own)) =
+    private fun TestScope.manager(bus: NavigationNotificationBus, route: OwnRouteGuidance = ShownRoute(own)) =
         DefaultNavigationManager(bus, route) { testScheduler.currentTime }
 
     private fun maps(at: Long) = NavInstruction("Turn", "Street", "90 m", ManeuverType.TURN_LEFT, timestamp = at)
@@ -320,7 +316,7 @@ class RouteNavigatorTest {
         val bus = NavigationNotificationBus()
         bus.post(maps(at = 0))
         advanceTimeBy(DefaultNavigationManager.APP_SILENT_MILLIS + 1)
-        for ((route, expected) in listOf(OwnRoute(own) to own, OwnRouteGuidance.None to null)) {
+        for ((route, expected) in listOf(ShownRoute(own) to own, OwnRouteGuidance.None to null)) {
             val manager = manager(bus, route)
             manager.start(backgroundScope)
             runCurrent()
@@ -342,21 +338,37 @@ class RouteNavigatorTest {
 
     @Test
     fun `the own route is not taken for the guidance a launched app starts`() {
-        val own = RouteInstructionWriter(Words).searching()
+        val own = OwnRoute.searching()
         assertFalse(NavRelaunchPolicy(baseline = null).startsGuidance(own))
     }
 
+    /** Or the cluster would be drawn again on every fix. */
     @Test
-    fun `distances and statuses are written short`() {
-        val writer = RouteInstructionWriter(Words)
-        fun shown(meters: Double, status: RouteStatus = RouteStatus.ON_ROUTE, bearing: Double = 0.0, name: String? = null) =
-            writer.write(RouteGuidance(status, meters, bearing, name)).let { it.distanceFormatted to it.streetName }
-        assertEquals("120 m" to "NORTH", shown(123.0, bearing = 359.0))
-        assertEquals("450 m" to "SOUTHWEST - Fuel", shown(440.0, bearing = 225.0, name = "Fuel"))
-        assertEquals("1,0 km" to "OFF_ROUTE - EAST", shown(990.0, RouteStatus.OFF_ROUTE, 90.0))
-        assertEquals("12 km" to "WRONG_WAY - WEST", shown(12_300.0, RouteStatus.WRONG_WAY, 270.0))
-        assertEquals("10 km" to "NORTH - ROUTE_START", shown(9_960.0, RouteStatus.APPROACHING))
-        val guidance = RouteGuidance(RouteStatus.ON_ROUTE, 121.0, 1.0)
-        assertEquals(writer.write(guidance), writer.write(guidance.copy(distanceMeters = 119.0)))
+    fun `two positions that read the same publish one instruction`() = runTest {
+        val navigator = navigator()
+        navigator.instruction.test {
+            assertNull(awaitItem())
+            navigator.start(backgroundScope)
+            assertEquals(OwnRoute.searching(), awaitItem())
+            fixAt(0)
+            assertEquals(RouteHeadline.Distance(RouteDistance.of(2_000.0)), awaitItem()?.route?.headline)
+            fixAt(10)
+            expectNoEvents()
+        }
+    }
+
+    /** What is stored has no language, so none can get old. */
+    @Test
+    fun `nothing it publishes has words in it`() = runTest {
+        val navigator = navigator()
+        navigator.start(backgroundScope)
+        runCurrent()
+        fun words() = navigator.instruction.value!!.let { it.title + it.streetName + it.distanceFormatted }
+        assertEquals("searching", "", words())
+        for (north in (0..2000 step 100) + listOf(2000, 2000)) {
+            fixAt(north, after = 5_000)
+            assertEquals("at $north", "", words())
+        }
+        assertEquals(ManeuverType.DESTINATION, navigator.instruction.value?.maneuver)
     }
 }

@@ -3,6 +3,7 @@ package com.opensab.cluster.rootmenu
 import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.settings.RootMenuEntry
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
@@ -32,7 +33,8 @@ class RootMenuLiveLayoutTest {
         currentWeather = null,
         currentMessage = null,
         musicLoadingPageFactory = null,
-        messageMenuPageFactory = null
+        messageMenuPageFactory = null,
+        routeWriter = englishRouteWriter
     )
 
     private fun header() = (page.render(1) as ProjectionFrame.MenuScreen).headerText

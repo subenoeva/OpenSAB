@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.nav.ManeuverType
@@ -41,7 +42,7 @@ class NavigationStopViewTest {
     private val volume = RecordingVolumeSource()
     private val stop = NavigationStop(navigation.canStopGuidance, navigation::stopGuidance)
     private val page =
-        NavigationPageProvider(navigation.currentInstruction, englishClusterText, navigation, volume, stop)
+        NavigationPageProvider(navigation.currentInstruction, englishClusterText, navigation, volume, stop, routeWriter = englishRouteWriter)
 
     private fun guidanceOf(app: String) =
         NavInstruction("Turn", "Street", "90 m", ManeuverType.TURN_LEFT, sourcePackage = app)
@@ -270,7 +271,8 @@ class NavigationStopViewTest {
         currentWeather = null,
         currentMessage = null,
         musicLoadingPageFactory = null,
-        messageMenuPageFactory = null
+        messageMenuPageFactory = null,
+        routeWriter = englishRouteWriter
     )
 
     @Test

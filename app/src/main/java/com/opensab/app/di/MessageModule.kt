@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import com.opensab.app.R
 import com.opensab.app.source.message.AndroidSmsSender
+import com.opensab.app.source.text.AppLanguage
+import com.opensab.app.source.text.AppLanguageState
 import com.opensab.app.source.text.ClusterContext
 import com.opensab.app.ui.permissions.PermissionProbe
 import com.opensab.domain.contacts.ContactDirectory
@@ -24,8 +26,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Qualifier
@@ -51,6 +56,16 @@ annotation class QuickMessages
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class SentLinger
+
+/**
+ * What [read] gives for the settings, asked again when the language of the app changes: the words the
+ * app ships come in another one then, and no setting has been saved to say so.
+ */
+internal fun <T> readAgainWithTheApp(
+    settings: Flow<AppSettings>,
+    app: Flow<AppLanguageState>,
+    read: (AppSettings) -> T,
+): Flow<T> = combine(settings, app) { chosen, _ -> read(chosen) }.distinctUntilChanged()
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -81,11 +96,13 @@ object MessageModule {
     fun provideQuickReplies(
         context: ClusterContext,
         settingsRepository: SettingsRepository,
+        appLanguage: AppLanguage,
         applicationScope: CoroutineScope
     ): StateFlow<List<String>> {
         val defaults = { tag: String? -> context.of(tag).resources.getStringArray(R.array.default_quick_replies).toList() }
-        return settingsRepository.settingsFlow
-            .map { resolveQuickReplies(it.quickReplies, defaults(it.clusterLanguageTag)) }
+        return readAgainWithTheApp(settingsRepository.settingsFlow, appLanguage.state) {
+            resolveQuickReplies(it.quickReplies, defaults(it.clusterLanguageTag))
+        }
             .stateIn(applicationScope, SharingStarted.Eagerly, defaults(null))
     }
 
@@ -95,11 +112,13 @@ object MessageModule {
     fun provideQuickMessages(
         context: ClusterContext,
         settingsRepository: SettingsRepository,
+        appLanguage: AppLanguage,
         applicationScope: CoroutineScope
     ): StateFlow<List<String>> {
         val defaults = { tag: String? -> context.of(tag).resources.getStringArray(R.array.default_quick_messages).toList() }
-        return settingsRepository.settingsFlow
-            .map { resolveQuickMessages(it, defaults(it.clusterLanguageTag)) }
+        return readAgainWithTheApp(settingsRepository.settingsFlow, appLanguage.state) {
+            resolveQuickMessages(it, defaults(it.clusterLanguageTag))
+        }
             .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
     }
 

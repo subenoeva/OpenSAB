@@ -2,6 +2,7 @@ package com.opensab.app.ui.settings
 
 import androidx.annotation.StringRes
 import com.opensab.app.source.ai.ModelDownloadState
+import com.opensab.app.source.text.AppLanguageState
 import com.opensab.cluster.safety.AlertRunId
 import com.opensab.cluster.safety.AlertSnapshot
 import com.opensab.cluster.safety.CrashAlertState
@@ -19,6 +20,7 @@ import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.RidingProfile
 import com.opensab.domain.update.AppUpdateState
 import com.opensab.sab.session.vehicle.KnownVehicle
+import java.util.Locale
 
 /** Both numbers exclude the `UNSUPPORTED` rows: this phone cannot grant them at all. */
 data class PermissionSummary(val granted: Int = 0, val total: Int = 0)
@@ -56,6 +58,12 @@ data class SettingsUiState(
 
     /** `settings.verboseLogging` resolved against the build: what the switch shows. */
     val verboseLogging: Boolean = false,
+
+    /** Where the phone is, which gives the unit of temperature while none is chosen. */
+    val phoneCountry: String = "",
+
+    /** Not to be chosen until Android has said that it can. */
+    val appLanguage: AppLanguageState = AppLanguageState(false, null, listOf(Locale.ENGLISH), Locale.ENGLISH),
     val knownVehicles: List<KnownVehicle> = emptyList(),
     val installedMediaApps: List<MediaAppInfo> = emptyList(),
     val permissions: PermissionSummary = PermissionSummary(),
@@ -105,6 +113,10 @@ sealed interface SettingsUiIntent {
     data class EditSosContactName(val name: String) : SettingsUiIntent
     data class EditSosContactPhone(val phone: String) : SettingsUiIntent
     data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : SettingsUiIntent
+
+    /** One of the languages of the app, or null for the one of the system. Android keeps it, not [AppSettings]. */
+    data class SetAppLanguage(val tag: String?) : SettingsUiIntent
+
     /** [shown] is the settings whose changes were on screen as the rider accepted. */
     data class ApplyRidingProfile(val profile: RidingProfile?, val shown: AppSettings) : SettingsUiIntent
     data class SetFavoriteMediaPackage(val packageName: String?) : SettingsUiIntent

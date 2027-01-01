@@ -3,13 +3,24 @@ import com.opensab.cluster.NavigationAction
 import com.opensab.cluster.ResumeBehavior
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
+import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.text.ClusterTextResolver
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.RecordingNavigationManager
+import com.opensab.domain.nav.route.OwnRoute
+import com.opensab.domain.nav.route.RouteDistance
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteHeadline
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RoutePart
+import com.opensab.domain.nav.route.RouteStatus
+import com.opensab.domain.nav.route.RouteTextResolver
+import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
@@ -19,6 +30,8 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -72,7 +85,7 @@ class NavigationPageProviderTest {
     fun `renders active navigation guidance with turn maneuver, distance, and street`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null, routeWriter = englishRouteWriter)
 
         navManager.state.value = NavInstruction(
             title = "Turn right",
@@ -98,7 +111,7 @@ class NavigationPageProviderTest {
     @Test
     fun `renders standby screen when no navigation instruction is active`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         val frame = provider.render(requestId = 102) as ProjectionFrame.LiveScreen
         assertEquals(102, frame.requestId)
@@ -112,7 +125,7 @@ class NavigationPageProviderTest {
     @Test
     fun `back button pops back to root menu`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         val action = provider.onInput(FunctionId.BACK)
         assertEquals(NavigationAction.Pop, action)
@@ -121,7 +134,7 @@ class NavigationPageProviderTest {
     @Test
     fun `menu button resets back to root menu`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         val action = provider.onInput(FunctionId.MENU)
         assertEquals(NavigationAction.Reset, action)
@@ -130,7 +143,7 @@ class NavigationPageProviderTest {
     @Test
     fun `select button triggers repeat maneuver on navigationManager and returns none`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         val action = provider.onInput(FunctionId.SELECT)
         assertEquals(NavigationAction.None, action)
@@ -141,7 +154,7 @@ class NavigationPageProviderTest {
     fun `previous and volume up buttons raise volume in standby`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null, routeWriter = englishRouteWriter)
 
         provider.onInput(FunctionId.PREVIOUS)
         assertEquals(1, volumeSource.raiseCalls)
@@ -154,7 +167,7 @@ class NavigationPageProviderTest {
     fun `next and volume down buttons lower volume in standby`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null, routeWriter = englishRouteWriter)
 
         provider.onInput(FunctionId.NEXT)
         assertEquals(1, volumeSource.lowerCalls)
@@ -167,7 +180,7 @@ class NavigationPageProviderTest {
     fun `volume mute button toggles mute in standby`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null, routeWriter = englishRouteWriter)
 
         provider.onInput(FunctionId.VOLUME_MUTE)
         assertEquals(1, volumeSource.muteCalls)
@@ -177,7 +190,7 @@ class NavigationPageProviderTest {
     fun `standby disables repeat maneuver and offers the volume, with its aliases`() {
         val navManager = RecordingNavigationManager()
         val volumeSource = RecordingVolumeSource()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource, navigationStop = null, routeWriter = englishRouteWriter)
 
         val mirror = provider.mirror()
         assertEquals("NavigationPage", mirror.pageName)
@@ -187,7 +200,7 @@ class NavigationPageProviderTest {
     @Test
     fun `retains state on resume`() {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         assertEquals(ResumeBehavior.RETAIN, provider.onResumeBehavior)
         assertEquals("NavigationPage", provider.name)
@@ -213,7 +226,8 @@ class NavigationPageProviderTest {
             copy = { "[${it.name}]" },
             navigationManager = navManager,
             volumeSource = null,
-            navigationStop = null
+            navigationStop = null,
+            routeWriter = englishRouteWriter
         )
         navManager.state.value = NavInstruction(
             title = "Turn right",
@@ -236,7 +250,8 @@ class NavigationPageProviderTest {
             copy = { "[${it.name}]" },
             navigationManager = navManager,
             volumeSource = null,
-            navigationStop = null
+            navigationStop = null,
+            routeWriter = englishRouteWriter
         )
 
         val frame = provider.render(requestId = 2) as ProjectionFrame.LiveScreen
@@ -263,7 +278,7 @@ class NavigationPageProviderTest {
                 maneuver = ManeuverType.TURN_LEFT
             )
         )
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         provider.onInput(FunctionId.SELECT)
 
@@ -289,7 +304,7 @@ class NavigationPageProviderTest {
                 maneuver = ManeuverType.UNKNOWN
             )
         )
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         provider.onInput(FunctionId.SELECT)
 
@@ -313,7 +328,7 @@ class NavigationPageProviderTest {
             navManager.updateInstruction(
                 NavInstruction(title = "", streetName = "", distanceFormatted = "100 m", maneuver = maneuver)
             )
-            val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+            val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
             provider.onInput(FunctionId.SELECT)
 
@@ -328,7 +343,7 @@ class NavigationPageProviderTest {
     @Test
     fun `select without guidance says nothing`() = runTest {
         val navManager = RecordingNavigationManager()
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         provider.onInput(FunctionId.SELECT)
 
@@ -340,7 +355,7 @@ class NavigationPageProviderTest {
     fun `guidance that ends before the help sounds leaves only the way out`() = runTest {
         val navManager = RecordingNavigationManager()
         navManager.updateInstruction(NavInstruction("250 m", "Calle Mayor", "250 m", ManeuverType.TURN_LEFT))
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
         val help = provider.speech.first().single()
 
         navManager.updateInstruction(null)
@@ -354,8 +369,64 @@ class NavigationPageProviderTest {
         navManager.updateInstruction(
             NavInstruction("250 m", "Calle Mayor", "250 m", ManeuverType.TURN_RIGHT)
         )
-        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null)
+        val provider = NavigationPageProvider(navManager.currentInstruction, englishClusterText, navManager, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
 
         assertEquals(listOf(SpeechRequest.helpOnly(SpeechHelp.NAVIGATION_WITHOUT_STOP)), provider.speech.first())
+    }
+
+    /** A cluster that changes language: "Searching", and then "Ricerca". */
+    private class TwoLanguages : RouteTextResolver {
+        var isItalian = false
+        override val locale: Locale get() = if (isItalian) Locale.ITALIAN else Locale.ENGLISH
+        override fun resolve(word: RouteWord) = if (word != RouteWord.SEARCHING_GPS) word.name else if (isItalian) "Ricerca" else "Searching"
+    }
+
+    /** No other position comes: the language alone has to be enough. */
+    @Test
+    fun `searching for the GPS is written in the language the cluster has now`() {
+        val words = TwoLanguages()
+        val provider = NavigationPageProvider(
+            MutableStateFlow(OwnRoute.searching()), englishClusterText, null, null, navigationStop = null, routeWriter = RouteInstructionWriter(words)
+        )
+        for (expected in listOf("Searching", "Ricerca")) {
+            assertEquals(expected, (provider.render(requestId = 1) as ProjectionFrame.LiveScreen).contentTextLine1)
+            assertEquals(expected, (provider.mirror().content as MirrorContent.Navigation).instruction)
+            words.isItalian = true
+        }
+    }
+
+    /** Null when nothing was said, instead of waiting for it for ever. */
+    private suspend fun repeatedOf(instruction: NavInstruction): List<SpeechRequest>? {
+        val provider = NavigationPageProvider(
+            MutableStateFlow(instruction), englishClusterText, null, null, navigationStop = null, routeWriter = englishRouteWriter
+        )
+        provider.onInput(FunctionId.SELECT)
+        return withTimeoutOrNull(1.seconds) { provider.repeated() }
+    }
+
+    private fun headline(word: RouteWord) = maneuverPart(SpeechArg.RouteHeadline(RouteHeadline.Word(word)))
+
+    @Test
+    fun `searching for the GPS is one phrase`() = runTest {
+        assertEquals(listOf(headline(RouteWord.SEARCHING_GPS)), repeatedOf(OwnRoute.searching()))
+    }
+
+    @Test
+    fun `arriving is the word and the destination`() = runTest {
+        assertEquals(
+            listOf(headline(RouteWord.ARRIVED), maneuverPart(SpeechArg.Word(SpeechWord.NAV_DESTINATION))),
+            repeatedOf(OwnRoute.guiding(RouteGuidance(RouteStatus.ARRIVED, 3.0, 0.0)))
+        )
+    }
+
+    @Test
+    fun `the own route says how far and then where`() = runTest {
+        assertEquals(
+            listOf(
+                maneuverPart(SpeechArg.RouteHeadline(RouteHeadline.Distance(RouteDistance.of(120.0)))),
+                maneuverPart(SpeechArg.RouteDetail(listOf(RoutePart.Word(RouteWord.NORTH))))
+            ),
+            repeatedOf(OwnRoute.guiding(RouteGuidance(RouteStatus.ON_ROUTE, 121.0, 1.0)))
+        )
     }
 }

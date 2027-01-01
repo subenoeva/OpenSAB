@@ -61,6 +61,9 @@ import kotlin.time.Duration.Companion.seconds
  * **The help is true while it sounds.** [pageChanged] cuts help that stopped being true, and the new
  * one is said once the page has settled.
  *
+ * **One phrase, one language.** The words and the voice of each come from the same [SpeechTextResolver.now],
+ * so a language chosen halfway is heard from the next phrase on.
+ *
  * Nothing here catches anything. A cancelled utterance is the rider pressing BACK, and the
  * `CancellationException` has to reach the job that launched it.
  *
@@ -149,11 +152,12 @@ class PageVoice(
                             interrupted = true
                             return@launch
                         }
-                        val textNow = { resolver.help(helpNow(request)) }
-                        var text = textNow()
+                        // Fixed while a phrase lasts, so another language never cuts it: only what it says does.
+                        var words = resolver.now()
+                        var text = words.help(helpNow(request))
                         var settle = SETTLE
                         while (!text.isNullOrBlank()) {
-                            val said = sayWhileTrue(text, textNow, own)
+                            val said = sayWhileTrue(text, words.locale, own) { words.help(helpNow(request)) }
                             if (said != null) {
                                 if (said) own.said = true else missed = true
                                 break
@@ -162,7 +166,9 @@ class PageVoice(
                             leaseMutex.withLock {
                                 if (generation == leaseGeneration) scheduleRelease(leaseGeneration)
                             }
-                            text = settled(settle, textNow)
+                            settled(settle) { words.help(helpNow(request)) }
+                            words = resolver.now()
+                            text = words.help(helpNow(request))
                             settle *= 2 // so a page that never quite settles is not a string of false starts
                             leaseGeneration = takeLease()
                         }
@@ -177,8 +183,9 @@ class PageVoice(
                             interrupted = true
                             break
                         }
-                        val text = resolver.resolve(request)
-                        if (text.isNotBlank()) utter(text, request.locale)
+                        val words = resolver.now()
+                        val text = words.resolve(request)
+                        if (text.isNotBlank()) utter(text, request.locale ?: words.locale)
                     }
                     if (helping && !interrupted) helpJob.join()
                 }
@@ -210,7 +217,7 @@ class PageVoice(
     /** Says [text] within its limits. True when it was heard whole. */
     private suspend fun utter(
         text: String,
-        locale: Locale? = null,
+        locale: Locale?,
         started: CompletableDeferred<Unit> = CompletableDeferred()
     ): Boolean {
         var whole = false
@@ -232,12 +239,12 @@ class PageVoice(
     }
 
     /** Like [utter], but null when [textNow] stopped being [text] and the phrase was cut for it. */
-    private suspend fun sayWhileTrue(text: String, textNow: () -> String?, own: Help): Boolean? {
+    private suspend fun sayWhileTrue(text: String, locale: Locale?, own: Help, textNow: () -> String?): Boolean? {
         var said: Boolean? = null
         val started = CompletableDeferred<Unit>()
         own.phrase = started
         coroutineScope {
-            val voice = launch { said = utter(text, started = started) }
+            val voice = launch { said = utter(text, locale, started) }
             val watcher = launch {
                 pageChanges.first { textNow() != text }
                 voice.cancel()
@@ -249,11 +256,11 @@ class PageVoice(
         return said
     }
 
-    /** What [textNow] says once it has said the same for [quiet]. */
-    private suspend fun settled(quiet: Duration, textNow: () -> String?): String? {
+    /** Waits until [textNow] has said the same for [quiet]. */
+    private suspend fun settled(quiet: Duration, textNow: () -> String?) {
         while (true) {
             val text = textNow()
-            withTimeoutOrNull(quiet) { pageChanges.first { textNow() != text } } ?: return text
+            withTimeoutOrNull(quiet) { pageChanges.first { textNow() != text } } ?: return
         }
     }
 

@@ -10,9 +10,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.opensab.app.R
 import com.opensab.app.di.MessageModule
+import com.opensab.app.di.SpeechModule
 import com.opensab.app.source.nav.ResourceRouteTextResolver
+import com.opensab.app.source.speech.HandlebarNames
 import com.opensab.app.source.speech.ResourceSpeechTextResolver
+import com.opensab.app.source.speech.SpokenLanguage
+import com.opensab.app.source.speech.helpString
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.domain.nav.route.OwnRoute
+import com.opensab.domain.nav.route.RouteGuidance
+import com.opensab.domain.nav.route.RouteInstructionWriter
+import com.opensab.domain.nav.route.RouteStatus
 import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.ClusterLanguage
@@ -26,6 +34,7 @@ import com.opensab.sab.session.vehicle.VehicleCapabilitiesHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -110,8 +119,9 @@ class ClusterLanguageTest {
     @Test
     fun everythingThatReachesTheClusterIsInItsLanguage() {
         val italian = app.speaking(Locale.ITALIAN)
-        val route = ResourceRouteTextResolver(cluster)
-        val speech = ResourceSpeechTextResolver(cluster, VehicleCapabilitiesHolder().state)
+        val route = ResourceRouteTextResolver(cluster::current)
+        val spoken = MutableStateFlow(SpokenLanguage(Locale.ENGLISH, app.speaking(Locale.ENGLISH)))
+        val speech = ResourceSpeechTextResolver(spoken, VehicleCapabilitiesHolder().state)
         val forecast = SpeechRequest(
             SpeechToken.WEATHER_FORECAST_LINE,
             SpeechArg.Quantity(SpeechQuantity.HOURS, 3), SpeechArg.Text("x"), SpeechArg.Quantity(SpeechQuantity.DEGREES, 21),
@@ -119,6 +129,7 @@ class ClusterLanguageTest {
         val inEnglish = speech.resolve(forecast)
 
         language.value = "it"
+        spoken.value = SpokenLanguage(Locale.ITALIAN, italian)
 
         assertEquals(italian.getString(R.string.cluster_weather_rain), text.resolve(WmoCaption.RAIN))
         assertEquals(italian.getString(R.string.gpx_route_off), route.resolve(RouteWord.OFF_ROUTE))
@@ -126,7 +137,58 @@ class ClusterLanguageTest {
         val inItalian = speech.resolve(forecast)
         assertEquals("$inEnglish / $inItalian", true, "3 ore" in inItalian && "3 hours" in inEnglish)
         val phone = SpeechRequest(SpeechToken.ROOT_CALL)
-        assertEquals(ResourceSpeechTextResolver(ClusterContext(italian, language), VehicleCapabilitiesHolder().state).help(phone), speech.help(phone))
+        val names = HandlebarNames.of(VehicleCapabilitiesHolder().state.value.fourWayPad).inOrder.map(italian::getString)
+        assertEquals(italian.getString(phone.helpString()!!, *names.toTypedArray()), speech.help(phone))
+    }
+
+    @Test
+    fun theClusterAndTheVoiceSpeakTwoLanguagesAtOnce() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val settings = Settings()
+            val voice = SpeechModule.provideVoiceLanguage(app, settings, AndroidAppLanguage(app), scope)
+            val speech = ResourceSpeechTextResolver(voice, VehicleCapabilitiesHolder().state)
+            val forecast = SpeechRequest(
+                SpeechToken.WEATHER_FORECAST_LINE,
+                SpeechArg.Quantity(SpeechQuantity.HOURS, 3), SpeechArg.Text("x"), SpeechArg.Quantity(SpeechQuantity.DEGREES, 21),
+            )
+            val before = speech.now()
+            val wordsBefore = before.resolve(forecast)
+            val localeBefore = before.locale
+
+            language.value = "it"
+            settings.updateSettings { it.copy(clusterLanguageTag = "it", voiceLanguageTag = "de") }
+            withTimeout(5_000) { voice.first { it.locale.language == "de" } }
+
+            assertEquals(app.speaking(Locale.ITALIAN).getString(R.string.cluster_weather_rain), text.resolve(WmoCaption.RAIN))
+            val now = speech.now()
+            assertEquals("de", now.locale?.language)
+            assertEquals(now.resolve(forecast), true, "3 Stunden" in now.resolve(forecast))
+            assertEquals(wordsBefore, before.resolve(forecast))
+            assertEquals(localeBefore, before.locale)
+            assertEquals("en", localeBefore?.language)
+        } finally {
+            scope.cancel()
+        }
+        Unit
+    }
+
+    @Test
+    fun theRouteIsPaintedInOneLanguageAndSaidInAnother() {
+        val german = app.speaking(Locale.GERMAN)
+        val speech = ResourceSpeechTextResolver(MutableStateFlow(SpokenLanguage(Locale.GERMAN, german)), VehicleCapabilitiesHolder().state)
+        val writer = RouteInstructionWriter(ResourceRouteTextResolver(cluster::current))
+        fun said(arg: SpeechArg) = speech.now().resolve(SpeechRequest(SpeechToken.NAV_MANEUVER, arg))
+        language.value = "it"
+
+        val searching = OwnRoute.searching()
+        assertEquals(app.speaking(Locale.ITALIAN).getString(R.string.gpx_route_searching), writer.write(searching).title)
+        assertEquals(german.getString(R.string.gpx_route_searching), said(SpeechArg.RouteHeadline(searching.route!!.headline)))
+
+        val cue = OwnRoute.guiding(RouteGuidance(RouteStatus.ON_ROUTE, 1_300.0, 0.0, pointName = "Café 100%")).route!!
+        assertEquals("1,3 km", said(SpeechArg.RouteHeadline(cue.headline)))
+        val detail = said(SpeechArg.RouteDetail(cue.detail))
+        assertEquals(detail, true, "Café 100%" in detail)
     }
 
     @Test
@@ -134,8 +196,8 @@ class ClusterLanguageTest {
         val scope = CoroutineScope(Dispatchers.Default)
         try {
             val settings = Settings()
-            val replies = MessageModule.provideQuickReplies(cluster, settings, scope)
-            val messages = MessageModule.provideQuickMessages(cluster, settings, scope)
+            val replies = MessageModule.provideQuickReplies(cluster, settings, AndroidAppLanguage(app), scope)
+            val messages = MessageModule.provideQuickMessages(cluster, settings, AndroidAppLanguage(app), scope)
             val italian = app.speaking(Locale.ITALIAN).resources
             assertEquals(app.resources.getStringArray(R.array.default_quick_replies).toList(), replies.value)
 
@@ -146,6 +208,38 @@ class ClusterLanguageTest {
             }
             settings.updateSettings { it.copy(quickReplies = listOf("On my way")) }
             withTimeout(5_000) { replies.first { it == listOf("On my way") } }
+        } finally {
+            scope.cancel()
+        }
+        Unit
+    }
+
+    @Test
+    fun theRepliesItOffersFollowTheAppWhileTheClusterDoes() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val settings = Settings().apply { updateSettings { it.copy(quickMessagesEnabled = true) } }
+            val appLanguage = AndroidAppLanguage(app)
+            val replies = MessageModule.provideQuickReplies(cluster, settings, appLanguage, scope)
+            val messages = MessageModule.provideQuickMessages(cluster, settings, appLanguage, scope)
+            val spanish = app.speaking(Locale.forLanguageTag("es")).resources
+            val italian = app.speaking(Locale.ITALIAN).resources
+
+            appIn("es", spanish.getString(R.string.cluster_header_weather))
+            appLanguage.refresh()
+            withTimeout(5_000) {
+                replies.first { it == spanish.getStringArray(R.array.default_quick_replies).toList() }
+                messages.first { it == spanish.getStringArray(R.array.default_quick_messages).toList() }
+            }
+
+            settings.updateSettings { it.copy(clusterLanguageTag = "it") }
+            val inItalian = italian.getStringArray(R.array.default_quick_replies).toList()
+            withTimeout(5_000) { replies.first { it == inItalian } }
+            appIn("en", "Weather")
+            appLanguage.refresh()
+            delay(200)
+            assertEquals(inItalian, replies.value)
+            assertEquals(italian.getStringArray(R.array.default_quick_messages).toList(), messages.value)
         } finally {
             scope.cancel()
         }

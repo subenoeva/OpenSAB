@@ -2,6 +2,7 @@ package com.opensab.cluster
 
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.nav.NavigationNotification
 import com.opensab.domain.nav.OrganicMapsReader
 import com.opensab.sab.protocol.assignment.ColorId
@@ -194,7 +195,7 @@ class LiveScreenPresetsContentIconTest {
                 text = mapOf(NavigationNotification.EXTRA_TITLE to "200\u00A0m")::get,
                 int = { null }
             )))
-            val page = NavigationPageProvider(MutableStateFlow(instruction), englishClusterText, null, null, navigationStop = null)
+            val page = NavigationPageProvider(MutableStateFlow(instruction), englishClusterText, null, null, navigationStop = null, routeWriter = englishRouteWriter)
             val frame = page.render(1) as ProjectionFrame.LiveScreen
             assertEquals(IconId.IC_NONE, frame.contentIconId)
             assertNull(frame.contentIconTintColorId)

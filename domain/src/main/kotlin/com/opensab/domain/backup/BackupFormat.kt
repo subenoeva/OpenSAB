@@ -150,7 +150,7 @@ internal object BackupSettings {
 
     val PUBLIC = setOf(
         "autoConnect", "autoDisconnect", "keepScreenOnWhileRiding", "showOnLockScreen", "themeMode",
-        "clusterLanguageTag", "rootMenuOrder", "rootMenuHidden",
+        "clusterLanguageTag", "voiceLanguageTag", "rootMenuOrder", "rootMenuHidden",
         "favoriteMediaPackage", "autoResumeMusicOnConnect", "autoPauseMusicOnDisconnect", "handlebarVolumeControl",
         "muteAction", "holdDownAction", "musicAutoReturnSeconds",
         "interceptGpsNotifications", "temperatureUnit", "inboundCallMode", "inboundMessageMode",

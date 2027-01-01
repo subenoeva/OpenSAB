@@ -16,6 +16,7 @@ import com.opensab.domain.ai.ModelCatalogRepository
 import com.opensab.domain.message.MessageSource
 import com.opensab.domain.ride.store.RideLibrary
 import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.settings.resolveRideTextLanguage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -97,7 +98,7 @@ object AiModule {
         engine = engine,
         settingsRepository = settingsRepository,
         scope = applicationScope,
-        languageTagProvider = { Locale.getDefault().language.ifBlank { "en" } },
+        languageTagProvider = { resolveRideTextLanguage(it) { Locale.getDefault().language } },
         zoneProvider = { ZoneId.systemDefault() },
         onAutoSummarySaved = { updated -> rideSavedNotifier.notify(updated) },
     )

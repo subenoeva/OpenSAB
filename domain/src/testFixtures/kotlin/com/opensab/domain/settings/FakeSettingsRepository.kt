@@ -1,7 +1,7 @@
 package com.opensab.domain.settings
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** In-memory [SettingsRepository], shared by every test that has to drive a preference. */
 class FakeSettingsRepository(
@@ -24,7 +24,7 @@ class FakeSettingsRepository(
     var updateCount: Int = 0
         private set
 
-    override val settingsFlow: Flow<AppSettings> = state
+    override val settingsFlow: StateFlow<AppSettings> = state
 
     override suspend fun getSettings(): AppSettings {
         readCount++

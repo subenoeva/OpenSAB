@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -300,5 +301,55 @@ class PageVoiceTest {
         advanceTimeBy(1.seconds)
         // No redundant abandon
         assertEquals(1, audioFocus.abandonCount)
+    }
+
+    private val loading = SpeechRequest(SpeechToken.MUSIC_LOADING)
+
+    private fun TestScope.voiceOf(speech: SpeechTextResolver, synthesizer: MockSpeechSynthesizer) =
+        PageVoice(speech, synthesizer, sessionScope = backgroundScope, audioFocus = NoAudioFocus, verbosity = { VoiceVerbosity.STANDARD }, inCall = flowOf(false))
+
+    /** Spanish words in a German voice is what two readings of the language would give. */
+    @Test
+    fun aLanguageChosenBetweenTheWordsAndTheVoiceWaitsForTheNextPhrase() = runTest {
+        val synthesizer = MockSpeechSynthesizer()
+        val speech = SwitchableSpeech(Locale.GERMAN).apply { onResolve = { language = Locale.ITALIAN } }
+
+        voiceOf(speech, synthesizer).say(listOf(loading))
+
+        assertEquals(listOf(MockSpeechSynthesizer.Utterance("de:MUSIC_LOADING", Locale.GERMAN)), synthesizer.utterances)
+    }
+
+    @Test
+    fun aScriptChangesLanguageBetweenPhrasesAndNeverInsideOne() = runTest {
+        val synthesizer = MockSpeechSynthesizer()
+        val speech = SwitchableSpeech(Locale.GERMAN).apply { onResolve = { language = Locale.ITALIAN } }
+
+        voiceOf(speech, synthesizer).say(listOf(loading, loading))
+
+        assertEquals(
+            listOf(
+                MockSpeechSynthesizer.Utterance("de:MUSIC_LOADING", Locale.GERMAN),
+                MockSpeechSynthesizer.Utterance("it:MUSIC_LOADING", Locale.ITALIAN)
+            ),
+            synthesizer.utterances
+        )
+    }
+
+    @Test
+    fun aMessageInAnotherAlphabetKeepsItsOwnVoice() = runTest {
+        val synthesizer = MockSpeechSynthesizer()
+
+        voiceOf(SwitchableSpeech(Locale.ITALIAN), synthesizer).say(listOf(body.copy(locale = Locale.CHINESE)))
+
+        assertEquals(Locale.CHINESE, synthesizer.utterances.single().locale)
+    }
+
+    @Test
+    fun nothingChosenLeavesTheVoiceOfThePhone() = runTest {
+        val synthesizer = MockSpeechSynthesizer()
+
+        voiceOf(SwitchableSpeech(null), synthesizer).say(listOf(loading))
+
+        assertEquals(MockSpeechSynthesizer.Utterance("-:MUSIC_LOADING", null), synthesizer.utterances.single())
     }
 }

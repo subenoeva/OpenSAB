@@ -5,6 +5,7 @@ import com.opensab.app.source.ride.IdleRideRecorder
 import com.opensab.cluster.DefaultClusterHandoverCoordinator
 import com.opensab.cluster.NoInterruptions
 import com.opensab.cluster.speech.ListeningMonitor
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.app.di.OrchestratorModule
 import com.opensab.domain.audio.NoAudioFocus
@@ -91,12 +92,14 @@ class SessionParticipantsTest {
                     currentWeather = null,
                     currentMessage = null,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 )
             },
             interruptSource = NoInterruptions,
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         val navManager = DefaultNavigationManager(NavigationNotificationBus())

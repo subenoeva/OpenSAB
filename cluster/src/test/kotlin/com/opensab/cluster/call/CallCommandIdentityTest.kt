@@ -7,6 +7,7 @@ import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoAudioFocus
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallCommands
@@ -102,7 +103,8 @@ class CallCommandIdentityTest {
                 CallPageProvider(manager.activeCall, englishClusterText, manager, null)
             },
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         val shown: MirrorState.Projecting get() = mirror.state.value as MirrorState.Projecting

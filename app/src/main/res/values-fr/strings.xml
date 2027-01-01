@@ -228,9 +228,16 @@
     <string name="root_menu_settings_drag">Déplacer %1$s</string>
     <string name="root_menu_settings_move_up">Monter</string>
     <string name="root_menu_settings_move_down">Descendre</string>
+    <string name="settings_app_language_title">Langue de l\'appli</string>
+    <string name="settings_app_language_desc">Pour les écrans et les notifications du téléphone</string>
+    <string name="settings_app_language_unsupported">Pour la choisir ici, il faut Android 13 ou plus récent</string>
+    <string name="settings_app_language_system">Comme le système</string>
     <string name="settings_cluster_language_title">Langue du tableau de bord</string>
-    <string name="settings_cluster_language_desc">Pour l\'écran et la voix. Pour la parler, le téléphone a besoin d\'une voix dans cette langue</string>
+    <string name="settings_cluster_language_desc">Pour ce qu\'affiche l\'écran de la moto</string>
     <string name="settings_cluster_language_app">Comme l\'appli</string>
+    <string name="settings_voice_language_title">Langue de la voix</string>
+    <string name="settings_voice_language_desc">Pour ce que tu entends dans le casque et les titres de trajet par IA. Le téléphone a besoin d\'une voix dans cette langue</string>
+    <string name="settings_voice_language_cluster">Comme le tableau de bord</string>
     <string name="settings_theme_title">Thème de l\'appli</string>
     <string name="settings_theme_desc">Apparence de l\'interface</string>
 

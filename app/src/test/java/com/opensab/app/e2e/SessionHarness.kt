@@ -1,9 +1,17 @@
 package com.opensab.app.e2e
 
+import com.opensab.app.source.speech.voiceLocale
+import com.opensab.app.source.text.FakeAppLanguage
+import com.opensab.app.source.text.PhoneCountry
 import com.opensab.cluster.speech.ListeningMonitor
 import com.opensab.cluster.text.ClusterToken
+import com.opensab.cluster.text.englishRouteWords
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.connectivity.ConnectivitySource
+import com.opensab.domain.settings.SettingsRepository
+import com.opensab.domain.speech.SpeechRequest
+import com.opensab.domain.weather.WeatherSource
 import kotlinx.coroutines.flow.flowOf
 import com.opensab.app.ui.backup.idleLocalBackup
 import com.opensab.domain.settings.VoiceVerbosity
@@ -19,7 +27,6 @@ import com.opensab.domain.nav.route.FileRouteStore
 import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.nav.route.RouteNavigator
 import com.opensab.domain.nav.route.RouteTextResolver
-import com.opensab.domain.nav.route.RouteWord
 import com.opensab.domain.ride.DeviceConditions
 import com.opensab.domain.ride.RideRecorder
 import com.opensab.domain.ride.store.FileRideStore
@@ -175,6 +182,12 @@ class SessionHarness(
     accelerometer: AccelerometerSource = AccelerometerSource { emptyFlow() },
     /** `callBusWithShade()` for a test that answers: with no shade to read, nothing is ever answered. */
     val callBus: CallNotificationBus = NotificationModule.provideCallNotificationBus(),
+    /** The languages of the phone, in its order. */
+    phoneLocales: List<Locale> = listOf(Locale.ENGLISH),
+    /** A forecast that asks for real, for a test about the asking. [weather] answers in the rest. */
+    weatherSource: ((SettingsRepository, PhoneCountry) -> WeatherSource)? = null,
+    /** What the cluster writes its own route with. */
+    routeWords: RouteTextResolver = englishRouteWords,
 ) {
 
     /** What passes for time in the session: the virtual clock of the test. */
@@ -218,19 +231,33 @@ class SessionHarness(
      *
      * Deliberately not the English strings: copying `values/strings.xml` into a test double would
      * assert the translation and drift from it, while this pins the thing the row can actually get
-     * wrong — which phrase, with which arguments, in which order.
+     * wrong — which phrase, with which arguments, in which order. Its language is the real one.
      */
-    val speechResolver = SpeechTextResolver { request ->
-        if (request.token == SpeechToken.HELP_ONLY) return@SpeechTextResolver ""
-        val args = request.args.joinToString(", ") { arg ->
-            when (arg) {
-                is SpeechArg.Text -> arg.value
-                is SpeechArg.Digits -> arg.value
-                is SpeechArg.Quantity -> "${arg.count} ${arg.token}"
-                is SpeechArg.Word -> arg.token.name
+    val speechResolver = object : SpeechTextResolver {
+        override fun resolve(request: SpeechRequest): String = named(request)
+
+        override fun now(): SpeechTextResolver {
+            val spokenNow = voiceLocale(settings.settingsFlow.value, appLanguage.state.value)
+            return object : SpeechTextResolver {
+                override val locale: Locale = spokenNow
+                override fun resolve(request: SpeechRequest): String = named(request)
             }
         }
-        "${request.token}[$args]"
+
+        private fun named(request: SpeechRequest): String {
+            if (request.token == SpeechToken.HELP_ONLY) return ""
+            val args = request.args.joinToString(", ") { arg ->
+                when (arg) {
+                    is SpeechArg.Text -> arg.value
+                    is SpeechArg.Digits -> arg.value
+                    is SpeechArg.Quantity -> "${arg.count} ${arg.token}"
+                    is SpeechArg.Word -> arg.token.name
+                    is SpeechArg.RouteHeadline -> englishRouteWriter.headline(arg.value)
+                    is SpeechArg.RouteDetail -> englishRouteWriter.detail(arg.parts)
+                }
+            }
+            return "${request.token}[$args]"
+        }
     }
 
     /*
@@ -259,8 +286,15 @@ class SessionHarness(
         OrchestratorModule.provideActiveIndicatorsPublisher(screenProjector)
     val mirror: ProjectionMirror = OrchestratorModule.provideProjectionMirror()
 
+    /** The language of the app, which Android keeps and no setting does. */
+    val appLanguage = FakeAppLanguage(phoneLocales)
+
     /** The rider's preferences, so a test can turn call interception off. */
     val settings = FakeSettingsRepository()
+
+    /** Where the phone is, which no language chosen for the app changes. */
+    val phoneCountry = PhoneCountry { phoneLocales }
+    private val forecast: WeatherSource = weatherSource?.invoke(settings, phoneCountry) ?: weather
 
     /**
      * With [callBus], the three buses of the session, one owner each, built by [NotificationModule] as in
@@ -292,10 +326,6 @@ class SessionHarness(
         positions = ridePositions,
         locationGranted = rideLocationGranted,
         gnssAvailable = MutableStateFlow(true),
-        writer = RouteInstructionWriter(object : RouteTextResolver {
-            override val locale: Locale = Locale.ENGLISH
-            override fun resolve(word: RouteWord): String = word.name
-        }),
         io = Dispatchers.Unconfined,
     )
     val nav: NavigationManager = OrchestratorModule.provideNavManager(navigationBus, routeNavigator)
@@ -316,7 +346,7 @@ class SessionHarness(
             locationGranted = rideLocationGranted,
             gnssAvailable = MutableStateFlow(true),
         ),
-        signals = RideModule.provideRideSignals(weather, calls, nav, music, message),
+        signals = RideModule.provideRideSignals(forecast, calls, nav, music, message),
         settingsRepository = settings,
     )
 
@@ -395,11 +425,14 @@ class SessionHarness(
     var timesInFront = 0
         private set
 
+    /** One for [pageFactory] and for [engine], as in the app: the pages and the strip write alike. */
+    private val presentation = ClusterPresentation(clusterResolver, captionResolver, RouteInstructionWriter(routeWords))
+
     val pageFactory: PageProviderFactory = DefaultPageProviderFactory(
         musicManager = music,
         navManager = nav,
         callManager = calls,
-        weatherSource = weather,
+        weatherSource = forecast,
         messageSource = message,
         telecomAdapter = calls,
         volumeSource = volume,
@@ -425,7 +458,7 @@ class SessionHarness(
         rideFigures = com.opensab.cluster.text.englishRideFigures,
         inboundCallMode = settings.settingsFlow.map { it.inboundCallMode }.distinctUntilChanged(),
         inboundMessageMode = settings.settingsFlow.map { it.inboundMessageMode }.distinctUntilChanged(),
-        presentation = ClusterPresentation(clusterResolver, captionResolver),
+        presentation = presentation,
         replyQuickReplies = quickReplies,
         summaryLookup = com.opensab.cluster.ai.NoOpMessageSummaryLookup,
         onChoosingStateChanged = {},
@@ -466,8 +499,9 @@ class SessionHarness(
         navManager = nav,
         crashInterruptSource = com.opensab.cluster.safety.CrashInterruptSource(crashAlertController, readyText),
         garageInterruptSource = com.opensab.cluster.garage.GarageInterruptSource(garagePromptController, readyText),
-        clusterLanguage = clusterLanguage,
+        redrawLanguage = TextModule.provideClusterRedrawLanguage(clusterLanguage, appLanguage, sessionScope),
         navigationStripMode = OrchestratorModule.provideNavigationStripMode(settings, sessionScope),
+        presentation = presentation,
     )
     val liveSessionLinkHolder = LiveSessionLinkHolder()
     val sabModeWatchdog = SabModeWatchdog(timeout = 10.seconds)
@@ -516,7 +550,7 @@ class SessionHarness(
         musicManager = music,
         navManager = nav,
         callManager = calls,
-        weatherSource = weather,
+        weatherSource = forecast,
         messageSource = message,
         indicators = indicatorTranslators,
         vehicleRepository = vehicles,

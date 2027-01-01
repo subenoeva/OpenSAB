@@ -174,7 +174,8 @@ class DefaultPageProviderFactory(
             copy = presentation.text,
             navigationManager = navManager,
             volumeSource = volumeSource,
-            navigationStop = navigationStop
+            navigationStop = navigationStop,
+            routeWriter = presentation.route
         )
     }
 
@@ -212,6 +213,7 @@ class DefaultPageProviderFactory(
             currentMessage = messageSource.currentMessage,
             navigationStop = navigationStop,
             copy = presentation.text,
+            routeWriter = presentation.route,
             musicLoadingPageFactory = { createMusicLoadingPage() },
             messageMenuPageFactory = { createMessageMenuPage() },
             pageFactory = { item ->

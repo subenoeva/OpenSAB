@@ -2,6 +2,7 @@ package com.opensab.app.source.text
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.LocaleList
 import com.opensab.domain.settings.ClusterLanguage
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
@@ -32,5 +33,9 @@ class ClusterContext(context: Context, private val language: StateFlow<String?>)
 }
 
 /** This context with its resources in [locale], and nothing else changed for anybody. */
-internal fun Context.speaking(locale: Locale): Context =
-    createConfigurationContext(Configuration(resources.configuration).apply { setLocale(locale) })
+internal fun Context.speaking(locale: Locale): Context = speaking(listOf(locale))
+
+/** The same with several, in the order they are to be looked in. With none, it stays as it is. */
+internal fun Context.speaking(locales: List<Locale>): Context =
+    if (locales.isEmpty()) this
+    else createConfigurationContext(Configuration(resources.configuration).apply { setLocales(LocaleList(*locales.toTypedArray())) })

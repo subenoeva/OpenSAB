@@ -26,6 +26,7 @@ import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -181,7 +182,8 @@ class PageProviderConstructionContractTest {
                     pageFactory = { stubPage() },
                     copy = englishClusterText,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 )
             },
 
@@ -206,7 +208,7 @@ class PageProviderConstructionContractTest {
                 doubles = RecordingDoubles(volume = navVolume, navigation = navigationManager),
                 clockReads = { 0 }
             ) {
-                NavigationPageProvider(navInstruction, englishClusterText, navigationManager, navVolume, navigationStop = null)
+                NavigationPageProvider(navInstruction, englishClusterText, navigationManager, navVolume, navigationStop = null, routeWriter = englishRouteWriter)
             },
 
             ConstructionScenario("WeatherPageProvider",

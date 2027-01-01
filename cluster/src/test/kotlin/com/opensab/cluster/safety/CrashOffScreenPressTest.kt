@@ -5,6 +5,7 @@ import com.opensab.cluster.LiveScreenPresets
 import com.opensab.cluster.StubPageProvider
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.message.SmsSender
@@ -59,6 +60,7 @@ class CrashOffScreenPressTest {
             interruptSource = CrashInterruptSource(controller, englishReadyText),
             pageVoice = null,
             cuePlayer = MockCuePlayer(),
+            routeWriter = englishRouteWriter,
         ).apply { start(input, scope) }
     }
 

@@ -24,6 +24,7 @@ import com.opensab.domain.music.PlaybackStatus
 import com.opensab.domain.music.TrackMetadata
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.settings.InboundCallMode
 import com.opensab.domain.settings.InboundMessageMode
 import com.opensab.domain.settings.RootMenuEntry
@@ -133,6 +134,7 @@ internal fun frameOf(
     samples: DashSamples,
     copy: ClusterTextResolver,
     captions: WeatherCaptionResolver,
+    routeWriter: RouteInstructionWriter,
 ): ProjectionFrame {
     val message = MutableStateFlow(MessageInfo(PERSON, samples.message, APP))
     fun music(status: PlaybackStatus, song: TrackMetadata = SONG) =
@@ -151,12 +153,14 @@ internal fun frameOf(
             copy = copy,
             musicLoadingPageFactory = null,
             messageMenuPageFactory = null,
+            routeWriter = routeWriter,
         ).also { it.onItemSelected(1) }
         DashPage.MUSIC -> music(PlaybackStatus.PLAYING)
         DashPage.MUSIC_PAUSED -> music(PlaybackStatus.PAUSED)
         DashPage.MUSIC_UNKNOWN -> music(PlaybackStatus.NONE, TrackMetadata())
         DashPage.ROUTE -> NavigationPageProvider(
-            MutableStateFlow(NavInstruction(samples.street, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null, navigationStop = null
+            MutableStateFlow(NavInstruction(samples.street, samples.street, "300 m", ManeuverType.TURN_RIGHT)), copy, null, null, navigationStop = null,
+            routeWriter = routeWriter,
         )
         DashPage.MESSAGE_ASKED -> MessagePromptPageProvider(message, copy, null, null) { error("the preview opens nothing") }
         DashPage.MESSAGE_READ -> MessagePageProvider(message, copy, null, MutableStateFlow(true), null)

@@ -11,6 +11,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.ride.BatteryState
 import com.opensab.domain.ride.LiveRideStatus
@@ -67,7 +68,8 @@ class RidePressesTest {
                 override val interrupting = MutableStateFlow<PageProvider?>(null)
             },
             pageVoice = null,
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         /** A ride with a fix, on the page and accepted by the cluster. */

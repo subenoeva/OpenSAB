@@ -387,6 +387,26 @@ class QuickMessagePageProviderTest {
         assertEquals(listOf(ana.number to "Leaving now"), h.sms.sentMessages)
     }
 
+    /** A message goes to another person, so a phrase that changed language is confirmed again. */
+    @Test
+    fun `phrases in another language are asked again before sending`() = testScope.runTest {
+        val h = Harness()
+        h.mount(backgroundScope)
+        h.press(FunctionId.SELECT, FunctionId.SELECT)
+        assertEquals(listOf("Ana", "Leaving now"), h.lines)
+        val drawn = h.subject
+
+        h.settings.value = listOf("Esco ora", "Sono in ritardo")
+        assertTrue("a press on the old question finds nothing", h.page.mirror().actions.none { it.subject == drawn })
+        assertEquals(emptyList<Pair<String, String>>(), h.sms.sentMessages)
+        assertEquals(listOf("Esco ora"), h.lines)
+
+        h.press(FunctionId.SELECT)
+        assertEquals("only confirmed", emptyList<Pair<String, String>>(), h.sms.sentMessages)
+        h.press(FunctionId.SELECT)
+        assertEquals(listOf(ana.number to "Esco ora"), h.sms.sentMessages)
+    }
+
     @Test
     fun `phrases edited under a result keep it on screen, and the retry asks again`() = testScope.runTest {
         val h = Harness(FailingSender())

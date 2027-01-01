@@ -7,6 +7,7 @@ import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.audio.RecordingAudioFocus
 import com.opensab.domain.call.CallInfo
@@ -42,6 +43,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -161,7 +163,8 @@ class GuidedVoiceTest {
                                 copy = englishClusterText,
                                 navigationManager = null,
                                 volumeSource = null,
-                                navigationStop = null
+                                navigationStop = null,
+                                routeWriter = englishRouteWriter
                             )
                             else -> stub
                         }
@@ -173,10 +176,12 @@ class GuidedVoiceTest {
                     currentWeather = null,
                     currentMessage = null,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 )
             },
-            cuePlayer = NoCuePlayer
+            cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter
         )
 
         suspend fun openMusic() {
@@ -730,7 +735,7 @@ class GuidedVoiceTest {
     fun `the help is said in the rider's language after a message in another one`() = testScope.runTest {
         val locales = mutableListOf<Locale?>()
         val voice = PageVoice(
-            resolver = NamingResolver,
+            resolver = SwitchableSpeech(Locale.ITALIAN),
             synthesizer = object : SpeechSynthesizer {
                 override suspend fun speak(text: String, locale: Locale?, onStart: () -> Unit): Boolean = locales.add(locale)
                 override fun stop() = Unit
@@ -743,6 +748,49 @@ class GuidedVoiceTest {
 
         voice.say(listOf(SpeechRequest(SpeechToken.MUSIC_LOADING, locale = Locale.CHINESE, help = SpeechHelp.LEAVE)))
 
-        assertEquals(listOf(Locale.CHINESE, null), locales)
+        assertEquals(listOf(Locale.CHINESE, Locale.ITALIAN), locales)
+    }
+
+    private fun TestScope.helper(speech: SpeechTextResolver, voice: HoldingSynthesizer) = PageVoice(
+        resolver = speech,
+        synthesizer = voice,
+        audioFocus = RecordingAudioFocus(),
+        verbosity = { VoiceVerbosity.ADVANCED },
+        inCall = MutableStateFlow(false),
+        sessionScope = backgroundScope
+    )
+
+    @Test
+    fun `another language lets the help finish and the rest comes in the new one`() = testScope.runTest {
+        val speech = SwitchableSpeech(Locale.GERMAN)
+        val synthesizer = HoldingSynthesizer { it == "?de:LEAVE" }
+        val voice = helper(speech, synthesizer)
+        backgroundScope.launch { voice.say(List(2) { SpeechRequest.helpOnly(SpeechHelp.LEAVE) }) }
+
+        speech.language = Locale.ITALIAN
+        voice.pageChanged()
+        assertEquals(emptyList<String>(), synthesizer.cut)
+
+        synthesizer.finish()
+        assertEquals(listOf("?de:LEAVE", "?it:LEAVE"), synthesizer.said)
+    }
+
+    @Test
+    fun `a button that does something else still cuts the help, and the new one comes in the language of now`() = testScope.runTest {
+        val speech = SwitchableSpeech(Locale.GERMAN)
+        val synthesizer = HoldingSynthesizer { it == "?de:LEAVE" }
+        val voice = helper(speech, synthesizer)
+        var button = SpeechHelp.LEAVE
+        backgroundScope.launch {
+            voice.say(listOf(SpeechRequest.helpOnly(SpeechHelp.LEAVE)), helpNow = { SpeechRequest.helpOnly(button) })
+        }
+
+        button = SpeechHelp.CAROUSEL
+        speech.language = Locale.ITALIAN
+        voice.pageChanged()
+        assertEquals(listOf("?de:LEAVE"), synthesizer.cut)
+
+        advanceTimeBy(401.milliseconds)
+        assertEquals("?it:CAROUSEL", synthesizer.said.last())
     }
 }

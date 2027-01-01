@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.opensab.app.R
+import com.opensab.app.source.nav.ResourceRouteTextResolver
 import com.opensab.app.source.speech.HandlebarNames
 import com.opensab.app.source.speech.helpString
 import com.opensab.app.source.speech.phrases
@@ -71,6 +72,7 @@ import com.opensab.app.ui.dashboard.mirror.toComposeColor
 import com.opensab.app.ui.motion.isMotionReduced
 import com.opensab.app.ui.motion.motionOf
 import com.opensab.app.ui.riding.ridingIcon
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechRequest
@@ -89,12 +91,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal fun DashView(scene: DashScene, countdownSeconds: Int, languageTag: String?, modifier: Modifier = Modifier) {
     val cluster = rememberClusterContext(languageTag)
     val texts = remember(cluster) { ResourceClusterTextResolver(cluster) }
+    val routeWriter = remember(cluster) { RouteInstructionWriter(ResourceRouteTextResolver(cluster::current)) }
     val samples = DashSamples(
         message = stringResource(R.string.setup_sample_message),
         street = stringResource(R.string.setup_sample_street),
     )
     // Not keyed by the words: a new language brings a new activity.
-    val frame = remember(scene.page, countdownSeconds, texts) { frameOf(scene.page, countdownSeconds, samples, texts, texts) }
+    val frame = remember(scene.page, countdownSeconds, texts) { frameOf(scene.page, countdownSeconds, samples, texts, texts, routeWriter) }
     val description = stringResource(R.string.setup_dash_description, frame.words.joinToString(", "))
     Column(
         modifier
@@ -254,7 +257,7 @@ internal fun CaptionLine(scene: DashScene) {
     }
 }
 
-/** What is heard in the helmet with that page, in the words the voice uses, which speaks the language of the motorcycle. */
+/** What is heard in the helmet with that page, in the words the voice uses. [languageTag] is the language it speaks, or null for the one of the app. */
 @Composable
 internal fun SpokenLine(request: SpeechRequest, verbosity: VoiceVerbosity, languageTag: String?) {
     val cluster = rememberClusterContext(languageTag)

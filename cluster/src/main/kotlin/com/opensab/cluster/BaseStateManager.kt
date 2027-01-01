@@ -20,6 +20,7 @@ import com.opensab.domain.audio.CuePlayer
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
@@ -92,6 +93,8 @@ class BaseStateManager(
     navInstruction: StateFlow<NavInstruction?> = MutableStateFlow(null),
     /** Whether the rider wants it there, and for how long. */
     navigationStripMode: StateFlow<NavigationStripMode> = MutableStateFlow(NavigationStripMode.ALWAYS),
+    /** The words of the own route in the strip, the same as in the pages. */
+    routeWriter: RouteInstructionWriter,
 ) {
 
     val stack = NavigationStack<PageProvider>()
@@ -120,7 +123,7 @@ class BaseStateManager(
     /** The [ShownPopUp.id] of the popup the mirror has, which is not every one that covers the page. */
     private var popUpOnMirror: String? = null
 
-    private val navigationStrip = NavigationStrip(navInstruction, capabilities, popUpBand, navigationStripMode)
+    private val navigationStrip = NavigationStrip(navInstruction, capabilities, popUpBand, navigationStripMode, routeWriter, language)
 
     /** The hold the engine is projecting in. It may trail [currentHold], which is the cluster's word. */
     @Volatile
@@ -359,10 +362,8 @@ class BaseStateManager(
 
         // Apart from the redraws of the page, which knows nothing of languages and must miss none of its own.
         languageJob = scope.launch {
-            redrawOn(language).collect {
-                pageVoice?.pageChanged()
-                invalidate()
-            }
+            // Not a change of the page: the help being said is still true, and ends in its language.
+            redrawOn(language).collect { invalidate() }
         }
 
         handoverHintOwed = true

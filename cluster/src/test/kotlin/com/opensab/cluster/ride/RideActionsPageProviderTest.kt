@@ -12,6 +12,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.domain.ride.LiveRide
@@ -154,7 +155,8 @@ class RideActionsPageProviderTest {
                 override val interrupting = MutableStateFlow<PageProvider?>(null)
             },
             pageVoice = null,
-            cuePlayer = cues
+            cuePlayer = cues,
+            routeWriter = englishRouteWriter
         )
 
         val shown: String get() = (mirror.state.value as MirrorState.Projecting).page.pageName

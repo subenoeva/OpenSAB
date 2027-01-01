@@ -19,6 +19,7 @@ import com.opensab.app.source.backgroundActivityStartOptions
 import com.opensab.app.source.call.AndroidPhoneCalls
 import com.opensab.app.source.nav.MapsArrowCatalog
 import com.opensab.app.source.nav.NavigationAppTexts
+import com.opensab.app.source.text.ClusterContext
 import com.opensab.domain.call.CallNotificationBus
 import com.opensab.domain.call.CallShade
 import com.opensab.domain.message.HistoricMessage
@@ -69,6 +70,10 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
 
     @Inject
     lateinit var navigationTexts: NavigationAppTexts
+
+    /** What the cluster is going to show has to be in its language, and not in the one of the app. */
+    @Inject
+    lateinit var clusterContext: ClusterContext
 
     @Inject
     lateinit var phoneCalls: AndroidPhoneCalls
@@ -291,7 +296,7 @@ class OpenSabNotificationListenerService : NotificationListenerService() {
     private inner class ViewOf(private val posted: StatusBarNotification) : NavigationAppView {
         override val languages: List<Map<String, String>>
             get() = navigationTexts.languages(posted.packageName) { dispatcher.readAgain(posted.packageName) }
-        override val offRoute: String get() = getString(R.string.gpx_route_off)
+        override val offRoute: String get() = clusterContext.current().getString(R.string.gpx_route_off)
         override fun icon(): IconPixels? = posted.drawIcon(arrowCatalog::pixelsOf)
     }
 

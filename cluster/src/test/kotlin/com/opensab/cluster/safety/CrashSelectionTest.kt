@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.safety.CrashAlertSettings
@@ -70,6 +71,7 @@ class CrashSelectionTest {
             interruptSource = CrashInterruptSource(controller, englishReadyText),
             pageVoice = null,
             cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter,
         )
 
         private fun newRoot() = RootMenuPageProvider(
@@ -86,6 +88,7 @@ class CrashSelectionTest {
             currentMessage = null,
             musicLoadingPageFactory = null,
             messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter,
         )
 
         suspend fun open() {

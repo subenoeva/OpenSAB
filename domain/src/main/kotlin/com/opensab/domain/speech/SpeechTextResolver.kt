@@ -1,5 +1,7 @@
 package com.opensab.domain.speech
 
+import java.util.Locale
+
 /**
  * Turns a named phrase into the words the rider hears.
  *
@@ -23,4 +25,10 @@ fun interface SpeechTextResolver {
      * help is always in the rider's language even when [SpeechRequest.locale] is not.
      */
     fun help(request: SpeechRequest): String? = null
+
+    /** The language its words are in. Null is the default of the system. */
+    val locale: Locale? get() = null
+
+    /** This one with its language fixed: whatever changes later, its words and its [locale] still match. */
+    fun now(): SpeechTextResolver = this
 }

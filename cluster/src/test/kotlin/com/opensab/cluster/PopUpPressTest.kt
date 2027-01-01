@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.mirror.mirrorPageOf
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.call.CallInfo
 import com.opensab.domain.call.CallStatus
@@ -123,7 +124,8 @@ class PopUpPressTest {
             },
             pageVoice = null,
             cuePlayer = NoCuePlayer,
-            navInstruction = instruction
+            navInstruction = instruction,
+            routeWriter = englishRouteWriter
         )
         val band get() = engine.popUpBand
 

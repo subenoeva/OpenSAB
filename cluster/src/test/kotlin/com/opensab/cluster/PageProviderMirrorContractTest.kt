@@ -34,6 +34,7 @@ import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -118,7 +119,7 @@ class PageProviderMirrorContractTest {
 
         MirrorScenario("RootMenuPageProvider / entry with a page") {
             MirrorProbe(
-                provider = RootMenuPageProvider(navigationStop = null, entries = allRootMenuEntries(), pageFactory = { stubPage() }, copy = englishClusterText, musicState = null, navInstruction = null, activeCall = null, currentWeather = null, currentMessage = null, musicLoadingPageFactory = null, messageMenuPageFactory = null),
+                provider = RootMenuPageProvider(navigationStop = null, entries = allRootMenuEntries(), pageFactory = { stubPage() }, copy = englishClusterText, musicState = null, navInstruction = null, activeCall = null, currentWeather = null, currentMessage = null, musicLoadingPageFactory = null, messageMenuPageFactory = null, routeWriter = englishRouteWriter),
                 doubles = RecordingDoubles()
             )
         },
@@ -136,7 +137,8 @@ class PageProviderMirrorContractTest {
                     activeCall = null,
                     currentMessage = null,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 ),
                 doubles = RecordingDoubles()
             )
@@ -201,7 +203,8 @@ class PageProviderMirrorContractTest {
                     englishClusterText,
                     navigation,
                     volume,
-                    navigationStop = null
+                    navigationStop = null,
+                    routeWriter = englishRouteWriter
                 ),
                 doubles = RecordingDoubles(volume = volume, navigation = navigation)
             )
@@ -878,7 +881,8 @@ class PageProviderMirrorContractTest {
                 englishClusterText,
                 navigation,
                 volume,
-                NavigationStop(navigation.canStopGuidance, navigation::stopGuidance)
+                NavigationStop(navigation.canStopGuidance, navigation::stopGuidance),
+                routeWriter = englishRouteWriter
             ),
             doubles = RecordingDoubles(volume = volume, navigation = navigation)
         )

@@ -34,6 +34,8 @@ class FakeLocalAiEngine(
         private set
     var lastRideInput: RideAiInput? = null
         private set
+    var lastLanguageTag: String? = null
+        private set
 
     override suspend fun summarizeMessage(sender: String, body: String): String? {
         summarizeMessageCalls++
@@ -50,6 +52,7 @@ class FakeLocalAiEngine(
     override suspend fun summarizeRide(input: RideAiInput, languageTag: String): RideSummarySuggestion? {
         summarizeRideCalls++
         lastRideInput = input
+        lastLanguageTag = languageTag
         if (rideSummaryDelayMs > 0) delay(rideSummaryDelayMs)
         return rideSummaryResult
     }

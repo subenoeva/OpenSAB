@@ -5,6 +5,8 @@ import com.opensab.cluster.PopUpBand
 import com.opensab.cluster.icons.toProjectionIconId
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
+import com.opensab.domain.nav.route.RouteCue
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.projection.PopUpFunction
@@ -31,11 +33,17 @@ class NavigationStrip(
     private val instruction: StateFlow<NavInstruction?>,
     private val capabilities: VehicleCapabilitiesHolder,
     private val band: PopUpBand,
-    private val mode: StateFlow<NavigationStripMode> = MutableStateFlow(NavigationStripMode.ALWAYS)
+    private val mode: StateFlow<NavigationStripMode> = MutableStateFlow(NavigationStripMode.ALWAYS),
+    private val routeWriter: RouteInstructionWriter,
+    /** What [routeWriter] writes in: the turn up is written again when it changes. */
+    private val language: StateFlow<*>
 ) {
 
-    /** What makes a turn another one. The distance is of the same. */
-    private data class Turn(val maneuver: ManeuverType, val title: String, val street: String)
+    /**
+     * What makes a turn another one. The distance is of the same, but for the own route: how far is all
+     * it has to say, so each figure is new. Its [route] has no language, and another one is the same turn.
+     */
+    private data class Turn(val maneuver: ManeuverType, val title: String, val street: String, val route: RouteCue?)
 
     private var visible = false
 
@@ -47,11 +55,11 @@ class NavigationStrip(
         stop()
         job = scope.launch {
             launch {
-                instruction.map { it?.let { turn -> Turn(turn.maneuver, turn.title, turn.streetName) } }
+                instruction.map { it?.let { turn -> Turn(turn.maneuver, turn.title, turn.streetName, turn.route) } }
                     .distinctUntilChanged()
                     .collectLatest { if (it == null) isNew = false else countNew() }
             }
-            combine(instruction, capabilities.state, mode) { _, _, _ -> }.collect { publish() }
+            combine(instruction, capabilities.state, mode, language) { _, _, _, _ -> }.collect { publish() }
         }
     }
 
@@ -89,7 +97,7 @@ class NavigationStrip(
             NavigationStripMode.OFF -> false
         }
         if (!isWanted) return null
-        val turn = instruction.value ?: return null
+        val turn = instruction.value?.let(routeWriter::write) ?: return null
         // The distance first: the band cuts the text off at some 28 characters.
         val text = navigationText(turn.distanceFormatted.ifBlank { turn.title }, turn.streetName)
         // The cluster accepts an arrow with no text and draws nothing.

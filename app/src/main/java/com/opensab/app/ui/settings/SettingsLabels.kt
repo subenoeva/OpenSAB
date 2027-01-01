@@ -70,11 +70,22 @@ internal fun SabModeWelcome.localizedDescription(): String = when (this) {
     SabModeWelcome.BEFORE_REQUEST -> stringResource(R.string.settings_welcome_before_request_desc)
 }
 
+/** By its own name too, and also one the app is not translated to, which only Android can have set. */
+@Composable
+internal fun appLanguageLabel(chosen: String?): String =
+    chosen?.let(ClusterLanguage::nameOf) ?: stringResource(R.string.settings_app_language_system)
+
 /** Each language by its own name, and anything that is not one of them as what it does: follow the app. */
 @Composable
 internal fun clusterLanguageLabel(tag: String?): String =
     if (tag in ClusterLanguage.TAGS) ClusterLanguage.nameOf(tag.orEmpty())
     else stringResource(R.string.settings_cluster_language_app)
+
+/** The same for the voice, which follows the cluster. */
+@Composable
+internal fun voiceLanguageLabel(tag: String?): String =
+    if (tag in ClusterLanguage.TAGS) ClusterLanguage.nameOf(tag.orEmpty())
+    else stringResource(R.string.settings_voice_language_cluster)
 
 /** The strings of [id] as the cluster offers them, which may not be the language of this screen. */
 @Composable

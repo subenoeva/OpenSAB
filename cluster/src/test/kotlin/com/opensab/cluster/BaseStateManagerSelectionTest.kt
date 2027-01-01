@@ -6,6 +6,7 @@ import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.rootmenu.RootMenuItem
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.Cue
 import com.opensab.domain.audio.MockCuePlayer
 import com.opensab.sab.protocol.assignment.ColorId
@@ -46,7 +47,8 @@ class BaseStateManagerSelectionTest {
         currentWeather = null,
         currentMessage = null,
         musicLoadingPageFactory = null,
-        messageMenuPageFactory = null
+        messageMenuPageFactory = null,
+        routeWriter = englishRouteWriter
     )
 
     private val engine = BaseStateManager(
@@ -58,7 +60,8 @@ class BaseStateManagerSelectionTest {
         cuePlayer = cues,
         rootPageFactory = { root },
         interruptSource = NoInterruptions,
-        pageVoice = null
+        pageVoice = null,
+        routeWriter = englishRouteWriter
     )
 
     private suspend fun TestScope.startProjecting() {

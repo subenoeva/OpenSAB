@@ -1152,4 +1152,54 @@ class MessageReplyPageProviderTest {
     private companion object {
         val QUICK_REPLIES = listOf("On my way", "Can't talk now", "OK")
     }
+
+    /** What is under the cursor is what goes, whatever the language has changed to since. */
+    @Test
+    fun `another language does not change the list that is open`() = testScope.runTest {
+        val h = Harness(quick = listOf("Yes", "No"))
+        h.mount(backgroundScope)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        h.quickReplies.value = listOf("Sì", "Arrivo")
+
+        h.page.onInput(FunctionId.NEXT)
+        assertEquals("No", h.menu.contentTextLine1)
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("No"), h.source.replied)
+    }
+
+    @Test
+    fun `the list opened again is the new one`() = testScope.runTest {
+        val h = Harness(quick = listOf("Yes", "No"))
+        h.mount(backgroundScope)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        h.quickReplies.value = listOf("Sì", "Arrivo")
+
+        h.page.onInput(FunctionId.BACK)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        assertEquals("Sì", h.menu.contentTextLine1)
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("Sì"), h.source.replied)
+    }
+
+    @Test
+    fun `a retry sends the words that failed`() = testScope.runTest {
+        val h = Harness(quick = listOf("Yes", "No"))
+        h.source.replySucceeds = false
+        h.mount(backgroundScope)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+
+        h.quickReplies.value = listOf("Sì", "Arrivo")
+        h.source.replySucceeds = true
+        h.page.onInput(FunctionId.BACK)
+        runCurrent()
+        assertEquals(listOf("Yes", "Yes"), h.source.replied)
+    }
 }

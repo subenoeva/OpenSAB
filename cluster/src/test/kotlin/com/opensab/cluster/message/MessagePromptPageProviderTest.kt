@@ -13,6 +13,7 @@ import com.opensab.domain.message.MockMessageSource
 import com.opensab.domain.music.RecordingVolumeSource
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechToken
+import com.opensab.domain.speech.SpeechWord
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
@@ -322,5 +323,20 @@ class MessagePromptPageProviderTest {
         val standbyFrame = standbyProvider.render(2) as ProjectionFrame.LiveScreen
         assertEquals("[HEADER_MESSAGES]", standbyFrame.headerText)
         assertEquals("[EMPTY_MESSAGES]", standbyFrame.contentTextLine1)
+    }
+
+    /** The cluster and the voice may speak two languages, so the word travels and not its translation. */
+    @Test
+    fun `a message with no sender is named by the voice and not by the cluster`() = runTest {
+        suspend fun asked(appName: String?): List<SpeechArg> {
+            val source = MockMessageSource()
+            val provider = page(source, copy = { "[${it.name}]" })
+            source.setMessage(message(sender = "", appName = appName))
+            return provider.speech.first().single().args
+        }
+
+        val messages = SpeechArg.Word(SpeechWord.MENU_MESSAGES)
+        assertEquals(listOf(messages, SpeechArg.Text("WhatsApp")), asked("WhatsApp"))
+        assertEquals(listOf(messages), asked(null))
     }
 }

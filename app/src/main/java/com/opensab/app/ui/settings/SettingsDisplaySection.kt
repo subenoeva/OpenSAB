@@ -8,14 +8,18 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.opensab.app.R
+import com.opensab.app.source.text.AppLanguageState
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.HoldDownAction
 
 @Composable
 internal fun DisplaySection(
     settings: AppSettings,
+    appLanguage: AppLanguageState,
     onIntent: (SettingsUiIntent) -> Unit,
+    onPickAppLanguage: () -> Unit,
     onPickClusterLanguage: () -> Unit,
+    onPickVoiceLanguage: () -> Unit,
     onPickTheme: () -> Unit
 ) {
     SettingsCategory(
@@ -53,11 +57,28 @@ internal fun DisplaySection(
             subtitle = stringResource(R.string.settings_root_menu_desc),
             onClick = { onIntent(SettingsUiIntent.OpenRootMenu) }
         )
+        // The three together and in this order: each one follows the one above until it is chosen.
+        SettingsValueSelectorItem(
+            title = stringResource(R.string.settings_app_language_title),
+            value = appLanguageLabel(appLanguage.chosen),
+            subtitle = stringResource(
+                if (appLanguage.isSelectable) R.string.settings_app_language_desc
+                else R.string.settings_app_language_unsupported
+            ),
+            onClick = onPickAppLanguage,
+            enabled = appLanguage.isSelectable
+        )
         SettingsValueSelectorItem(
             title = stringResource(R.string.settings_cluster_language_title),
             value = clusterLanguageLabel(settings.clusterLanguageTag),
             subtitle = stringResource(R.string.settings_cluster_language_desc),
             onClick = onPickClusterLanguage
+        )
+        SettingsValueSelectorItem(
+            title = stringResource(R.string.settings_voice_language_title),
+            value = voiceLanguageLabel(settings.voiceLanguageTag),
+            subtitle = stringResource(R.string.settings_voice_language_desc),
+            onClick = onPickVoiceLanguage
         )
         val garageHasNothingToOpen =
             settings.holdDownAction == HoldDownAction.GARAGE && settings.garage.actions.isEmpty()

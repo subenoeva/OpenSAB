@@ -53,6 +53,8 @@ data class RouteFollowState(val phase: RoutePhase = RoutePhase.NONE, val routeNa
  * **Owner of the chosen route, of its progress and of the fixes it asks for.** The progress outlives
  * a session, so stopping for fuel does not start the route over; a new process starts it over and
  * finds the rider on the line. No route chosen means no fix is ever requested.
+ *
+ * What it publishes has no words: whoever shows it or says it writes it in its own language.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RouteNavigator(
@@ -60,7 +62,6 @@ class RouteNavigator(
     private val positions: RidePositionSource,
     private val locationGranted: StateFlow<Boolean>,
     private val gnssAvailable: StateFlow<Boolean>,
-    private val writer: RouteInstructionWriter,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : OwnRouteGuidance {
 
@@ -145,14 +146,14 @@ class RouteNavigator(
     }
 
     private suspend fun follow(route: Active) {
-        publish(route, RoutePhase.SEARCHING_GPS, instruction = writer.searching())
+        publish(route, RoutePhase.SEARCHING_GPS, instruction = OwnRoute.searching())
         Log.i("Following a GPX route")
         positions.fixes(REQUEST)
             .mapNotNull { fix -> guide(route, fix) }
             .collectLatest { guidance ->
-                publish(route, RoutePhase.FOLLOWING, guidance, writer.write(guidance))
+                publish(route, RoutePhase.FOLLOWING, guidance, OwnRoute.guiding(guidance))
                 delay(SIGNAL_LOST_MILLIS)
-                publish(route, RoutePhase.SEARCHING_GPS, instruction = writer.searching())
+                publish(route, RoutePhase.SEARCHING_GPS, instruction = OwnRoute.searching())
             }
     }
 

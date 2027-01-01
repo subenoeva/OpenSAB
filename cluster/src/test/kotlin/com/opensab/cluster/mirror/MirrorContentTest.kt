@@ -15,6 +15,7 @@ import com.opensab.cluster.message.MessageReplyPageProvider
 import com.opensab.cluster.nav.NavigationPageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.MockCallDialer
@@ -65,7 +66,8 @@ class MirrorContentTest {
             currentWeather = MutableStateFlow(weather()),
             currentMessage = MutableStateFlow(MessageInfo(sender = "Ana", body = "On my way")),
             musicLoadingPageFactory = null,
-            messageMenuPageFactory = null
+            messageMenuPageFactory = null,
+            routeWriter = englishRouteWriter
         )
 
         val byTitle = page.items().entries.associateBy { it.title }
@@ -99,7 +101,8 @@ class MirrorContentTest {
                 NavInstruction("Turn right", "Main Street", "300 m", ManeuverType.TURN_RIGHT, etaFormatted = "18:42")
             ),
             englishClusterText, null, null,
-            navigationStop = null
+            navigationStop = null,
+            routeWriter = englishRouteWriter
         )
 
         assertEquals(
@@ -110,7 +113,7 @@ class MirrorContentTest {
 
     @Test
     fun `a page with nothing to show falls back to the lines`() {
-        val page = NavigationPageProvider(MutableStateFlow(null), englishClusterText, null, null, navigationStop = null)
+        val page = NavigationPageProvider(MutableStateFlow(null), englishClusterText, null, null, navigationStop = null, routeWriter = englishRouteWriter)
 
         assertEquals(MirrorContent.Lines, page.mirror().content)
     }

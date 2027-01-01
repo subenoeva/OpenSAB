@@ -9,6 +9,7 @@ import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorState
 import com.opensab.cluster.mirror.ProjectionMirror
 import com.opensab.cluster.text.englishReadyText
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.domain.audio.NoCuePlayer
 import com.opensab.domain.message.MockSmsSender
 import com.opensab.domain.message.SmsSendResult
@@ -94,6 +95,7 @@ class CrashPressOwnershipTest {
             interruptSource = CrashInterruptSource(controller, englishReadyText),
             pageVoice = null,
             cuePlayer = NoCuePlayer,
+            routeWriter = englishRouteWriter,
         )
 
         suspend fun start(mode: DashboardMode) {

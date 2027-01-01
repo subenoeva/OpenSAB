@@ -3,6 +3,7 @@ package com.opensab.domain.ai
 import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideLibrary
+import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
 import com.opensab.logging.Log
 import kotlinx.coroutines.CancellationException
@@ -36,7 +37,7 @@ class AutoRideSummaryCoordinator(
     private val engine: LocalAiEngine,
     private val settingsRepository: SettingsRepository,
     private val scope: CoroutineScope,
-    private val languageTagProvider: () -> String,
+    private val languageTagProvider: (AppSettings) -> String,
     private val zoneProvider: () -> ZoneId,
     private val onAutoSummarySaved: suspend (RideDocument) -> Unit,
 ) {
@@ -105,7 +106,7 @@ class AutoRideSummaryCoordinator(
         _generatingRideIds.update { it + ride.id }
         try {
             val suggestion = withTimeoutOrNull(AiLimits.RIDE_SUMMARY_UI_TIMEOUT_MS) {
-                engine.summarizeRide(input, languageTagProvider())
+                engine.summarizeRide(input, languageTagProvider(settings))
             } ?: return
 
             val cleanTitle = suggestion.title.trim()

@@ -18,6 +18,7 @@ import com.opensab.cluster.ride.RidePageProvider
 import com.opensab.cluster.rootmenu.RootMenuPageProvider
 import com.opensab.cluster.text.englishClusterText
 import com.opensab.cluster.text.englishRideFigures
+import com.opensab.cluster.text.englishRouteWriter
 import com.opensab.cluster.text.englishWeatherCaptions
 import com.opensab.cluster.weather.WeatherPageProvider
 import com.opensab.domain.call.CallInfo
@@ -96,7 +97,8 @@ class PageProviderInvalidationContractTest {
                     pageFactory = { StubPageProvider("stub", ProjectionFrame.RequestSabMode(1)) },
                     copy = englishClusterText,
                     musicLoadingPageFactory = null,
-                    messageMenuPageFactory = null
+                    messageMenuPageFactory = null,
+                    routeWriter = englishRouteWriter
                 )
             ) { rootMusic.value = rootMusic.value.copy(status = PlaybackStatus.PLAYING) },
             Scenario(
@@ -109,7 +111,7 @@ class PageProviderInvalidationContractTest {
             ) { volumeLevel.value = volumeLevel.value.copy(percent = 10) },
             Scenario(
                 "Navigation",
-                NavigationPageProvider(navState, englishClusterText, navigationManager = null, volumeSource = null, navigationStop = null)
+                NavigationPageProvider(navState, englishClusterText, navigationManager = null, volumeSource = null, navigationStop = null, routeWriter = englishRouteWriter)
             ) { navState.value = NavInstruction("", "", "", com.opensab.domain.nav.ManeuverType.STRAIGHT) },
             Scenario(
                 "Call",

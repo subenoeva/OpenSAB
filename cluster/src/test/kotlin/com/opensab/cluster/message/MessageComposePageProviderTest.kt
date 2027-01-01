@@ -750,4 +750,54 @@ class MessageComposePageProviderTest {
     companion object {
         val QUICK_REPLIES = listOf("Yes", "No", "On my way", "Can't talk right now")
     }
+
+    /** What is under the cursor is what goes, whatever the language has changed to since. */
+    @Test
+    fun `another language does not change the list that is open`() = testScope.runTest {
+        val h = Harness(quick = listOf("Yes", "No"))
+        h.mount(backgroundScope)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        h.quickReplies.value = listOf("Sì", "Arrivo")
+
+        h.page.onInput(FunctionId.NEXT)
+        assertEquals("No", h.menuScreen.contentTextLine1)
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("No"), h.smsSender.sentMessages.map { it.second })
+    }
+
+    @Test
+    fun `the list opened again is the new one`() = testScope.runTest {
+        val h = Harness(quick = listOf("Yes", "No"))
+        h.mount(backgroundScope)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        h.quickReplies.value = listOf("Sì", "Arrivo")
+
+        h.page.onInput(FunctionId.BACK)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        assertEquals("Sì", h.menuScreen.contentTextLine1)
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("Sì"), h.smsSender.sentMessages.map { it.second })
+    }
+
+    @Test
+    fun `a retry sends the words that failed`() = testScope.runTest {
+        val h = Harness(quick = listOf("Yes", "No"))
+        h.smsSender.nextResult = false
+        h.mount(backgroundScope)
+        runCurrent()
+        h.page.onInput(FunctionId.SELECT)
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+
+        h.quickReplies.value = listOf("Sì", "Arrivo")
+        h.smsSender.nextResult = true
+        h.page.onInput(FunctionId.SELECT)
+        runCurrent()
+        assertEquals(listOf("Yes", "Yes"), h.smsSender.sentMessages.map { it.second })
+    }
 }

@@ -22,6 +22,7 @@ import com.opensab.domain.music.VolumeSource
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.nav.NavInstruction
 import com.opensab.domain.nav.NavigationManager
+import com.opensab.domain.nav.route.RouteInstructionWriter
 import com.opensab.domain.speech.SpeechArg
 import com.opensab.domain.speech.SpeechHelp
 import com.opensab.domain.speech.SpeechRequest
@@ -53,7 +54,9 @@ class NavigationPageProvider(
     private val navigationManager: NavigationManager?,
     private val volumeSource: VolumeSource?,
     /** Null where there is nothing to stop, as in a preview. */
-    private val navigationStop: NavigationStop?
+    private val navigationStop: NavigationStop?,
+    /** No default, as with [copy]: without it the own route would paint blank. */
+    private val routeWriter: RouteInstructionWriter
 ) : SpeakingPage, CuingPage {
 
     private val _cues = cueEmitter()
@@ -104,9 +107,12 @@ class NavigationPageProvider(
     /** It shows the turn itself, one press away at most. */
     override val hidesNavigationStrip: Boolean get() = true
 
+    /** With the words of the language the cluster has now. Never kept: it may have another in the next drawing. */
+    private fun shownInstruction(): NavInstruction? = navInstruction.value?.let(routeWriter::write)
+
     override fun render(requestId: Int): ProjectionFrame {
         val instruction =
-            navInstruction.value ?: return LiveScreenPresets.navigationStandby(
+            shownInstruction() ?: return LiveScreenPresets.navigationStandby(
                 requestId = requestId,
                 header = copy.resolve(ClusterToken.HEADER_NAVIGATION),
                 empty = copy.resolve(ClusterToken.EMPTY_NAVIGATION)
@@ -182,7 +188,7 @@ class NavigationPageProvider(
             functionId = FunctionId.MENU,
             slot = MirrorSlot.HEADER
         ),
-        content = navInstruction.value?.takeUnless { isOnStop }?.let {
+        content = shownInstruction()?.takeUnless { isOnStop }?.let {
             MirrorContent.Navigation(
                 maneuver = it.maneuver,
                 distance = it.distanceFormatted,
@@ -282,11 +288,16 @@ class NavigationPageProvider(
         return NavigationAction.Invalidate
     }
 
-    /** Distance, turn, street; each its own phrase, so a missing one is skipped cleanly. */
+    /**
+     * Distance, turn, street; each its own phrase, so a missing one is skipped cleanly. The own route
+     * goes as data and never as it was painted: the voice may speak another language.
+     */
     private fun NavInstruction.maneuverScript(): List<SpeechRequest> = listOfNotNull(
-        distanceFormatted.ifEmpty { title }.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) },
+        route?.let { SpeechArg.RouteHeadline(it.headline) }
+            ?: distanceFormatted.ifEmpty { title }.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) },
         maneuver.spoken()?.let { SpeechArg.Word(it) },
-        streetName.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) }
+        route?.detail?.takeIf { it.isNotEmpty() }?.let { SpeechArg.RouteDetail(it) }
+            ?: streetName.takeIf { it.isNotBlank() }?.let { SpeechArg.Text(it) }
     ).map { SpeechRequest(SpeechToken.NAV_MANEUVER, it) }
 
     /** New figures reuse the word of their family: no new phrase for the rider to learn. */

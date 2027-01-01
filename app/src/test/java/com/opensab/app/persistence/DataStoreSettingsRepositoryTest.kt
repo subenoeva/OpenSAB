@@ -631,4 +631,50 @@ class DataStoreSettingsRepositoryTest {
         repo.updateSettings { it.copy(muteAction = MuteAction.MUTE_ALL) }
         assertEquals(MuteAction.MUTE_ALL, repo.getSettings().muteAction)
     }
+
+    /** Unset is "the same as the cluster", and choosing one leaves the cluster where it was. */
+    @Test
+    fun theLanguageOfTheVoiceIsKeptAndCanGoBackToFollowingTheCluster() = runBlocking {
+        val store = FakePreferencesDataStore()
+        val repository: SettingsRepository = DataStoreSettingsRepository(store)
+        repository.updateSettings { it.copy(autoConnect = false) }
+        assertNull(repository.getSettings().voiceLanguageTag)
+
+        repository.updateSettings { it.copy(voiceLanguageTag = "de") }
+        val reread = DataStoreSettingsRepository(store).getSettings()
+        assertEquals("de", reread.voiceLanguageTag)
+        assertNull(reread.clusterLanguageTag)
+
+        repository.updateSettings { it.copy(voiceLanguageTag = null) }
+        assertNull(DataStoreSettingsRepository(store).getSettings().voiceLanguageTag)
+    }
+
+    @Test
+    fun aDocumentOfOnePointFourFollowsTheClusterAndIsNotRewritten() = runBlocking {
+        val key = stringPreferencesKey("app_settings_v1")
+        val written = """{"autoConnect":false,"clusterLanguageTag":"it"}"""
+        val store = FakePreferencesDataStore()
+        store.updateData { preferences -> preferences.toMutablePreferences().apply { set(key, written) } }
+
+        val settings = DataStoreSettingsRepository(store).getSettings()
+
+        assertNull(settings.voiceLanguageTag)
+        assertEquals("it", settings.clusterLanguageTag)
+        assertFalse(settings.autoConnect)
+        assertEquals(written, store.data.first()[key])
+    }
+
+    @Test
+    fun aLanguageThisVersionDoesNotKnowIsKept() = runBlocking {
+        val store = FakePreferencesDataStore()
+        store.updateData { preferences ->
+            preferences.toMutablePreferences().apply {
+                set(stringPreferencesKey("app_settings_v1"), """{"voiceLanguageTag":"ja"}""")
+            }
+        }
+
+        DataStoreSettingsRepository(store).updateSettings { it.copy(autoConnect = false) }
+
+        assertEquals("ja", DataStoreSettingsRepository(store).getSettings().voiceLanguageTag)
+    }
 }

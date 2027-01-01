@@ -16,10 +16,11 @@ data class AppSettings(
     val showOnLockScreen: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
 
-    /**
-     * The language of the cluster and of its voice, one of [ClusterLanguage.TAGS]. Null follows the app.
-     */
+    /** The language of what the cluster paints, one of [ClusterLanguage.TAGS]. Null follows the app. */
     val clusterLanguageTag: String? = null,
+
+    /** The language of the voice and of the AI ride notes, one of [ClusterLanguage.TAGS]. Null follows the cluster. */
+    val voiceLanguageTag: String? = null,
 
     /**
      * The root carousel as the rider arranged it, stored as names.

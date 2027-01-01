@@ -135,4 +135,22 @@ class BackupSettingsTest {
         assertEquals(SabModeWelcome.BEFORE_REQUEST, merged.settings.sabModeWelcome)
         assertEquals(false, merged.settings.autoConnect)
     }
+
+    @Test
+    fun theLanguageOfTheVoiceTravelsInTheBackup() {
+        val there = Json { encodeDefaults = true }
+            .encodeToJsonElement(AppSettings.serializer(), AppSettings(voiceLanguageTag = "de")).jsonObject
+
+        val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
+
+        assertEquals("de", merged.settings.voiceLanguageTag)
+    }
+
+    @Test
+    fun aBackupFromBeforeTheVoiceHadALanguageKeepsTheOneHere() {
+        val merged = restored(AppSettings(voiceLanguageTag = "de"), """{"autoConnect":false}""")
+
+        assertEquals("de", merged.settings.voiceLanguageTag)
+        assertEquals(false, merged.settings.autoConnect)
+    }
 }

@@ -59,6 +59,9 @@ interface PopUpBand {
 /** What covers the page. The [id] is of this appearance: the same call shown twice has two. */
 class ShownPopUp(val id: String, val function: PopUpFunction, val content: PopUpContent)
 
+/** What the cluster has confirmed in the band without covering the page. */
+data class ShownStrip(val function: PopUpFunction, val content: PopUpContent)
+
 /** The owner of the page under the band. */
 interface PopUpHost {
 
@@ -70,6 +73,9 @@ interface PopUpHost {
 
     /** The hold an idle strip may be written in, or null when the cluster has the screen or may have it. */
     fun idleHold(): ScreenHold? = null
+
+    /** Null when there is none, or something covers the page. */
+    fun onStrip(strip: ShownStrip?) = Unit
 }
 
 /**
@@ -113,6 +119,9 @@ class DefaultPopUpBand(
     /** The wait after a press for the popup that was visible then, and that one only. */
     private var repaintWait: Job? = null
     private var scope: CoroutineScope? = null
+
+    /** The last notice the host had of a strip. */
+    private var told: ShownStrip? = null
 
     /** Holds while its slot is the visible one, and is changed only under [lock]. */
     @Volatile
@@ -190,7 +199,12 @@ class DefaultPopUpBand(
             val next = visible()
             current != null && next != null && !next.isAlready(current.slot)
         }
-        if (isNew) screenProjector.supersedePopUp() else afterChange()
+        if (isNew) {
+            screenProjector.supersedePopUp()
+            tellHost()
+        } else {
+            afterChange()
+        }
     }
 
     /**
@@ -230,7 +244,7 @@ class DefaultPopUpBand(
     /** The cluster may have lost what it showed, so it is written again if it still has to be there. */
     fun forgetShown() {
         change { forget() }
-        afterChange()
+        afterChange(keepsRide = false)
     }
 
     private fun forget() {
@@ -256,12 +270,30 @@ class DefaultPopUpBand(
      * What a change leaves to do out of [lock]: others have locks of their own. An idle strip nobody wants
      * any more is not written a second time. The other functions keep their resends.
      */
-    private fun afterChange() {
+    private fun afterChange(keepsRide: Boolean = true) {
         val isStale = synchronized(lock) {
             val writing = inFlight?.slot
             writing != null && writing.function in PopUpFunction.IDLE_STRIPS && visible()?.isAlready(writing) != true
         }
         if (isStale) screenProjector.supersedePopUp()
+        tellHost(keepsRide)
+    }
+
+    /**
+     * Tells the host which strip is up, out of [lock] and only if that has changed. None, as soon as it stops
+     * being wanted or known. The ride is refreshed every few seconds, so with [keepsRide] its last figures
+     * stand until the cluster has the new ones.
+     */
+    private fun tellHost(keepsRide: Boolean = true) {
+        val strip = synchronized(lock) {
+            val up = confirmed?.slot?.takeIf { !it.function.coversPage }?.let { ShownStrip(it.function, it.content) }
+            val isRideStill = keepsRide && visible()?.function == PopUpFunction.RIDE_SUMMARY
+            val now = up ?: told?.takeIf { isRideStill && it.function == PopUpFunction.RIDE_SUMMARY }
+            if (now == told) return
+            told = now
+            now
+        }
+        host.onStrip(strip)
     }
 
     /** Under [lock]. */
@@ -351,7 +383,10 @@ class DefaultPopUpBand(
                 onAccepted(slot, sending.hold, writtenIn)
                 padded = slot.takeIf { pads }
             }
-            .onFailure { Log.w(it, "Could not paint the %s popup again", slot.function) }
+            .onFailure {
+                Log.w(it, "Could not paint the %s popup again", slot.function)
+                onFailed(slot, it)
+            }
     }
 
     /** Whether the cluster of the motorcycle at [address] may still have something up. */
@@ -414,7 +449,10 @@ class DefaultPopUpBand(
                 onAccepted(next, sending.hold, writtenIn)
                 padded = null
             }
-            .onFailure { Log.w(it, "Could not project the %s popup", next.function) }
+            .onFailure {
+                Log.w(it, "Could not project the %s popup", next.function)
+                onFailed(next, it)
+            }
         val isSettled = result.isSettled()
         if (!next.function.coversPage && (isSettled || isLast)) uncover()
         return isSettled
@@ -439,13 +477,27 @@ class DefaultPopUpBand(
      * One that was confirmed already is still the one the rider has been looking at. Of an idle strip the
      * Receipt counts only while it is wanted and in the same [hold] it was written in.
      */
-    private fun onAccepted(slot: Slot, hold: ScreenHold?, writtenIn: Int) = synchronized(lock) {
-        if (writtenIn != epoch) return@synchronized
-        if (slot.function in PopUpFunction.IDLE_STRIPS && (visible() !== slot || host.idleHold() != hold)) {
-            return@synchronized
+    private fun onAccepted(slot: Slot, hold: ScreenHold?, writtenIn: Int) {
+        synchronized(lock) {
+            if (writtenIn != epoch) return
+            if (slot.function in PopUpFunction.IDLE_STRIPS && (visible() !== slot || host.idleHold() != hold)) return
+            shown = slot
+            if (visible() === slot && confirmed?.slot !== slot) confirmed = Confirmed(slot, nanoTime())
         }
-        shown = slot
-        if (visible() === slot && confirmed?.slot !== slot) confirmed = Confirmed(slot, nanoTime())
+        tellHost()
+    }
+
+    /**
+     * What the cluster shows is not known, so of a strip the host is told that there is none. Not when the
+     * ride gave way to its own next figures: those decide.
+     */
+    private fun onFailed(slot: Slot, cause: Throwable) {
+        if (slot.function.coversPage) return
+        val isRefreshed = synchronized(lock) {
+            if (confirmed?.slot === slot) confirmed = null
+            cause is ProjectionSupersededException && visible() !== slot
+        }
+        tellHost(keepsRide = isRefreshed)
     }
 
     private fun cover(slot: Slot) {

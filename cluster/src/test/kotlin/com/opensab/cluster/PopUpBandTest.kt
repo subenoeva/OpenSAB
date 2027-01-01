@@ -70,6 +70,13 @@ class PopUpBandTest {
 
         override fun idleHold() = hold
 
+        /** Every notice of a strip, in order. */
+        val strips = mutableListOf<ShownStrip?>()
+
+        override fun onStrip(strip: ShownStrip?) {
+            strips += strip
+        }
+
         override suspend fun pageWritten() {
             page?.await()
         }
@@ -1050,6 +1057,125 @@ class PopUpBandTest {
         assertEquals(1, host.uncovered)
         assertNull(band.covering)
         assertEquals(listOf("Ana"), texts)
+    }
+
+    // --- What the host is told of it ------------------------------------------------------------
+
+    @Test
+    fun theHostHearsOfTheConfirmedStrip() = runTest {
+        startDropping()
+        hold()
+        show(RIDE_SUMMARY, ride)
+        assertEquals(emptyList<ShownStrip?>(), host.strips)
+        answer()
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride)), host.strips)
+
+        pressed()
+        after(3_000)
+        assertEquals("${ride.text} ", texts.last())
+        assertEquals("the space is for the cluster", listOf(ShownStrip(RIDE_SUMMARY, ride)), host.strips)
+    }
+
+    @Test
+    fun theHostHearsAtOnceThatItIsGone() {
+        val ends = listOf<Pair<String, () -> Unit>>(
+            "withdrawn" to { band.withdraw(MESSAGE_PREVIEW) },
+            "all withdrawn" to { band.withdrawAll(PopUpFunction.IDLE_STRIPS) },
+            "suspended" to { band.setSuspended(true) },
+            "forgotten" to { band.forgetShown() },
+            "a call" to { band.show(CALL, ana) },
+            "closed" to { band.stop() }
+        )
+        for ((name, end) in ends) runTest {
+            band.stop()
+            start()
+            show(MESSAGE_PREVIEW, message)
+            assertEquals(name, ShownStrip(MESSAGE_PREVIEW, message), host.strips.last())
+            hold()
+            end()
+            assertNull("$name, before anything is written", host.strips.last())
+            answer()
+        }
+    }
+
+    @Test
+    fun theHostHearsAtOnceThatAPressTookIt() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        hold()
+        pressed()
+        assertEquals(listOf(ShownStrip(MESSAGE_PREVIEW, message), null), host.strips)
+    }
+
+    @Test
+    fun aRefreshOfTheRideDoesNotFlicker() = runTest {
+        val further = ride.copy(text = "42.5 km")
+        start()
+        show(RIDE_SUMMARY, ride)
+        hold()
+        show(RIDE_SUMMARY, further)
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride)), host.strips)
+        answer()
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride), ShownStrip(RIDE_SUMMARY, further)), host.strips)
+    }
+
+    @Test
+    fun aFailedReplacementEmptiesTheMirror() {
+        for (cause in listOf(ProjectionTimeoutException("no Receipt"), ProjectionRejectedException(0x0C))) {
+            for (isRepaint in listOf(false, true)) runTest {
+                val case = "$cause, repaint: $isRepaint"
+                band.stop()
+                startDropping()
+                show(RIDE_SUMMARY, ride)
+                assertEquals(case, ShownStrip(RIDE_SUMMARY, ride), host.strips.last())
+                hold()
+                if (isRepaint) {
+                    pressed()
+                    after(3_000)
+                } else {
+                    show(RIDE_SUMMARY, ride.copy(text = "42.5 km"))
+                }
+                answer(cause)
+                assertNull(case, host.strips.last())
+
+                // It is not known to be there just because something changed under it.
+                hold()
+                band.withdraw(NOW_PLAYING)
+                assertNull(case, host.strips.last())
+                answer()
+            }
+        }
+    }
+
+    @Test
+    fun expiringAsTheReceiptArrivesLeavesNothingBehind() {
+        for (isReceiptFirst in listOf(true, false)) runTest {
+            band.stop()
+            start()
+            hold()
+            show(MESSAGE_PREVIEW, message)
+            val receipt = gate
+            gate = null
+            if (isReceiptFirst) receipt?.complete(null)
+            band.withdraw(MESSAGE_PREVIEW)
+            receipt?.complete(null)
+            runCurrent()
+            assertNull("receipt first: $isReceiptFirst", host.strips.lastOrNull())
+            assertNull(texts.last())
+        }
+    }
+
+    @Test
+    fun aRefreshThatTookItsPlaceIsNotAFailure() = runTest {
+        val second = ride.copy(text = "42.5 km")
+        val third = ride.copy(text = "42.7 km")
+        start()
+        show(RIDE_SUMMARY, ride)
+        hold()
+        show(RIDE_SUMMARY, second)
+        show(RIDE_SUMMARY, third)
+        answer(ProjectionSupersededException("out of date"))
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride), ShownStrip(RIDE_SUMMARY, third)), host.strips)
     }
 
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(

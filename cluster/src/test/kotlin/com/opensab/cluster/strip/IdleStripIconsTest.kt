@@ -25,6 +25,12 @@ class IdleStripIconsTest {
     }
 
     @Test
+    fun theMessageIsUnderstoodWithoutItsIcon() {
+        assertEquals(PopUpContent("Ana: Hi", ColorId.BLUE, IconId.MESSAGE), LiveScreenPresets.messagePreviewStrip("Ana: Hi"))
+        assertFalse("only the background says it is a message", IconId.MESSAGE.id in painted)
+    }
+
+    @Test
     fun theSongIsUnderstoodWithoutItsIcon() {
         assertEquals(PopUpContent("Artist · Song", ColorId.ORANGE, IconId.MUSIC), LiveScreenPresets.nowPlayingStrip("Artist · Song"))
         assertFalse("only the background says it is music", IconId.MUSIC.id in painted)

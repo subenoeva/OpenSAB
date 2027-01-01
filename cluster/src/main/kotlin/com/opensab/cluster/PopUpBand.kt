@@ -171,6 +171,7 @@ class DefaultPopUpBand(
             scope = null
             forget()
         }
+        afterChange()
         covering = null
         coveringSlot = null
         lit.clear()
@@ -185,21 +186,25 @@ class DefaultPopUpBand(
             val next = visible()
             current != null && next != null && !next.isAlready(current.slot)
         }
-        if (isNew) screenProjector.supersedePopUp()
+        if (isNew) screenProjector.supersedePopUp() else afterChange()
     }
 
     /**
-     * It supersedes nothing: what comes next may be nothing at all, and is waiting right behind. With
-     * nothing to withdraw it still wakes the writer, whose last removal may have been lost.
+     * It supersedes nothing but an idle strip: what comes next may be nothing at all, and is waiting right
+     * behind. With nothing to withdraw it still wakes the writer, whose last removal may have been lost.
      */
     override fun withdraw(function: PopUpFunction) {
         change { slots.remove(function) }
+        afterChange()
     }
 
     /** All of them in one change, so that none is seen for a moment when the one above it goes. */
-    fun withdrawAll(functions: Set<PopUpFunction>) = synchronized(lock) {
-        if (functions.none { it in slots }) return@synchronized
-        change { slots.keys.removeAll(functions) }
+    fun withdrawAll(functions: Set<PopUpFunction>) {
+        synchronized(lock) {
+            if (functions.none { it in slots }) return
+            change { slots.keys.removeAll(functions) }
+        }
+        afterChange()
     }
 
     override fun claimKeys(function: PopUpFunction, claim: KeyClaim?) = synchronized(lock) {
@@ -207,16 +212,22 @@ class DefaultPopUpBand(
     }
 
     /** While suspended nothing is up. Whatever is still wanted afterwards has to reach the cluster anew. */
-    fun setSuspended(suspended: Boolean) = synchronized(lock) {
-        if (this.suspended == suspended) return@synchronized
-        change {
-            this.suspended = suspended
-            if (!suspended) slots.replaceAll { _, slot -> Slot(slot.function, slot.content, slot.onPress) }
+    fun setSuspended(suspended: Boolean) {
+        synchronized(lock) {
+            if (this.suspended == suspended) return
+            change {
+                this.suspended = suspended
+                if (!suspended) slots.replaceAll { _, slot -> Slot(slot.function, slot.content, slot.onPress) }
+            }
         }
+        afterChange()
     }
 
     /** The cluster may have lost what it showed, so it is written again if it still has to be there. */
-    fun forgetShown() = change { forget() }
+    fun forgetShown() {
+        change { forget() }
+        afterChange()
+    }
 
     private fun forget() {
         shown = null
@@ -235,6 +246,18 @@ class DefaultPopUpBand(
             repaintWait?.cancel()
         }
         changes.value++
+    }
+
+    /**
+     * What a change leaves to do out of [lock]: others have locks of their own. An idle strip nobody wants
+     * any more is not written a second time. The other functions keep their resends.
+     */
+    private fun afterChange() {
+        val isStale = synchronized(lock) {
+            val writing = inFlight?.slot
+            writing != null && writing.function in PopUpFunction.IDLE_STRIPS && visible()?.isAlready(writing) != true
+        }
+        if (isStale) screenProjector.supersedePopUp()
     }
 
     /** Under [lock]. */
@@ -284,12 +307,15 @@ class DefaultPopUpBand(
     }
 
     /** Takes down [slot] and no other that came after it. What was under it may have been dropped as well. */
-    private fun dismiss(slot: Slot) = synchronized(lock) {
-        if (slots[slot.function] !== slot) return@synchronized
-        val wasVisible = visible() === slot
-        change { slots.remove(slot.function) }
-        // One that had come up over it was written after the press.
-        if (wasVisible) visible()?.takeIf { it.function.repaintsAfterPress }?.let(::waitToRepaint)
+    private fun dismiss(slot: Slot) {
+        synchronized(lock) {
+            if (slots[slot.function] !== slot) return
+            val wasVisible = visible() === slot
+            change { slots.remove(slot.function) }
+            // One that had come up over it was written after the press.
+            if (wasVisible) visible()?.takeIf { it.function.repaintsAfterPress }?.let(::waitToRepaint)
+        }
+        afterChange()
     }
 
     /** Under [lock], and with [slot] visible. */

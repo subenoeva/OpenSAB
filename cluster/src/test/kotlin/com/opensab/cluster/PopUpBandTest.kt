@@ -937,6 +937,39 @@ class PopUpBandTest {
         assertEquals(listOf(message.text, "Ana", message.text), texts)
     }
 
+    // --- A strip nobody wants any more -----------------------------------------------------------
+
+    @Test
+    fun aPressSupersedesTheStripInFlight() = runTest {
+        startDropping()
+        hold()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        assertEquals(1, recorder.supersededPopUps)
+        answer(ProjectionSupersededException("out of date"))
+        assertEquals(listOf(message.text, null), texts)
+    }
+
+    @Test
+    fun onlyIdleStripsAreSupersededByTheirRemoval() {
+        val removals = listOf<Pair<String, (PopUpFunction) -> Unit>>(
+            "withdraw" to { band.withdraw(it) },
+            "withdrawAll" to { band.withdrawAll(setOf(it)) },
+            "suspend" to { band.setSuspended(true) }
+        )
+        for ((name, remove) in removals) for (function in PopUpFunction.entries) runTest {
+            band.stop()
+            start()
+            hold()
+            show(function, ana)
+            val before = recorder.supersededPopUps
+            remove(function)
+            val expected = if (function in PopUpFunction.IDLE_STRIPS) before + 1 else before
+            assertEquals("$name $function", expected, recorder.supersededPopUps)
+            answer()
+        }
+    }
+
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(
         macAddress = macAddress,
         displayName = "test",

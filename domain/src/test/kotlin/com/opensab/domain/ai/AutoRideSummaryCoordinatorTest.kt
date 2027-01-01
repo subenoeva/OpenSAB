@@ -1,10 +1,17 @@
 package com.opensab.domain.ai
 
+import com.opensab.domain.geo.LatLon
 import com.opensab.domain.ride.RideSummary
+import com.opensab.domain.ride.T0
+import com.opensab.domain.ride.east
+import com.opensab.domain.ride.fixAt
+import com.opensab.domain.ride.store.CloseKind
+import com.opensab.domain.ride.store.FileRideStore
 import com.opensab.domain.ride.store.LoadedRide
 import com.opensab.domain.ride.store.RideCommand
 import com.opensab.domain.ride.store.RideDocument
 import com.opensab.domain.ride.store.RideLibrary
+import com.opensab.domain.ride.store.ShortRidePolicy
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,11 +26,16 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoRideSummaryCoordinatorTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     @Test
     fun generatesAndPersistsTitleAndSummaryForQualifyingRide() = runTest {
@@ -81,6 +93,34 @@ class AutoRideSummaryCoordinatorTest {
         runCurrent()
 
         assertEquals(0, engine.rideCalls)
+    }
+
+    /** With the real store: what the filter leaves out never gets as far as the model. */
+    @Test
+    fun aRideThatIsNotKeptIsNotSummarised() = runTest {
+        suspend fun callsWith(policy: ShortRidePolicy, name: String): Pair<Int, Int> {
+            val store = FileRideStore(folder.root.resolve(name), backgroundScope, shortRides = { policy }) { "r" }
+            val engine = FakeLocalAiEngine(RideSummarySuggestion("Title", "Summary"))
+            AutoRideSummaryCoordinator(
+                library = store,
+                engine = engine,
+                settingsRepository = FakeSettingsRepository(AppSettings(ai = AiSettings(enabled = true, rideSummaries = true))),
+                scope = backgroundScope,
+                languageTagProvider = { "es-ES" },
+                zoneProvider = { ZoneOffset.UTC },
+                onAutoSummarySaved = {},
+            ).start()
+            runCurrent()
+            store.submit(RideCommand.Open("s", 1, "F8:55", null, T0, 0, onTrial = true))
+            store.submit(RideCommand.Append("s", (0..20).map { fixAt(it * 9L, east(LatLon(42.5, -8.8), it * 100.0), speed = 11.0) }, emptyList()))
+            store.submit(RideCommand.Close("s", CloseKind.SESSION_CLOSED, null, T0 + 180_000, canBeShort = true))
+            store.flush()
+            runCurrent()
+            return store.rides.value.size to engine.rideCalls
+        }
+
+        assertEquals(0 to 0, callsWith(ShortRidePolicy.AtLeast(5_000.0, 0), "filtered"))
+        assertEquals(1 to 1, callsWith(ShortRidePolicy.KeepAll, "whole"))
     }
 
     @Test

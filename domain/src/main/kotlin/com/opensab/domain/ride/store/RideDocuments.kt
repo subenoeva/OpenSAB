@@ -96,4 +96,8 @@ object RideJson {
     fun encodeSegment(document: SegmentDocument): String = json.encodeToString(SegmentDocument.serializer(), document)
 
     fun decodeSegment(text: String): SegmentDocument = json.decodeFromString(SegmentDocument.serializer(), text)
+
+    fun encodeTrial(trial: RideTrial): String = json.encodeToString(RideTrial.serializer(), trial)
+
+    fun decodeTrial(text: String): RideTrial = json.decodeFromString(RideTrial.serializer(), text)
 }

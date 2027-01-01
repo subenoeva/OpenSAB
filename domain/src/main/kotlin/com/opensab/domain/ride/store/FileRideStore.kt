@@ -129,6 +129,8 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
  * <root>/<rideId>/ride.json
  * <root>/<rideId>/<segmentId>/track.bin | events.ndjson | segment.json
  * <root>/.trials/<rideId>/...   a ride on trial: like any other, but not in the log yet
+ * <root>/.trials/<rideId>/trial.json   it has been measured whole, and is short
+ * <root>/.trials/<rideId>.gone/   discarded: only its deletion is left
  * <root>/.import-<id>/rides/<rideId>/...   rides staged by an import, not in the log yet
  * <root>/.import-<id>/committed            the import took effect: what is still staged moves to the log as soon as its place is free
  * ```
@@ -142,6 +144,9 @@ data class LoadedRide(val document: RideDocument, val segments: List<LoadedSegme
 class FileRideStore(
     private val root: File,
     private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+    /** Asked every time a ride is about to be judged or discarded, and never remembered: what is saved then is what counts. */
+    private val shortRides: suspend () -> ShortRidePolicy = { ShortRidePolicy.KeepAll },
     private val newId: () -> String,
 ) : RideLibrary, RideImporter {
 
@@ -230,7 +235,7 @@ class FileRideStore(
         return reply.await()
     }
 
-    private fun handle(item: Work) {
+    private suspend fun handle(item: Work) {
         when (item) {
             is Work.Command -> guarded(item.command::class.simpleName.orEmpty()) { execute(item.command) }
             is Work.Flush -> item.done.complete(Unit)
@@ -422,7 +427,7 @@ class FileRideStore(
         work.trySend(Work.ForgetReceipts)
     }
 
-    private fun execute(command: RideCommand) {
+    private suspend fun execute(command: RideCommand) {
         when (command) {
             is RideCommand.Open -> open(command)
             is RideCommand.Append -> append(command)
@@ -492,6 +497,72 @@ class FileRideStore(
         if (target.exists() && !(target.isDirectory && target.delete())) throw IOException("The place of ride $rideId is taken")
         Files.move(ride.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
         refreshList()
+    }
+
+    /** Null when it has not been measured, or what was written of it cannot be read. */
+    private fun readTrial(rideId: String): RideTrial? =
+        trials.resolve(rideId).resolve(TRIAL).takeIf { it.exists() }?.let { file ->
+            guarded("reading ${file.path}") { RideJson.decodeTrial(file.readText()) }
+        }
+
+    /** The settings that cannot be read decide nothing. */
+    private suspend fun policy(): ShortRidePolicy = guarded("asking for the shortest ride") { shortRides() } ?: ShortRidePolicy.Unsettled
+
+    /**
+     * Whether the ride that [command] has just closed is short, and so is not kept for now. Without a
+     * join window it is discarded here. In any doubt it is kept, and what was once to be kept is never
+     * judged again: without a `trial.json` for all that came before, moving it to the log has failed.
+     *
+     * Nothing suspends from reading the settings to acting on them.
+     */
+    private suspend fun staysOnTrial(rideId: String, command: RideCommand.Close): Boolean {
+        if (!command.canBeShort) return false
+        val segments = readDocument(rideId)?.segmentIds ?: return false
+        val before = segments - command.segmentId
+        if (before.isNotEmpty() && readTrial(rideId)?.judged != before) return false
+        val policy = policy() as? ShortRidePolicy.AtLeast ?: return false
+        val meters = wholeDistance(rideId) ?: return false
+        if (meters >= policy.minimumMeters) return false
+        val trial = RideTrial(segments, command.endMillis + policy.joinWindowMillis)
+        guarded("writing the trial of $rideId") {
+            writeAtomically(trials.resolve(rideId).resolve(TRIAL), RideJson.encodeTrial(trial))
+        } ?: return false
+        if (policy.joinWindowMillis <= 0) guarded("discarding $rideId") { discard(rideId) }
+        return true
+    }
+
+    /** The distance of a ride of which nothing is missing or broken; null for any other. */
+    private fun wholeDistance(rideId: String): Double? = guarded("measuring $rideId whole") {
+        val dir = trials.resolve(rideId)
+        val ride = readDocument(dir)
+        val folders = dir.listFiles()?.filter { it.isDirectory }?.map { it.name }
+        val whole = ride != null && folders != null && !ride.unsupported && ride.segmentIds.isNotEmpty() &&
+            ride.segmentIds.sorted() == folders.sorted() && ride.segmentIds.all { isWhole(rideId, it) }
+        if (whole) ride.summary?.distanceMeters else null
+    }
+
+    private fun isWhole(rideId: String, segmentId: String): Boolean {
+        val segment = readSegment(rideId, segmentId) ?: return false
+        if (segment.id != segmentId || segment.closeKind != CloseKind.SESSION_CLOSED || segment.fixCount <= 0) return false
+        val dir = rideDir(rideId).resolve(segmentId)
+        if (dir.resolve(TRACK).length() != TrackCodec.HEADER_SIZE + TrackCodec.RECORD_SIZE.toLong() * segment.fixCount) return false
+        if (readTrack(rideId, segmentId)?.fixes?.size != segment.fixCount) return false
+        val events = dir.resolve(EVENTS)
+        return !events.exists() || RideEventCodec.decodeLines(events.readText()).corruptLines == 0
+    }
+
+    /**
+     * Nobody asked for it, so nobody is told if it fails: the ride is still whole, and hidden. Once
+     * renamed it is no ride, and the next start finishes deleting it if this is cut.
+     */
+    private fun discard(rideId: String) {
+        val meters = readDocument(rideId)?.summary?.distanceMeters ?: 0.0
+        secureMileage(rideId)
+        val gone = trials.resolve(rideId + GONE)
+        Files.move(trials.resolve(rideId).toPath(), gone.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        gone.deleteRecursively()
+        refreshList()
+        Log.i("Ride %s is not kept: %.1f km", rideId, meters / 1_000.0)
     }
 
     private fun previousSegment(): PreviousSegment? = (rideDirs() + trialDirs())
@@ -564,7 +635,7 @@ class FileRideStore(
         segment.pendingEvents.clear()
     }
 
-    private fun close(command: RideCommand.Close) {
+    private suspend fun close(command: RideCommand.Close) {
         val segment = openSegments.remove(command.segmentId) ?: run {
             Log.w("Ride segment %s is not open, ignoring its close", command.segmentId)
             return
@@ -595,8 +666,10 @@ class FileRideStore(
             )
         )
         val summary = recompute(rideId)
-        if (isOnTrial(rideId)) keep(rideId)
-        readDocument(rideId)?.let { _saved.tryEmit(it) }
+        if (!isOnTrial(rideId) || !staysOnTrial(rideId, command)) {
+            if (isOnTrial(rideId)) keep(rideId)
+            readDocument(rideId)?.let { _saved.tryEmit(it) }
+        }
         Log.i(
             "Ride segment %s closed (%s): %d fixes, %.1f km in the ride",
             command.segmentId,
@@ -1017,7 +1090,7 @@ class FileRideStore(
     }
 
     /** One failing item never stops the queue: it is logged and the next one runs. */
-    private fun <T> guarded(what: String, block: () -> T): T? = try {
+    private inline fun <T> guarded(what: String, block: () -> T): T? = try {
         block()
     } catch (e: CancellationException) {
         throw e

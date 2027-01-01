@@ -58,6 +58,16 @@ class FileRideStoreImportTest {
         assertEquals(ride("a", "a1").segments.single().fixes.map { it.timeMillis }, a.segments.first().fixes.map { it.timeMillis })
     }
 
+    /** The filter is for what the phone records by itself. */
+    @Test
+    fun anImportedShortRideIsNotFiltered() = runTest {
+        val store = FileRideStore(root, backgroundScope, shortRides = { ShortRidePolicy.AtLeast(1_000.0, 0) }) { "id${nextId++}" }
+        store.commit(store.stage(sequenceOf(ride("a", "a1", "a2"))))
+        store.flush()
+
+        assertEquals(180.0, store.rides.value.single().summary!!.distanceMeters, 0.5)
+    }
+
     @Test
     fun anImportedPauseCountsAsLittleAsARecordedOne() = runTest {
         val pieces = pausedRide().map { it.fixes }

@@ -227,6 +227,10 @@ object LiveScreenPresets {
     fun navigationStrip(text: String, maneuverIcon: IconId?): PopUpContent =
         PopUpContent(text = text, background = ColorId.GREEN, icon = maneuverIcon ?: IconId.IC_NONE)
 
+    /** The ride being recorded, in the band under another page. */
+    fun rideSummaryStrip(text: String): PopUpContent =
+        PopUpContent(text = text, background = ColorId.GREEN, icon = IconId.DA_TURN_MYLOCATION)
+
     fun navigationStandby(
         requestId: Int,
         header: String,

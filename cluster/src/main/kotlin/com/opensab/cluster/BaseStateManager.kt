@@ -442,16 +442,18 @@ class BaseStateManager(
      * the tachometer owns the screen, so the page is already mounted when the cluster hands it over.
      */
     private fun onInterruptChanged(page: PageProvider?) {
+        // It may have been claimed before the press that sent the call away, and only get here now.
+        val claim = page.takeUnless { it is CallPageProvider && it.isBackgrounded }
         when {
-            page == null -> withdrawInterrupt()
+            claim == null -> withdrawInterrupt()
 
-            page === interruptingPage -> {
-                Log.d("Interrupting page %s redrawn", page.name)
+            claim === interruptingPage -> {
+                Log.d("Interrupting page %s redrawn", claim.name)
                 projectActivePage()
             }
 
             else -> {
-                Log.i("Page %s is claiming the screen", page.name)
+                Log.i("Page %s is claiming the screen", claim.name)
                 // A claim replaces the one before it; it does not pile on top of it.
                 // `PriorityInterruptSource` never emits a `null` between two claimants — a message
                 // holding the screen and then a call arriving is one emission after another — so
@@ -460,13 +462,13 @@ class BaseStateManager(
                 // stack, which is what makes those fossils reachable: one BACK off the call landed
                 // on a message belonging to a claim that was already over.
                 stack.clearInterrupt()
-                interruptingPage = page
+                interruptingPage = claim
                 offerHandoverHint()
-                stack.interrupt(page)
+                stack.interrupt(claim)
                 projectActivePage()
             }
         }
-        if (suspended && page != null) onPriorityInterrupt?.invoke()
+        if (suspended && claim != null) onPriorityInterrupt?.invoke()
     }
 
     private fun withdrawInterrupt() {
@@ -797,6 +799,7 @@ class BaseStateManager(
                     // Inside the `if` and not before it: a `Pop` on the root moves nothing, and a
                     // LEAVE there would announce a departure that did not happen.
                     cuePlayer.play(Cue.LEAVE)
+                    settleCallClaim()
                     projectActivePage()
                 }
             }
@@ -813,14 +816,29 @@ class BaseStateManager(
 
             NavigationAction.Reset -> {
                 stack.resetToRoot()
-                val claim = interruptingPage
-                if (claim is CallPageProvider && claim.isLive) stack.interrupt(claim)
+                settleCallClaim()
                 projectActivePage()
             }
 
             NavigationAction.Invalidate -> projectActivePage()
 
             NavigationAction.None -> Unit
+        }
+    }
+
+    /**
+     * A call that still claims the screen gets it back. One that is over or sent away lets go of it here:
+     * the source may go straight on to the next call, which comes as the very same page, and that one
+     * would only be redrawn if it still passed for mounted.
+     */
+    private fun settleCallClaim() {
+        val claim = interruptingPage as? CallPageProvider ?: return
+        if (claim.isLive && !claim.isBackgrounded) {
+            if (!stack.hasInterrupt) stack.interrupt(claim)
+        } else {
+            stack.clearInterrupt()
+            interruptingPage = null
+            offerHandoverHint()
         }
     }
 

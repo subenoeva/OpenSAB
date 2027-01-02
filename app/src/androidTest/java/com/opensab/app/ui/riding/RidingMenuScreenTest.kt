@@ -397,9 +397,9 @@ class RidingMenuScreenTest {
         }
         assertTrue("no row goes under the strip", row > 0)
 
-        val strip = boundsOf(ride.message)
-        composeTestRule.onRoot().performTouchInput {
-            click(Offset(strip.left.toPx() + 4f, (strip.top.toPx() + strip.bottom.toPx()) / 2))
+        // Where the strip is, whoever takes it there. Not through onRoot(): the insets of show() nest a second root.
+        composeTestRule.onNodeWithText(ride.message, useUnmergedTree = true).performTouchInput {
+            click(Offset(4f, centerY))
         }
         assertEquals(listOf(RidingMenuUiIntent.Select(row, 1, 0L)), intents)
     }

@@ -14,9 +14,11 @@ import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.intl.LocaleList
@@ -91,6 +93,28 @@ class SettingsDestinationsTest {
             composeTestRule.waitForIdle()
             composeTestRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
                 .fetchSemanticsNodes().mapNotNull(::cutText).forEach { cut += "${shown ?: "index"}: $it" }
+        }
+        assertEquals(emptyList<String>(), cut)
+    }
+
+    @Test
+    fun nothingFoundOrMissingIsCutInGermanWithTheLargestLetters() {
+        composeTestRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 6000.dp)) then
+                    DeviceConfigurationOverride.FontScale(2f) then
+                    DeviceConfigurationOverride.Locales(LocaleList("de"))
+            ) {
+                OpenSABTheme { SettingsScreen(full, onIntent = {}) }
+            }
+        }
+
+        val cut = mutableListOf<String>()
+        for (query in listOf("", "menu", "zzz")) {
+            composeTestRule.onNode(hasSetTextAction()).performTextReplacement(query)
+            composeTestRule.waitForIdle()
+            composeTestRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+                .fetchSemanticsNodes().mapNotNull(::cutText).forEach { cut += "\"$query\": $it" }
         }
         assertEquals(emptyList<String>(), cut)
     }

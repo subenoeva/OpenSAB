@@ -91,7 +91,7 @@ internal fun MessagesSection(
                 onIntent(SettingsUiIntent.UpdateSettings { it.copy(quickMessagesEnabled = checked) })
             }
         )
-        if (settings.quickMessagesEnabled) {
+        if (settings.offersQuickMessagePhrases()) {
             val defaultMessages = stringArrayResource(R.array.default_quick_messages).toList()
             SettingsValueSelectorItem(
                 title = stringResource(R.string.settings_quick_messages_edit_title),

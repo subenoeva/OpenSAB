@@ -128,6 +128,10 @@
 
     <!-- Settings Screen -->
     <string name="settings_title">Impostazioni</string>
+    <string name="settings_search_hint">Cerca nelle impostazioni</string>
+    <string name="settings_search_clear">Cancella la ricerca</string>
+    <string name="settings_search_empty">Nessuna impostazione corrisponde</string>
+    <string name="settings_search_empty_desc">Prova con una parola più corta o un altro nome.</string>
     <string name="settings_hub_back">Torna alle impostazioni</string>
     <string name="settings_hub_group_bike">Moto e guida</string>
     <string name="settings_hub_group_features">In sella</string>

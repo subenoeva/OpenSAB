@@ -2,11 +2,13 @@ package com.opensab.app.ui.settings
 
 import androidx.annotation.StringRes
 import com.opensab.app.R
+import com.opensab.app.source.music.exposesBrowseTree
 import com.opensab.cluster.text.TextBudget
 import com.opensab.domain.music.MediaAppInfo
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.settings.AppSettings
 import com.opensab.domain.settings.Tunable
+import com.opensab.domain.settings.VoiceVerbosity
 import com.opensab.domain.settings.resolveQuickReplies
 import com.opensab.domain.settings.rootMenuRows
 import com.opensab.sab.protocol.projection.ProjectionBuffer
@@ -27,6 +29,17 @@ fun AppSettings.pinnedMediaIdForFavourite(): String? =
     coldStartMediaId?.takeIf { coldStartMediaPackage == favoriteMediaPackage }
 
 fun SettingsUiState.isLibraryRefused(): Boolean = libraryUnavailableFor == settings.favoriteMediaPackage
+
+// Rows that are only there with something else: the page and the search ask the same question.
+
+internal fun SettingsUiState.offersColdStartContent(): Boolean =
+    installedMediaApps.exposesBrowseTree(settings.favoriteMediaPackage)
+
+internal fun AppSettings.offersCueLoudness(): Boolean = soundCuesEnabled
+
+internal fun AppSettings.offersMenuReading(): Boolean = voiceVerbosity != VoiceVerbosity.NONE
+
+internal fun AppSettings.offersQuickMessagePhrases(): Boolean = quickMessagesEnabled
 
 /** Null while the defaults are in use, so the row can say so rather than show a count. */
 fun AppSettings.quickRepliesInUse(defaults: List<String>): Int? =

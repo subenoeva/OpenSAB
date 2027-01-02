@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensab.app.BuildConfig
 import com.opensab.app.R
-import com.opensab.app.source.music.exposesBrowseTree
 import com.opensab.app.ui.common.AlertDialog
 import com.opensab.domain.music.MediaLibraryNode
 import com.opensab.domain.settings.AppSettings
@@ -77,7 +76,7 @@ internal fun MusicSection(
         // Without a MediaBrowserService there is no tree to walk. Being in the player
         // list is not enough: the scanner also lists apps found by their launcher
         // activity or by name alone.
-        if (state.installedMediaApps.exposesBrowseTree(settings.favoriteMediaPackage)) {
+        if (state.offersColdStartContent()) {
             // Declaring a MediaBrowserService is not handing out its tree: Spotify
             // answers the bind and then refuses the root. That only shows up on
             // connect, so the row explains itself once refused instead of vanishing.

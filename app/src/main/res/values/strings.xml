@@ -128,6 +128,10 @@
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear the search</string>
+    <string name="settings_search_empty">No setting matches</string>
+    <string name="settings_search_empty_desc">Try a shorter word or another name.</string>
     <string name="settings_hub_back">Back to settings</string>
     <string name="settings_hub_group_bike">Bike &amp; riding</string>
     <string name="settings_hub_group_features">While riding</string>

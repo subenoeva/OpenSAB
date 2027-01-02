@@ -128,6 +128,10 @@
 
     <!-- Settings Screen -->
     <string name="settings_title">Definições</string>
+    <string name="settings_search_hint">Procurar nas definições</string>
+    <string name="settings_search_clear">Limpar a procura</string>
+    <string name="settings_search_empty">Nenhuma definição corresponde</string>
+    <string name="settings_search_empty_desc">Experimenta uma palavra mais curta ou outro nome.</string>
     <string name="settings_hub_back">Voltar às definições</string>
     <string name="settings_hub_group_bike">Mota e condução</string>
     <string name="settings_hub_group_features">Na estrada</string>

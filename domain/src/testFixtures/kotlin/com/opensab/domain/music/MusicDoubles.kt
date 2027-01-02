@@ -53,6 +53,9 @@ class RecordingMusicManager : MusicManager {
     val state = MutableStateFlow(MusicState())
     override val currentState: StateFlow<MusicState> = state.asStateFlow()
 
+    val live = MutableStateFlow<LivePlayback?>(null)
+    override val livePlayback: StateFlow<LivePlayback?> = live.asStateFlow()
+
     var playPauseCalls = 0
         private set
     var nextCalls = 0
@@ -139,6 +142,10 @@ class MockMediaControllerAdapter : MediaControllerAdapter {
     private val _musicState = MutableStateFlow(MusicState())
     override val musicState: StateFlow<MusicState> = _musicState.asStateFlow()
 
+    /** Apart from [musicState]: a test says what the player says. */
+    val live = MutableStateFlow<LivePlayback?>(null)
+    override val livePlayback: StateFlow<LivePlayback?> = live.asStateFlow()
+
     var playCount = 0
         private set
     var pauseCount = 0
@@ -156,10 +163,12 @@ class MockMediaControllerAdapter : MediaControllerAdapter {
 
     override fun start(scope: CoroutineScope) {
         startCount++
+        live.value = null
     }
 
     override fun stop() {
         stopCount++
+        live.value = null
     }
 
     fun setTrack(metadata: TrackMetadata) {

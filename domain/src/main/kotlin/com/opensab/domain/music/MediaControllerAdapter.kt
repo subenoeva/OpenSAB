@@ -7,6 +7,9 @@ interface MediaControllerAdapter {
 
     val musicState: StateFlow<MusicState>
 
+    /** What the player bound since the last [start] says. Null until it has said something, and without one. */
+    val livePlayback: StateFlow<LivePlayback?>
+
     /** No-op by default: an adapter that holds no system resource needs no lifecycle. */
     fun start(scope: CoroutineScope) {}
 

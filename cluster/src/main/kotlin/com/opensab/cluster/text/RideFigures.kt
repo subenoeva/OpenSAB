@@ -10,4 +10,7 @@ interface RideFigures {
 
     /** Hours and minutes: "0:42". */
     fun clock(millis: Long): String
+
+    /** "67 km/h", "42 mph". */
+    fun speed(metersPerSecond: Double, unit: RideDistanceUnit): String
 }

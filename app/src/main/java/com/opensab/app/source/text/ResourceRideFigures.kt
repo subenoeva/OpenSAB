@@ -12,9 +12,14 @@ import java.util.Locale
 class ResourceRideFigures(private val locale: () -> Locale) : RideFigures {
 
     override fun distance(meters: Double, unit: RideDistanceUnit): String =
-        RideFormat.distance(meters, unit, locale()).map { if (it in NO_BREAK_SPACES) ' ' else it }.joinToString("")
+        RideFormat.distance(meters, unit, locale()).withPlainSpaces()
 
     override fun clock(millis: Long): String = RideFormat.clock(millis)
+
+    override fun speed(metersPerSecond: Double, unit: RideDistanceUnit): String =
+        RideFormat.speed(metersPerSecond, unit, locale()).withPlainSpaces()
+
+    private fun String.withPlainSpaces(): String = map { if (it in NO_BREAK_SPACES) ' ' else it }.joinToString("")
 
     private companion object {
         /** What groups the thousands in French and Portuguese. A segment cluster would paint `?`. */

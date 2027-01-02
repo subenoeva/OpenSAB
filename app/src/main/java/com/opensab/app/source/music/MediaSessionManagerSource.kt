@@ -8,6 +8,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import com.opensab.domain.music.BoundSession
 import com.opensab.domain.music.LiveMediaSession
 import com.opensab.domain.music.MediaSessionSnapshot
 import com.opensab.domain.music.MediaSessionSource
@@ -18,9 +19,7 @@ import com.opensab.domain.music.isSameSession
 import com.opensab.domain.music.playbackStatusOf
 import com.opensab.domain.music.selectLiveSession
 import com.opensab.logging.Log
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * [MediaSessionSource] over the real Android media session stack.
@@ -43,33 +42,43 @@ class MediaSessionManagerSource(
     private val sessionManager: MediaSessionManager? =
         appContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
 
-    private val _activeSession = MutableStateFlow<MediaSessionSnapshot?>(null)
-    override val activeSession: StateFlow<MediaSessionSnapshot?> = _activeSession.asStateFlow()
-
     /** Framework callbacks are delivered on this looper, never on the BLE coroutine dispatchers. */
     private val handler = Handler(Looper.getMainLooper())
 
-    private var controller: MediaController? = null
     @Volatile
     private var preferredPackage: String? = null
 
     private val sessionsChangedListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
             logControllers("OnActiveSessionsChanged", controllers)
-            bindTo(selectController(controllers))
+            binding.bind { selectController(controllers) }
         }
 
     private val controllerCallback = object : MediaController.Callback() {
 
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publishSnapshot()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = binding.publish()
 
-        override fun onPlaybackStateChanged(state: PlaybackState?) = publishSnapshot()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = binding.publish()
 
         override fun onSessionDestroyed() {
             refreshControllers()
         }
     }
 
+    private val binding: SessionBinding<MediaController> = SessionBinding(
+        isSame = { bound, next -> isSameSession(bound?.toLiveSession(), next?.toLiveSession()) },
+        onChange = { old, new ->
+            old?.unregisterCallback(controllerCallback)
+            new?.registerCallback(controllerCallback, handler)
+            Log.i("Active media session: ${new?.packageName ?: "none"}")
+        },
+        read = ::snapshotOf,
+        onFailure = { Log.w(it, "No media session can be read: media access may not be granted") }
+    )
+    override val activeSession: StateFlow<MediaSessionSnapshot?> = binding.activeSession
+    override val boundSession: StateFlow<BoundSession?> = binding.boundSession
+
+    // Under this object, which is always taken before [binding] and never inside it.
     private var clientCount = 0
     private var isListenerRegistered = false
 
@@ -79,43 +88,30 @@ class MediaSessionManagerSource(
         refreshControllers()
     }
 
-    override fun start() {
-        synchronized(this) {
-            clientCount++
-        }
+    /** Whole under the lock, as [stop] is: the client that leaves must not unbind what the next one has bound. */
+    override fun start(): Unit = synchronized(this) {
+        clientCount++
         val manager = sessionManager
         if (manager == null) {
             Log.w("MediaSessionManager unavailable on this device; music projection disabled")
             return
         }
 
-        runCatching {
-            synchronized(this) {
-                if (!isListenerRegistered) {
-                    manager.addOnActiveSessionsChangedListener(
-                        sessionsChangedListener,
-                        listenerComponent,
-                        handler
-                    )
-                    isListenerRegistered = true
-                }
-            }
-            refreshControllers()
-        }.onFailure { cause ->
-            Log.w(cause, "No media access granted: notification listener is not enabled")
-            _activeSession.value = null
+        if (!isListenerRegistered) {
+            runCatching {
+                manager.addOnActiveSessionsChangedListener(sessionsChangedListener, listenerComponent, handler)
+                isListenerRegistered = true
+            }.onFailure { Log.w(it, "No media access granted: notification listener is not enabled") }
         }
+        refreshControllers()
     }
 
     private fun refreshControllers() {
         val manager = sessionManager ?: return
-        runCatching {
+        binding.bind {
             val controllers = manager.getActiveSessions(listenerComponent)
             logControllers("refreshControllers", controllers)
-            bindTo(selectController(controllers))
-        }.onFailure { cause ->
-            Log.w(cause, "Failed to refresh active sessions")
-            bindTo(null)
+            selectController(controllers)
         }
     }
 
@@ -134,29 +130,27 @@ class MediaSessionManagerSource(
         return chosen
     }
 
-    override fun stop() {
-        synchronized(this) {
-            clientCount = (clientCount - 1).coerceAtLeast(0)
-            if (clientCount > 0) {
-                refreshControllers()
-                return
-            }
-            isListenerRegistered = false
+    override fun stop(): Unit = synchronized(this) {
+        clientCount = (clientCount - 1).coerceAtLeast(0)
+        if (clientCount > 0) {
+            refreshControllers()
+            return
         }
+        isListenerRegistered = false
         val _ = runCatching { sessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
-        bindTo(null)
+        binding.bind { null }
     }
 
     override fun play() {
-        controller?.transportControls?.play()
+        binding.current?.transportControls?.play()
     }
 
     override fun pause() {
-        controller?.transportControls?.pause()
+        binding.current?.transportControls?.pause()
     }
 
     override fun pauseHandle(): PauseHandle? {
-        val bound = controller ?: return null
+        val bound = binding.current ?: return null
         return object : PauseHandle {
             /** A player that has gone since says nothing, which is not playing. */
             override fun isPlaying(): Boolean = runCatching {
@@ -174,11 +168,11 @@ class MediaSessionManagerSource(
     }
 
     override fun skipToNext() {
-        controller?.transportControls?.skipToNext()
+        binding.current?.transportControls?.skipToNext()
     }
 
     override fun skipToPrevious() {
-        controller?.transportControls?.skipToPrevious()
+        binding.current?.transportControls?.skipToPrevious()
     }
 
     private fun MediaController.toLiveSession() = LiveMediaSession(
@@ -187,28 +181,9 @@ class MediaSessionManagerSource(
         token = sessionToken
     )
 
-    private fun bindTo(next: MediaController?) {
-        if (isSameSession(controller?.toLiveSession(), next?.toLiveSession())) {
-            publishSnapshot()
-            return
-        }
-
-        controller?.unregisterCallback(controllerCallback)
-        controller = next
-        next?.registerCallback(controllerCallback, handler)
-        Log.i("Active media session: ${next?.packageName ?: "none"}")
-        publishSnapshot()
-    }
-
-    private fun publishSnapshot() {
-        val active = controller
-        if (active == null) {
-            _activeSession.value = null
-            return
-        }
-
+    private fun snapshotOf(active: MediaController): MediaSessionSnapshot {
         val metadata = active.metadata
-        _activeSession.value = MediaSessionSnapshot(
+        return MediaSessionSnapshot(
             packageName = active.packageName,
             metadata = TrackMetadata(
                 title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),

@@ -1,5 +1,6 @@
 package com.opensab.app.source.music
 
+import com.opensab.domain.music.LivePlayback
 import com.opensab.domain.music.MediaControllerAdapter
 import com.opensab.domain.music.MediaSessionSource
 import com.opensab.domain.music.MusicState
@@ -36,7 +37,11 @@ class SystemMediaControllerAdapter(
     private val _musicState = MutableStateFlow(MusicState())
     override val musicState: StateFlow<MusicState> = _musicState.asStateFlow()
 
+    private val _livePlayback = MutableStateFlow<LivePlayback?>(null)
+    override val livePlayback: StateFlow<LivePlayback?> = _livePlayback.asStateFlow()
+
     private var sessionJob: Job? = null
+    private var playbackJob: Job? = null
     private var volumeJob: Job? = null
     private var favoriteJob: Job? = null
     private var autonomousFavoriteJob: Job? = null
@@ -68,6 +73,8 @@ class SystemMediaControllerAdapter(
         if (isAttached) stop()
         Log.i("Attaching to the system media session and volume sources")
 
+        // [musicState] keeps the last song of the session before. This one does not.
+        _livePlayback.value = null
         sessionSource.start()
         volumeSource.start()
         isAttached = true
@@ -91,6 +98,12 @@ class SystemMediaControllerAdapter(
                         status = snapshot?.status ?: PlaybackStatus.NONE
                     )
                 }
+            }
+        }
+
+        playbackJob = scope.launch {
+            sessionSource.boundSession.collect { bound ->
+                _livePlayback.value = bound?.let { LivePlayback(it.binding, it.snapshot.metadata, it.snapshot.status) }
             }
         }
 
@@ -119,6 +132,9 @@ class SystemMediaControllerAdapter(
         favoriteJob = null
         sessionJob?.cancel()
         sessionJob = null
+        playbackJob?.cancel()
+        playbackJob = null
+        _livePlayback.value = null
         volumeJob?.cancel()
         volumeJob = null
 

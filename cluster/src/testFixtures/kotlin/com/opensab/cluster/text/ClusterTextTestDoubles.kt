@@ -5,6 +5,7 @@ import com.opensab.domain.weather.WmoCaption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /**
  * Stable English stand-ins for tests that assert on real words — one of them as **bytes**, because
@@ -34,6 +35,10 @@ val englishRideFigures = object : RideFigures {
     }
 
     override fun clock(millis: Long): String = "%d:%02d".format(Locale.ROOT, millis / 3_600_000, millis / 60_000 % 60)
+
+    override fun speed(metersPerSecond: Double, unit: RideDistanceUnit): String =
+        if (unit == RideDistanceUnit.MILES) "${(metersPerSecond / 0.44704).roundToLong()} mph"
+        else "${(metersPerSecond * 3.6).roundToLong()} km/h"
 }
 
 /** Bundles the two stand-ins into a single presentation double for JVM tests. */

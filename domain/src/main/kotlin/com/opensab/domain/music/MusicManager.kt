@@ -8,6 +8,9 @@ interface MusicManager {
 
     val currentState: StateFlow<MusicState>
 
+    /** What the player bound since the last [start] says. Null until it has said something, and without one. */
+    val livePlayback: StateFlow<LivePlayback?>
+
     /**
      * The MUSIC and MUTE indicators follow [currentState] on the cluster side (`MusicIndicators`).
      *
@@ -38,6 +41,7 @@ class DefaultMusicManager(
 ) : MusicManager {
 
     override val currentState: StateFlow<MusicState> = mediaAdapter.musicState
+    override val livePlayback: StateFlow<LivePlayback?> = mediaAdapter.livePlayback
 
     override fun play() = mediaAdapter.play()
     override fun pause() = mediaAdapter.pause()

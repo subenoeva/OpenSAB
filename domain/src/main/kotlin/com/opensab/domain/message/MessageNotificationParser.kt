@@ -32,30 +32,32 @@ internal object MessageNotificationParser {
         val conversation = notification.conversationTitle?.trim()?.takeIf { it.isNotEmpty() }
         val title = notification.title?.trim()?.takeIf { it.isNotEmpty() }
 
-        val sender: String?
+        /** Who it is from, when the notification says it as such. */
+        val named: String?
         val body: String?
         if (last != null) {
             val text = last.text.trim().takeIf { it.isNotEmpty() }
             if (notification.isGroupConversation) {
-                sender = conversation ?: title
+                named = conversation
                 body = text?.let { "${last.sender}: $it" }
             } else {
-                sender = last.sender?.trim()?.takeIf { it.isNotEmpty() } ?: conversation ?: title
+                named = last.sender?.trim()?.takeIf { it.isNotEmpty() } ?: conversation
                 body = text
             }
         } else {
-            sender = conversation ?: title
+            named = conversation
             body = notification.text?.trim()?.takeIf { it.isNotEmpty() }
         }
 
         if (body == null) return null
 
         return MessageInfo(
-            sender = sender.orEmpty(),
+            sender = (named ?: title).orEmpty(),
             body = body,
             appName = MessagingPackages.labelOf(notification.packageName),
             notificationKey = notification.key,
-            timestamp = last?.timestampMillis ?: notification.postTimeMillis
+            timestamp = last?.timestampMillis ?: notification.postTimeMillis,
+            isSenderFromTitle = named == null && title != null
         )
     }
 }

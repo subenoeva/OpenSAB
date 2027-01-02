@@ -559,6 +559,18 @@ class SessionHarness(
             copy = clusterResolver,
         ),
         voicePopUp = OrchestratorModule.provideVoicePopUpSource(listening, capabilities, engine, clusterResolver),
+        idleStrips = OrchestratorModule.provideIdleBottomStrips(
+            choices = OrchestratorModule.provideIdleStripChoices(settings, sessionScope),
+            baseStateManager = engine,
+            capabilities = capabilities,
+            messageSource = message,
+            musicManager = music,
+            rideController = RideModule.provideRideController(rideRecorder),
+            rideSettings = RideModule.provideRideLog(settings, sessionScope),
+            rideFigures = com.opensab.cluster.text.englishRideFigures,
+            copy = clusterResolver,
+            clusterLanguage = clusterLanguage,
+        ),
     )
 
     /**

@@ -1,5 +1,6 @@
 package com.opensab.app.source.music
 
+import com.opensab.domain.music.BoundSession
 import com.opensab.domain.music.MediaSessionSnapshot
 import com.opensab.domain.music.MediaSessionSource
 import com.opensab.domain.music.PauseHandle
@@ -135,6 +136,8 @@ class FakeAppOpenerSeam : AppOpenerSeam {
 class FakeMediaSessionSource : MediaSessionSource {
     private val _activeSession = MutableStateFlow<MediaSessionSnapshot?>(null)
     override val activeSession: StateFlow<MediaSessionSnapshot?> = _activeSession.asStateFlow()
+    private val _boundSession = MutableStateFlow<BoundSession?>(null)
+    override val boundSession: StateFlow<BoundSession?> = _boundSession.asStateFlow()
 
     var startCount = 0
         private set
@@ -153,8 +156,9 @@ class FakeMediaSessionSource : MediaSessionSource {
     var preferredPackage: String? = null
         private set
 
-    fun emit(snapshot: MediaSessionSnapshot?) {
+    fun emit(snapshot: MediaSessionSnapshot?, binding: Long = 1) {
         _activeSession.value = snapshot
+        _boundSession.value = snapshot?.let { BoundSession(binding, it) }
     }
 
     override fun setPreferredPackage(packageName: String?) {

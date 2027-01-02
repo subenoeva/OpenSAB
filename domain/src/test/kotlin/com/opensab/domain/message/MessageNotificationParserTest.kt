@@ -1,8 +1,10 @@
 package com.opensab.domain.message
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -185,6 +187,34 @@ class MessageNotificationParserTest {
         )
 
         assertEquals("Signal", parsed!!.appName)
+    }
+
+    /** A title is whatever the app wrote there, which may be part of the message. */
+    @Test
+    fun itSaysWhenTheSenderIsOnlyATitle() {
+        fun isFromTitle(
+            title: String? = "Elena",
+            conversation: String? = null,
+            isGroup: Boolean = false,
+            person: String? = null
+        ): Boolean = MessageNotificationParser.parse(
+            notification(
+                title = title,
+                conversationTitle = conversation,
+                isGroupConversation = isGroup,
+                messages = listOfNotNull(person?.let { HistoricMessage(it, "Fuel stop in 20", 1_700_000_060_000L) })
+            )
+        )!!.isSenderFromTitle
+
+        assertFalse("the person who wrote it", isFromTitle(person = "Marcos"))
+        assertFalse("a conversation with a name", isFromTitle(conversation = "Sunday ride"))
+        assertFalse("a person without a name", isFromTitle(conversation = "Sunday ride", person = " "))
+        assertFalse("a group with a name", isFromTitle(conversation = "Sunday ride", isGroup = true, person = "Marcos"))
+        assertFalse("nobody at all", isFromTitle(title = null))
+
+        assertTrue("a group without a name", isFromTitle(isGroup = true, person = "Marcos"))
+        assertTrue("neither person nor name", isFromTitle(person = " "))
+        assertTrue("no conversation", isFromTitle())
     }
 
     @Test

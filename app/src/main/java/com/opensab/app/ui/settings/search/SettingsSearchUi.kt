@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -58,13 +59,16 @@ import com.opensab.app.ui.settings.SettingsHubRow
 /** More than any setting needs, so that something pasted by mistake does not fill the saved state. */
 internal const val MAX_QUERY = 100
 
+/** For the tests: the pages of Settings have text fields of their own. */
+internal const val SEARCH_FIELD_TAG = "settingsSearchField"
+
 @Composable
 internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag(SEARCH_FIELD_TAG),
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },

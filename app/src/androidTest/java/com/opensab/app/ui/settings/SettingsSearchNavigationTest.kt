@@ -19,12 +19,10 @@ import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.intl.LocaleList
@@ -43,6 +41,7 @@ import com.opensab.app.ui.navigation.TabBadges
 import com.opensab.app.ui.navigation.TabsDisplay
 import com.opensab.app.ui.navigation.TopLevelTab
 import com.opensab.app.ui.navigation.rememberAppNavigator
+import com.opensab.app.ui.settings.search.SEARCH_FIELD_TAG
 import com.opensab.app.ui.settings.search.SettingsSearchEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,7 +58,7 @@ class SettingsSearchNavigationTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val field = hasSetTextAction()
+    private val field = hasTestTag(SEARCH_FIELD_TAG)
     private lateinit var navigator: AppNavigator
     private var exits = 0
 
@@ -172,9 +171,10 @@ class SettingsSearchNavigationTest {
         val row = composeTestRule.onNode(result(entry))
         val first = composeTestRule.onNode(result(SettingsSearchEntry.PAGE_AUDIO))
         search(query)
-        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(result(entry))
-        composeTestRule.waitForIdle()
+        composeTestRule.scrollToResult(entry)
         val top = row.fetchSemanticsNode().boundsInRoot.top
+        val fieldBottom = composeTestRule.onNode(field).fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("$entry is behind the search field", top >= fieldBottom)
         if (isFarDown) first.assertDoesNotExist()
 
         row.performClick()

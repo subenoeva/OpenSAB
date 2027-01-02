@@ -23,12 +23,14 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.intl.LocaleList
@@ -42,6 +44,7 @@ import com.opensab.app.source.text.speaking
 import com.opensab.app.theme.OpenSABTheme
 import com.opensab.app.ui.rides.PreciseLocationNeed
 import com.opensab.app.ui.settings.search.MAX_QUERY
+import com.opensab.app.ui.settings.search.SEARCH_FIELD_TAG
 import com.opensab.app.ui.settings.search.SettingsPlace
 import com.opensab.app.ui.settings.search.SettingsSearchEntry
 import com.opensab.app.ui.settings.search.searchableSettings
@@ -61,7 +64,7 @@ class SettingsSearchTest {
     val composeTestRule = createComposeRule()
 
     private val app = ApplicationProvider.getApplicationContext<Context>()
-    private val field = hasSetTextAction()
+    private val field = hasTestTag(SEARCH_FIELD_TAG)
 
     private var state by mutableStateOf(everySetting)
     private val asked = mutableListOf<String>()
@@ -119,7 +122,7 @@ class SettingsSearchTest {
     private fun searchFarDown() {
         search("a")
         Espresso.closeSoftKeyboard()
-        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(result(SettingsSearchEntry.RESET_ALL))
+        composeTestRule.scrollToResult(SettingsSearchEntry.RESET_ALL)
         assertStillFarDown()
     }
 
@@ -389,6 +392,15 @@ class SettingsSearchTest {
         speak("es")
         composeTestRule.onNode(result(SettingsSearchEntry.CLUSTER_LANGUAGE)).assertExists()
     }
+}
+
+/**
+ * Leaves [entry] right under the search field. performScrollToNode may leave it behind the field instead, as
+ * the list goes on under there, and then a tap on the row lands on the field.
+ */
+internal fun ComposeTestRule.scrollToResult(entry: SettingsSearchEntry) {
+    onNode(hasScrollToNodeAction()).performScrollToKey(entry.name)
+    waitForIdle()
 }
 
 /** Nothing of what Settings can show is hidden. */

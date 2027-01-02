@@ -39,6 +39,7 @@ import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
 import com.opensab.sab.protocol.projection.withoutBidiControls
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
@@ -119,6 +120,8 @@ internal class MessageComposePageProvider(
     override val cues: Flow<Cue> = _cues.asSharedFlow()
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     private val _state = MutableStateFlow<MessageComposeState>(MessageComposeState.Listening)
 

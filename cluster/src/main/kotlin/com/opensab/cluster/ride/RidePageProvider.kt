@@ -25,6 +25,7 @@ import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -73,6 +74,8 @@ class RidePageProvider(
     override val name: String = "RidePage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.RIDE_SUMMARY)
 
     /** What the last frame for the cluster was drawn with. The mirror only reads, so it does not count. */
     private var projected: RideFace? = null

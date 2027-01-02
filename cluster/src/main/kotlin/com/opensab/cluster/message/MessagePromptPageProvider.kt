@@ -25,6 +25,7 @@ import com.opensab.domain.speech.SpeechToken
 import com.opensab.logging.Log
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
@@ -53,6 +54,8 @@ class MessagePromptPageProvider(
     override val name: String = "MessagePromptPage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     /**
      * One instance for the whole session, resolved on the first press.

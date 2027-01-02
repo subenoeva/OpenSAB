@@ -41,6 +41,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +104,8 @@ internal class MessageContactSelectPageProvider(
     override val cues: Flow<Cue> = _cues.asSharedFlow()
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     private val listensAgainOnBack: Boolean = seed is DialSeed.Voice
 

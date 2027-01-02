@@ -19,6 +19,7 @@ import com.opensab.domain.speech.SpeechRequest
 import com.opensab.domain.speech.SpeechToken
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,8 @@ internal class MusicErrorPageProvider(
     }
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.NOW_PLAYING)
 
     override val invalidations: Flow<Unit> = emptyFlow()
 

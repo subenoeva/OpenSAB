@@ -104,6 +104,54 @@ class ProjectionMirrorTest {
     }
 
     // -------------------------------------------------------------------------------------------
+    // The strip under the page
+    // -------------------------------------------------------------------------------------------
+
+    private val strip = MirrorStrip("42.3 km", PopUpFunction.RIDE_SUMMARY)
+
+    @Test
+    fun aStripIsNotAnotherDrawing() {
+        val mirror = ProjectionMirror()
+        val first = mirror.publishPage(page("first"), emptyList(), mount)
+        val second = mirror.publishPage(page("second"), emptyList(), mount)
+        mirror.publishDelivery(second, MirrorDelivery.Confirmed)
+        val before = mirror.state.value as MirrorState.Projecting
+
+        mirror.publishStrip(strip)
+        assertEquals(before.copy(strip = strip), mirror.state.value)
+        assertEquals("first", mirror.drawing(first)?.page?.pageName)
+        mirror.publishStrip(null)
+        assertEquals(before, mirror.state.value)
+        assertEquals("first", mirror.drawing(first)?.page?.pageName)
+    }
+
+    @Test
+    fun aStripWithNoPageIsDropped() {
+        val mirror = ProjectionMirror()
+        mirror.publishStrip(strip)
+        assertEquals(MirrorState.Idle, mirror.state.value)
+        mirror.publishClusterOwnsScreen()
+        mirror.publishStrip(strip)
+        assertEquals(MirrorState.ClusterOwnsScreen(), mirror.state.value)
+    }
+
+    @Test
+    fun aStripStaysWhenThePageIsDrawnAgain() {
+        val mirror = ProjectionMirror()
+        fun shown() = (mirror.state.value as MirrorState.Projecting).strip
+        mirror.publishPage(page(), emptyList(), mount)
+        mirror.publishStrip(strip)
+        mirror.publishPage(page(), emptyList(), mount)
+        assertEquals(strip, shown())
+        mirror.publishPage(page("other"), emptyList(), Any())
+        assertEquals(strip, shown())
+
+        mirror.publishClusterOwnsScreen()
+        mirror.publishPage(page(), emptyList(), mount)
+        assertNull("the cluster had its screen back", shown())
+    }
+
+    // -------------------------------------------------------------------------------------------
     // States
     // -------------------------------------------------------------------------------------------
 

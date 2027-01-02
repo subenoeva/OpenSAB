@@ -33,6 +33,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -114,6 +115,8 @@ internal class QuickMessagePageProvider(
     override val name: String = "QuickMessagePage"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     private val _cues = cueEmitter()
 

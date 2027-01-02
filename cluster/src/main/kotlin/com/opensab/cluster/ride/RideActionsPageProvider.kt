@@ -27,6 +27,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,8 @@ class RideActionsPageProvider(
     override val name: String = "RideActions"
 
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.RETAIN
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.RIDE_SUMMARY)
 
     private val _cues = cueEmitter()
     override val cues: Flow<Cue> = _cues.asSharedFlow()

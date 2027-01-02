@@ -15,6 +15,7 @@ import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorPopUp
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.cluster.nav.NavVoiceState
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.contacts.CallTarget
@@ -23,6 +24,7 @@ import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.weather.WeatherConditionType
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -80,11 +82,16 @@ class ClusterLogPrivacyTest {
         val drawings = contents.map { content ->
             MirrorState.Projecting(
                 page = MirrorPage("Page", NAME, listOf(PHONE, TEXT), ColorId.BLUE, actions, content),
-                popUp = MirrorPopUp("p", TEXT, PopUpFunction.VOICE_INPUT, actions)
+                popUp = MirrorPopUp("p", TEXT, PopUpFunction.VOICE_INPUT, actions),
+                strip = MirrorStrip(TEXT, PopUpFunction.MESSAGE_PREVIEW)
             )
         }
+        val popUp = PopUpContent(TEXT, ColorId.BLUE)
+        val strips = listOf(
+            popUp, ShownStrip(PopUpFunction.MESSAGE_PREVIEW, popUp), MirrorStrip(TEXT, PopUpFunction.MESSAGE_PREVIEW)
+        )
 
-        val printed = (contents + entry + actions + drawings).map { it.toString() }
+        val printed = (contents + entry + actions + drawings + strips).map { it.toString() }
 
         assertEquals(emptyList<String>(), printed.filter { line -> SECRETS.any { it in line } })
     }

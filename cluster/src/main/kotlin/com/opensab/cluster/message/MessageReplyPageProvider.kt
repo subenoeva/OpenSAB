@@ -35,6 +35,7 @@ import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
 import com.opensab.sab.protocol.projection.ProjectionFrame
+import com.opensab.sab.session.projection.PopUpFunction
 import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
@@ -107,6 +108,8 @@ class MessageReplyPageProvider(
      * transcript with no way to send it.
      */
     override val onResumeBehavior: ResumeBehavior = ResumeBehavior.DISCARD
+
+    override val hidesIdleStrips: Set<PopUpFunction> = setOf(PopUpFunction.MESSAGE_PREVIEW)
 
     private val expectedKey = messageSource.currentMessage.value?.notificationKey
     private val _state = MutableStateFlow<ReplyState>(ReplyState.Listening)

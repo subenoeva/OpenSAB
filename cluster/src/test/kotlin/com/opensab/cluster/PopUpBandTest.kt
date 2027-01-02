@@ -10,11 +10,16 @@ import com.opensab.sab.protocol.projection.Receipt
 import com.opensab.sab.protocol.vehicle.DestinationId
 import com.opensab.sab.protocol.vehicle.SwitchType
 import com.opensab.sab.protocol.vehicle.VehicleInformation
+import com.opensab.sab.session.input.ScreenGrant
+import com.opensab.sab.session.input.ScreenHold
 import com.opensab.sab.session.projection.ActiveIndicatorsPublisher
 import com.opensab.sab.session.projection.PopUpContent
 import com.opensab.sab.session.projection.PopUpFunction
 import com.opensab.sab.session.projection.PopUpFunction.CALL
+import com.opensab.sab.session.projection.PopUpFunction.MESSAGE_PREVIEW
 import com.opensab.sab.session.projection.PopUpFunction.NAVIGATION
+import com.opensab.sab.session.projection.PopUpFunction.NOW_PLAYING
+import com.opensab.sab.session.projection.PopUpFunction.RIDE_SUMMARY
 import com.opensab.sab.session.projection.PopUpFunction.VOICE_INPUT
 import com.opensab.sab.session.projection.ProjectionRejectedException
 import com.opensab.sab.session.projection.ProjectionSupersededException
@@ -61,6 +66,16 @@ class PopUpBandTest {
         var page: CompletableDeferred<Unit>? = null
         val covered = mutableListOf<ShownPopUp>()
         var uncovered = 0
+        var hold: ScreenHold? = ScreenHold(ScreenGrant.CONFIRMED)
+
+        override fun idleHold() = hold
+
+        /** Every notice of a strip, in order. */
+        val strips = mutableListOf<ShownStrip?>()
+
+        override fun onStrip(strip: ShownStrip?) {
+            strips += strip
+        }
 
         override suspend fun pageWritten() {
             page?.await()
@@ -87,6 +102,9 @@ class PopUpBandTest {
     private val listening = PopUpContent("Listening", ColorId.GREY_LIGHT)
     private val turn = PopUpContent("200 m", ColorId.GREEN_DARK, IconId.DA_TURN_LEFT)
     private val nextTurn = turn.copy(text = "100 m")
+    private val message = PopUpContent("Ana: see you", ColorId.BLUE, IconId.MESSAGE)
+    private val song = PopUpContent("The Band - The Song", ColorId.ORANGE, IconId.MUSIC)
+    private val ride = PopUpContent("42.3 km", ColorId.GREEN, IconId.DA_TURN_MYLOCATION)
 
     private class Heard : PopUpPress {
         val presses = mutableListOf<HandlebarEvent.ButtonPressed>()
@@ -240,6 +258,25 @@ class PopUpBandTest {
         assertEquals(setOf(ActiveIndicator.MESSAGE), indicators.state.value)
         assertEquals(emptyList<String?>(), texts)
         assertEquals(0, host.covered.size)
+    }
+
+    @Test
+    fun anIdleStripLightsNoIndicator() = runTest {
+        capabilities.adopt(vehicle(0x01))
+        start()
+        show(MESSAGE_PREVIEW, message)
+        show(NOW_PLAYING, song)
+        show(RIDE_SUMMARY, ride)
+        assertEquals(emptyList<Any>(), recorder.indicatorMasks)
+        assertEquals(emptyList<String?>(), texts)
+
+        band.stop()
+        capabilities.adopt(vehicle(0x07))
+        start()
+        show(RIDE_SUMMARY, ride)
+        capabilities.adopt(vehicle(0x01))
+        runCurrent()
+        assertEquals(emptyList<Any>(), recorder.indicatorMasks)
     }
 
     @Test
@@ -559,6 +596,66 @@ class PopUpBandTest {
         assertFalse(band.mayBeUpOn(MAC))
     }
 
+    // --- What fills the band when nobody needs it -------------------------------------------------
+
+    private fun TestScope.withdrawAll(functions: Set<PopUpFunction> = PopUpFunction.IDLE_STRIPS) {
+        band.withdrawAll(functions)
+        runCurrent()
+    }
+
+    @Test
+    fun eachIdleStripGivesWayToTheOneAbove() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        show(NOW_PLAYING, song)
+        show(MESSAGE_PREVIEW, message)
+        show(NAVIGATION, turn)
+        show(VOICE_INPUT, listening)
+        show(CALL, ana)
+        for (function in listOf(CALL, VOICE_INPUT, NAVIGATION, MESSAGE_PREVIEW, NOW_PLAYING)) withdraw(function)
+
+        assertEquals(
+            listOf(
+                RIDE_SUMMARY, NOW_PLAYING, MESSAGE_PREVIEW, NAVIGATION, VOICE_INPUT, CALL,
+                VOICE_INPUT, NAVIGATION, MESSAGE_PREVIEW, NOW_PLAYING, RIDE_SUMMARY
+            ),
+            recorder.shownPopUps.map { it?.first }
+        )
+    }
+
+    @Test
+    fun anExpiredStripIsReplacedWithoutClearing() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        show(MESSAGE_PREVIEW, message)
+        withdraw(MESSAGE_PREVIEW)
+
+        assertEquals(listOf(ride.text, message.text, ride.text), texts)
+    }
+
+    @Test
+    fun withdrawingSeveralShowsNoneInBetween() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        show(NOW_PLAYING, song)
+        show(MESSAGE_PREVIEW, message)
+        withdrawAll()
+
+        assertEquals(listOf(ride.text, song.text, message.text, null), texts)
+    }
+
+    @Test
+    fun withdrawingWhatIsNotThereWritesNothing() = runTest {
+        start()
+        show(NAVIGATION, turn)
+        recorder.failPopUpWith = ProjectionTimeoutException("no Receipt")
+        withdraw(NAVIGATION)
+        recorder.failPopUpWith = null
+        withdrawAll()
+
+        assertEquals("nothing wakes the writer", listOf(turn.text, null), texts)
+    }
+
     // --- A cluster that drops the band on a press ------------------------------------------------
 
     /** Up and running on one of those. */
@@ -763,6 +860,414 @@ class PopUpBandTest {
         assertEquals(before + 1, recorder.supersededPopUps)
         answer(ProjectionSupersededException("out of date"))
         assertEquals(listOf("Ana", "Ana ", "Leo"), texts)
+    }
+
+    @Test
+    fun aPressTakesATransientStripAway() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        after(30_000)
+        assertEquals(listOf(message.text, null), texts)
+
+        show(RIDE_SUMMARY, ride)
+        show(MESSAGE_PREVIEW, message)
+        recorder.shownPopUps.clear()
+        pressed()
+        assertEquals("what is under it comes at once", listOf(ride.text), texts)
+        after(2_999)
+        assertEquals(listOf(ride.text), texts)
+        after(1)
+        assertEquals("the cluster may have dropped that one too", listOf(ride.text, "${ride.text} "), texts)
+    }
+
+    @Test
+    fun aPressLeavesATransientStripWhereTheClusterKeepsIt() = runTest {
+        start()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        after(30_000)
+        assertEquals(listOf(message.text), texts)
+    }
+
+    @Test
+    fun aDismissedStripDoesNotComeBackAfterACall() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        show(CALL, ana, onAna)
+        after(1_000)
+        withdraw(CALL)
+        after(30_000)
+        assertEquals(1, texts.count { it == message.text })
+    }
+
+    @Test
+    fun aPressDoesNotTakeTheNextMessage() = runTest {
+        val next = message.copy(text = "Leo: on my way")
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        band.onPress(press(FunctionId.NEXT))
+        band.show(MESSAGE_PREVIEW, next)
+        runCurrent()
+        assertEquals(next.text, texts.last())
+        after(30_000)
+        assertEquals(next.text, texts.last())
+    }
+
+    /** Two messages in a row read the same when only the sender is shown. */
+    @Test
+    fun aPressDoesNotTakeTheNextMessageWithTheSameText() {
+        for (isInFlight in listOf(false, true)) runTest {
+            val case = "in flight: $isInFlight"
+            band.stop()
+            band.onCleared(MAC)
+            recorder.shownPopUps.clear()
+            startDropping()
+            if (isInFlight) hold()
+            show(MESSAGE_PREVIEW, ana)
+            band.onPress(press(FunctionId.NEXT))
+            band.show(MESSAGE_PREVIEW, ana)
+            if (isInFlight) answer(ProjectionSupersededException("out of date"))
+            runCurrent()
+            assertEquals("$case, the same text would be ignored", listOf("Ana", "Ana "), texts)
+            assertEquals(case, ShownStrip(MESSAGE_PREVIEW, ana), host.strips.last())
+            after(30_000)
+            assertEquals(case, 2, texts.size)
+
+            band.onPress(press(FunctionId.NEXT))
+            band.show(MESSAGE_PREVIEW, ana)
+            runCurrent()
+            assertEquals(case, listOf("Ana", "Ana ", "Ana"), texts)
+            pressed()
+            assertNull("$case, a press of its own takes it", texts.last())
+        }
+    }
+
+    @Test
+    fun theNextMessageWithTheSameTextIsRetriedAsItWasWritten() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, ana)
+        band.onPress(press(FunctionId.NEXT))
+        band.show(MESSAGE_PREVIEW, ana)
+        hold()
+        runCurrent()
+        answer(IllegalStateException("not sent"))
+        after(1_000)
+        assertEquals(listOf("Ana", "Ana ", "Ana "), texts)
+    }
+
+    /** It was written after the press, so the press did not drop it. */
+    @Test
+    fun aCallThatComesInBeforeTheStripGoesIsNotPaintedAgain() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        band.onPress(press(FunctionId.NEXT))
+        show(CALL, ana, onAna)
+        after(30_000)
+        assertEquals(listOf(message.text, "Ana"), texts)
+        withdraw(CALL)
+        assertNull("the strip did go", texts.last())
+    }
+
+    @Test
+    fun theRideSummaryIsPaintedAgain() = runTest {
+        startDropping()
+        show(RIDE_SUMMARY, ride)
+        pressed()
+        after(2_999)
+        assertEquals(listOf(ride.text), texts)
+        after(1)
+        assertEquals(listOf(ride.text, "${ride.text} "), texts)
+    }
+
+    @Test
+    fun aCoveredStripIsNotDismissed() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        show(CALL, ana, onAna)
+        pressed()
+        withdraw(CALL)
+        assertEquals(listOf(message.text, "Ana", message.text), texts)
+    }
+
+    // --- A strip nobody wants any more -----------------------------------------------------------
+
+    @Test
+    fun aPressSupersedesTheStripInFlight() = runTest {
+        startDropping()
+        hold()
+        show(MESSAGE_PREVIEW, message)
+        pressed()
+        assertEquals(1, recorder.supersededPopUps)
+        answer(ProjectionSupersededException("out of date"))
+        assertEquals(listOf(message.text, null), texts)
+    }
+
+    @Test
+    fun onlyIdleStripsAreSupersededByTheirRemoval() {
+        val removals = listOf<Pair<String, (PopUpFunction) -> Unit>>(
+            "withdraw" to { band.withdraw(it) },
+            "withdrawAll" to { band.withdrawAll(setOf(it)) },
+            "suspend" to { band.setSuspended(true) }
+        )
+        for ((name, remove) in removals) for (function in PopUpFunction.entries) runTest {
+            band.stop()
+            start()
+            hold()
+            show(function, ana)
+            val before = recorder.supersededPopUps
+            remove(function)
+            val expected = if (function in PopUpFunction.IDLE_STRIPS) before + 1 else before
+            assertEquals("$name $function", expected, recorder.supersededPopUps)
+            answer()
+        }
+    }
+
+    // --- Only while the cluster gives its screen -------------------------------------------------
+
+    @Test
+    fun anIdleStripNeedsTheRealHold() = runTest {
+        startDropping()
+        host.hold = null
+        show(RIDE_SUMMARY, ride)
+        assertEquals(emptyList<String?>(), texts)
+        show(NAVIGATION, turn)
+        show(CALL, ana)
+        assertEquals("the others do not ask", listOf(turn.text, "Ana"), texts)
+        band.stop()
+        recorder.shownPopUps.clear()
+        band.onCleared(MAC)
+
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED)
+        start()
+        val page = CompletableDeferred<Unit>().also { host.page = it }
+        show(RIDE_SUMMARY, ride)
+        host.hold = null
+        page.complete(Unit)
+        runCurrent()
+        assertEquals("lost while the page was being written", emptyList<String?>(), texts)
+
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED)
+        band.forgetShown()
+        runCurrent()
+        pressed()
+        after(1_000)
+        host.hold = null
+        after(30_000)
+        assertEquals("lost while it waited to be painted again", listOf(ride.text), texts)
+    }
+
+    @Test
+    fun aStripIsWrittenOnceTheHoldIsBack() = runTest {
+        start()
+        host.hold = null
+        show(RIDE_SUMMARY, ride)
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED, losses = 1)
+        band.forgetShown()
+        runCurrent()
+        assertEquals(listOf(ride.text), texts)
+    }
+
+    @Test
+    fun aReceiptFromAnotherHoldConfirmsNothing() = runTest {
+        start()
+        hold()
+        show(RIDE_SUMMARY, ride)
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED, losses = 1)
+        answer()
+        assertEquals(listOf(ride.text), texts)
+
+        // Anything that wakes the writer, with nothing forgotten.
+        withdraw(NAVIGATION)
+        assertEquals("what the cluster shows is not known", listOf(ride.text, ride.text), texts)
+        withdraw(NAVIGATION)
+        assertEquals("and now it is", 2, texts.size)
+        band.forgetShown()
+        runCurrent()
+        assertEquals(3, texts.size)
+    }
+
+    @Test
+    fun aStripThatCannotBeWrittenStillUncoversThePage() = runTest {
+        start()
+        show(CALL, ana)
+        show(RIDE_SUMMARY, ride)
+        host.hold = null
+        withdraw(CALL)
+
+        assertEquals(1, host.uncovered)
+        assertNull(band.covering)
+        assertEquals(listOf("Ana"), texts)
+    }
+
+    // --- What the host is told of it ------------------------------------------------------------
+
+    @Test
+    fun theHostHearsOfTheConfirmedStrip() = runTest {
+        startDropping()
+        hold()
+        show(RIDE_SUMMARY, ride)
+        assertEquals(emptyList<ShownStrip?>(), host.strips)
+        answer()
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride)), host.strips)
+
+        pressed()
+        after(3_000)
+        assertEquals("${ride.text} ", texts.last())
+        assertEquals("the space is for the cluster", listOf(ShownStrip(RIDE_SUMMARY, ride)), host.strips)
+    }
+
+    @Test
+    fun theHostHearsAtOnceThatItIsGone() {
+        val ends = listOf<Pair<String, () -> Unit>>(
+            "withdrawn" to { band.withdraw(MESSAGE_PREVIEW) },
+            "all withdrawn" to { band.withdrawAll(PopUpFunction.IDLE_STRIPS) },
+            "suspended" to { band.setSuspended(true) },
+            "forgotten" to { band.forgetShown() },
+            "a call" to { band.show(CALL, ana) },
+            "closed" to { band.stop() }
+        )
+        for ((name, end) in ends) runTest {
+            band.stop()
+            start()
+            show(MESSAGE_PREVIEW, message)
+            assertEquals(name, ShownStrip(MESSAGE_PREVIEW, message), host.strips.last())
+            hold()
+            end()
+            assertNull("$name, before anything is written", host.strips.last())
+            answer()
+        }
+    }
+
+    @Test
+    fun theHostHearsAtOnceThatAPressTookIt() = runTest {
+        startDropping()
+        show(MESSAGE_PREVIEW, message)
+        hold()
+        pressed()
+        assertEquals(listOf(ShownStrip(MESSAGE_PREVIEW, message), null), host.strips)
+    }
+
+    @Test
+    fun aRefreshOfTheRideDoesNotFlicker() = runTest {
+        val further = ride.copy(text = "42.5 km")
+        start()
+        show(RIDE_SUMMARY, ride)
+        hold()
+        show(RIDE_SUMMARY, further)
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride)), host.strips)
+        answer()
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride), ShownStrip(RIDE_SUMMARY, further)), host.strips)
+    }
+
+    @Test
+    fun aFailedReplacementEmptiesTheMirror() {
+        for (cause in listOf(ProjectionTimeoutException("no Receipt"), ProjectionRejectedException(0x0C))) {
+            for (isRepaint in listOf(false, true)) runTest {
+                val case = "$cause, repaint: $isRepaint"
+                band.stop()
+                startDropping()
+                show(RIDE_SUMMARY, ride)
+                assertEquals(case, ShownStrip(RIDE_SUMMARY, ride), host.strips.last())
+                hold()
+                if (isRepaint) {
+                    pressed()
+                    after(3_000)
+                } else {
+                    show(RIDE_SUMMARY, ride.copy(text = "42.5 km"))
+                }
+                answer(cause)
+                assertNull(case, host.strips.last())
+
+                // It is not known to be there just because something changed under it.
+                hold()
+                band.withdraw(NOW_PLAYING)
+                assertNull(case, host.strips.last())
+                answer()
+            }
+        }
+    }
+
+    @Test
+    fun expiringAsTheReceiptArrivesLeavesNothingBehind() {
+        for (isReceiptFirst in listOf(true, false)) runTest {
+            band.stop()
+            start()
+            hold()
+            show(MESSAGE_PREVIEW, message)
+            val receipt = gate
+            gate = null
+            if (isReceiptFirst) receipt?.complete(null)
+            band.withdraw(MESSAGE_PREVIEW)
+            receipt?.complete(null)
+            runCurrent()
+            assertNull("receipt first: $isReceiptFirst", host.strips.lastOrNull())
+            assertNull(texts.last())
+        }
+    }
+
+    @Test
+    fun aRefreshThatTookItsPlaceIsNotAFailure() = runTest {
+        val second = ride.copy(text = "42.5 km")
+        val third = ride.copy(text = "42.7 km")
+        start()
+        show(RIDE_SUMMARY, ride)
+        hold()
+        show(RIDE_SUMMARY, second)
+        show(RIDE_SUMMARY, third)
+        answer(ProjectionSupersededException("out of date"))
+        assertEquals(listOf(ShownStrip(RIDE_SUMMARY, ride), ShownStrip(RIDE_SUMMARY, third)), host.strips)
+    }
+
+    @Test
+    fun aStripThatNeverLeftTheClusterIsConfirmedAgain() {
+        val changes = listOf<Triple<String, ShownStrip, () -> Unit>>(
+            Triple("covered for a moment", ShownStrip(RIDE_SUMMARY, ride)) {
+                band.show(MESSAGE_PREVIEW, message)
+                band.withdraw(MESSAGE_PREVIEW)
+            },
+            Triple("the same ride again", ShownStrip(RIDE_SUMMARY, ride)) {
+                band.withdraw(RIDE_SUMMARY)
+                band.show(RIDE_SUMMARY, ride)
+            },
+            Triple("the same turn again", ShownStrip(NAVIGATION, turn)) {
+                band.withdraw(NAVIGATION)
+                band.show(NAVIGATION, turn)
+            }
+        )
+        for ((name, strip, change) in changes) runTest {
+            band.stop()
+            band.onCleared(MAC)
+            recorder.shownPopUps.clear()
+            host.strips.clear()
+            start()
+            show(strip.function, strip.content)
+            change()
+            runCurrent()
+            assertEquals(name, listOf(strip, null, strip), host.strips)
+            assertEquals("$name, and is not written again", listOf(strip.content.text), texts)
+        }
+    }
+
+    @Test
+    fun aStripFromAnotherHoldIsNotConfirmedAgain() = runTest {
+        start()
+        show(RIDE_SUMMARY, ride)
+        band.show(MESSAGE_PREVIEW, message)
+        band.withdraw(MESSAGE_PREVIEW)
+        host.hold = null
+        runCurrent()
+        assertNull("no screen to be seen on", host.strips.last())
+        assertEquals(listOf(ride.text), texts)
+
+        host.hold = ScreenHold(ScreenGrant.CONFIRMED, losses = 1)
+        hold()
+        withdraw(NAVIGATION)
+        assertNull("the old Receipt does not count", host.strips.last())
+        assertEquals(listOf(ride.text, ride.text), texts)
+        answer()
+        assertEquals(ShownStrip(RIDE_SUMMARY, ride), host.strips.last())
     }
 
     private fun vehicle(capability: Int, macAddress: String = MAC) = KnownVehicle(

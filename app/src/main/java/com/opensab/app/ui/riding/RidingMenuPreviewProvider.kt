@@ -10,12 +10,14 @@ import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.domain.call.CallStatus
 import com.opensab.domain.nav.ManeuverType
 import com.opensab.domain.weather.WeatherConditionType
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
 import com.opensab.sab.protocol.projection.IconId
+import com.opensab.sab.session.projection.PopUpFunction
 
 /** Every state without a page and one page of each template. */
 class RidingMenuPreviewProvider : PreviewParameterProvider<RidingMenuUiState> {
@@ -71,7 +73,10 @@ class RidingMenuPreviewProvider : PreviewParameterProvider<RidingMenuUiState> {
             "Volume", ColorId.GREY,
             MirrorContent.Volume(55, muted = false),
             back
-        )
+        ),
+        withStrip("Alice: see you at the viewpoint", PopUpFunction.MESSAGE_PREVIEW),
+        withStrip("AC/DC - Highway to Hell", PopUpFunction.NOW_PLAYING),
+        withStrip("42.3 km  0:38  67 km/h", PopUpFunction.RIDE_SUMMARY)
     ).map { RidingMenuUiState(it) }
 
     private companion object {
@@ -92,14 +97,19 @@ class RidingMenuPreviewProvider : PreviewParameterProvider<RidingMenuUiState> {
             accent: ColorId,
             content: MirrorContent,
             vararg actions: MirrorAction,
-            delivery: MirrorDelivery = MirrorDelivery.Confirmed
+            delivery: MirrorDelivery = MirrorDelivery.Confirmed,
+            strip: MirrorStrip? = null
         ): RidingStage = RidingStage.Live(
             MirrorState.Projecting(
                 page = MirrorPage(title, title, emptyList(), accent, actions.toList() + volume + menu, content),
                 trail = listOf("RootMenu", title),
-                delivery = delivery
+                delivery = delivery,
+                strip = strip
             )
         )
+
+        fun withStrip(text: String, function: PopUpFunction) =
+            live("Volume", ColorId.GREY, MirrorContent.Volume(55, muted = false), back, strip = MirrorStrip(text, function))
 
         val carousel: RidingStage = RidingStage.Live(
             MirrorState.Projecting(

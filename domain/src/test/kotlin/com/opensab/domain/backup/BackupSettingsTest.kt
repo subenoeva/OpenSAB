@@ -1,6 +1,7 @@
 package com.opensab.domain.backup
 
 import com.opensab.domain.settings.AppSettings
+import com.opensab.domain.settings.MessagePreviewMode
 import com.opensab.domain.settings.NavigationStripMode
 import com.opensab.domain.settings.SabModeWelcome
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -116,6 +117,22 @@ class BackupSettingsTest {
         val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
 
         assertEquals(NavigationStripMode.WHEN_NEEDED, merged.settings.navigationStripMode)
+    }
+
+    @Test
+    fun theIdleStripsTravelInTheBackup() {
+        val chosen = AppSettings(messagePreviewMode = MessagePreviewMode.SENDER, nowPlayingStrip = true, rideSummaryStrip = true)
+        fun AppSettings.strips() = Triple(messagePreviewMode, nowPlayingStrip, rideSummaryStrip)
+
+        val there = Json { encodeDefaults = true }.encodeToJsonElement(AppSettings.serializer(), chosen).jsonObject
+        val merged = BackupSettings.merge(AppSettings(), BackupSettings.public(there), sensitive = null)
+        assertEquals(chosen.strips(), merged.settings.strips())
+
+        for (backup in listOf("""{"autoConnect":false}""", """{"messagePreviewMode":"ALL","autoConnect":false}""")) {
+            val kept = restored(chosen, backup).settings
+            assertEquals(backup, chosen.strips(), kept.strips())
+            assertEquals(backup, false, kept.autoConnect)
+        }
     }
 
     @Test

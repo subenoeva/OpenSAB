@@ -1,13 +1,18 @@
 package com.opensab.app.ui.riding
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
@@ -17,35 +22,50 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opensab.app.R
+import com.opensab.app.ui.garage.GarageFeedback
+import com.opensab.app.ui.garage.GarageOutcome
+import com.opensab.app.ui.garage.RidingGarage
+import com.opensab.cluster.garage.GarageReference
+import com.opensab.cluster.garage.GarageStatus
+import com.opensab.cluster.garage.GarageView
 import com.opensab.cluster.mirror.MirrorAction
 import com.opensab.cluster.mirror.MirrorActionToken
 import com.opensab.cluster.mirror.MirrorContent
 import com.opensab.cluster.mirror.MirrorDelivery
 import com.opensab.cluster.mirror.MirrorItem
 import com.opensab.cluster.mirror.MirrorPage
+import com.opensab.cluster.mirror.MirrorPurpose
 import com.opensab.cluster.mirror.MirrorSlot
 import com.opensab.cluster.mirror.MirrorState
+import com.opensab.cluster.mirror.MirrorStrip
 import com.opensab.domain.call.CallStatus
 import com.opensab.sab.protocol.assignment.ColorId
 import com.opensab.sab.protocol.assignment.FunctionId
+import com.opensab.sab.session.projection.PopUpFunction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +76,12 @@ import org.junit.runner.RunWith
 class RidingMenuScreenTest {
 
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val composeTestRule = createComposeRule(
+        // Whatever the device it runs on says of its own animations.
+        effectContext = object : MotionDurationScale {
+            override val scaleFactor = 1f
+        }
+    )
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
@@ -336,7 +361,125 @@ class RidingMenuScreenTest {
         composeTestRule.onNodeWithText("Entry 0").assertDoesNotExist()
     }
 
+    private fun RidingMenuUiState.with(strip: MirrorStrip?, mount: Any = Unit): RidingMenuUiState {
+        val mirror = (stage as RidingStage.Live).mirror
+        return copy(stage = RidingStage.Live(mirror.copy(strip = strip, mount = mount)))
+    }
+
+    private fun boundsOf(text: String) = composeTestRule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    private val list = live(
+        MirrorContent.Items(List(12) { MirrorItem("Entry $it", accent = ColorId.BLUE, subject = it) }, 0), up, down, mute, menu
+    )
+
+    /** Everything there is to press, and where. */
+    private fun targets() = composeTestRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot }
+
+    @Test
+    fun aStripCoversNothingToTouch() {
+        show(list)
+        // The rows are in the middle of what is left, so not every height has one at the very bottom.
+        var row = -1
+        for (height in 560..900 step 20) {
+            size = DpSize(412.dp, height.dp)
+            state = list
+            composeTestRule.waitForIdle()
+            val before = targets()
+            state = list.with(ride)
+            composeTestRule.onNodeWithText(ride.message).assertIsDisplayed()
+            assertEquals("at $height", before, targets())
+            val strip = boundsOf(ride.message)
+            row = (1..11).firstOrNull { index ->
+                composeTestRule.onAllNodesWithText("Entry $index").fetchSemanticsNodes().isNotEmpty() &&
+                    composeTestRule.onNodeWithText("Entry $index").getUnclippedBoundsInRoot().let { it.top < strip.top && it.bottom > strip.bottom }
+            } ?: continue
+            break
+        }
+        assertTrue("no row goes under the strip", row > 0)
+
+        // Where the strip is, whoever takes it there. Not through onRoot(): the insets of show() nest a second root.
+        composeTestRule.onNodeWithText(ride.message, useUnmergedTree = true).performTouchInput {
+            click(Offset(4f, centerY))
+        }
+        assertEquals(listOf(RidingMenuUiIntent.Select(row, 1, 0L)), intents)
+    }
+
+    @Test
+    fun atTwiceTheLetterSizeTheStripIsStillOneLine() {
+        val long = MirrorStrip("Ana: see you ".repeat(7).take(90), PopUpFunction.MESSAGE_PREVIEW)
+        fontScale = 2f
+        show(music())
+        val before = targets()
+        state = music().with(long)
+
+        val node = composeTestRule.onNodeWithText(long.message).assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        assertEquals(1, layouts.single().lineCount)
+        assertTrue(layouts.single().isLineEllipsized(0))
+        assertEquals(before, targets())
+    }
+
+    @Test
+    fun aGarageDoorHasNoStripBesideIt() {
+        val offer = GarageView(GarageReference(), "Door", null, GarageStatus.READY)
+        val page = live(
+            MirrorContent.Lines,
+            MirrorAction(MirrorActionToken.OPEN, FunctionId.SELECT, MirrorSlot.PRIMARY, purpose = MirrorPurpose.TriggerGarage(offer.reference)),
+            menu
+        )
+        val hold = context.getString(R.string.garage_hold, "Door")
+        show(page.copy(garage = RidingGarage(offer)))
+        val before = composeTestRule.onNodeWithContentDescription(hold).getUnclippedBoundsInRoot()
+        for (garage in listOf(RidingGarage(offer), RidingGarage(feedback = GarageFeedback("Door", GarageOutcome.SENT)), RidingGarage())) {
+            state = page.copy(garage = garage).with(ride)
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText(ride.message).assertDoesNotExist()
+            if (garage.offer != null) {
+                assertEquals(before, composeTestRule.onNodeWithContentDescription(hold).getUnclippedBoundsInRoot())
+            }
+        }
+    }
+
+    /**
+     * Half way out, with the page that leaves still there. It is out of reach of a reader by then, so what
+     * is compared is the picture.
+     */
+    private fun halfWay(leaving: RidingMenuUiState, arriving: RidingMenuUiState): Bitmap {
+        composeTestRule.runOnUiThread { state = leaving }
+        composeTestRule.mainClock.advanceTimeBy(1_000)
+        composeTestRule.runOnUiThread { state = arriving }
+        composeTestRule.mainClock.advanceTimeBy(70)
+        return composeTestRule.onRoot().captureToImage().asAndroidBitmap()
+    }
+
+    @Test
+    fun theStripDoesNotStayWithTheLeavingPage() {
+        fun song(title: String, strip: MirrorStrip?) =
+            live(MirrorContent.Music(title, "AC/DC", null, playing = true), menu).with(strip, mount = Any())
+
+        fun about(strip: MirrorStrip?): RidingMenuUiState {
+            val page = live(MirrorContent.Lines, menu).with(strip, mount = Any())
+            val mirror = (page.stage as RidingStage.Live).mirror
+            return page.copy(stage = RidingStage.Live(mirror.copy(trail = mirror.trail + "About")))
+        }
+        composeTestRule.mainClock.autoAdvance = false
+        show(song("Song", null))
+
+        val clean = halfWay(song("Song", null), about(null))
+        assertFalse("the page that leaves is still drawn", clean.sameAs(halfWay(song("Another", null), about(null))))
+        assertTrue("without its strip", clean.sameAs(halfWay(song("Song", ride), about(null))))
+        composeTestRule.onNodeWithText(ride.message).assertDoesNotExist()
+
+        val own = MirrorStrip("Ana: see you", PopUpFunction.MESSAGE_PREVIEW)
+        val withOwn = halfWay(song("Song", null), about(own))
+        assertTrue("only the new one", withOwn.sameAs(halfWay(song("Song", ride), about(own))))
+        composeTestRule.onNodeWithText(own.message).assertExists()
+        composeTestRule.onNodeWithText(ride.message).assertDoesNotExist()
+    }
+
     private companion object {
+        val ride = MirrorStrip("42.3 km", PopUpFunction.RIDE_SUMMARY)
         val portrait = DpSize(412.dp, 892.dp)
     }
 }

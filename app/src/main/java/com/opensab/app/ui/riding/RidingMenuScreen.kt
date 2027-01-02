@@ -324,21 +324,26 @@ private fun LiveContent(
         if (popUp != null) {
             PopUpText(popUp, Modifier.weight(1f))
         } else {
-            RidingPageMotion(mirror) { mirror ->
-                RidingPage(
-                    page = mirror.page,
-                    turned = turned,
-                    onTurn = onTurn,
-                    canTapEntry = { index -> mirror.tapOn(index) != null },
-                    onTapEntry = { index, at ->
-                        when (val tap = mirror.tapOn(index)) {
-                            is RidingTap.Select -> onIntent(RidingMenuUiIntent.Select(tap.index, mirror.renderToken, at))
-                            is RidingTap.Press -> onIntent(RidingMenuUiIntent.Press(tap.functionId, mirror.renderToken, at))
-                            null -> Unit
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            RidingPageMotion(mirror) { drawn ->
+                Box(Modifier.fillMaxSize()) {
+                    RidingPage(
+                        page = drawn.page,
+                        turned = turned,
+                        onTurn = onTurn,
+                        canTapEntry = { index -> drawn.tapOn(index) != null },
+                        onTapEntry = { index, at ->
+                            when (val tap = drawn.tapOn(index)) {
+                                is RidingTap.Select -> onIntent(RidingMenuUiIntent.Select(tap.index, drawn.renderToken, at))
+                                is RidingTap.Press -> onIntent(RidingMenuUiIntent.Press(tap.functionId, drawn.renderToken, at))
+                                null -> Unit
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    mirror.stripInSight(drawn.mount, short)?.let {
+                        RidingStrip(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+                    }
+                }
             }
             RidingStage.Live(mirror).garagePurpose?.let { door ->
                 val offer = garage.offer?.takeIf { it.reference === door.reference }

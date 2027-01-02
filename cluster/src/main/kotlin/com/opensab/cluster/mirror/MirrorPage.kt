@@ -187,6 +187,11 @@ data class MirrorPopUp(
     override fun toString(): String = "MirrorPopUp(messageChars=${message.length}, function=$function, actions=$actions)"
 }
 
+/** What the band says under the page. Nothing to touch, and the page goes on as it was. */
+data class MirrorStrip(val message: String, val function: PopUpFunction) {
+    override fun toString(): String = "MirrorStrip(messageChars=${message.length}, function=$function)"
+}
+
 /**
  * The requestId a page renders with when it is only being read for the mirror.
  *
